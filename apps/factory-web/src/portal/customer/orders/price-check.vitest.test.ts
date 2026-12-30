@@ -17,6 +17,7 @@ import {
   PRICE_MATCHES,
   priceBodyOf,
   priceCardOf,
+  saidKeyOf,
   yourTotalOf,
   priceCheckAccessOf,
   priceDraftOf,
@@ -114,6 +115,10 @@ describe('F-CP-143 — the portal order’s price check by role', () => {
     expect(t('it')('priceCheck.differ', { count: 2 })).toBe('I prezzi non coincidono su 2 righe: cambiate il vostro prezzo (potete aggiungere una nota)')
     expect(priceCardOf(alphaCheck({ total: { ...alphaCheck().total, priceMatch: 'EQUAL', priceDiff: 0, priceNotEqualLines: 0 } })).key).toBe('priceCheck.agree')
     expect(priceCardOf(alphaCheck({ lines: alphaCheck().lines.map((line) => ({ ...line, brandAmount: null })), total: { ...alphaCheck().total, priceMatch: 'NO_BRAND_PRICE', brandPrice: null, priceDiff: null, priceNotEqualLines: 0, priceMissingLines: 3 } }))).toEqual({ key: 'priceCheck.none', tone: 'neutral', missing: 3 })
+    // Who only reads the prices is told what differs, not to change it.
+    expect([saidKeyOf('priceCheck.differ', true), saidKeyOf('priceCheck.differ', false), saidKeyOf('priceCheck.agree', true)]).toEqual(['priceCheck.differReads', 'priceCheck.differ', 'priceCheck.agree'])
+    expect(t('it')('priceCheck.differReads', { count: 1 })).toBe('I prezzi non coincidono su 1 riga')
+    expect(t('it')('priceCheck.missing', { count: 1, lines: 4 })).toBe('1 riga su 4 senza il vostro prezzo')
     expect(priceCardOf(alphaCheck({ total: { ...alphaCheck().total, priceNotEqualLines: 0 } })).key).toBe('priceCheck.differTotal')
     expect(t('en')('priceCheck.agree')).toBe('Our prices agree')
     expect(t('en')('priceCheck.none')).toBe('You have not given your price yet')

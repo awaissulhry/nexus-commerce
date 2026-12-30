@@ -45,12 +45,12 @@ export async function recordOf(caller: CommandCaller, scanId: string) {
   return caller.withClient(async (db) => {
     const scan = isUuid(scanId) ? await db.operationScan.findUnique({ where: { id: scanId }, select: SCAN }) : null
     const site = scan ? (await sitesById(db, [scan.siteId])).get(scan.siteId) : undefined
-    if (!scan || !site || !(COUNT_KINDS as readonly string[]).includes(scan.kind) || !reaches(context, PRODUCTION_LABOUR_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Labour record not found.')
+    if (!scan || !site || !(COUNT_KINDS as readonly string[]).includes(scan.kind) || !reaches(context, PRODUCTION_LABOUR_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Labour record not found.', 'Registrazione di lavoro non trovata.')
     assertEveryCustomer(context, { companyId: site.companyId, siteId: site.id }) // B-PR-07
     const chain = await chainsOf(db, [scan])
     const report = reportOf(toLabourScan(scan), new Map(chain.map((row) => [row.id, toLabourScan(row)])))
     const root = report ? chain.find((row) => row.id === report.id) : undefined
-    if (!root) throw new NotFoundError('Labour record not found.')
+    if (!root) throw new NotFoundError('Labour record not found.', 'Registrazione di lavoro non trovata.')
     const set = await recordsFor(db, [root], site.timezone)
     const record = set.records[0]!
     const operation = set.operations.get(record.workOrderOperationId)

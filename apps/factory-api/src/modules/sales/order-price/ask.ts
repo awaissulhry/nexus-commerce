@@ -102,7 +102,7 @@ async function pricesShown(client: Client, request: RequestRef, locale: Approval
   const total = known.reduce((sum, entry) => sum.plus(lineSumOf({ price: entry.asked.price, pieces: entry.line!.pieces, bySize: entry.asked.bySize ?? null })), new Dec(0))
   return [
     ...known.map((entry) => ({ label: [entry.line!.what, entry.line!.material].filter(Boolean).join(' · '), value: partsOf(entry.line!.pieces, entry.asked.price, entry.asked.bySize ?? null) })),
-    { label: words(locale, 'In tutto, senza IVA', 'In all, without VAT'), value: money(total) },
+    { label: facts.record.withVat ? words(locale, 'In tutto, IVA inclusa', 'In all, with VAT') : words(locale, 'In tutto, senza IVA', 'In all, without VAT'), value: money(total) },
   ]
 }
 

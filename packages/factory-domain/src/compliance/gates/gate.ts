@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import {
   byGateOrder,
@@ -180,7 +180,7 @@ const NO_MARKET_RESULT = (requirement: RequirementRow, target: GateTarget): Chec
 
 const OFF_MARKET_RESULT = (market: GateMarket): CheckResult => ({
   state: 'NOT_NEEDED',
-  message: `Market ${market.name} (${market.code}) is switched off: its rules wait until it is on.`,
+  ...inWords(`Market ${market.name} (${market.code}) is switched off: its rules wait until it is on.`, `Il mercato ${market.name} (${market.code}) è spento: le sue regole aspettano che si accenda.`),
   fix: null,
   facts: { code: 'market.off', market: market.code },
   evidence: null,
@@ -201,7 +201,7 @@ export function linesOf(question: Pick<GateQuestion, 'gate' | 'style' | 'require
     else if (needsMarket(check) && !(target.market && target.market.switchedOn && (target.sellsThere || requirement.marketCode === target.market.code))) {
       result = target.market && !target.market.switchedOn ? OFF_MARKET_RESULT(target.market) : NO_MARKET_RESULT(requirement, target)
     }
-    else if (check === 'MANUAL') result = { state: 'MANUAL', message: 'Checked by a person: no check computes it here.', fix: null, facts: { code: 'manual' }, evidence: null }
+    else if (check === 'MANUAL') result = { state: 'MANUAL', ...inWords('Checked by a person: no check computes it here.', 'Lo verifica una persona: qui nessun controllo lo calcola.'), fix: null, facts: { code: 'manual' }, evidence: null }
     else result = question.check(requirement, check, target)
     const override = blocks && !locked && result.state === 'MISSING' && requirement.id !== null
       ? (question.overrides.find((entry) => entry.requirementId === requirement.id && entry.gate === question.gate && entry.until.getTime() > question.now.getTime()) ?? null)

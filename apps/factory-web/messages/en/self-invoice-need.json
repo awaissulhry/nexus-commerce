@@ -1,0 +1,24 @@
+{
+  "title": "This bill needs an Italian document of ours at the tax office by {day}",
+  "late": "The Italian document of this bill should be at the tax office since {day}",
+  "stands": {
+    "NONE": "The supplier is abroad and wrote no Italian VAT, so we write it ourselves in a document of our own. The app makes nothing by itself.",
+    "DRAFT": "The document is written and waits. Look at it, then issue it.",
+    "NOT_SENT": "The document has its number, but it is not at the tax office yet."
+  },
+  "make": "Make the document ({kind})…",
+  "pick": {
+    "TD18": "It is for goods (TD18)…",
+    "TD17": "It is for a service (TD17)…"
+  },
+  "open": "Open the document",
+  "accountant": "Our accountant makes them",
+  "ask": "Who makes the invoices can do this.",
+  "theirs": "The accountant makes the Italian document of this bill, by {day}.",
+  "ours": "We make it ourselves",
+  "said": {
+    "accountant": "Noted for all bills from abroad: the accountant makes their document.",
+    "us": "Noted: you make these documents yourselves.",
+    "undone": "It is as before."
+  }
+}

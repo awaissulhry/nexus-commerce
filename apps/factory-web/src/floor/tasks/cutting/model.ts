@@ -350,6 +350,12 @@ export function anywayReady(reasonCode: string | null, words: string): reasonCod
   return Boolean(reason) && (!reason!.needsNote || words.trim().length >= 3)
 }
 
+/** Who may be picked to sign: everybody of the site but the cutter; the cutter where nobody else works here (the office says if they may sign alone). */
+export function signersOf<P extends { readonly id: string }>(roster: readonly P[], cutterId: string | undefined): readonly P[] {
+  const others = roster.filter((person) => person.id !== cutterId)
+  return others.length > 0 ? others : roster
+}
+
 /** What a refused signature says in the pop-up (the lead tries again), or null: it closes on the screen that says why. */
 export type AnywayProblem = 'wrong' | 'self' | 'notLead' | 'note' | 'locked' | 'unavailable' | 'measure' | null
 

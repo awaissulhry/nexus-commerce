@@ -4,7 +4,7 @@ import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-doma
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Grant } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { SALES_MTM_RECORD } from '@nexus/factory-domain/sales/mtm/permissions'
@@ -82,7 +82,7 @@ async function worksheetInputOf(db: Reader, row: ProfileRow, company: Awaited<Re
     language,
     date: businessDate(now, zone),
     version,
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     customer: party ? `${party.legalName} (${party.code})` : '',
     rider: row.riderName,
     garment: { code: row.garmentType, name: garmentName },

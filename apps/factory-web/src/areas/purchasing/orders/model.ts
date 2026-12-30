@@ -253,7 +253,7 @@ export const isDraft = (order: Pick<PurchaseOrder, 'status'>) => order.status ==
 
 /** How much of a line has come, from 0 to 1 (null when nothing is expected). */
 export function receivedShare(line: PoLine): number | null {
-  const expected = decimalValue(line.baseQuantity)
+  const expected = decimalValue(line.expectedBaseQuantity ?? line.baseQuantity)
   const received = decimalValue(line.receivedBaseQuantity) ?? 0
   if (!expected || expected <= 0) return null
   return Math.min(1, received / expected)

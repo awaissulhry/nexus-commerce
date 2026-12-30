@@ -7,10 +7,11 @@ import { Check, Lock, MoreHorizontal, Pencil } from 'lucide-react'
 import { Button, Input, Pill, Tooltip } from '@nexus/ui/primitives'
 import { Menu } from '@nexus/ui/components'
 import type { Locale } from '../../i18n/locales'
+import { typedPlain } from '../../i18n/typed-decimal'
 import { Listbox, Modal, Textarea } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
 import { WISHES, linePicture, ownColumn, sameOf, say, takeOf, type ColumnId, type Door, type ReasonOption, type SheetCase, type SheetLine } from '../model'
-import { AmountValue, NOTE_MAX, Photos, SameValue, caseNameOf, draftOf, draftWords, reasonSays, editKindOf, heldOf, lineFullWords, rowItemsOf, takeWords, wishWordsOf, RowPhotos, type EditKind, type OpenPhotos, type RowHands } from './ReturnsGridCells'
+import { AmountValue, NOTE_MAX, Photos, SameValue, caseNameOf, draftOf, draftSeen, draftWords, reasonSays, editKindOf, heldOf, lineFullWords, rowItemsOf, takeWords, wishWordsOf, RowPhotos, type EditKind, type OpenPhotos, type RowHands } from './ReturnsGridCells'
 import { sized } from '../../size'
 
 /**
@@ -204,15 +205,16 @@ export interface EditRowWindowProps {
 export function EditRowWindow({ door, kind, what, line, reasons, t, locale, onSave, onClose }: EditRowWindowProps) {
   // What the row says now, and what this person knows it to say: somebody else may write the same field while the window is open.
   const draft = draftOf(kind, line, door)
-  const [text, setText] = useState(draft)
+  const seen = draftSeen(kind, line, door, locale)
+  const [text, setText] = useState(seen)
   const [note, setNote] = useState(line.reasonNote ?? '')
-  const both = (value: string, words: string | null): string => (kind === 'reason' ? reasonSays(value, words) : value)
+  const both = (value: string, words: string | null): string => (kind === 'reason' ? reasonSays(value, words) : kind === 'amount' ? typedPlain(value) : value)
   const says = both(draft, line.reasonNote)
   const [known, setKnown] = useState(says)
   if (says !== known && both(text, note) === known) {
     // Nothing is typed yet: the window says what the row says.
     setKnown(says)
-    setText(draft)
+    setText(seen)
     setNote(line.reasonNote ?? '')
   }
   const [busy, setBusy] = useState(false)

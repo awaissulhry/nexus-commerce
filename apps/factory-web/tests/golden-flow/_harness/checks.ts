@@ -107,6 +107,11 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
     why: 'the delivery note as a PDF to print, when the label printer took the box labels already (modules/shipping/finish/papers.ts): a stored paper read; with the box labels in it they are marked as printed, and that has its audit row',
   },
   {
+    path: /^\/quality\/queue\/scan$/,
+    when: (capture) => (capture.body as { started?: boolean } | undefined)?.started === false,
+    why: 'a label scanned at the inspection bench that leads to an inspection already open (modules/quality/queue/scan.ts startFromScan): it answers which one; an inspection it OPENS (201, started) is audited',
+  },
+  {
     path: /^\/shell\/undo-keep$/,
     why: 'a person is at the message with "Undo" (platform/shell/undo-keep.ts): what their own act set going waits a little longer in the queue; nothing is written in the database, and the act itself has its audit rows',
   },

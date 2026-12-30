@@ -4,7 +4,7 @@ import { countryOfCompany, taxNumberName } from '../tax/abroad'
 import { parseDecimal } from '../tax/decimal'
 import { formatMajorAmount } from './format'
 import { countryNameAnywhere, DOCUMENT_WORDS } from './i18n'
-import type { CompanyLegal, DocumentLanguage, PostalAddress } from './model'
+import { attachDocumentLogo, type CompanyLegal, type DocumentLanguage, type DocumentLogo, type PostalAddress } from './model'
 
 /**
  * The company's legal block (codice civile art. 2250; DPR 633/1972 art. 35 for the VAT number): the lines every
@@ -143,3 +143,7 @@ export function legalFooter(company: CompanyLegal, language: DocumentLanguage): 
     .filter((part): part is string => part !== null)
     .join(SEPARATOR)
 }
+
+/** The company as the head and the foot of a letter say it; its logo goes along unseen (model.ts attachDocumentLogo), for the painter only. */
+export const letterCompany = (company: CompanyLegal, language: DocumentLanguage): { readonly name: string; readonly lines: string[]; readonly legal: string; readonly logo?: DocumentLogo | null } =>
+  attachDocumentLogo({ name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) }, company.logo)

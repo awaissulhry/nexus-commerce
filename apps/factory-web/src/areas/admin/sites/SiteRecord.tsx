@@ -13,21 +13,26 @@ import {
   editSite,
   editStation,
   editWorkCentre,
+  getCompany,
   getFloorSettings,
   getSite,
   listDevices,
   listPrinters,
   putFloorSettings,
+  type Address,
   type Device,
   type FloorSettings,
   type Printer,
   type SiteStructure,
 } from '../shared/api'
 import { putEmergency } from '../shared/emergency/emergency'
-import { siteMovedTo } from '../companies/model'
+import { addressToStart, siteMovedTo, siteWithAddress } from '../companies/model'
+import { useT } from '../../../lib/i18n/provider'
+import { useUndo } from '../../../lib/undo/use-undo'
 import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { floorBody, siteTabOf, type FloorDraft, type PartDraft, type SiteDialog } from './model'
 import { SiteRecordView } from './view/SiteRecordView'
+import { WithMessages } from '../../../record-panels/i18n'
 // ---- B-TH-269: the docked thread on the site (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
 
@@ -38,7 +43,15 @@ import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThre
  * site's thread docks beside every tab (notes only — an admin record has no party, W03; with threads.read); `?tab=structure|centres|
  * calendars|devices`, the old `activity` lands on Structure with the thread opened.
  */
-export function SiteRecord({ siteId }: { siteId: string }) {
+export function SiteRecord(props: { siteId: string }) {
+  return (
+    <WithMessages namespaces={['admin']}>
+      <Container {...props} />
+    </WithMessages>
+  )
+}
+
+function Container({ siteId }: { siteId: string }) {
   const api = useOfficeApi()
   const router = useRouter()
   const params = useSearchParams()
@@ -56,7 +69,11 @@ export function SiteRecord({ siteId }: { siteId: string }) {
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   // The site was just made with "the registered office is here too", and that one did not arrive: said once, here.
   const [notice, setNotice] = useState<Notice | null>(() => (params?.get('companyWaits') ? { key: 'site.companyWaits', tone: 'warning' } : null))
-  const [dialog, setDialog] = useState<SiteDialog | null>(null)
+  // A door that names the address ("this plant has none") opens its window.
+  const [dialog, setDialog] = useState<SiteDialog | null>(() => (params?.get('show') === 'address' ? { kind: 'address' } : null))
+  const [addressStart, setAddressStart] = useState<Address | null>(null)
+  const t = useT('admin')
+  const { doneWithUndo } = useUndo()
   const can = { manage: held.has('sites.manage'), viewDevices: held.has('devices.view'), manageDevices: held.has('devices.manage'), viewPrinters: held.has('print.view'), places: held.has('inventory.locations.manage') }
 
   const load = useCallback(async () => {
@@ -92,14 +109,27 @@ export function SiteRecord({ siteId }: { siteId: string }) {
     void loadFloor()
   }, [load, loadFloor])
 
+  // The only place of a company is where the company is: its address is offered. Nobody waits for this answer.
+  const bareOf = structure && !structure.site.address && can.manage && held.has('companies.view') ? structure.site.companyId : null
+  useEffect(() => {
+    if (!bareOf) return setAddressStart(null)
+    let here = true
+    getCompany(api, bareOf)
+      .then(({ company, sites }) => here && setAddressStart(addressToStart({ ...company, sites: sites.filter((site) => site.id !== siteId) })))
+      .catch(() => undefined)
+    return () => {
+      here = false
+    }
+  }, [api, bareOf, siteId])
+
   /** One change: on success the structure is read again and the dialog closes; a 409 reads it again too. */
-  const change = async (work: () => Promise<unknown>, done: string): Promise<boolean> => {
+  const change = async (work: () => Promise<unknown>, done: string | null): Promise<boolean> => {
     setBusy(true)
     setDialogProblem(null)
     try {
       await work()
       setDialog(null)
-      setNotice({ key: done, tone: 'success' })
+      setNotice(done === null ? null : { key: done, tone: 'success' })
       await load()
       return true
     } catch (error) {
@@ -124,7 +154,7 @@ export function SiteRecord({ siteId }: { siteId: string }) {
 
   return (
     <SiteRecordView
-      model={{ prefix, tab, structure, problem, can, floor, devices, printers, showArchived, dialog, busy, dialogProblem, notice, personId: session.user.id /* B-TH-269 */ }}
+      model={{ prefix, tab, structure, problem, can, floor, devices, printers, showArchived, dialog, addressStart, busy, dialogProblem, notice, personId: session.user.id /* B-TH-269 */ }}
       thread={thread}
       actions={{
         onDialog: (next) => {
@@ -166,6 +196,20 @@ export function SiteRecord({ siteId }: { siteId: string }) {
                     : editStation(api, id, { version: versionOf(target, id), status: 'ARCHIVED' }),
             'site.done.archived',
           ),
+        onAddress: async (address) => {
+          if (!structure) return
+          const before = structure.site
+          let version = before.version
+          const done = await change(async () => {
+            version = (await editSite(api, before.id, { version: before.version, ...siteWithAddress(before, address) })).version
+          }, null)
+          if (!done) return
+          doneWithUndo({
+            message: t('site.done.address', { name: before.name }),
+            undo: () => editSite(api, before.id, { version, address: before.address, timezone: before.timezone }).then(() => undefined),
+            onAnswer: () => void load(),
+          })
+        },
         onCountry: (country) => (structure ? change(() => editSite(api, structure.site.id, { version: structure.site.version, ...siteMovedTo(structure.site, country) }), 'site.done.country') : Promise.resolve(false)),
         onSaveFloor: async (draft: FloorDraft) => {
           setBusy(true)

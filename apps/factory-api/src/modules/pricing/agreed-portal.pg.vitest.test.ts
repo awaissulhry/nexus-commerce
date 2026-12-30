@@ -230,6 +230,9 @@ describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout
     expect(rowOf(read.sheet, cow(seeded.styles.jkt01))!.cells.map((cell: Json) => [cell.price, cell.state])).toEqual([['420', 'AGREED'], ['400', 'AGREED'], ['380', 'OFFER']])
     expect(read.sheet.counts).toEqual({ agreed: 4, offers: 1, asks: 1 })
     expect((await ok(portal.finance, 'GET', `/portal/pricing/agreed?year=${Y}`)).may).toEqual({ yes: false, ask: false })
+    // Home asks a yes only of who may say it: Finance reads the new price on the page.
+    expect((await ok(portal.buyer, 'GET', '/portal/pricing/prices/not-equal')).offers).toMatchObject({ count: 1 })
+    expect((await ok(portal.finance, 'GET', '/portal/pricing/prices/not-equal')).offers).toBeNull()
     expect((await no(portal.designer, 'GET', `/portal/pricing/agreed?year=${Y}`, undefined, 403)).message).toBe(AGREED_WORDS.forbiddenPortal.en)
   })
 

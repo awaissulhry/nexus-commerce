@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CheckCheck, CloudDownload, FilePlus2, MoreHorizontal, Search } from 'lucide-react'
+import { CheckCheck, CloudDownload, FilePlus2, FileUp, MoreHorizontal, Search } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
@@ -16,6 +16,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { dayInstant, money } from '../../_shared/model'
 import type { InvoiceCounts, InvoiceRow, PickupAnswer, SdiStatus, SupplierOption } from '../api'
+import type { Delivery } from '../goods/typed'
 import { daysLate, invoiceHref, MATCH_TONE, PAYABLES_NAMESPACE, rowHeld, STATUS_TONE, tilesOf, withBar, withTile, type ForeignDraft, type PayablesAddress, type PayablesCan, type Phrase } from '../model'
 import { ForeignDialog } from './ForeignDialog'
 import '../payables.css'
@@ -40,6 +41,10 @@ export interface ForeignModel {
   readonly suppliers: readonly SupplierOption[] | null
   readonly problems: readonly Phrase[] | null
   readonly busy: boolean
+  /** What came from the chosen supplier and has no invoice yet; empty: nothing, or not read. */
+  readonly deliveries: readonly Delivery[]
+  /** This person writes purchase prices: the invoice's own go on the goods that wait for one. */
+  readonly prices: boolean
 }
 
 /** SCR-153 — Supplier invoices' view model (the view draws it and fetches nothing). */
@@ -150,7 +155,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
           <span className="fw-fpy-cell-sub fw-fpy-num">{t('row.net', { amount: money(data.netTotal ?? null, data.currency, locale) })}</span>
         </span>
       ) : null
-    const SourceCell = ({ data }: ICellRendererParams<InvoiceRow>) => (data ? <Tag tone={data.source === 'SDI' ? 'info' : 'neutral'}>{t(`source.${data.source}`)}</Tag> : null)
+    const SourceCell = ({ data }: ICellRendererParams<InvoiceRow>) => (data ? <Tag tone={data.source === 'SDI' ? 'info' : 'neutral'}>{t(`source.${data.fromFile ? 'FILE' : data.source}`)}</Tag> : null)
     const MatchCell = ({ data }: ICellRendererParams<InvoiceRow>) =>
       data ? (
         <span className="fw-fpy-cell">
@@ -278,6 +283,13 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
           </Button>
         </span>
         <span className="fw-fpy-inline">
+          {can.manage && (
+            <Button size="sm" asChild>
+              <Link href={`${model.prefix}/finance/payables?file=1`}>
+                <FileUp size={14} aria-hidden /> {t('band.fromFile')}
+              </Link>
+            </Button>
+          )}
           <Button size="sm" heldReason={addHeld} onClick={() => actions?.onAddress?.({ adding: true })}>
             <FilePlus2 size={14} aria-hidden /> {t('band.addForeign')}
           </Button>
@@ -433,7 +445,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
       {inbox}
       {selfInvoices}
 
-      {model.foreign && <ForeignDialog model={model.foreign} today={model.today} actions={actions?.foreign} />}
+      {model.foreign && <ForeignDialog model={model.foreign} prefix={model.prefix} today={model.today} actions={actions?.foreign} />}
 
       {help && (
         <Modal open onClose={() => setHelp(false)} title={t('keys.title')} size="sm">

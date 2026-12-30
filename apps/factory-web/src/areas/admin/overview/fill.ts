@@ -2,6 +2,7 @@ import { FLOOR_SESSION } from '@nexus/factory-domain/auth/floor/session'
 import { MAX_NUMBER } from '@nexus/factory-domain/numbering/kinds'
 import { madeOf, missingReady, READY_DEPARTMENTS, READY_MORE, READY_NUMBERS, type ReadyDepartment } from '@nexus/factory-domain/production/departments/ready'
 import { departmentOfAnswer, type Department, type DepartmentAnswer } from '../../../lib/department/model'
+import { addressLine } from '../companies/model'
 import { workSayable } from '../../products/styles/routing/builder/manage'
 import type { FillBody, NamedCall, SetupAnswer } from './api'
 
@@ -88,6 +89,8 @@ export function madeCallsWords(calls: readonly NamedCall[], locale: string, t: (
 // ---- the press ------------------------------------------------------------------------------------------------------------------
 
 export interface FillPlan {
+  /** The only place of a company, while it has no address: it gets the company's, which stands in the window. */
+  readonly addresses: readonly { readonly siteId: string; readonly name: string; readonly address: string }[]
   readonly numbers: readonly { readonly companyId: string; readonly name: string; readonly missing: readonly { readonly kind: string; readonly fiscal: boolean; readonly pattern: string }[] }[]
   readonly sizes: readonly { readonly code: string; readonly name: string }[]
   readonly departments: readonly ReadyDepartment[]
@@ -113,6 +116,7 @@ export interface FillPlan {
 export function fillPlanOf(setup: SetupAnswer, ticks: readonly number[]): FillPlan {
   const departments = setup.departments?.may ? setup.departments : null
   return {
+    addresses: (setup.addresses?.sites ?? []).flatMap((site) => (site.may && !site.written && site.usual ? [{ siteId: site.siteId, name: site.name, address: addressLine(site.usual)! }] : [])),
     numbers: (setup.numbers?.companies ?? []).filter((company) => company.may && company.missing.length > 0).map(({ companyId, name, missing }) => ({ companyId, name, missing })),
     sizes: setup.sizes?.may ? setup.sizes.missing : [],
     departments: departments ? missingReady(ticks, known(departments.departments)) : [],
@@ -129,14 +133,14 @@ export function fillPlanOf(setup: SetupAnswer, ticks: readonly number[]): FillPl
 }
 
 /** The parts a plan has something for, in the window's order. */
-export const PLAN_PARTS = ['numbers', 'sizes', 'departments', 'centres', 'stations', 'baskets', 'places', 'morningRun', 'helpCalls', 'shiftEnds', 'machines', 'cartons'] as const
+export const PLAN_PARTS = ['addresses', 'numbers', 'sizes', 'departments', 'centres', 'stations', 'baskets', 'places', 'morningRun', 'helpCalls', 'shiftEnds', 'machines', 'cartons'] as const
 export type PlanPart = (typeof PLAN_PARTS)[number]
 export const partsOf = (plan: FillPlan): PlanPart[] => PLAN_PARTS.filter((part) => (part === 'machines' ? plan.machines > 0 : plan[part].length > 0))
 export const nothingToFill = (plan: FillPlan): boolean => partsOf(plan).length === 0
 
 /** What a window with nothing to fill in may say: all of it is there; or only that this person has nothing to make (a part is somebody else's, or not theirs to read). */
 export function whyNothing(setup: SetupAnswer, ticks: readonly number[]): 'allThere' | 'notYours' {
-  const read = [setup.numbers, setup.sizes, setup.departments, setup.baskets, setup.places, setup.morningRun, setup.helpCalls, setup.shiftEnds, setup.machines, setup.cartons]
+  const read = [setup.addresses, setup.numbers, setup.sizes, setup.departments, setup.baskets, setup.places, setup.morningRun, setup.helpCalls, setup.shiftEnds, setup.machines, setup.cartons]
   const asAll = JSON.parse(JSON.stringify(setup), (key, value: unknown) => (key === 'may' ? true : value)) as SetupAnswer
   return read.every(Boolean) && nothingToFill(fillPlanOf(asAll, ticks)) ? 'allThere' : 'notYours'
 }
@@ -209,6 +213,7 @@ export function fillBodyOf(plan: FillPlan, draft: FillDraft): FillBody {
     return ends === null || ends === 'later' ? [] : [{ siteId: site.siteId, ends: [...ends] }]
   })
   return {
+    ...(on('addresses') ? { addresses: plan.addresses.map((site) => site.siteId) } : {}),
     ...(numbers.length > 0 ? { numbers } : {}),
     ...(on('sizes') ? { sizes: true } : {}),
     ...(on('departments') ? { departments: plan.departments.map((entry) => entry.number) } : {}),

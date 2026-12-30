@@ -174,7 +174,7 @@ export async function visibleTransfer(client: Reader, context: OfficeContext, tr
   if (!isUuid(transferId)) throw new NotFoundError('Transfer not found.')
   const row = await client.transferOrder.findUnique({ where: { id: transferId }, select: TRANSFER_SELECT })
   if (!row || !sees(context, row)) throw new NotFoundError('Transfer not found.')
-  if (!wholeAt(context, INVENTORY_STOCK_VIEW, fromScope(row)) && !wholeAt(context, INVENTORY_STOCK_VIEW, toScope(row))) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!wholeAt(context, INVENTORY_STOCK_VIEW, fromScope(row)) && !wholeAt(context, INVENTORY_STOCK_VIEW, toScope(row))) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   return row
 }
 
@@ -183,14 +183,14 @@ export function mustManage(context: OfficeContext, row: Ends, end: 'from' | 'to'
   if (end === 'from' ? !managesFrom(context, row) : !managesTo(context, row)) {
     throw new ForbiddenError(`This needs the right to keep transfers at the ${end === 'from' ? 'sending' : 'receiving'} site.`)
   }
-  if (!wholeAt(context, INVENTORY_TRANSFERS_MANAGE, end === 'from' ? fromScope(row) : toScope(row))) throw new ForbiddenError(EVERY_PARTY_WORDS.en) // FR-1f
+  if (!wholeAt(context, INVENTORY_TRANSFERS_MANAGE, end === 'from' ? fromScope(row) : toScope(row))) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it) // FR-1f
 }
 
 /** Either end's right (a transfer that left: its header, its DDT again), else 403 in words. FR-1f: whole at that end. */
 export function mustManageEither(context: OfficeContext, row: Ends): void {
   if (managesFrom(context, row) && wholeAt(context, INVENTORY_TRANSFERS_MANAGE, fromScope(row))) return
   if (managesTo(context, row) && wholeAt(context, INVENTORY_TRANSFERS_MANAGE, toScope(row))) return
-  if (managesFrom(context, row) || managesTo(context, row)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (managesFrom(context, row) || managesTo(context, row)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   mustManage(context, row, 'from')
 }
 

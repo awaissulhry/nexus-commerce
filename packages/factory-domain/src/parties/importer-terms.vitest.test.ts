@@ -60,7 +60,7 @@ describe('the commercial terms columns of the parties import (B-W2b-25)', () => 
 
   it("refuse terms for a party that is no customer, a rule the terms card refuses, and more decimals than the currency's", () => {
     const supplier = party({ fields: { ...party().fields, roles: ['SUPPLIER'] }, terms: null })
-    expect(plan({ code: 'C-1', incoterm: 'EXW' }, supplier)).toEqual({ action: 'ERROR', errors: [{ column: 'incoterm', message: expect.stringContaining("Commercial terms are a customer's") }] })
+    expect(plan({ code: 'C-1', incoterm: 'EXW' }, supplier)).toEqual({ action: 'ERROR', errors: [{ column: 'incoterm', message: expect.stringContaining("Commercial terms are a customer's"), words: { en: "Commercial terms are a customer's: give the party the customer or brand role (cliente, marchio), or leave the terms blank.", it: 'Le condizioni commerciali sono di un cliente: dagli il ruolo di cliente o marchio, oppure lascia vuote le condizioni.' } }] })
     expect(plan({ code: 'C-1', roles: 'fornitore; cliente', incoterm: 'EXW' }, supplier)).toMatchObject({ action: 'UPDATE', after: { roles: 'CUSTOMER; SUPPLIER', incoterm: 'EXW' } })
     expect(plan({ code: 'C-1', incoterm: 'XYZ', defaultDepositPct: '120' }, party())).toEqual({
       action: 'ERROR',
@@ -69,7 +69,7 @@ describe('the commercial terms columns of the parties import (B-W2b-25)', () => 
         { column: 'incoterm', message: expect.stringContaining('Incoterms 2020') },
       ],
     })
-    expect(termsOfRow({ code: 'C-1', minimumOrder: '10.005' }, { roles: ['CUSTOMER'], currency: 'EUR' })).toEqual({ ok: false, issues: [{ column: 'minimumOrder', message: 'At most 2 decimals in EUR.' }] })
+    expect(termsOfRow({ code: 'C-1', minimumOrder: '10.005' }, { roles: ['CUSTOMER'], currency: 'EUR' })).toEqual({ ok: false, issues: [{ column: 'minimumOrder', message: 'At most 2 decimals in EUR.', words: { en: 'At most 2 decimals in EUR.', it: 'Al massimo 2 decimali in EUR.' } }] })
     expect(termsOfRow({ code: 'C-1', minimumOrder: '1500' }, { roles: ['CUSTOMER'], currency: 'JPY' })).toEqual({ ok: true, patch: { minimumOrderAmount: 1500 } })
     expect(termsOfRow({ code: 'C-1', tradeName: 'X' }, { roles: ['SUPPLIER'], currency: 'EUR' })).toBeNull()
   })

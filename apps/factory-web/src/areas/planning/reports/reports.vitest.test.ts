@@ -122,7 +122,7 @@ describe('material cover', () => {
 
 describe('words', () => {
   it('says percents, signed days and weeks in the page’s language', () => {
-    expect(pctText('87.5', 'it')).toBe('87,5 %')
+    expect(pctText('87.5', 'it')).toBe('87,5\u00a0%')
     expect(pctText(null, 'en')).toBe('—')
     expect(signedDays('1.5', 'it')).toBe('+1,5')
     expect(signedDays(-2, 'en')).toBe('−2')

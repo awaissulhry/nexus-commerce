@@ -254,7 +254,7 @@ describe('an opening stock sheet with the existing test reports (SCM-288, QHS-02
     ])
     expect(rows[5]!.errors).toEqual([{ column: 'unit', message: 'Material SEED-LIN-200 does not convert KG to its stock unit M: give the quantity in M, CM, MM.' }])
     expect(rows[6]!.errors).toEqual([{ column: 'item', message: 'Material NO-SUCH-ITEM does not exist: import it with the materials first.' }])
-    expect(rows[7]!.errors).toEqual([{ column: 'quantity', message: 'The quantity is above 0: opening stock is what lies there.' }])
+    expect(rows[7]!.errors).toEqual([{ column: 'quantity', message: 'The quantity is above 0: opening stock is what lies there.', words: { en: 'The quantity is above 0: opening stock is what lies there.', it: 'La quantità è sopra 0: la giacenza iniziale è ciò che c’è lì.' } }])
     // The unit cost is the cost grain: the review shows it to whoever holds it.
     expect(rows[0]!.after).toMatchObject({ line: 'CS-0001', unit: 'M2', quantity: '5.2', unitCost: '2.5', crViMgKg: '1.2', testedOn: TESTED })
     expect(rows[2]!.after).toMatchObject({ areas: '50;52.5;48.25', hides: 3 })
@@ -347,7 +347,7 @@ describe('an opening stock sheet with the existing test reports (SCM-288, QHS-02
 
     const changed = await dryRun('importer', csv(['Riga;Sito;Ubicazione;Articolo;Colore;Lotto;Quantità;UM', `CS-0010;A1;A1-STORE;SEED-LIN-200;GRY;R-77-${run};125;M`]))
     expect((await rowsOf(changed.id))[0]!.errors).toEqual([
-      { column: 'line', message: `Line CS-0010 was imported before (SEED-LIN-200 GRY, lot ${(await openingLot(`R-77-${run}`)).code} at A1 A1-STORE) with other values: a line is never posted twice. Correct the stock with an adjustment, or give this row a line of its own.` },
+      { column: 'line', message: `Line CS-0010 was imported before (SEED-LIN-200 GRY, lot ${(await openingLot(`R-77-${run}`)).code} at A1 A1-STORE) with other values: a line is never posted twice. Correct the stock with an adjustment, or give this row a line of its own.`, words: { en: 'Line CS-0010 was imported before (SEED-LIN-200 GRY, lot LA-000003 at A1 A1-STORE) with other values: a line is never posted twice. Correct the stock with an adjustment, or give this row a line of its own.', it: 'La riga CS-0010 è già stata importata (SEED-LIN-200 GRY, lot LA-000003 at A1 A1-STORE) con altri valori: una riga non si registra due volte. Correggi la giacenza con una rettifica, o da’ a questa riga un numero suo.' } },
     ])
   })
 
@@ -414,7 +414,7 @@ describe('who may import, and the tenant, company and site walls', () => {
     const body = csv(['Riga;Sito;Ubicazione;Articolo;UM;Quantità', 'W-4;A1;A1-STORE;SEED-LIN-200;M;1'])
     const wide = await call('importer', 'POST', '/imports', { importerKey: 'inventory.opening', file: { originalName: 'o.csv', contentType: SHEET_TYPES.csv, sizeBytes: body.length, sha256: sha(body) } })
     expect(wide.statusCode).toBe(403)
-    expect(wide.json().error.issues).toMatchObject([{ path: 'companyId', message: "Opening stock is a company's: start the import for one company." }])
+    expect(wide.json().error.issues).toEqual([{ path: 'companyId', message: "Opening stock is a company's: start the import for one company.", words: { en: "Opening stock is a company's: start the import for one company.", it: 'La giacenza iniziale è di una società: importa per una società sola.' } }])
   })
 
   it('a person of site A2 only: a row at site A1 is refused in the dry run; company B never sees company A', async () => {
@@ -462,7 +462,7 @@ describe('who may import, and the tenant, company and site walls', () => {
     expect((await call('oneCustomer', 'GET', `/files/${report!.id}`)).statusCode).toBe(404)
     // Nor starts one of their own: a line of before answers its material, lot and place.
     const start = await call('oneCustomer', 'POST', '/imports', { importerKey: 'inventory.opening', companyId: A.companyA, file: { originalName: 'made-up.csv', contentType: 'text/csv', sizeBytes: 3, sha256: 'a'.repeat(64) } })
-    expect([start.statusCode, start.json().error.issues]).toEqual([403, [{ path: 'importerKey', message: one.json().error.message }]])
+    expect([start.statusCode, start.json().error.issues]).toMatchObject([403, [{ path: 'importerKey', message: one.json().error.message }]])
   })
 
   it('another tenant sees nothing of it: not the reports, the summary, the jobs; its own import never reaches tenant A', async () => {

@@ -63,6 +63,7 @@ import { getCutLogW2b, hidePhotoAddress } from '../cutting/api'
 import { getWorkOrderLeather, type WorkOrderLeather } from './leather/api'
 // B-W2b-320: Materials › Substitute… opens Warehouse › Picking's "Use a substitute" (B-W2b-298's API).
 import { useSubstitute } from '../../../warehouse/picking/substitute/use-substitute'
+import { useGiveAll } from '../../../warehouse/stock-now/give-all/use-give-all'
 // B-W2b-424: Close work order (planned against actual, a reason, Undo; Reopen) and the variance at close.
 import { useClose } from '../close/use-close'
 import { useVarianceAtClose } from '../labour/variance/use-variance'
@@ -362,6 +363,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
   const reread = useCoalesced(() => void load(), 700)
   // B-W2b-320: a substitute asked or withdrawn re-reads the work order (its pick list, readiness).
   const substitute = useSubstitute(api, session.permissions, () => reread())
+  const giveAll = useGiveAll(api, workOrderId, session.permissions, reread)
   const live = useLive(
     (change) => {
       if (!liveTouches(change, workOrderId)) return
@@ -562,6 +564,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
     spec: spec.model,
     // B-W2b-320
     substitute: workOrder.status === 'ready' ? { can: substitute.can, status: workOrder.value.status, dialog: substitute.model } : undefined,
+    giveAll: giveAll.model,
     // B-W2b-424
     close: close.model,
     variance: variance.model,
@@ -659,6 +662,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
         spec: spec.actions,
         // B-W2b-320
         substitute: { onOpen: () => value && substitute.open({ workOrderId: value.id, number: value.number }), dialog: substitute.actions },
+        giveAll: giveAll.actions,
         // B-W2b-424
         close: close.actions,
         onRetryVariance: () => {

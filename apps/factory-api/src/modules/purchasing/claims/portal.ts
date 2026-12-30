@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -219,21 +219,20 @@ export interface PortalAnswerBody {
 /** The answer: ONE command of the tenant on the claim, written down as the supplier's person's own act. */
 export async function answerPortalClaim(app: FastifyInstance, request: FastifyRequest, claimId: string, body: PortalAnswerBody, idempotencyKey?: string) {
   const session = readerOf(request)
-  const language = languageOf(session)
   const read = tenant(request, session)
   const seen = await read.withClient((client) => ownClaim(client, session, claimId))
-  if (session.preview) throw new ForbiddenError(language === 'it' ? 'Un’anteprima legge il portale, non risponde per il fornitore.' : 'A preview reads the portal; it never answers for the supplier.')
-  if (!mayAnswer(request, session)) throw new ForbiddenError(language === 'it' ? 'Il vostro accesso legge i reclami e non risponde: chiedete al vostro amministratore il diritto di approvare.' : 'Your access lets you read our claims, not answer them: ask your admin for the right to approve.')
-  const problems = portalAnswerProblems(body, await read.withClient((client) => companyDay(client, seen.companyId, appClock(app).now())), language)
+  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the supplier.', 'Un’anteprima legge il portale, non risponde per il fornitore.')
+  if (!mayAnswer(request, session)) throw new ForbiddenError('Your access lets you read our claims, not answer them: ask your admin for the right to approve.', 'Il vostro accesso legge i reclami e non risponde: chiedete al vostro amministratore il permesso di approvare.')
+  const problems = portalAnswerProblems(body, await read.withClient((client) => companyDay(client, seen.companyId, appClock(app).now())))
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const fileIds = [...new Set(body.fileIds ?? [])]
   const { caller, as } = asPerson(request, { tenantId: session.tenantId, companyId: session.company.id, partyId: session.partyId, userId: session.userId })
   await commandOn(app, caller, { name: 'purchasing.claims.portalAnswer', idempotencyKey, input: { claimId, ...body, fileIds }, record: { type: CLAIM_RECORD, id: seen.id, expectedVersion: body.version } }, async (tools) => {
     const claim = await ownClaim(tools.tx, session, claimId)
-    const held = portalClaimHeld(claim.status as ClaimStatus, language)
-    if (held) throw new DomainError('conflict', held, [{ path: 'refusal/ANSWERED', message: held }])
+    const [held, heldIt] = [portalClaimHeld(claim.status as ClaimStatus, 'en'), portalClaimHeld(claim.status as ClaimStatus, 'it')]
+    if (held && heldIt) throw new DomainError('conflict', held, [{ path: 'refusal/ANSWERED', ...inWords(held, heldIt) }])
     const files = fileIds.length === 0 ? 0 : await tools.tx.storedFile.count({ where: { id: { in: fileIds }, recordType: CLAIM_RECORD, recordId: claim.id, partyId: session.partyId, createdById: null, kind: { not: 'PHOTO' }, status: { in: ['AVAILABLE', 'QUARANTINED'] } } })
-    if (files !== fileIds.length || files > ANSWER_FILES) throw new ValidationError('A file is not one you sent for this claim.', [{ path: 'body/fileIds', message: language === 'it' ? 'Un file non è arrivato: caricatelo di nuovo.' : 'A file did not arrive: send it again.' }])
+    if (files !== fileIds.length || files > ANSWER_FILES) throw new ValidationError('A file is not one you sent for this claim.', [{ path: 'body/fileIds', ...inWords('A file did not arrive: send it again.', 'Un file non è arrivato: caricatelo di nuovo.') }], 'Uno di questi file non l’avete mandato per questo reclamo.')
     const { outcome, remedy } = outcomeOf(body.answer)
     // Something else than we asked for: the credit we expect follows it (none for new goods); the office may agree on another (claims PATCH).
     const before = (await tools.tx.supplierClaim.findUniqueOrThrow({ where: { id: claim.id }, select: { expectedCreditAmount: true } })).expectedCreditAmount

@@ -212,13 +212,14 @@ export type RevisionDayRow = Prisma.StyleRevisionGetPayload<{ select: typeof REV
 export const dayOf = (value: Date | null): BusinessDate | null => (value === null ? null : value.toISOString().slice(0, 10))
 export const asDate = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
 
-export const revisionDaysOf = (row: RevisionDayRow): RevisionDays => ({
+/** `zone`: the clock of the product (its company's), for a version that was released before versions kept their first day. */
+export const revisionDaysOf = (row: RevisionDayRow, zone: string): RevisionDays => ({
   id: row.id,
   revision: row.revision,
   status: row.status,
   effectiveFrom: dayOf(row.effectiveFrom),
   effectiveTo: dayOf(row.effectiveTo),
-  releasedOn: row.releasedAt === null ? null : businessDate(row.releasedAt),
+  releasedOn: row.releasedAt === null ? null : businessDate(row.releasedAt, zone),
 })
 
 // ---- the last net -----------------------------------------------------------------------------------------------------------
@@ -235,7 +236,7 @@ export async function depthGuarded<T>(work: () => Promise<T>): Promise<T> {
     const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
     if ((cause?.originalCode === '23514' || cause?.originalCode === '23001') && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('product: ')) {
       const words = cause.originalMessage.slice('product: '.length)
-      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the routing again.`)
+      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the routing again.`, 'Nel frattempo il ciclo è cambiato: rileggilo.')
     }
     throw error
   }

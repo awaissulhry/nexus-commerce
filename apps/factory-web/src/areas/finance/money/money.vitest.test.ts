@@ -252,4 +252,17 @@ describe('credit notes of what we must pay: asked before the bank’s data is co
     // Without the right to see the sums only the missing yes can be known.
     expect(creditsAsk({ creditNotes: [{ id: 'n', number: 'NC-1', hasYes: true }] })).toBeNull()
   })
+
+  it('an invoice from a file that the tax office contradicts says so on its row, and which one counts', () => {
+    const it = drawn(payScreen, 'tax-office', 'it')
+    expect(it).toContain('Non pagarla: questa viene da un file, e l’Agenzia delle Entrate dice un’altra somma, 48,80')
+    expect(it).toContain('dice un altro conto bancario')
+    expect(it).toContain('Vale quella dell’Agenzia')
+    expect(drawn(payScreen, 'tax-office')).toContain('The one of the tax office counts')
+    expect(drawn(payScreen, 'list', 'it')).not.toContain('Non pagarla')
+    // It is not ticked for a payment, whatever yes it has.
+    const right = ROWS.find((row) => row.state === 'RIGHT')!
+    expect([payable(right), payable({ ...right, taxOffice: { why: 'OTHER_SUM', currency: 'EUR' } })]).toEqual([true, false])
+    expect(refusedKey('TAX_OFFICE_OTHER')).toBe('pay.no.TAX_OFFICE_OTHER')
+  })
 })

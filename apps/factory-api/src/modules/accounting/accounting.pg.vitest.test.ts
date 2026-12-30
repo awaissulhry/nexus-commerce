@@ -521,6 +521,14 @@ describe('the month the VAT of an invoice belongs to (the new year)', () => {
     // Invoiced on 30 October before the goods went: October's, however late they leave.
     expect(await shipped('2026-11-20T09:00:00Z')).toEqual(['2026-10'])
     expect(await shipped(null)).toEqual([])
+    // The same order line on another issued invoice: whose goods left in September nobody can say.
+    const twin = newId()
+    await admin('BEGIN')
+    await admin('SET LOCAL session_replication_role = replica')
+    await admin(`INSERT INTO "Invoice" SELECT r.* FROM "Invoice" i, jsonb_populate_record(NULL::"Invoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', 'T-TWIN', 'issueDate', '2026-09-30')) r WHERE i.id = $1`, [euInvoice.id, twin])
+    await admin(`INSERT INTO "InvoiceLine" SELECT r.* FROM "InvoiceLine" l, jsonb_populate_record(NULL::"InvoiceLine", to_jsonb(l) || jsonb_build_object('id', $3::text, 'invoiceId', $2::text)) r WHERE l."invoiceId" = $1`, [euInvoice.id, twin, newId()])
+    await admin('COMMIT')
+    expect(await shipped('2026-09-30T20:00:00Z')).toEqual([])
     // An issued line never changes: the test alone writes its note, dated the month before.
     const [note] = await admin<{ id: string }>(`SELECT d.id FROM "Ddt" d JOIN "Invoice" i ON i."buyerPartyId" = d."partyId" WHERE i.id = $1 LIMIT 1`, [euInvoice.id])
     await admin('BEGIN')

@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { BrandUrgency } from '@nexus/factory-domain/production-brand/urgency'
 import { ORDER_NOT_FOUND_WORDS } from '@nexus/factory-domain/production-brand/words'
 import { systemCallerOf } from '../../../platform/files/files'
@@ -56,7 +56,7 @@ function twiceProblems(orderIds: readonly string[]): Issue[] {
   const seen = new Set<string>()
   const issues: Issue[] = []
   orderIds.forEach((orderId, index) => {
-    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, message: 'This order is named twice.' })
+    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, ...inWords('This order is named twice.', 'Questo ordine c’è due volte.') })
     seen.add(orderId)
   })
   return issues
@@ -65,7 +65,7 @@ function twiceProblems(orderIds: readonly string[]): Issue[] {
 /** The writer: a portal person of the customer (an office preview reads only). */
 function writer(app: FastifyInstance, request: FastifyRequest): PortalReader {
   const reader = portalReader(app, request)
-  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   return reader
 }
 
@@ -94,12 +94,12 @@ export interface MarkResult extends UrgencyResult {
 /** POST /portal/production/urgency */
 export async function markUrgency(app: FastifyInstance, request: FastifyRequest, body: MarkBody, idempotencyKey: string | undefined) {
   const twice = twiceProblems(body.orderIds)
-  if (twice.length > 0) throw new ValidationError('Name each order once.', twice)
+  if (twice.length > 0) throw new ValidationError('Name each order once.', twice, 'Ogni ordine una volta sola.')
   const reader = writer(app, request)
   // B-PR-46a: the partner read of many orders (./access.ts partnerOrders).
   const { orders, notFound } = await partnerOrders(request, reader, body.orderIds)
   // A foreign id is neither acted on nor named: only counted; none of its own → the words of an unknown order.
-  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en)
+  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en, ORDER_NOT_FOUND_WORDS.it)
   const scope = scopeOf(reader)
   const system = systemCallerOf(request)(reader.session.tenantId)
   // B-PR-46a: a mark of which nothing changes at once but some orders become "Urgent – asked" writes nothing (OnlyAsked).
@@ -134,9 +134,9 @@ export async function markUrgency(app: FastifyInstance, request: FastifyRequest,
     const issues: Issue[] = results.flatMap((result) => {
       const index = orders.find((order) => order.orderId === result.orderId)?.index ?? 0
       const code = asks?.results.get(result.orderId)?.code ?? result.outcome
-      return result.words ? [{ path: `body/orderIds/${index}/${code}`, message: result.words.en }] : []
+      return result.words ? [{ path: `body/orderIds/${index}/${code}`, ...inWords(result.words.en, result.words.it) }] : []
     })
-    throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : NONE_ASKED_WORDS.en, issues)
+    throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : NONE_ASKED_WORDS.en, issues, issues.length === 1 ? issues[0]!.words : NONE_ASKED_WORDS)
   }
   // ── end B-PR-46a
   // End-check fix: the contract's arrays are mutable; the command's view is readonly (a copy, same rows).
@@ -146,13 +146,13 @@ export async function markUrgency(app: FastifyInstance, request: FastifyRequest,
 /** PUT /portal/production/urgent-order */
 export async function orderUrgent(app: FastifyInstance, request: FastifyRequest, body: UrgentOrderBody, idempotencyKey: string | undefined) {
   const twice = twiceProblems(body.orderIds)
-  if (twice.length > 0) throw new ValidationError('Name each order once.', twice)
+  if (twice.length > 0) throw new ValidationError('Name each order once.', twice, 'Ogni ordine una volta sola.')
   const reader = writer(app, request)
   const orders = await ownOrders(request, reader, body.orderIds)
   const own = new Set(orders.map((order) => order.orderId))
   // Another customer's id (or none) at its place: "Order not found.", never named.
-  const foreign: Issue[] = body.orderIds.flatMap((orderId, index) => (own.has(orderId) ? [] : [{ path: `body/orderIds/${index}`, message: ORDER_NOT_FOUND_WORDS.en }]))
-  if (foreign.length > 0) throw new DomainError('conflict', ORDER_NOT_FOUND_WORDS.en, foreign)
+  const foreign: Issue[] = body.orderIds.flatMap((orderId, index) => (own.has(orderId) ? [] : [{ path: `body/orderIds/${index}`, ...inWords(ORDER_NOT_FOUND_WORDS.en, ORDER_NOT_FOUND_WORDS.it) }]))
+  if (foreign.length > 0) throw new DomainError('conflict', ORDER_NOT_FOUND_WORDS.en, foreign, ORDER_NOT_FOUND_WORDS)
   const scope = scopeOf(reader)
   const asOf = body.asOf ? new Date(body.asOf) : null
   const system = systemCallerOf(request)(reader.session.tenantId)

@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { ApprovalKind, ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTools, CommandTx } from '../../core/command'
@@ -79,14 +79,14 @@ export async function readOfficeRow(client: Client, id: string): Promise<OfficeR
 }
 
 /** A request nobody has, and one beyond the reader's customers: the same words, at every door. */
-export const REQUEST_GONE = 'Approval request not found.'
+export const REQUEST_GONE = saidAlways('Approval request not found.', 'La richiesta non si trova.')
 
 /** The request locked for the command (FOR UPDATE: the partner role may, it updates the row), at the version the page read. */
 export async function lockRequest(tx: CommandTx, id: string, version?: number): Promise<PartnerRow> {
   await tx.$queryRaw`SELECT 1 FROM "ApprovalRequest" WHERE "id" = ${id}::uuid FOR UPDATE`
   const row = await readPartner(tx, id)
   if (!row) throw new NotFoundError(REQUEST_GONE)
-  if (version !== undefined && row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`)
+  if (version !== undefined && row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
   return row
 }
 

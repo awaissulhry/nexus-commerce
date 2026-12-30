@@ -16,7 +16,7 @@ import { cellOf } from '../../shared/view/cells'
 import { BulkButton, heldText, ListKeysHelp, StepUp, useRoleWords } from '../../shared/view/parts'
 import type { StepUpModel } from '../../shared/model'
 import type { Drill, FingerprintAnswer, SecurityFacts, StatusLine, TwoFactorList, TwoFactorRole } from '../api'
-import { bulkHeld, drillWords, grouped, isOwnServer, matchedOf, overallOf, rowHeld, STATUS_LINKS, STATUS_TONE, statusWords, withoutTwoFactor, type Read, type SecurityViewModel } from '../model'
+import { bulkHeld, drillWords, grouped, isOwnServer, matchedOf, overallOf, rowHeld, STATUS_LINKS, STATUS_TONE, sizeWords, statusWords, withoutTwoFactor, type Read, type SecurityViewModel } from '../model'
 import { DayTimeField, DrillDialog, TwoFactorDialog, type DrillActions, type TwoFactorActions } from './SecurityDialogs'
 import { SecurityDepth, type SecurityDepthActions } from '../sessions/view/SecurityDepth'
 import { PriceHoldersCard } from './PriceHoldersCard' // F-CP-145
@@ -169,7 +169,7 @@ function StatusCard({ facts, prefix, onRetry }: { facts: Read<SecurityFacts>; pr
           <ul className="fw-sec-lines">
             {facts.value.status.map((line: StatusLine) => {
               const Icon = STATE_ICON[line.state]
-              const words = statusWords(line, facts.value.backups.drill, isOwnServer(facts.value))
+              const words = statusWords(line, facts.value.backups.drill, isOwnServer(facts.value), facts.value.backups.last, facts.value.update)
               const link = STATUS_LINKS[line.part]
               return (
                 <li key={line.part} className={`fw-sec-line is-${line.state}`}>
@@ -182,7 +182,7 @@ function StatusCard({ facts, prefix, onRetry }: { facts: Read<SecurityFacts>; pr
                       <Pill tone={STATUS_TONE[line.state]}>{t(`sec.state.${line.state}`)}</Pill>
                     </span>
                     <span className="fw-sec-line-detail">
-                      {t(words.key, line.part === 'drill' && facts.value.backups.drill.lastOn ? { ...words.params, day: formatDate(facts.value.backups.drill.lastOn, { locale, timeZone: 'UTC' }) } : words.params)}
+                      {t(words.key, line.part === 'drill' && facts.value.backups.drill.lastOn ? { ...words.params, day: formatDate(facts.value.backups.drill.lastOn, { locale, timeZone: 'UTC' }) } : words.at ? { ...words.params, at: formatDateTime(words.at, { locale }) } : words.params)}
                     </span>
                   </span>
                   {link && (
@@ -439,6 +439,8 @@ function BackupsCard({ model, actions }: { model: SecurityViewModel; actions?: S
   // gh-b-6 (B15): no database provider on an own server — the copies are the machine's own, which this page cannot see.
   const own = model.facts.state === 'ok' && isOwnServer(model.facts.value)
   const last: Drill | undefined = value?.drills[0]
+  const copy = value?.last
+  const time = (iso: string) => formatDateTime(iso, { locale })
   const drill = value?.drill
   const words = drill ? drillWords(drill) : null
   return (
@@ -465,10 +467,14 @@ function BackupsCard({ model, actions }: { model: SecurityViewModel; actions?: S
               columns={2}
               items={[
                 own
-                  ? { label: t('sec.backups.own.copies'), value: t('sec.backups.own.copiesValue'), hint: t('sec.backups.own.copiesHint') }
+                  ? { label: t('sec.backups.own.copies'), value: !copy ? t('sec.backups.own.copiesValue') : copy.finishedAt ? [time(copy.finishedAt), copy.bytes === null ? null : sizeWords(copy.bytes, locale)].filter(Boolean).join(' · ') : t('sec.backups.own.never'), hint: t(copy ? 'sec.backups.own.lastHint' : 'sec.backups.own.copiesHint') }
                   : { label: t('sec.backups.recovery'), value: t('sec.backups.recoveryValue'), hint: t('sec.backups.recoveryHint') },
                 own
-                  ? { label: t('sec.backups.own.away'), value: t('sec.backups.own.awayValue'), hint: t('sec.backups.own.awayHint') }
+                  ? {
+                      label: t('sec.backups.own.away'),
+                      value: !copy ? t('sec.backups.own.copiesValue') : copy.copies === 0 ? t('sec.backups.own.awayNone') : t(copy.copiedAt ? 'sec.backups.own.awayOut' : 'sec.backups.own.awayNever', { done: copy.copiesDone, all: copy.copies, ...(copy.copiedAt ? { at: time(copy.copiedAt) } : {}) }),
+                      hint: t('sec.backups.own.awayHint'),
+                    }
                   : { label: t('sec.backups.secondCopy'), value: t('sec.backups.secondCopyValue'), hint: t('sec.backups.secondCopyHint') },
                 { label: t('sec.backups.files'), value: t('sec.backups.filesValue'), hint: t(own ? 'sec.backups.own.filesHint' : 'sec.backups.filesHint') },
                 {

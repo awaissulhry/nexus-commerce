@@ -18,7 +18,7 @@ describe('the machines import (B-W2b-25)', () => {
     expect(machinesImporter.key).toBe(MACHINE_IMPORTER_KEY)
     expect(keyOf(machinesImporter, { assetNumber: 'SEW-L1-01' })).toBe('["SEW-L1-01"]')
     expect(grainsOf(machinesImporter, Object.keys(machinesImporter.columns))).toEqual(['cost'])
-    expect(machinesImporter.validateRow({ assetNumber: 'SEW L1' })).toEqual([{ column: 'assetNumber', message: expect.stringContaining('QR tag') }])
+    expect(machinesImporter.validateRow({ assetNumber: 'SEW L1' })).toEqual([{ column: 'assetNumber', message: expect.stringContaining('QR tag'), words: { en: 'An asset number is 1 to 40 letters, digits, dots, slashes, hyphens and underscores (it is printed on the QR tag).', it: 'Il numero di una macchina ha da 1 a 40 lettere, cifre, punti, barre, trattini e trattini bassi (si stampa sul cartellino QR).' } }])
   })
 
   it('registers a new machine at a site with its class, and refuses one without either', () => {
@@ -27,8 +27,8 @@ describe('the machines import (B-W2b-25)', () => {
     expect(plan({ assetNumber: 'CUT-02', make: 'X' })).toEqual({
       action: 'ERROR',
       errors: [
-        { column: 'site', message: 'Site is needed for a new machine.' },
-        { column: 'machineClass', message: 'Class is needed for a new machine.' },
+        { column: 'site', message: 'Site is needed for a new machine.', words: { en: 'Site is needed for a new machine.', it: 'Per una macchina nuova questa cella serve.' } },
+        { column: 'machineClass', message: 'Class is needed for a new machine.', words: { en: 'Class is needed for a new machine.', it: 'Per una macchina nuova questa cella serve.' } },
       ],
     })
   })
@@ -36,7 +36,7 @@ describe('the machines import (B-W2b-25)', () => {
   it('changes only what differs (the cost by value), never the site', () => {
     expect(plan({ assetNumber: 'SEW-L1-01', site: 'A1', year: 2019, purchaseCost: '1250.50' }, machine())).toEqual({ action: 'UNCHANGED' })
     expect(plan({ assetNumber: 'SEW-L1-01', station: 'SEW-02', note: 'Moved' }, machine())).toEqual({ action: 'UPDATE', before: { station: 'SEW-01', note: null }, after: { station: 'SEW-02', note: 'Moved' } })
-    expect(plan({ assetNumber: 'SEW-L1-01', site: 'B1' }, machine())).toEqual({ action: 'ERROR', errors: [{ column: 'site', message: expect.stringContaining('never moves to another site') }] })
+    expect(plan({ assetNumber: 'SEW-L1-01', site: 'B1' }, machine())).toEqual({ action: 'ERROR', errors: [{ column: 'site', message: expect.stringContaining('never moves to another site'), words: { en: "This machine stands at A1: a machine never moves to another site (register the other site's machine with its own tag).", it: 'Questa macchina è in A1: una macchina non cambia sede (registra quella dell’altra sede con un cartellino suo).' } }] })
   })
 
   it("refuses another company's machine, and anything but a note on a retired one", () => {

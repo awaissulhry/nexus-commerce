@@ -53,6 +53,7 @@
     "title": "This page is not part of your access",
     "ask": "Ask {names} for access.",
     "askAdmin": "Ask your admin for access.",
+    "askUs": "Your company does not have this page. If you need it, write to us in the chat.",
     "home": "Go to Home"
   },
   "band": {
@@ -232,8 +233,8 @@
     "answerBy": "We answer by {date}.",
     "investigation": "Investigation steps",
     "investigationQuality": "The investigation and our letter are for your quality contact.",
-    "eightD": "8D report",
-    "capa": "Corrective action",
+    "eightD": "Eight steps, one after the other.",
+    "capa": "Three steps, one after the other.",
     "investigationSteps": "Investigation of {number}",
     "investigationNone": "We have not opened an investigation report for this complaint.",
     "answeredEmail": "We answered by e-mail on {date}.",
@@ -243,7 +244,7 @@
     "documentsNone": "No letter or report shared yet.",
     "letter": "Our answer letter",
     "letterV": "Our answer letter (version {version})",
-    "eightDReport": "8D report",
+    "eightDReport": "Our report",
     "replacementOpen": "Open the order"
   },
   "grade": {

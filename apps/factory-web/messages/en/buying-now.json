@@ -199,6 +199,23 @@
       "rea": "the company register number (REA)",
       "shareCapital": "the share capital",
       "currency": "the currency"
+    },
+    "noSites": {
+      "title": "No plant to order for",
+      "body": "This company has no plant that you may see.",
+      "yet": "Your factory has no address yet",
+      "yetBody": "Goods come to a plant. Add the first one, then order.",
+      "add": "Add your factory’s address…"
+    },
+    "making_one": "Your garments are due on {day}; making them takes {count} working day.",
+    "making_other": "Your garments are due on {day}; making them takes {count} working days.",
+    "potential": {
+      "title": "{supplier} is still a potential supplier",
+      "once": "Every order asks why until somebody approves it. Once is enough.",
+      "asks": "The order will ask why. Who may approve suppliers does it on the supplier’s page.",
+      "approve": "Approve as supplier",
+      "done": "{supplier} is approved. You can change it on the supplier’s page.",
+      "failed": "It could not be approved. Try again, or open the supplier’s page."
     }
   },
   "how": {
@@ -471,9 +488,9 @@
     "problem": {
       "lost": "It did not go: no connection. Try again.",
       "forbidden": "You may not write this price. Ask a colleague who sends orders.",
+      "why": "{why}",
       "noApprover": "A rule wants a second person to say yes, and it names only you. Ask somebody else to write it.",
-      "letterhead": "Your company’s own data is not complete: open Settings › Company.",
-      "supplier": "This supplier cannot get an order: open the supplier first.",
+      "letterhead": "Your company’s own data is not complete: write it under Admin › Companies & sites.",
       "changed": "Somebody changed it just now. Close this and open it again.",
       "other": "It did not go. Try again.",
       "claim": "That claim waits for no goods like these any more. Close this and open it again."

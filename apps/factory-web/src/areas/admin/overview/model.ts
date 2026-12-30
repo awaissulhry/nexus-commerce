@@ -17,7 +17,7 @@ import type { PhonesLine } from '../../production/calls/phones/model'
 import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
 
 /**
- * Admin › Settings, "Get the factory ready": first the short road to the first printed basket in five steps (`road`), then two short lists,
+ * Admin › Settings, "Get the factory ready": first the short road to the first printed basket in six steps (`road`), then two short lists,
  * for the orders and for the floor, and what the person put on Later. Each point's state is a fact read from the API, not a tick box; this file turns the reads into the points
  * (pure: the tests hold every state). What each point reads:
  *
@@ -76,7 +76,7 @@ export interface OverviewFacts {
       shareCapital: string | null
       currency: string
       invoicing: { ready: boolean; issues: readonly unknown[] }
-      sites: ReadonlyArray<{ id: string; name: string; kind: string; status: string }>
+      sites: ReadonlyArray<{ id: string; companyId: string; name: string; kind: string; status: string; address: object | null }>
     }>
   >
   setup: Read<SetupAnswer>
@@ -109,8 +109,11 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   later: null,
 }
 
-/** The short road to the first printed basket, in its order; the site and the product are points of the lists too. */
-export const ROAD_IDS = ['site', 'fill', 'product', 'firstOrder', 'print'] as const
+/**
+ * The short road to the first printed basket, in its order; the site, the product and the company are points of the lists too. `company`: what its papers need
+ * (VAT number, register), before the first order: without it nothing can be bought and no paper made. With no company yet it comes first and adds one.
+ */
+export const ROAD_IDS = ['site', 'fill', 'product', 'company', 'firstOrder', 'print'] as const
 export const POINT_IDS = ['fill', 'firstOrder', 'print', 'company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'phones', 'shiftEnds', 'emergency', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
 export type PointId = (typeof POINT_IDS)[number]
 export const ITALY_POINTS: readonly PointId[] = ['tax', 'einvoice']
@@ -153,7 +156,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
 
 /** `off`: a switch that may stay off; it is no point to do and is not counted. */
 export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking' | 'off'
-export type PointAction = 'choose' | 'station' | 'connect' | 'add' | 'open' | 'setUp' | 'look' | 'fill' | 'certificate' | 'answer' | 'newOrder' | 'draft' | 'confirm' | 'print'
+export type PointAction = 'address' | 'choose' | 'station' | 'connect' | 'add' | 'open' | 'write' | 'setUp' | 'look' | 'fill' | 'certificate' | 'answer' | 'newOrder' | 'draft' | 'confirm' | 'print'
 /** A press that leads to one more thing of the same point: it is there, and not done by itself. */
 export const ONE_MORE: readonly PointAction[] = ['look', 'certificate', 'answer', 'confirm']
 
@@ -170,7 +173,7 @@ export interface Point {
   readonly detail: { readonly key: string; readonly params?: Readonly<Record<string, string | number>>; readonly problem?: string; /** Language codes, drawn as `{languages}` by their names. */ readonly languages?: readonly string[]; /** What is missing, each word (`field.<key>`) a link to its own field. */ readonly fields?: readonly { readonly key: PaperField; readonly href?: string }[] }
   /** The button of an open point that a page does. */
   readonly action?: { readonly label: PointAction; readonly href: string }
-  /** The other way on from here, where there is one: the order can be taken before the certificate is there, only the print waits. */
+  /** The other way on from here, where there is one: the order can be taken before the certificate or the company's numbers are there. */
   readonly instead?: { readonly id: PointId; readonly href: string }
   /** One press here does it: customers of this company can ask for a package from now on. */
   readonly switchOn?: PackagesOf
@@ -183,8 +186,10 @@ export interface Point {
 }
 
 export interface ReadyLists {
-  /** The five steps to the first printed basket; all done once it is printed, empty for who may not see the orders. */
+  /** The six steps to the first printed basket; all done once it is printed, empty for who may not see the orders. */
   readonly road: readonly Point[]
+  /** Fewer than two people work on the floor yet: the road says that one person alone cannot finish a garment, and where to add somebody. */
+  readonly needsTwo?: { readonly href?: string } | undefined
   readonly order: readonly Point[]
   readonly floor: readonly Point[]
   /** What the person put on Later: not counted, and nothing asks for it. */
@@ -298,7 +303,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
         const href = admin(`/companies/${bare.entry.id}?tab=legal&field=${field}`, '/companies/[companyId]')
         return { key, ...(href ? { href } : {}) }
       })
-      return point('company', { state: 'open', detail: { key: 'detail.company.missing', params: { name: nameOf(bare.entry) }, fields }, ...act('open', fields[0]!.href) }, admin('/companies'))
+      return point('company', { state: 'open', detail: { key: 'detail.company.missing', params: { name: nameOf(bare.entry) }, fields }, ...act('write', fields[0]!.href) }, admin('/companies'))
     }
     return point('company', said('done', 'detail.company.done', { names: namesOf(active.map(nameOf)) }), admin('/companies'))
   }
@@ -311,6 +316,9 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const sites = active.flatMap(sitesOf)
     if (without) return point('site', { ...said('open', 'detail.site.none', { name: nameOf(without) }), ...act('add', admin(`/companies?new=site&company=${without.id}`, '/companies')) }, admin('/companies'))
     if (!sites.some((each) => each.kind === 'PLANT')) return point('site', { ...said('open', 'detail.site.noPlant'), ...act('add', admin(`/companies?new=site&company=${active[0]!.id}`, '/companies')) }, admin('/companies'))
+    // An order to a supplier prints where the goods go, and stops without it.
+    const bare = sites.find((each) => each.kind !== 'OFFICE' && each.address === null)
+    if (bare) return point('site', { ...said('open', 'detail.site.noAddress', { name: bare.name }), ...act('address', admin(`/companies/${bare.companyId}/sites/${bare.id}?show=address`, '/companies/[companyId]/sites/[siteId]')) }, admin('/companies'))
     return point('site', said('done', 'detail.site.done', { names: namesOf(sites.map((each) => each.name)) }), admin('/companies'))
   }
 
@@ -389,7 +397,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     }
     if (part.count > 0) return point('product', said('done', 'detail.product.done', { count: part.count }), door)
     if (!part.may) return point('product', said('open', 'detail.product.notMine'), door)
-    return point('product', { ...said('open', 'detail.product.none'), ...act('add', link('/products/styles')) }, door)
+    return point('product', { ...said('open', 'detail.product.none'), ...act('add', link('/products/styles?new=1')) }, door)
   }
 
   const price = (): Point => {
@@ -665,11 +673,19 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   }
   const first = setup.state === 'ok' ? setup.value.firstBasket : null
   // A factory with a printed basket is past the road, whatever changed since: nothing of it is asked again.
-  const steps = first === null ? [] : [active.length === 0 ? company() : site(), fill(), product(), firstOrder(first), print(first)].map((each) => (first.printed ? { ...each, state: 'done' as const } : each))
+  const steps = first === null ? [] : [active.length === 0 ? company() : site(), fill(), product(), ...(active.length === 0 ? [] : [company()]), firstOrder(first), print(first)].map((each) => (first.printed ? { ...each, state: 'done' as const } : each))
   // A step this person may not read is no step of theirs; one that could not be read leaves the points where they are, with their Try again.
   const orderNow = steps.find((each) => each.id === 'firstOrder' && each.state === 'open')?.action
   const waitsForPaper = (each: Point) => each.id === 'product' && each.action?.label === 'certificate' && orderNow !== undefined
-  const road = steps.some((each) => each.state === 'failed' || each.state === 'checking') ? [] : steps.filter((each) => each.state !== 'unknown').map((each) => (waitsForPaper(each) ? { ...each, detail: { ...each.detail, key: 'detail.product.certificateOrder' }, instead: { id: 'firstOrder' as const, href: orderNow!.href } } : each))
+  // The register's number is on a paper somebody has to look for: neither the order nor the cards of the basket wait for it.
+  const printNow = steps.find((each) => each.id === 'print' && each.state === 'open')?.action
+  const beside = orderNow ? { id: 'firstOrder' as const, href: orderNow.href } : printNow ? { id: 'print' as const, href: printNow.href } : undefined
+  const waitsForNumbers = (each: Point) => each.id === 'company' && each.action?.label === 'write' && beside !== undefined
+  const road = steps.some((each) => each.state === 'failed' || each.state === 'checking') ? [] : steps.filter((each) => each.state !== 'unknown').map((each) => (waitsForPaper(each) ? { ...each, detail: { ...each.detail, key: 'detail.product.certificateOrder' }, instead: { id: 'firstOrder' as const, href: orderNow!.href } } : waitsForNumbers(each) ? { ...each, instead: beside! } : each))
+  const hands = facts.workers.state === 'ok' ? facts.workers.value.filter((entry) => entry.status === 'ACTIVE').length : 0
+  const more = admin('/users?audience=floor&new=worker')
+  // Said only by who can see how many there are: with ten people at work it would look like something that is missing.
+  const needsTwo = first !== null && !first.printed && facts.workers.state === 'ok' && hands < 2 ? { ...(more ? { href: more } : {}) } : undefined
   const onRoad = new Set<PointId>(first?.printed ? [] : road.map((each) => each.id))
 
   const order = [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()]
@@ -680,7 +696,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   const mine = (each: Point) => each.later !== true && !onRoad.has(each.id)
   const here = (each: Point) => mine(each) && !aside(each)
   const all = [...order, ...floor]
-  return { road, order: order.filter(here), floor: floor.filter(here), aside: all.filter((each) => mine(each) && aside(each)), later: all.filter((each) => each.later === true) }
+  return { road, ...(needsTwo ? { needsTwo } : {}), order: order.filter(here), floor: floor.filter(here), aside: all.filter((each) => mine(each) && aside(each)), later: all.filter((each) => each.later === true) }
 }
 
 /** "2 of 12 done": of what the people of the office can do. */

@@ -33,7 +33,7 @@ import {
 } from './model'
 import { HistoryList, ownTake, whyHeld } from './view/AmountsWindow'
 import { ReturnsCards } from './view/ReturnsCards'
-import { AmountValue, CaseCell, SameValue, ValueCell, actColumnOf, caseNameOf, cellSaysOf, columnChangesOf, columnChoicesOf, mayType, preferencesOf, rowItemsOf, cellSays, draftOf, draftWords, reasonSays, typedOf, wishWordsOf, type CellContext, type RowHands } from './view/ReturnsGridCells'
+import { AmountValue, CaseCell, SameValue, ValueCell, actColumnOf, caseNameOf, cellSaysOf, columnChangesOf, columnChoicesOf, mayType, preferencesOf, rowItemsOf, cellSays, draftOf, draftSeen, draftWords, reasonSays, typedOf, wishWordsOf, type CellContext, type RowHands } from './view/ReturnsGridCells'
 import { ReturnsGridView, TakenOutList, momentWords, portalRoomOf, roomOf, type ReturnsGridViewProps } from './view/ReturnsGridView'
 import { returnsWordsFor } from './words'
 
@@ -264,6 +264,17 @@ describe('s4 N28 — typing in a cell', () => {
     expect(typedOf('amount', line, '440', [], { ...say, door: 'office' })).toEqual({ kind: 'none' }) // the office's own amount is the factory's
     expect(typedOf('amount', line, '', [], say)).toEqual({ kind: 'amount', amount: null })
     expect(typedOf('amount', line, 'x', [], say)).toEqual({ kind: 'refused', words: 'Type a number, or a sum like =40+15.' })
+  })
+
+  it('an amount opens with the mark of who types it, and is read back as the same amount', () => {
+    const paid = row(PORTAL_READ, 'l1').line
+    expect([draftOf('amount', paid, 'portal'), draftSeen('amount', paid, 'portal', 'en'), draftSeen('amount', paid, 'portal', 'it')]).toEqual(['480.00', '480.00', '480,00'])
+    for (const kind of ['words', 'pieces', 'reason', 'wish', 'amount'] as const) expect(typedOf(kind, paid, draftSeen(kind, paid, 'portal', 'it'), REASONS, { ...say, locale: 'it' }), kind).toEqual({ kind: 'none' })
+    expect(draftSeen('words', { ...paid, item: { ...paid.item, description: 'Zip 5.5' } }, 'portal', 'it')).toBe('Zip 5.5')
+    // The phone's window compares the plain words: opened and saved untouched it says nothing of a change, whatever the language.
+    const cards = readFileSync(new URL('./view/ReturnsCards.tsx', import.meta.url), 'utf8')
+    expect(cards).toContain("kind === 'amount' ? typedPlain(value) : value)")
+    expect(readFileSync(new URL('./view/ReturnsGridView.tsx', import.meta.url), 'utf8')).toContain('return draftSeen(kind, row.line, door, locale)')
   })
 
   it('what somebody else wrote in a cell while it is typed in is said in words, never written over unseen; a late "no" opens no cell under the hand', () => {

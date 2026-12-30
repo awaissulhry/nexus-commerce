@@ -28,7 +28,8 @@
     "title": "One price for a product in a material, for each quantity step.",
     "body": {
       "office": "An order line takes the price of its quantity by itself. You can still type another price on one line.",
-      "portal": "Your order takes the price of its quantity by itself. Ask for a price here: for a new product, for a bigger quantity, or a better price."
+      "portal": "Your order takes the price of its quantity by itself. Ask for a price here: for a new product, for a bigger quantity, or a better price.",
+      "reads": "Your order takes the price of its quantity by itself."
     },
     "prices": {
       "office": "Prices by customer",
@@ -61,7 +62,9 @@
       "office_one": "{count} waits for the customer’s yes",
       "office_other": "{count} wait for the customer’s yes",
       "portal_one": "{count} new — your yes?",
-      "portal_other": "{count} new — your yes?"
+      "portal_other": "{count} new — your yes?",
+      "reads_one": "{count} new — waits for the yes of a colleague",
+      "reads_other": "{count} new — wait for the yes of a colleague"
     },
     "asks": {
       "office_one": "{count} asked — your answer?",
@@ -140,7 +143,8 @@
     "steps_other": "{count} quantity steps",
     "lock": {
       "office": "You type the prices and the steps. A new price waits for the customer’s yes. Confirmed orders keep their price.",
-      "portal": "You ask; the factory answers. You say yes to a new price. You cannot change a factory price."
+      "portal": "You ask; the factory answers. You say yes to a new price. You cannot change a factory price.",
+      "reads": "You read the prices here. A colleague who may order asks for a price and says yes to a new one."
     }
   },
   "keys": {

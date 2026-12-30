@@ -41,12 +41,23 @@ export interface SendOverrideFacts {
   readonly supplierArchived: boolean
   /** "Mark as sent (outside the app)". */
   readonly outside: boolean
+  /**
+   * The goods are here already and the order is written for them afterwards (price-after): nothing is delivered any more, so no address is
+   * asked. A supplier nobody has looked at yet (a prospect) stops nothing: its goods are in the house and are owed. One that somebody
+   * blocked or holds is still passed only by who may.
+   */
+  readonly here?: boolean
+  /** The supplier is a prospect: nobody decided anything about it yet. */
+  readonly prospect?: boolean
 }
 
+/** What only an order for goods that still come needs. */
+export const DELIVERY_CHECKS: readonly SendCheckCode[] = Object.freeze(['NO_DELIVERY_ADDRESS'])
+
 /** May this person pass this stop with a reason? */
-export function overridableSendCheck(check: Pick<SendCheck, 'code' | 'severity'>, facts: Pick<SendOverrideFacts, 'supplierOverride' | 'supplierArchived'>): boolean {
+export function overridableSendCheck(check: Pick<SendCheck, 'code' | 'severity'>, facts: Pick<SendOverrideFacts, 'supplierOverride' | 'supplierArchived' | 'here' | 'prospect'>): boolean {
   if (check.severity !== 'BLOCKS' || !SEND_OVERRIDABLE.includes(check.code)) return false
-  if (check.code === 'SUPPLIER_NOT_ACTIVE') return facts.supplierOverride && !facts.supplierArchived
+  if (check.code === 'SUPPLIER_NOT_ACTIVE') return !facts.supplierArchived && (facts.supplierOverride || (facts.here === true && facts.prospect === true))
   return true
 }
 
@@ -61,12 +72,12 @@ export interface SendOverrides {
 
 /** The send's checks sorted for the override kit (see the module comment). */
 export function sendOverrides(checks: readonly SendCheck[], facts: SendOverrideFacts): SendOverrides {
-  const kept = facts.outside ? checks.filter((check) => !MAIL_CHECKS.includes(check.code)) : checks
+  const kept = checks.filter((check) => !(facts.outside && MAIL_CHECKS.includes(check.code)) && !(facts.here && DELIVERY_CHECKS.includes(check.code)))
   const marked = kept.map((check): SendCheck => (check.severity === 'BLOCKS' ? { ...check, overridable: overridableSendCheck(check, facts) } : check))
   const stops = new Map<string, CheckResult>()
   for (const check of marked) {
     if (!check.overridable) continue
-    const stop: CheckResult = { code: check.code, ...inBoth(check.message, check.it ?? check.message), overridable: true }
+    const stop: CheckResult = { code: check.code, ...inBoth(check.message, check.words?.it ?? check.message), overridable: true }
     const seen = stops.get(check.code)
     stops.set(check.code, seen ? joinedCheck(seen, stop) : stop)
   }

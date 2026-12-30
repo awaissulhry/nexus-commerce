@@ -1,5 +1,5 @@
 import type { Component, LacksOnMaterial } from '../../compliance/textile-rules/composition'
-import type { Issue } from '../../core/errors'
+import { type Issue, bothOf, said } from '../../core/errors'
 import { MAX_LABEL_COPIES } from '../../labels/zpl'
 import { formatScanId } from '../../numbering/scan-id'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
@@ -136,6 +136,10 @@ export interface LabelRefusal {
 const refusal = (code: LabelRefusalCode, message: string, fix: string, cellId: string | null = null): LabelRefusal => ({ code, message, fix, cellId })
 const garments = (count: number): string => `${count} garment${count === 1 ? '' : 's'}`
 const labels = (count: number): string => `${count} label${count === 1 ? '' : 's'}`
+const capi = (count: number): string => (count === 1 ? '1 capo' : `${count} capi`)
+const etichette = (count: number): string => (count === 1 ? '1 etichetta' : `${count} etichette`)
+const itOf = (problem: Issue): string => problem.words?.it ?? bothOf(problem.message)?.it ?? problem.message
+const STATE_IT: Readonly<Record<WorkOrderStatus, string>> = { DRAFT: 'in bozza', RELEASED: 'rilasciato', IN_PROGRESS: 'in lavorazione', COMPLETED: 'completato', CLOSED: 'chiuso', CANCELLED: 'annullato', ON_HOLD: 'fermo' }
 const stateWords = (status: WorkOrderStatus): string => status.toLowerCase().replace(/_/g, ' ')
 
 // ---- the work order and its cells ---------------------------------------------------------------------------------------------
@@ -184,21 +188,21 @@ export function workOrderRefusal(workOrder: LabelWorkOrder, owed = false): Label
   if (!(owed ? REPRINT_STATUSES : LABEL_STATUSES).includes(workOrder.status)) {
     return refusal(
       'WORK_ORDER_NOT_OPEN',
-      `Work order ${workOrder.number} is ${stateWords(workOrder.status)}: garment labels are printed while it is released, in progress or completed.`,
-      'Check that this is the right work order; the office can tell you where its garments are.',
+      said(`Work order ${workOrder.number} is ${stateWords(workOrder.status)}: garment labels are printed while it is released, in progress or completed.`, `L’ordine di lavoro ${workOrder.number} è ${STATE_IT[workOrder.status]}: le etichette dei capi si stampano quando è rilasciato, in lavorazione o completato.`),
+      said('Check that this is the right work order; the office can tell you where its garments are.', 'Controlla che sia l’ordine giusto; l’ufficio sa dirti dove sono i suoi capi.'),
     )
   }
   if (workOrder.labelTemplateId === null) {
-    return refusal('NO_LABEL_TEMPLATE', `Work order ${workOrder.number} was released without a garment label: no label can print for it.`, 'Tell the office: the work order needs its label before any garment is labelled.')
+    return refusal('NO_LABEL_TEMPLATE', said(`Work order ${workOrder.number} was released without a garment label: no label can print for it.`, `L’ordine di lavoro ${workOrder.number} è stato rilasciato senza un’etichetta per i capi: non si può stampare nessuna etichetta.`), said('Tell the office: the work order needs its label before any garment is labelled.', 'Avvisa l’ufficio: l’ordine ha bisogno della sua etichetta prima di etichettare i capi.'))
   }
   if (workOrder.batchNumber === null) {
-    return refusal('NO_BATCH_NUMBER', `Work order ${workOrder.number} has no batch number: a PPE label always carries one (Reg. (EU) 2016/425 art. 8(5)).`, 'Tell the office: the batch number is given when the work order is released.')
+    return refusal('NO_BATCH_NUMBER', said(`Work order ${workOrder.number} has no batch number: a PPE label always carries one (Reg. (EU) 2016/425 art. 8(5)).`, `L’ordine di lavoro ${workOrder.number} non ha un numero di lotto: l’etichetta di un DPI lo porta sempre (Reg. (EU) 2016/425 art. 8(5)).`), said('Tell the office: the batch number is given when the work order is released.', 'Avvisa l’ufficio: il numero di lotto si dà quando l’ordine è rilasciato.'))
   }
   if (workOrder.finalOperation === null) {
     return refusal(
       'NO_FINAL_OPERATION',
-      `Work order ${workOrder.number} has no scanned operation, so no garment is counted finished: labels follow the final operation's report.`,
-      'Tell the office: the work order needs a scanned final operation in its routing.',
+      said(`Work order ${workOrder.number} has no scanned operation, so no garment is counted finished: labels follow the final operation's report.`, `L’ordine di lavoro ${workOrder.number} non ha un’operazione scansionata, quindi nessun capo risulta finito: le etichette seguono il “Fatto” dell’ultima operazione.`),
+      said('Tell the office: the work order needs a scanned final operation in its routing.', 'Avvisa l’ufficio: nel ciclo dell’ordine serve un’ultima operazione scansionata.'),
     )
   }
   return null
@@ -238,33 +242,33 @@ export function planLabels(input: { readonly workOrder: LabelWorkOrder; readonly
       const finished = input.cells.reduce((sum, cell) => sum + (cell.finished ?? 0), 0)
       return refused(
         finished === 0
-          ? refusal('NOTHING_FINISHED', `No garment of work order ${input.workOrder.number} is finished yet: labels print after the report at ${input.workOrder.finalOperation}.`, `Report the bundles at ${input.workOrder.finalOperation} first.`)
-          : refusal('NOTHING_TO_LABEL', `Every finished garment of work order ${input.workOrder.number} has its label (${garments(finished)}).`, 'Nothing to print: to replace a damaged label, reprint it.'),
+          ? refusal('NOTHING_FINISHED', said(`No garment of work order ${input.workOrder.number} is finished yet: labels print after the report at ${input.workOrder.finalOperation}.`, `Nessun capo dell’ordine di lavoro ${input.workOrder.number} è ancora finito: le etichette si stampano dopo il “Fatto” a ${input.workOrder.finalOperation}.`), said(`Report the bundles at ${input.workOrder.finalOperation} first.`, `Prima segna i cesti come fatti a ${input.workOrder.finalOperation}.`))
+          : refusal('NOTHING_TO_LABEL', said(`Every finished garment of work order ${input.workOrder.number} has its label (${garments(finished)}).`, `Ogni capo finito dell’ordine di lavoro ${input.workOrder.number} ha la sua etichetta (${capi(finished)}).`), said('Nothing to print: to replace a damaged label, reprint it.', 'Niente da stampare: per sostituire un’etichetta rovinata, ristampala.')),
       )
     }
   } else {
     const seen = new Set<string>()
     for (const ask of input.asks) {
       const cell = byId.get(ask.cellId)
-      if (!cell) return refused(refusal('UNKNOWN_CELL', `This colourway and size is not a cell of work order ${input.workOrder.number}.`, 'Pick a size of this work order.', ask.cellId))
-      if (seen.has(cell.cellId)) return refused(refusal('CELL_TWICE', `${labelOf(cell)} is asked twice.`, 'Ask each size once, with its count.', cell.cellId))
+      if (!cell) return refused(refusal('UNKNOWN_CELL', said(`This colourway and size is not a cell of work order ${input.workOrder.number}.`, `Questo colore e questa taglia non sono dell’ordine di lavoro ${input.workOrder.number}.`), said('Pick a size of this work order.', 'Scegli una taglia di questo ordine.'), ask.cellId))
+      if (seen.has(cell.cellId)) return refused(refusal('CELL_TWICE', said(`${labelOf(cell)} is asked twice.`, `${labelOf(cell)} è chiesta due volte.`), said('Ask each size once, with its count.', 'Chiedi ogni taglia una volta sola, con il suo numero.'), cell.cellId))
       seen.add(cell.cellId)
       const { toLabel } = labelState(cell)
       if (toLabel === 0) {
         return refused(
           (cell.finished ?? 0) === 0
-            ? refusal('NOTHING_FINISHED', `No garment of ${labelOf(cell)} is finished yet: its labels print after the report at ${input.workOrder.finalOperation}.`, `Report its bundles at ${input.workOrder.finalOperation} first.`, cell.cellId)
-            : refusal('NOTHING_TO_LABEL', `Every finished garment of ${labelOf(cell)} has its label (${garments(cell.finished ?? 0)}).`, 'Nothing to print: to replace a damaged label, reprint it.', cell.cellId),
+            ? refusal('NOTHING_FINISHED', said(`No garment of ${labelOf(cell)} is finished yet: its labels print after the report at ${input.workOrder.finalOperation}.`, `Nessun capo di ${labelOf(cell)} è ancora finito: le sue etichette si stampano dopo il “Fatto” a ${input.workOrder.finalOperation}.`), said(`Report its bundles at ${input.workOrder.finalOperation} first.`, `Prima segna i suoi cesti come fatti a ${input.workOrder.finalOperation}.`), cell.cellId)
+            : refusal('NOTHING_TO_LABEL', said(`Every finished garment of ${labelOf(cell)} has its label (${garments(cell.finished ?? 0)}).`, `Ogni capo finito di ${labelOf(cell)} ha la sua etichetta (${capi(cell.finished ?? 0)}).`), said('Nothing to print: to replace a damaged label, reprint it.', 'Niente da stampare: per sostituire un’etichetta rovinata, ristampala.'), cell.cellId),
         )
       }
       const count = ask.count ?? toLabel
-      if (!Number.isSafeInteger(count) || count < 1) return refused(refusal('TOO_MANY_AT_ONCE', `${labelOf(cell)}: ask at least one label.`, 'Type how many labels to print.', cell.cellId))
+      if (!Number.isSafeInteger(count) || count < 1) return refused(refusal('TOO_MANY_AT_ONCE', said(`${labelOf(cell)}: ask at least one label.`, `${labelOf(cell)}: chiedi almeno un’etichetta.`), said('Type how many labels to print.', 'Scrivi quante etichette stampare.'), cell.cellId))
       if (count > toLabel) {
         return refused(
           refusal(
             'MORE_THAN_FINISHED',
-            `${labelOf(cell)} has ${garments(cell.finished ?? 0)} finished and ${cell.labelled} of them labelled: ${toLabel} still ${toLabel === 1 ? 'needs' : 'need'} a label, not ${count}.`,
-            `Print ${toLabel}, or report more garments at ${input.workOrder.finalOperation} first.`,
+            said(`${labelOf(cell)} has ${garments(cell.finished ?? 0)} finished and ${cell.labelled} of them labelled: ${toLabel} still ${toLabel === 1 ? 'needs' : 'need'} a label, not ${count}.`, `Di ${labelOf(cell)}: capi finiti ${cell.finished ?? 0}, con etichetta ${cell.labelled}. Ne restano da etichettare ${toLabel}, non ${count}.`),
+            said(`Print ${toLabel}, or report more garments at ${input.workOrder.finalOperation} first.`, `Stampane ${toLabel}, o prima segna altri capi come fatti a ${input.workOrder.finalOperation}.`),
             cell.cellId,
           ),
         )
@@ -274,11 +278,11 @@ export function planLabels(input: { readonly workOrder: LabelWorkOrder; readonly
   }
   if (input.tracking === 'BATCH') {
     const over = lines.find((line) => line.count > MAX_BATCH_LABELS)
-    if (over) return refused(refusal('TOO_MANY_AT_ONCE', `${labelOf(byId.get(over.cellId)!)}: ${labels(over.count)} is more than one print job holds (${MAX_BATCH_LABELS}).`, `Print at most ${MAX_BATCH_LABELS} at a time.`, over.cellId))
+    if (over) return refused(refusal('TOO_MANY_AT_ONCE', said(`${labelOf(byId.get(over.cellId)!)}: ${labels(over.count)} is more than one print job holds (${MAX_BATCH_LABELS}).`, `${labelOf(byId.get(over.cellId)!)}: ${etichette(over.count)} sono troppe per una stampa sola (al massimo ${MAX_BATCH_LABELS}).`), said(`Print at most ${MAX_BATCH_LABELS} at a time.`, `Stampane al massimo ${MAX_BATCH_LABELS} alla volta.`), over.cellId))
   } else {
     const total = lines.reduce((sum, line) => sum + line.count, 0)
     if (total > MAX_SERIALS_AT_ONCE) {
-      return refused(refusal('TOO_MANY_AT_ONCE', `${garments(total)} need a serial: at most ${MAX_SERIALS_AT_ONCE} are given at a time.`, `Print one size at a time, or at most ${MAX_SERIALS_AT_ONCE} labels.`))
+      return refused(refusal('TOO_MANY_AT_ONCE', said(`${garments(total)} need a serial: at most ${MAX_SERIALS_AT_ONCE} are given at a time.`, `Seriali che servono: ${total}. Se ne danno al massimo ${MAX_SERIALS_AT_ONCE} alla volta.`), said(`Print one size at a time, or at most ${MAX_SERIALS_AT_ONCE} labels.`, `Stampa una taglia alla volta, o al massimo ${MAX_SERIALS_AT_ONCE} etichette.`)))
     }
   }
   return { ok: true, lines }
@@ -294,15 +298,15 @@ export function planLabels(input: { readonly workOrder: LabelWorkOrder; readonly
 export function gateRefusal(cell: Pick<LabelCell, 'cellId' | 'colourwayCode' | 'size'>, label: { readonly printable: boolean; readonly problems: readonly Issue[]; readonly missingLanguages?: readonly string[]; readonly blocks?: LabelBlocks; readonly openMeasures?: LabelWhy['open']; readonly measuredAgain?: LabelWhy['again'] | null; readonly lacksMeasures?: readonly string[]; readonly lacksFibres?: { readonly parts: NonNullable<LabelWhy['parts']>; readonly materials: NonNullable<LabelWhy['materials']> } | null }): LabelRefusal | null {
   if (label.printable) return null
   const gate = label.problems.find((problem) => problem.path === 'certificate')
-  if (gate) return refusal('CERTIFICATE', gate.message, 'Tell quality: the labels of this size print only once a valid certificate covers it.', cell.cellId)
+  if (gate) return refusal('CERTIFICATE', gate.message, said('Tell quality: the labels of this size print only once a valid certificate covers it.', 'Avvisa la qualità: le etichette di questa taglia si stampano solo quando la copre un certificato valido.'), cell.cellId)
   const status = label.problems.find((problem) => problem.path === 'status')
-  if (status) return refusal('TEMPLATE_NOT_ACTIVE', `The label layout of ${labelOf(cell)} was retired: ${status.message}`, 'Tell the office.', cell.cellId)
+  if (status) return refusal('TEMPLATE_NOT_ACTIVE', said(`The label layout of ${labelOf(cell)} was retired: ${status.message}`, `Il modello di etichetta di ${labelOf(cell)} è stato ritirato: ${itOf(status)}`), said('Tell the office.', 'Avvisa l’ufficio.'), cell.cellId)
   const why = whyOf(cell, label)
   return {
     ...refusal(
       'LABEL_NOT_PRINTABLE',
-      `The garment label of ${labelOf(cell)} cannot print: ${label.problems.map((problem) => problem.message).join(' ')}`,
-      'Tell the office: the label or the style needs fixing before this size is labelled.',
+      said(`The garment label of ${labelOf(cell)} cannot print: ${label.problems.map((problem) => problem.message).join(' ')}`, `L’etichetta del capo ${labelOf(cell)} non si può stampare: ${label.problems.map(itOf).join(' ')}`),
+      said('Tell the office: the label or the style needs fixing before this size is labelled.', 'Avvisa l’ufficio: prima di etichettare questa taglia va corretta l’etichetta o il modello.'),
       cell.cellId,
     ),
     ...(why ? { why } : {}),
@@ -333,8 +337,8 @@ export function printerTooSmall(printers: readonly { readonly id: string; readon
   const label = { widthMm: plainMm(stock.widthMm), heightMm: plainMm(stock.heightMm) }
   const sized = printers.flatMap((printer) => (printer.labelWidthMm !== null && printer.labelHeightMm !== null ? [{ id: printer.id, code: printer.code, widthMm: printer.labelWidthMm, heightMm: printer.labelHeightMm }] : []))
   const nearest = [...sized].sort((a, b) => b.widthMm * b.heightMm - a.widthMm * a.heightMm || (a.code < b.code ? -1 : 1))[0]
-  const words = nearest ? `The label printer ${nearest.code} holds ${nearest.widthMm} × ${nearest.heightMm} mm, this label is ${label.widthMm} × ${label.heightMm} mm.` : 'No label printer of this site says the size of its labels.'
-  return { ...refusal('PRINTER_TOO_SMALL', words, 'Put bigger labels in the printer, and tell the office to write their size there.'), ...(nearest ? { why: { cause: 'PRINTER', printer: nearest, label } } : {}) }
+  const words = nearest ? said(`The label printer ${nearest.code} holds ${nearest.widthMm} × ${nearest.heightMm} mm, this label is ${label.widthMm} × ${label.heightMm} mm.`, `La stampante ${nearest.code} ha etichette di ${nearest.widthMm} × ${nearest.heightMm} mm, questa è di ${label.widthMm} × ${label.heightMm} mm.`) : said('No label printer of this site says the size of its labels.', 'Nessuna stampante di etichette di questo stabilimento dice la misura delle sue etichette.')
+  return { ...refusal('PRINTER_TOO_SMALL', words, said('Put bigger labels in the printer, and tell the office to write their size there.', 'Metti etichette più grandi nella stampante, e di’ all’ufficio di scriverne la misura.')), ...(nearest ? { why: { cause: 'PRINTER', printer: nearest, label } } : {}) }
 }
 
 // ---- reprint and void ----------------------------------------------------------------------------------------------------------
@@ -343,15 +347,15 @@ export function printerTooSmall(printers: readonly { readonly id: string; readon
 export function batchReprintRefusal(input: { readonly workOrder: Pick<LabelWorkOrder, 'number' | 'status'>; readonly tracking: GarmentTracking; readonly cell: LabelCell | undefined; readonly cellId: string; readonly count: number }): LabelRefusal | null {
   const { workOrder, cell } = input
   if (!REPRINT_STATUSES.includes(workOrder.status)) {
-    return refusal('WORK_ORDER_NOT_OPEN', `Work order ${workOrder.number} is ${stateWords(workOrder.status)}: its garment labels are not printed again.`, 'Check that this is the right work order.')
+    return refusal('WORK_ORDER_NOT_OPEN', said(`Work order ${workOrder.number} is ${stateWords(workOrder.status)}: its garment labels are not printed again.`, `L’ordine di lavoro ${workOrder.number} è ${STATE_IT[workOrder.status]}: le sue etichette non si ristampano.`), said('Check that this is the right work order.', 'Controlla che sia l’ordine giusto.'))
   }
-  if (input.tracking === 'SERIAL') return refusal('SERIAL_TRACKED', `Work order ${workOrder.number} gives a serial to each garment: a label is reprinted per serial.`, "Scan or pick the garment's serial, then reprint its label.", input.cellId)
-  if (!cell) return refusal('UNKNOWN_CELL', `This colourway and size is not a cell of work order ${workOrder.number}.`, 'Pick a size of this work order.', input.cellId)
-  if (cell.labelled === 0) return refusal('MORE_THAN_PRINTED', `No label of ${labelOf(cell)} was printed yet: a reprint replaces labels already printed.`, 'Print the labels first.', cell.cellId)
+  if (input.tracking === 'SERIAL') return refusal('SERIAL_TRACKED', said(`Work order ${workOrder.number} gives a serial to each garment: a label is reprinted per serial.`, `L’ordine di lavoro ${workOrder.number} dà un seriale a ogni capo: un’etichetta si ristampa per seriale.`), said("Scan or pick the garment's serial, then reprint its label.", 'Scansiona o scegli il seriale del capo, poi ristampa la sua etichetta.'), input.cellId)
+  if (!cell) return refusal('UNKNOWN_CELL', said(`This colourway and size is not a cell of work order ${workOrder.number}.`, `Questo colore e questa taglia non sono dell’ordine di lavoro ${workOrder.number}.`), said('Pick a size of this work order.', 'Scegli una taglia di questo ordine.'), input.cellId)
+  if (cell.labelled === 0) return refusal('MORE_THAN_PRINTED', said(`No label of ${labelOf(cell)} was printed yet: a reprint replaces labels already printed.`, `Di ${labelOf(cell)} non è ancora stata stampata nessuna etichetta: una ristampa sostituisce etichette già stampate.`), said('Print the labels first.', 'Prima stampa le etichette.'), cell.cellId)
   if (input.count > cell.labelled) {
-    return refusal('MORE_THAN_PRINTED', `${labels(cell.labelled)} of ${labelOf(cell)} ${cell.labelled === 1 ? 'was' : 'were'} printed: a reprint replaces at most ${cell.labelled}, not ${input.count}.`, `Reprint at most ${cell.labelled}.`, cell.cellId)
+    return refusal('MORE_THAN_PRINTED', said(`${labels(cell.labelled)} of ${labelOf(cell)} ${cell.labelled === 1 ? 'was' : 'were'} printed: a reprint replaces at most ${cell.labelled}, not ${input.count}.`, `Etichette stampate di ${labelOf(cell)}: ${cell.labelled}. Se ne ristampano al massimo ${cell.labelled}, non ${input.count}.`), said(`Reprint at most ${cell.labelled}.`, `Ristampane al massimo ${cell.labelled}.`), cell.cellId)
   }
-  if (input.count > MAX_BATCH_LABELS) return refusal('TOO_MANY_AT_ONCE', `${labels(input.count)} is more than one print job holds (${MAX_BATCH_LABELS}).`, `Reprint at most ${MAX_BATCH_LABELS} at a time.`, cell.cellId)
+  if (input.count > MAX_BATCH_LABELS) return refusal('TOO_MANY_AT_ONCE', said(`${labels(input.count)} is more than one print job holds (${MAX_BATCH_LABELS}).`, `${etichette(input.count)} sono troppe per una stampa sola (al massimo ${MAX_BATCH_LABELS}).`), said(`Reprint at most ${MAX_BATCH_LABELS} at a time.`, `Ristampane al massimo ${MAX_BATCH_LABELS} alla volta.`), cell.cellId)
   return null
 }
 
@@ -365,19 +369,19 @@ export interface SerialFacts {
 export function serialReprintRefusal(input: { readonly workOrder: Pick<LabelWorkOrder, 'number' | 'status'>; readonly serial: SerialFacts }): LabelRefusal | null {
   const { workOrder, serial } = input
   if (!REPRINT_STATUSES.includes(workOrder.status)) {
-    return refusal('WORK_ORDER_NOT_OPEN', `Work order ${workOrder.number} is ${stateWords(workOrder.status)}: its garment labels are not printed again.`, 'Check that this is the right garment.', serial.workOrderSizeId)
+    return refusal('WORK_ORDER_NOT_OPEN', said(`Work order ${workOrder.number} is ${stateWords(workOrder.status)}: its garment labels are not printed again.`, `L’ordine di lavoro ${workOrder.number} è ${STATE_IT[workOrder.status]}: le sue etichette non si ristampano.`), said('Check that this is the right garment.', 'Controlla che sia il capo giusto.'), serial.workOrderSizeId)
   }
-  if (serial.status === 'VOID') return refusal('SERIAL_VOID', `Serial ${serial.serial} is void: its label is never printed again.`, 'Give the garment a new serial: print its label from the sizes.', serial.workOrderSizeId)
-  if (serial.status === 'SHIPPED') return refusal('SERIAL_SHIPPED', `Serial ${serial.serial} left on a shipment: its label is not printed here.`, 'Check the serial on the garment.', serial.workOrderSizeId)
+  if (serial.status === 'VOID') return refusal('SERIAL_VOID', said(`Serial ${serial.serial} is void: its label is never printed again.`, `Il seriale ${serial.serial} è annullato: la sua etichetta non si ristampa mai.`), said('Give the garment a new serial: print its label from the sizes.', 'Dai al capo un seriale nuovo: stampa la sua etichetta dalle taglie.'), serial.workOrderSizeId)
+  if (serial.status === 'SHIPPED') return refusal('SERIAL_SHIPPED', said(`Serial ${serial.serial} left on a shipment: its label is not printed here.`, `Il seriale ${serial.serial} è partito con una spedizione: la sua etichetta non si stampa qui.`), said('Check the serial on the garment.', 'Controlla il seriale sul capo.'), serial.workOrderSizeId)
   return null
 }
 
 /** A serial voided (a spoilt label, a garment scrapped after the final operation): only while MADE. */
 export function voidRefusal(serial: SerialFacts): LabelRefusal | null {
-  if (serial.status === 'VOID') return refusal('SERIAL_VOID', `Serial ${serial.serial} is void already.`, 'Nothing to do.', serial.workOrderSizeId)
-  if (serial.status === 'SHIPPED') return refusal('SERIAL_SHIPPED', `Serial ${serial.serial} left on a shipment: it is never voided.`, 'Check the serial on the garment.', serial.workOrderSizeId)
+  if (serial.status === 'VOID') return refusal('SERIAL_VOID', said(`Serial ${serial.serial} is void already.`, `Il seriale ${serial.serial} è già annullato.`), said('Nothing to do.', 'Non devi fare niente.'), serial.workOrderSizeId)
+  if (serial.status === 'SHIPPED') return refusal('SERIAL_SHIPPED', said(`Serial ${serial.serial} left on a shipment: it is never voided.`, `Il seriale ${serial.serial} è partito con una spedizione: non si annulla mai.`), said('Check the serial on the garment.', 'Controlla il seriale sul capo.'), serial.workOrderSizeId)
   if (serial.status === 'RELEASED') {
-    return refusal('SERIAL_RELEASED', `Serial ${serial.serial} is released by quality: it goes back to made or void only through a reversal of its release.`, 'Ask quality to reverse the release first.', serial.workOrderSizeId)
+    return refusal('SERIAL_RELEASED', said(`Serial ${serial.serial} is released by quality: it goes back to made or void only through a reversal of its release.`, `Il seriale ${serial.serial} è rilasciato dalla qualità: torna indietro o si annulla solo annullando il suo rilascio.`), said('Ask quality to reverse the release first.', 'Prima chiedi alla qualità di annullare il rilascio.'), serial.workOrderSizeId)
   }
   return null
 }
@@ -388,8 +392,8 @@ export function labelsReadyRefusal(readiness: FloorReadiness | null): LabelRefus
   const missing = readiness
     ? [...(readiness.privacy.ready ? [] : readiness.privacy.notes.filter((note) => note === NO_DPIA_NOTE || note === NO_WORKER_NOTICE_NOTE)), ...(readiness.rules.readyForFloor ? [] : readiness.rules.notes)]
     : []
-  const words = missing.length > 0 ? missing : (readiness?.notes ?? ['The floor rules of this site are not set up.'])
-  return refusal('FLOOR_NOT_READY', `Garment labels are held at this site until its floor is ready: ${words.join(' ')}`, 'Ask the office to finish the floor set-up.')
+  const words = missing.length > 0 ? missing : (readiness?.notes ?? [said('The floor rules of this site are not set up.', 'Le regole del reparto di questo stabilimento non sono pronte.')])
+  return refusal('FLOOR_NOT_READY', said(`Garment labels are held at this site until its floor is ready: ${words.join(' ')}`, `In questo stabilimento le etichette dei capi aspettano che il reparto sia pronto: ${words.map((word) => bothOf(word)?.it ?? word).join(' ')}`), said('Ask the office to finish the floor set-up.', 'Chiedi all’ufficio di finire la preparazione del reparto.'))
 }
 
 // ---- serials and their bundles ------------------------------------------------------------------------------------------------

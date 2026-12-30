@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { AddPictureBody, OrderPicturesBody, StylePicturesView, UpdatePictureBody } from '@nexus/factory-domain/product/images/contracts'
 import { calloutProblems, calloutsOf, captionProblem, mainAfterRemoval, ONE_PER_SLOT, orderedCallouts, orderProblems, pictureEditKind, PICTURES_MAX, sideHolders, sideProblem, type Callout, type PictureSide } from '@nexus/factory-domain/product/images/rules'
@@ -71,8 +71,8 @@ async function onPictures(request: FastifyRequest, name: `product.pictures.${str
     })
   } catch (error) {
     const words = guardWords(error)
-    if (words) throw new ConflictError(`${words} Read the pictures again.`)
-    if (isUniqueViolation(error)) throw new ConflictError('Someone else changed the main picture meanwhile. Read the pictures again.')
+    if (words) throw new ConflictError(`${words} Read the pictures again.`, 'Nel frattempo le immagini sono cambiate: rileggile.')
+    if (isUniqueViolation(error)) throw new ConflictError('Someone else changed the main picture meanwhile. Read the pictures again.', 'Nel frattempo qualcun altro ha cambiato l’immagine principale. Rileggi le immagini.')
     throw error
   }
 }
@@ -95,14 +95,14 @@ async function writable(request: FastifyRequest, styleId: string, pinsOnly = fal
 
 async function lockAndAsk(tools: Tools, styleId: string, kind: 'DETAILS' | 'DRAFT'): Promise<{ code: string; companyId: string | null }> {
   const locked = await lockStyle(tools.tx, styleId)
-  if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing its pictures.`)
+  if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing its pictures.`, `Il modello ${locked.code} è archiviato: prima riattivalo, poi cambia le sue immagini.`)
   await requireEditRule(tools.tx, styleId, kind)
   return { code: locked.code, companyId: locked.companyId }
 }
 
 async function pictureOf(tools: Tools, styleId: string, pictureId: string, version: number): Promise<PictureRow> {
   const row = isUuid(pictureId) ? await tools.tx.styleImage.findUnique({ where: { id: pictureId }, select: PICTURE_COLUMNS }) : null
-  if (!row || row.styleId !== styleId) throw new NotFoundError('Picture not found.')
+  if (!row || row.styleId !== styleId) throw new NotFoundError('Picture not found.', 'L’immagine non si trova.')
   if (row.version !== version) throw new StaleVersionError('StyleImage', pictureId, row.version, version)
   return row
 }
@@ -113,13 +113,13 @@ async function revisionOf(tools: Tools, styleId: string, revisionId: string | nu
 }
 
 const frozenWords = (revision: { revision: number; status: string }) =>
-  `This picture shows version ${revision.revision}, which is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft version.`
+  said(`This picture shows version ${revision.revision}, which is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft version.`, `Questa immagine mostra la versione ${revision.revision}, che è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: tiene ciò che mostra. Spostala o falla diventare la principale; per una modifica, aggiungi l’immagine alla bozza.`)
 
 /** A revision a picture may newly show: a DRAFT of this style. */
 async function draftForPicture(tools: Tools, styleId: string, revisionId: string, at: string) {
   const revision = await revisionOf(tools, styleId, revisionId)
   if (revision && revision.status !== 'DRAFT') {
-    throw new ValidationError('The picture is not valid.', [{ path: at, message: `Version ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: a picture is added only to a draft version or to the style itself.` }])
+    throw new ValidationError('The picture is not valid.', [{ path: at, ...inWords(`Version ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: a picture is added only to a draft version or to the style itself.`, `La versione ${revision.revision} è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: un’immagine si aggiunge solo a una bozza o al modello stesso.`) }], 'L’immagine così non va bene.')
   }
   return revision
 }
@@ -127,8 +127,8 @@ async function draftForPicture(tools: Tools, styleId: string, revisionId: string
 /** A colourway a picture may newly show: an ACTIVE colourway of this style. */
 async function colourwayForPicture(tools: Tools, styleId: string, colourwayId: string, at: string) {
   const row = await tools.tx.colourway.findUnique({ where: { id: colourwayId }, select: { id: true, styleId: true, code: true, status: true } })
-  if (!row || row.styleId !== styleId) throw new ValidationError('The picture is not valid.', [{ path: at, message: 'The colourway is not one of this style.' }])
-  if (row.status !== 'ACTIVE') throw new ValidationError('The picture is not valid.', [{ path: at, message: `Colourway ${row.code} is archived: pick an active colourway.` }])
+  if (!row || row.styleId !== styleId) throw new ValidationError('The picture is not valid.', [{ path: at, ...inWords('The colourway is not one of this style.', 'Questo colore non è di questo modello.') }], 'L’immagine così non va bene.')
+  if (row.status !== 'ACTIVE') throw new ValidationError('The picture is not valid.', [{ path: at, ...inWords(`Colourway ${row.code} is archived: pick an active colourway.`, `Il colore ${row.code} è archiviato: scegline uno attivo.`) }], 'L’immagine così non va bene.')
   return row
 }
 
@@ -156,7 +156,7 @@ export const getPictures = (request: FastifyRequest, styleId: string): Promise<S
 export async function addPicture(request: FastifyRequest, styleId: string, body: AddPictureBody, idempotencyKey?: string): Promise<StylePicturesView> {
   await writable(request, styleId)
   const problems = textProblems(body)
-  if (problems.length > 0) throw new ValidationError('The picture is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The picture is not valid.', problems, 'L’immagine così non va bene.')
   await onPictures(request, 'product.pictures.add', idempotencyKey, { styleId, ...body }, async (tools) => {
     const { tx, now } = tools
     const revision = body.revisionId === null ? null : await draftForPicture(tools, styleId, body.revisionId, 'body/revisionId')
@@ -164,10 +164,10 @@ export async function addPicture(request: FastifyRequest, styleId: string, body:
     if (body.colourwayId !== null) await colourwayForPicture(tools, styleId, body.colourwayId, 'body/colourwayId')
     const file = (await readFiles(tx, [body.fileId])).get(body.fileId)
     const fileProblem = await pictureFileProblem(tx, styleId, file)
-    if (fileProblem) throw new ValidationError('The picture is not valid.', [{ path: 'body/fileId', message: fileProblem }])
+    if (fileProblem) throw new ValidationError('The picture is not valid.', [{ path: 'body/fileId', message: fileProblem }], 'L’immagine così non va bene.')
     const pictures = await readPictures(tx, styleId)
-    if (pictures.some((picture) => picture.fileId === body.fileId)) throw new ConflictError(`${file!.originalName} is already a picture of style ${style.code}.`)
-    if (pictures.length >= PICTURES_MAX) throw new InvalidStateError(`Style ${style.code} has ${PICTURES_MAX} pictures, the most it keeps: remove one first.`)
+    if (pictures.some((picture) => picture.fileId === body.fileId)) throw new ConflictError(`${file!.originalName} is already a picture of style ${style.code}.`, `${file!.originalName} è già un’immagine del modello ${style.code}.`)
+    if (pictures.length >= PICTURES_MAX) throw new InvalidStateError(`Style ${style.code} has ${PICTURES_MAX} pictures, the most it keeps: remove one first.`, `Il modello ${style.code} ha già ${PICTURES_MAX} immagini, il massimo: prima togline una.`)
     const id = newId()
     const row = {
       id,
@@ -194,11 +194,11 @@ export async function updatePicture(request: FastifyRequest, styleId: string, pi
   const pinsOnly = body.callouts !== undefined && body.kind === undefined && body.caption === undefined && body.revisionId === undefined && body.colourwayId === undefined && body.view === undefined
   await writable(request, styleId, pinsOnly)
   const problems = textProblems(body)
-  if (problems.length > 0) throw new ValidationError('The picture is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The picture is not valid.', problems, 'L’immagine così non va bene.')
   await onPictures(request, 'product.pictures.update', idempotencyKey, { styleId, pictureId, ...body }, async (tools) => {
     const { tx, now } = tools
     const before = await tx.styleImage.findUnique({ where: { id: pictureId }, select: { revisionId: true, styleId: true } })
-    if (!before || before.styleId !== styleId) throw new NotFoundError('Picture not found.')
+    if (!before || before.styleId !== styleId) throw new NotFoundError('Picture not found.', 'L’immagine non si trova.')
     const shown = await revisionOf(tools, styleId, before.revisionId)
     const next = body.revisionId === undefined || body.revisionId === before.revisionId ? shown : body.revisionId === null ? null : await draftForPicture(tools, styleId, body.revisionId, 'body/revisionId')
     const style = await lockAndAsk(tools, styleId, shown?.status === 'DRAFT' || next?.status === 'DRAFT' ? 'DRAFT' : 'DETAILS')
@@ -234,7 +234,7 @@ export async function updatePicture(request: FastifyRequest, styleId: string, pi
       const file = await tx.storedFile.findUnique({ where: { id: row.fileId }, select: { priced: true, originalName: true } })
       // Fail closed: a file row not read (never so: the office reads every file of its tenant) counts as priced.
       const problem = sideProblem(changes.view, { priced: file?.priced !== false, originalName: file?.originalName ?? row.fileId })
-      if (problem) throw new ValidationError('The picture is not valid.', [{ path: 'body/view', message: problem }])
+      if (problem) throw new ValidationError('The picture is not valid.', [{ path: 'body/view', message: problem }], 'L’immagine così non va bene.')
     }
     const slotMoved = changes.view !== undefined || changes.colourwayId !== undefined || changes.revisionId !== undefined
     const losers = slotMoved && slot.view !== null && ONE_PER_SLOT.includes(slot.view) ? sideHolders(await tx.styleImage.findMany({ where: { styleId, view: slot.view, id: { not: pictureId } }, select: { id: true, version: true, view: true, colourwayId: true, revisionId: true } }), slot) : []
@@ -318,7 +318,7 @@ export async function orderPictures(request: FastifyRequest, styleId: string, bo
       pictures.map((picture) => picture.id),
       body.ids,
     )
-    if (problems.length > 0) throw new ConflictError(problems[0]!.message)
+    if (problems.length > 0) throw new ConflictError(problems[0]!.message, saidOf(problems[0]!).words?.it)
     const moved: string[] = []
     for (const [seq, id] of body.ids.entries()) {
       const picture = pictures.find((entry) => entry.id === id)!
@@ -343,11 +343,11 @@ export async function removePicture(request: FastifyRequest, styleId: string, pi
   await onPictures(request, 'product.pictures.remove', idempotencyKey, { styleId, pictureId, version }, async (tools) => {
     const { tx, now } = tools
     const before = await tx.styleImage.findUnique({ where: { id: pictureId }, select: { revisionId: true, styleId: true } })
-    if (!before || before.styleId !== styleId) throw new NotFoundError('Picture not found.')
+    if (!before || before.styleId !== styleId) throw new NotFoundError('Picture not found.', 'L’immagine non si trova.')
     const shown = await revisionOf(tools, styleId, before.revisionId)
     const style = await lockAndAsk(tools, styleId, pictureEditKind(shown))
     const row = await pictureOf(tools, styleId, pictureId, version)
-    if (shown && shown.status !== 'DRAFT') throw new InvalidStateError(`This picture shows version ${shown.revision}, which is ${shown.status === 'RELEASED' ? 'released' : 'obsolete'}: it stays with it.`)
+    if (shown && shown.status !== 'DRAFT') throw new InvalidStateError(`This picture shows version ${shown.revision}, which is ${shown.status === 'RELEASED' ? 'released' : 'obsolete'}: it stays with it.`, `Questa immagine mostra la versione ${shown.revision}, che è ${shown.status === 'RELEASED' ? 'rilasciata' : 'superata'}: resta con lei.`)
     const pictures = await readPictures(tx, styleId)
     const heir = mainAfterRemoval(
       pictures.map((picture) => ({ ...picture, createdAt: picture.createdAt.toISOString() })),

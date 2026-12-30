@@ -45,7 +45,7 @@ const toleranceSchema = z.object({
   overPct: z.string(),
   underPct: z.string(),
   whenBeyond: z.enum(['REASON', 'BLOCK', 'APPROVAL']),
-  source: z.enum(['LINE', 'RULE', 'NONE']),
+  source: z.enum(['LINE', 'RULE', 'LEATHER', 'NONE']),
   toleranceId: z.string().nullable(),
 })
 export type LineTolerance = z.infer<typeof toleranceSchema>
@@ -343,6 +343,7 @@ const demandSchema = z.object({
       ended: z.enum(['CANCELLED', 'CLOSED_SHORT']).nullable(),
       expectedDate: day,
       outstandingBase: z.string(),
+      counted: z.boolean(),
       demands: z.array(blockedSchema),
       salesOrdersAtRisk: z.number(),
       workOrdersAtRisk: z.number(),

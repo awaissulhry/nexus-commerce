@@ -90,6 +90,11 @@ describe('the tax office and the press', () => {
     expect(heldByLink([{ code: 'CHANGED', path: 'press/CHANGED', message: '' }])).toBe(false)
     expect(drawn('link-paused')).toContain('The link to the tax office is paused')
     expect(drawn('link-paused')).toContain('To the customer only')
+    // Money no invoice takes: one press for who records payments, whom to ask for the others.
+    expect(drawn('free')).toContain('Free this money')
+    expect(drawn('free', 'it')).toContain('Libera questo denaro')
+    expect(drawn('free-ask')).not.toContain('>Free this money<')
+    expect(drawn('free-ask')).toContain('Somebody who records payments can free it')
     expect(drawn('link-paused')).not.toContain('Your bookkeeper sends')
     expect(drawn('several-paused')).toContain('Send these to the customer only')
     expect(drawn('some-refused')).not.toContain('Send these to the customer only')

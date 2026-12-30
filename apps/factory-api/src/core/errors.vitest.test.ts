@@ -1,7 +1,7 @@
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { TenantScopeError } from '@nexus/db-kit'
-import { BUSY_WORDS, ConflictError, DomainError, ERROR_CODES, ForbiddenError, InvalidStateError, NotFoundError, SAID_BY_CODE, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { BUSY_WORDS, ConflictError, DomainError, ERROR_CODES, ForbiddenError, InvalidStateError, NotFoundError, said, SAID_BY_CODE, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ApiError, BUSY_MESSAGE, BUSY_RETRY_AFTER_SECONDS, DATABASE_RULE_ISSUE, DATABASE_RULE_NEUTRAL, databaseRuleWords, errorBodyFor, installErrorHandling, mapError, STATUS_OF } from './errors'
 
 const fastifyError = (code: string, statusCode: number, message = 'fastify said something') =>
@@ -306,6 +306,16 @@ describe('mapError()', () => {
     expect(errorBodyFor('validation_failed', 'req-2', 'Bad.', [{ path: 'body', message: 'x' }]).error.issues).toHaveLength(1)
     expect(errorBodyFor('validation_failed', 'req-3', 'Bad.', []).error).not.toHaveProperty('issues')
   })
+
+  it('finds the Italian of a sentence that a module handed on by the English one, for the error and for its issue', () => {
+    const refusal = { code: 'SEAT_TAKEN', message: said('Seat 7 is taken.', 'Il posto 7 è occupato.') }
+    class SeatError extends ConflictError {
+      override readonly issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    }
+    const mapped = mapError(new SeatError(refusal.message))
+    const words = { en: 'Seat 7 is taken.', it: 'Il posto 7 è occupato.' }
+    expect(errorBodyFor(mapped.code, 'req-4', mapped.message, mapped.issues, mapped.words).error).toEqual({ code: 'conflict', message: words.en, words, requestId: 'req-4', issues: [{ path: 'refusal/SEAT_TAKEN', message: words.en, words }] })
+  })
 })
 
 describe('installErrorHandling() and a busy database (B-W2b-F2)', () => {
@@ -357,11 +367,12 @@ describe('a refusal in both languages', () => {
     for (const error of [new ConflictError(EN, IT), new ForbiddenError(EN, IT), new NotFoundError(EN, IT), new InvalidStateError(EN, IT), new UnauthenticatedError(EN, IT), new ValidationError(EN, [], IT), new DomainError('conflict', EN, undefined, { en: EN, it: IT })])
       expect(await answer(error)).toMatchObject({ message: EN, words: { en: EN, it: IT } })
   })
-  it('takes it from the issue that says the same; without one it stays as it was', async () => {
+  it('takes it from the issue that says the same; a sentence that nobody gave in Italian stays as it was', async () => {
     const words = { en: EN, it: IT }
+    const ONLY = 'This one has no Italian.'
     expect(await answer(new DomainError('conflict', EN, [{ path: 'refusal/OTHER', message: 'Other.' }, { path: 'refusal/WITH_US', message: EN, words }]))).toMatchObject({ message: EN, words })
-    expect(await answer(new ConflictError(EN))).not.toHaveProperty('words')
-    expect(await answer(new DomainError('conflict', EN, [{ path: 'refusal/OTHER', message: 'Other.', words: { en: 'Other.', it: 'Altro.' } }]))).not.toHaveProperty('words')
+    expect(await answer(new ConflictError(ONLY))).not.toHaveProperty('words')
+    expect(await answer(new DomainError('conflict', ONLY, [{ path: 'refusal/OTHER', message: 'Other.', words: { en: 'Other.', it: 'Altro.' } }]))).not.toHaveProperty('words')
   })
   it('every code has its own sentence in both', () => {
     expect(Object.keys(SAID_BY_CODE).sort()).toEqual([...ERROR_CODES].sort())

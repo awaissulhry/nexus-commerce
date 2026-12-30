@@ -58,9 +58,9 @@ export async function renderSheet(paper: SheetPaper, given: SheetPictures, creat
     // Every place is set by hand on the one page: no margin may push a line onto a second page.
     margins: { top: 0, bottom: 0, left: 0, right: 0 },
     compress: true,
-    lang: 'en',
+    lang: paper.language,
     displayTitle: true,
-    info: { Title: printableText(`${paper.title} · product sheet`), Subject: 'Product sheet', Creator: PDF_CREATOR, Producer: PDF_CREATOR, CreationDate: createdAt },
+    info: { Title: printableText(`${paper.title} · ${paper.kind.toLowerCase()}`), Subject: paper.kind, Creator: PDF_CREATOR, Producer: PDF_CREATOR, CreationDate: createdAt },
   })
   useFonts(pdf)
   const chunks: Buffer[] = []

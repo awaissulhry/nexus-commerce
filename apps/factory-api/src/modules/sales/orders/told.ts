@@ -245,7 +245,7 @@ export function storedSpeakerOf(value: unknown): Speaker | null {
     case 'CANCELLED':
       return { kind: 'CANCELLED' }
     case 'PROMISE':
-      return to ? { kind: 'PROMISE', from: textOf(row, 'from'), to } : null
+      return to ? { kind: 'PROMISE', from: textOf(row, 'from'), to, ...(typeof row.pieces === 'number' ? { pieces: row.pieces } : {}) } : null
     case 'WORK_ORDER_CHANGE':
       return changeId ? { kind: 'WORK_ORDER_CHANGE', changeId } : null
     case 'HOLD':

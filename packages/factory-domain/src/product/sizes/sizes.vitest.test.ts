@@ -40,11 +40,11 @@ describe('a size (PRD-047)', () => {
   it('checks body measures: a point name, a unit, both ends, numbers above 0, min ≤ max', () => {
     expect(bodyMeasuresProblems({ chest: { min: '100', max: '104', unit: 'cm' } })).toEqual([])
     expect(bodyMeasuresProblems({ Chest: { min: '100', max: '104', unit: 'cm' } })[0]!.path).toBe('bodyMeasures/Chest')
-    expect(bodyMeasuresProblems({ chest: { min: null, max: null, unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest', message: 'Give the smallest and the largest value.' }])
+    expect(bodyMeasuresProblems({ chest: { min: null, max: null, unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest', message: 'Give the smallest and the largest value.', words: { en: 'Give the smallest and the largest value.', it: 'Scrivi il valore più piccolo e quello più grande.' } }])
     // The missing end is named: a label prints from which measure to which.
-    expect(bodyMeasuresProblems({ chest: { min: '100', max: null, unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest/max', message: 'Give the largest value too: the label of the garment prints from which measure to which.' }])
+    expect(bodyMeasuresProblems({ chest: { min: '100', max: null, unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest/max', message: 'Give the largest value too: the label of the garment prints from which measure to which.', words: { en: 'Give the largest value too: the label of the garment prints from which measure to which.', it: 'Scrivi anche il valore più grande: l’etichetta del capo stampa da quale misura a quale.' } }])
     expect(bodyMeasuresProblems({ chest: { min: '0', max: '104', unit: 'cm' } }).map((issue) => issue.path)).toEqual(['bodyMeasures/chest/min'])
-    expect(bodyMeasuresProblems({ chest: { min: '106', max: '104', unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest/max', message: 'The largest value is at least the smallest.' }])
+    expect(bodyMeasuresProblems({ chest: { min: '106', max: '104', unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest/max', message: 'The largest value is at least the smallest.', words: { en: 'The largest value is at least the smallest.', it: 'Il valore più grande non è sotto quello più piccolo.' } }])
     expect(bodyMeasuresProblems({ chest: { min: '100.123', max: '104', unit: 'cm' } }).map((issue) => issue.path)).toEqual(['bodyMeasures/chest/min'])
     expect(bodyMeasuresProblems({ chest: { min: '100', max: '104', unit: 'ft' as 'cm' } }).map((issue) => issue.path)).toEqual(['bodyMeasures/chest/unit'])
   })
@@ -54,16 +54,16 @@ describe('a size (PRD-047)', () => {
       normaliseSize({ code: '50', bodyMeasures: { chest: { min: '100', max: '104', unit: 'cm' } } }),
       normaliseSize({ code: '52', bodyMeasures: { chest: { min: '41', max: '43', unit: 'in' } } }),
     ]
-    expect(measureUnitProblems(sizes)).toEqual([{ path: 'sizes/1/bodyMeasures/chest/unit', message: 'The scale measures chest in cm: use cm in every size.' }])
+    expect(measureUnitProblems(sizes)).toEqual([{ path: 'sizes/1/bodyMeasures/chest/unit', message: 'The scale measures chest in cm: use cm in every size.', words: { en: 'The scale measures chest in cm: use cm in every size.', it: 'La scala misura questo punto in cm: usa cm in ogni taglia.' } }])
     expect(measureUnitsOf(sizes)).toEqual({ chest: 'cm' })
     expect(measureUnitProblems([sizes[1]!], { chest: 'cm' }, 'sizes/')).toHaveLength(1)
   })
 
   it('lists sizes once each, also against the sizes a scale has', () => {
     const list = ['46', '48', '46'].map((code) => normaliseSize({ code }))
-    expect(sizeListProblems(list)).toEqual([{ path: 'sizes/2/code', message: 'The scale has size 46 already.' }])
-    expect(sizeListProblems([normaliseSize({ code: '60' })], { taken: ['58', '60'] })).toEqual([{ path: 'sizes/0/code', message: 'The scale has size 60 already.' }])
-    expect(sizeListProblems([])).toEqual([{ path: 'sizes', message: 'Give at least one size.' }])
+    expect(sizeListProblems(list)).toEqual([{ path: 'sizes/2/code', message: 'The scale has size 46 already.', words: { en: 'The scale has size 46 already.', it: 'La scala ha già la taglia 46.' } }])
+    expect(sizeListProblems([normaliseSize({ code: '60' })], { taken: ['58', '60'] })).toEqual([{ path: 'sizes/0/code', message: 'The scale has size 60 already.', words: { en: 'The scale has size 60 already.', it: 'La scala ha già la taglia 60.' } }])
+    expect(sizeListProblems([])).toEqual([{ path: 'sizes', message: 'Give at least one size.', words: { en: 'Give at least one size.', it: 'Scrivi almeno una taglia.' } }])
     expect(sizeListProblems([normaliseSize({ code: '1' })], { taken: Array.from({ length: 60 }, (_, index) => String(index + 2)) })[0]!.message).toBe('A scale has at most 60 sizes.')
   })
 })
@@ -85,7 +85,7 @@ describe('a size scale (PRD-047)', () => {
     expect(scaleOrder([{ code: 'L', seq: 3 }, { code: 'S', seq: 1 }, { code: 'M', seq: 2 }])).toEqual(['S', 'M', 'L'])
     expect(insertSizes(EU, ['60', '62'])).toEqual({ ok: true, order: ['46', '48', '50', '52', '54', '56', '58', '60', '62'] })
     expect(insertSizes(EU, ['44'], '46')).toEqual({ ok: true, order: ['44', '46', '48', '50', '52', '54', '56', '58'] })
-    expect(insertSizes(EU, ['44'], '45')).toEqual({ ok: false, issues: [{ path: 'before', message: 'The scale has no size 45.' }] })
+    expect(insertSizes(EU, ['44'], '45')).toEqual({ ok: false, issues: [{ path: 'before', message: 'The scale has no size 45.', words: { en: 'The scale has no size 45.', it: 'La scala non ha la taglia 45.' } }] })
     expect([...sequenceOf(['S', 'M']).entries()]).toEqual([['S', 1], ['M', 2]])
     expect(inScaleOrder(['54', '46', '50'], EU)).toEqual(['46', '50', '54'])
   })
@@ -93,9 +93,9 @@ describe('a size scale (PRD-047)', () => {
   it('reorders only with every size once', () => {
     expect(reorderProblems(['S', 'M', 'L'], ['L', 'M', 'S'])).toEqual([])
     expect(reorderProblems(['S', 'M', 'L'], ['S', 'S', 'XL'])).toEqual([
-      { path: 'codes/1', message: 'Size S is listed twice.' },
-      { path: 'codes/2', message: 'The scale has no size XL.' },
-      { path: 'codes', message: 'List every size of the scale once; missing: M, L.' },
+      { path: 'codes/1', message: 'Size S is listed twice.', words: { en: 'Size S is listed twice.', it: 'La taglia S c’è due volte.' } },
+      { path: 'codes/2', message: 'The scale has no size XL.', words: { en: 'The scale has no size XL.', it: 'La scala non ha la taglia XL.' } },
+      { path: 'codes', message: 'List every size of the scale once; missing: M, L.', words: { en: 'List every size of the scale once; missing: M, L.', it: 'Metti ogni taglia della scala una volta; mancano: M, L.' } },
     ])
   })
 

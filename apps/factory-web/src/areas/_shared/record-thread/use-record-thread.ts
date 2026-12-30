@@ -17,6 +17,7 @@ import { usePanelPlace } from '../../../lib/record-thread/head/panel-place' // s
 import { cardDepth, copyTextOf } from '../../../lib/record-thread/card/model' // B-TH-255; tw- W2.2: Copy text
 import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2: a message's Remind me
 import { wentAlready } from '../../../lib/record-thread/partner/kept-box'
+import { useMailNow } from '../../../lib/mail-now/context'
 import { composerModes, startDraft, switchMode, withAsk, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
 // TH-1c's helpers (B-TH-208) and pop-ups (B-TH-211): the draft kept on this device, @mentions, the leave guard.
 import { draftKey, mentionsIn, readDraft, withMentionWords, writeDraft, type LocalDraft } from '../../../lib/record-thread/helpers/model'
@@ -196,6 +197,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const [work, setWork] = useState<Work>(() => EMPTY_WORK())
   // The designer's wall: what a factory designer writes reaches the customer only where the office lets them write to it (the read says so);
   // else the box writes to the office — also a text kept from before.
+  const mailReady = useMailNow()?.ready === true
   const tellsCustomer = !isDesigner(session.permissions) || server.contact === 'WRITE'
   // "The office passes it on": the box offers the customer, and what is written there waits for the office.
   const passesOn = isDesigner(session.permissions) && server.contact === 'PASS'
@@ -274,7 +276,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       // B-TH-229: the reading on arrival draws "New since your last visit" for the whole visit (marking read does not move it).
       setArrival((seen) => seen ?? { firstNewId: page.reading?.firstNewMessageId ?? null, newCount: page.reading?.newCount ?? 0 })
       setServer((current) => {
-        const next = applyNewest(current, { thread: page.thread ? { id: page.thread.id, status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */, ...(page.contact ? { contact: page.contact } : {}), ...(page.floorWork ? { floorWork: page.floorWork } : {}), ...(page.before ? { before: page.before } : {}), ...(page.now ? { now: page.now } : {}), waiting: (page.waiting ?? []).map((item) => waitingFrom(item)) })
+        const next = applyNewest(current, { thread: page.thread ? { id: page.thread.id, status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, noPortal: page.noPortal, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */, ...(page.contact ? { contact: page.contact } : {}), ...(page.floorWork ? { floorWork: page.floorWork } : {}), ...(page.before ? { before: page.before } : {}), ...(page.now ? { now: page.now } : {}), waiting: (page.waiting ?? []).map((item) => waitingFrom(item)) })
         setWork((now) => afterRead(now, next))
         return next
       })
@@ -696,7 +698,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const pinPills = useMemo<FeedPin[]>(() => (pins ?? []).flatMap((pin) => (pin.pinnedBy?.name ? [{ messageId: pin.messageId, at: pin.pinnedAt, by: pin.pinnedBy.name }] : [])), [pins])
   const cards = useMemo<CardMessage[]>(
     // B-TH-255 (T3-F14, T3-F15): each card also says whether its writer was erased and which files of its mail were not kept.
-    () => server.messages.map((message) => ({ ...cardOf(message, { emails, deliveries, names, taskHref: (taskId) => `${prefix}/home/tasks?open=${encodeURIComponent(taskId)}`, me: session.user.id, undo: undoable }), ...cardDepth(message), ...(pinnedIds.has(message.id) ? { pinned: true } : {}) /* B-TH-286 */, ...(room ? { room } : {}) /* session 5 N24 */ })),
+    () => server.messages.map((message) => ({ ...cardOf(message, { emails, deliveries, names, taskHref: (taskId) => `${prefix}/home/tasks?open=${encodeURIComponent(taskId)}`, me: session.user.id, undo: undoable }), ...cardDepth(message), ...(message.broughtBy?.id === session.user.id ? { broughtByMe: true } : {}), ...(pinnedIds.has(message.id) ? { pinned: true } : {}) /* B-TH-286 */, ...(room ? { room } : {}) /* session 5 N24 */ })),
     [server.messages, emails, deliveries, names, prefix, session.user.id, undoable, pinnedIds, room],
   )
   // The reader's own words for the customer in their ten seconds, at the end of the chat: only they see them, with Undo (./waiting.ts).
@@ -730,6 +732,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     return () => control.abort()
   }, [api, key, unasked])
   const sameFile = sameFileOf(goingIds, fileWords)
+  // Nobody of the customer can sign in to the portal, and mail can go from here: what is written for them begins as an e-mail.
+  const byMailFirst = server.noPortal === true && mailReady && writes.email && party !== null && !passesOn
   const context: ComposerContext = {
     recordType: host.record.type,
     recordId: host.record.id, // owr-s1-7b: the chat panel's @ is for THIS chat only
@@ -745,6 +749,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // B-TH-237: "In the portal only" — a customer, threads.post, a thread shared with customers, and no NO_PORTAL answer yet.
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
     portal: party !== null && writes.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !writtenByMailOnly(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
+    ...(byMailFirst ? { byMailFirst } : {}),
     ...(passesOn ? { passOn: true } : {}),
     ...(party !== null && writtenByMailOnly(host.record.type) ? { byMailOnly: { before: cards.some((card) => card.kind === 'ours' && card.channel === 'PORTAL') } } : {}),
     // A designer's own files go by the office's look, or with their own words; who manages orders sends what they put in themselves; any
@@ -761,8 +766,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   useEffect(() => {
     if (!customerOffered || !waitsForCustomer(work.draft)) return
     keptForCustomer.current = null
-    setWork((now) => ({ ...now, draft: { ...now.draft, mode: 'portal' } }))
+    setWork((now) => ({ ...now, draft: { ...now.draft, mode: byMailFirst ? 'reply' : 'portal' } }))
   }, [customerOffered, work.draft])
+  // Whether anybody of the customer signs in is known a moment after the box stands there: what was begun for the portal goes on as an e-mail, with its
+  // words and files. Once: who chooses the portal in the "+" after that keeps it.
+  useEffect(() => {
+    if (byMailFirst) setWork((now) => (now.draft.mode === 'portal' ? { ...now, draft: switchMode(now.draft, 'reply', contextRef.current.people).draft } : now))
+  }, [byMailFirst])
   const feed: FeedModel = {
     state: server.status,
     ...(server.status === 'forbidden' && server.stepUp ? { forbiddenWhy: 'stepUp' as const } : {}), // tw- W2.4 (B6)
@@ -1242,13 +1252,28 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     const message = id ? server.messages.find((item) => item.id === id) : undefined
     marker.known(message ? { id: message.id, at: message.at } : null)
   }, [marker, server.reading?.lastReadMessageId, server.messages])
+  // What names this person and stood on their screen is done in their bell and on Today: told once for each, whether the mark moves with it or not (they
+  // may have scrolled up to it), and told again when the call failed.
+  const toldNamed = useRef(new Set<string>())
+  const me = session.user.id
   const onSeen = useCallback(
-    (messageId: string) => {
-      const message = server.messages.find((item) => item.id === messageId)
+    (messageId: string, onScreen: readonly string[] = []) => {
+      if (!can.read) return
       // owr-s1-c2 (S5's look18 N10): a work order's floor note shown in the order chat is on ANOTHER thread — never this thread's read mark.
-      if (message && can.read && ownThreadMessage(message, server.thread?.id)) marker.seen({ id: message.id, at: message.at })
+      const own = (id: string) => server.messages.find((item) => item.id === id && ownThreadMessage(item, server.thread?.id))
+      const newest = own(messageId)
+      const named = onScreen.filter((id) => !toldNamed.current.has(id) && own(id)?.mentions?.includes(me))
+      if (named.length > 0) {
+        for (const id of named) toldNamed.current.add(id)
+        const upTo = newest ?? own(named.at(-1)!)!
+        void markThreadRead(api, key, upTo.id, named)
+          .then((reading) => setServer((current) => (current.status === 'ready' ? { ...current, reading } : current)))
+          .catch(() => {
+            for (const id of named) toldNamed.current.delete(id)
+          })
+      } else if (newest) marker.seen({ id: newest.id, at: newest.at })
     },
-    [server.messages, server.thread?.id, marker, can.read],
+    [server.messages, server.thread?.id, marker, can.read, me, api, key],
   )
 
   // ---- B-TH-286 (B-TH-091): pin for everyone, unpin — the answer is the conversation's pins again; a refusal in words.

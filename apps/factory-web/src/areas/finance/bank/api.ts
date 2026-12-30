@@ -195,6 +195,8 @@ export interface ChooseBody {
   items?: Array<{ invoiceId?: string; depositRequestId?: string; amount?: number }>
   /** Paid ahead for an order that asked for no deposit. */
   forOrder?: { orderId: string; amount: number }
+  /** Money in that pays nothing now: the customer's credit. */
+  credit?: true
   paymentId?: string
   /** Money out: the supplier's invoices the line paid, and that another amount than they ask is all the same these. */
   supplierInvoiceIds?: string[]

@@ -164,10 +164,10 @@ describe('B-PR-22a the customer marks its orders Urgent or Regular (POST /portal
     expect(again.issues[0].path).toBe('body/orderIds/0/WAITING')
     // ── end B-PR-46a
     const locked = await refused('beta', 'POST', '/portal/production/urgency', { orderIds: [B.locked], urgency: 'URGENT' }, 409)
-    expect(locked.issues[0]).toEqual({ path: 'body/orderIds/0/LOCKED', message: `Set to Regular by us: ${world.w.production.lockReason}` })
+    expect(locked.issues[0]).toMatchObject({ path: 'body/orderIds/0/LOCKED', message: `Set to Regular by us: ${world.w.production.lockReason}` })
     // Back to Regular of an order that is Regular: the same already (refused, in words).
     const same = await refused('beta', 'POST', '/portal/production/urgency', { orderIds: [B.b4], urgency: 'REGULAR' }, 409)
-    expect(same.issues[0]).toEqual({ path: 'body/orderIds/0/UNCHANGED', message: 'The order is already regular.' })
+    expect(same.issues[0]).toMatchObject({ path: 'body/orderIds/0/UNCHANGED', message: 'The order is already regular.' })
   })
 
   it("PW-11: A's id alone is an unknown order (404) for Urgent and Regular; an id named twice or 51 ids are refused (400)", async () => {
@@ -208,7 +208,7 @@ describe("B-PR-22a the customer's Urgent list (PUT /portal/production/urgent-ord
 
   it('"Move to top" on a Regular order: "Mark urgent first"; the same order again: nothing to change', async () => {
     const regular = await refused('beta', 'PUT', '/portal/production/urgent-order', { orderIds: [B.b4, B.b3, B.b2] }, 409)
-    expect(regular.issues).toEqual(expect.arrayContaining([{ path: 'body/orderIds/0', message: 'Mark urgent first' }]))
+    expect(regular.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'body/orderIds/0', message: 'Mark urgent first' })]))
     const same = await refused('beta', 'PUT', '/portal/production/urgent-order', { orderIds: [B.b3, B.b2] }, 409)
     expect(same.message).toBe('Nothing to change: your urgent orders are in this order already.')
   })
@@ -216,7 +216,7 @@ describe("B-PR-22a the customer's Urgent list (PUT /portal/production/urgent-ord
   it("PW-11: A's id in B's list is \"Order not found.\" at its place, never named; A's rows never move", async () => {
     const aBefore = await states([A.so2, A.alpha])
     const error = await refused('beta', 'PUT', '/portal/production/urgent-order', { orderIds: [B.b3, B.b2, A.alpha] }, 409)
-    expect(error.issues).toEqual([{ path: 'body/orderIds/2', message: 'Order not found.' }])
+    expect(error.issues).toEqual([{ path: 'body/orderIds/2', message: 'Order not found.', words: { en: 'Order not found.', it: 'L’ordine non si trova.' } }])
     expect(JSON.stringify(error)).not.toContain(A.alpha)
     expect(await states([A.so2, A.alpha])).toEqual(aBefore)
   })
@@ -308,7 +308,7 @@ describe('B-PR-22a the mark reads LIVE cut facts (R-61) and the switch (R-46)', 
     await admin(`UPDATE "PortalSettings" SET "productionUrgencyOn" = false, version = version + 1 WHERE "partyId" = $1`, [world.ids.b])
     try {
       const marked = await refused('beta', 'POST', '/portal/production/urgency', { orderIds: [B.b3], urgency: 'URGENT' }, 409)
-      expect(marked.issues[0]).toEqual({ path: 'body/orderIds/0/URGENCY_OFF', message: 'Urgent marks are not open for your orders.' })
+      expect(marked.issues[0]).toMatchObject({ path: 'body/orderIds/0/URGENCY_OFF', message: 'Urgent marks are not open for your orders.' })
       const dragged = await refused('beta', 'PUT', '/portal/production/urgent-order', { orderIds: [B.b4, B.b2] }, 409)
       expect(dragged.message).toBe('Urgent marks are not open for your orders.')
       expect(await state(B.b2)).toMatchObject({ urgency: 'URGENT', urgentRank: 1 })

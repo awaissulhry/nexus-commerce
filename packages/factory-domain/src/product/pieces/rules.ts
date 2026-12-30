@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import type { RevisionStatus } from '../styles/revisions'
 import type { StyleStatus } from '../styles/rules'
 import { sizeShown } from '../sizes/shown'
@@ -79,8 +79,8 @@ export type PiecePlan = { readonly ok: true; readonly piece: PieceFields } | { r
 
 /** Why this revision's pieces cannot be changed now (a 409, before the database's own refusal), or null. */
 export function piecesEditRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its pattern pieces are frozen. Change them in a new draft version.`
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its pattern pieces.'
+  if (revision.status !== 'DRAFT') return said(`Version ${revision.revision} is ${revision.status.toLowerCase()}: its pattern pieces are frozen. Change them in a new draft version.`, `La versione ${revision.revision} è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: i suoi pezzi del cartamodello non cambiano più. Cambiali in una bozza nuova.`)
+  if (styleStatus === 'ARCHIVED') return said('This style is archived: reactivate it before changing its pattern pieces.', 'Questo modello è archiviato: prima riattivalo, poi cambia i pezzi del cartamodello.')
   return null
 }
 
@@ -110,34 +110,34 @@ export function planPiece(current: PieceFields | null, change: PieceChange, worl
   const noteText = change.note !== undefined ? change.note : (current?.note ?? null)
   const note = noteText === null || noteText.trim() === '' ? null : noteText.trim()
 
-  if (name === '') issues.push({ path: 'name', message: 'Name the piece as the pattern names it ("Front left", "Sleeve").' })
-  else if (name.length > MAX_PIECE_NAME) issues.push({ path: 'name', message: `A piece's name has at most ${MAX_PIECE_NAME} characters.` })
-  else if (world.others.some((other) => nameKey(other.name) === nameKey(name))) issues.push({ path: 'name', message: `This version already has a piece called "${name}": the cutting table tells pieces apart by their names.` })
+  if (name === '') issues.push({ path: 'name', ...inWords('Name the piece as the pattern names it ("Front left", "Sleeve").', 'Dai al pezzo il nome che ha nel cartamodello («Davanti sinistro», «Manica»).') })
+  else if (name.length > MAX_PIECE_NAME) issues.push({ path: 'name', ...inWords(`A piece's name has at most ${MAX_PIECE_NAME} characters.`, `Il nome di un pezzo ha al massimo ${MAX_PIECE_NAME} caratteri.`) })
+  else if (world.others.some((other) => nameKey(other.name) === nameKey(name))) issues.push({ path: 'name', ...inWords(`This version already has a piece called "${name}": the cutting table tells pieces apart by their names.`, `Questa versione ha già un pezzo «${name}»: al taglio i pezzi si riconoscono dal nome.`) })
 
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_PIECE_QUANTITY) issues.push({ path: 'quantity', message: `Pieces per garment: a whole number from 1 to ${MAX_PIECE_QUANTITY}.` })
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_PIECE_QUANTITY) issues.push({ path: 'quantity', ...inWords(`Pieces per garment: a whole number from 1 to ${MAX_PIECE_QUANTITY}.`, `Pezzi per capo: un numero intero da 1 a ${MAX_PIECE_QUANTITY}.`) })
 
-  if (!(PATTERN_GRAINS as readonly string[]).includes(grain)) issues.push({ path: 'grain', message: 'Choose along, across, on the bias or any direction.' })
+  if (!(PATTERN_GRAINS as readonly string[]).includes(grain)) issues.push({ path: 'grain', ...inWords('Choose along, across, on the bias or any direction.', 'Scegli: nel verso, di traverso, in sbieco o in qualsiasi verso.') })
 
   const line = bomLineId === null ? null : (world.lines.get(bomLineId) ?? null)
-  if (bomLineId !== null && line === null) issues.push({ path: 'bomLineId', message: "No such line in this version's BOM." })
+  if (bomLineId !== null && line === null) issues.push({ path: 'bomLineId', ...inWords("No such line in this version's BOM.", 'Questa riga non è nella distinta di questa versione.') })
 
   if (minGradeId !== null) {
     const grade = world.grades.get(minGradeId)
     const lineChanged = change.bomLineId !== undefined && change.bomLineId !== (current?.bomLineId ?? null)
     const at = lineChanged && change.minGradeId === undefined ? 'bomLineId' : 'minGradeId'
-    if (!grade) issues.push({ path: 'minGradeId', message: 'No such leather grade.' })
-    else if (!grade.active && minGradeId !== (current?.minGradeId ?? null)) issues.push({ path: 'minGradeId', message: `Grade ${grade.code} is retired: choose a grade in use.` })
-    if (bomLineId === null) issues.push({ path: at, message: 'A minimum grade is a leather rule: choose the leather line the piece is cut from first.' })
-    else if (line && !line.leather) issues.push({ path: at, message: `Line ${line.seq} (${line.code}) is not leather: a minimum grade is a leather (hide) rule. Clear the grade first.` })
+    if (!grade) issues.push({ path: 'minGradeId', ...inWords('No such leather grade.', 'Questa scelta di pelle non c’è.') })
+    else if (!grade.active && minGradeId !== (current?.minGradeId ?? null)) issues.push({ path: 'minGradeId', ...inWords(`Grade ${grade.code} is retired: choose a grade in use.`, `La scelta ${grade.code} non si usa più: scegline una in uso.`) })
+    if (bomLineId === null) issues.push({ path: at, ...inWords('A minimum grade is a leather rule: choose the leather line the piece is cut from first.', 'Una scelta minima è una regola della pelle: prima scegli la riga di pelle da cui si taglia il pezzo.') })
+    else if (line && !line.leather) issues.push({ path: at, ...inWords(`Line ${line.seq} (${line.code}) is not leather: a minimum grade is a leather (hide) rule. Clear the grade first.`, `La riga ${line.seq} (${line.code}) non è pelle: una scelta minima è una regola della pelle. Prima togli la scelta.`) })
   }
 
   const sizes = sizesInRangeOrder(rawSizes, world.sizes)
-  if (rawSizes.length !== new Set(rawSizes.map((size) => size.trim())).size) issues.push({ path: 'sizes', message: 'Each size once.' })
+  if (rawSizes.length !== new Set(rawSizes.map((size) => size.trim())).size) issues.push({ path: 'sizes', ...inWords('Each size once.', 'Ogni taglia una volta sola.') })
   const outside = sizes.filter((size) => size === '' || !world.sizes.includes(size))
   // A size the range lost since it was set stays on an unchanged piece (the list points it out); a change sends only the range's.
-  if (outside.length > 0 && (change.sizes !== undefined || current === null)) issues.push({ path: 'sizes', message: `Not in the style's range: ${sizeShown(outside.join(', '))}.` })
+  if (outside.length > 0 && (change.sizes !== undefined || current === null)) issues.push({ path: 'sizes', ...inWords(`Not in the style's range: ${sizeShown(outside.join(', '))}.`, `Non sono tra le taglie del modello: ${sizeShown(outside.join(', '))}.`) })
 
-  if (note !== null && note.length > MAX_PIECE_NOTE) issues.push({ path: 'note', message: `A note has at most ${MAX_PIECE_NOTE} characters.` })
+  if (note !== null && note.length > MAX_PIECE_NOTE) issues.push({ path: 'note', ...inWords(`A note has at most ${MAX_PIECE_NOTE} characters.`, `Una nota ha al massimo ${MAX_PIECE_NOTE} caratteri.`) })
 
   if (issues.length > 0) return { ok: false, issues }
   return { ok: true, piece: { seq, name, quantity, bomLineId, minGradeId, grain, sizes: change.sizes !== undefined || current === null ? sizes : (current?.sizes ?? []), note } }
@@ -157,11 +157,11 @@ export const nextPieceSeq = (pieces: readonly Pick<PieceFields, 'seq'>[]): numbe
 /** A new order: every piece of the revision exactly once. */
 export function pieceOrderProblems(current: readonly string[], sent: readonly string[]): Issue[] {
   const issues: Issue[] = []
-  if (new Set(sent).size !== sent.length) issues.push({ path: 'pieceIds', message: 'Each piece once.' })
+  if (new Set(sent).size !== sent.length) issues.push({ path: 'pieceIds', ...inWords('Each piece once.', 'Ogni pezzo una volta sola.') })
   const missing = current.filter((id) => !sent.includes(id))
   const unknown = sent.filter((id) => !current.includes(id))
-  if (missing.length > 0) issues.push({ path: 'pieceIds', message: `The order leaves out ${missing.length} piece(s): send every piece of the version.` })
-  if (unknown.length > 0) issues.push({ path: 'pieceIds', message: `${unknown.length} piece(s) are not of this version.` })
+  if (missing.length > 0) issues.push({ path: 'pieceIds', ...inWords(`The order leaves out ${missing.length} piece(s): send every piece of the version.`, `Nel nuovo ordine mancano ${missing.length} pezzi: rileggi la lista.`) })
+  if (unknown.length > 0) issues.push({ path: 'pieceIds', ...inWords(`${unknown.length} piece(s) are not of this version.`, `${unknown.length} pezzi non sono di questa versione.`) })
   return issues
 }
 
@@ -231,6 +231,7 @@ export interface PieceIssue {
   readonly pieceId: string | null
   readonly lineId: string | null
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 /** What the list points out (never blocks the release: the floor warning reads the pieces, B-W2b-103). */
@@ -238,17 +239,17 @@ export function pieceIssues(pieces: readonly PieceData[], world: Omit<PieceWorld
   const issues: PieceIssue[] = []
   for (const piece of [...pieces].sort((a, b) => a.seq - b.seq)) {
     const outside = piece.sizes.filter((size) => !world.sizes.includes(size))
-    if (outside.length > 0) issues.push({ code: 'SIZE_NOT_IN_RANGE', pieceId: piece.id, lineId: null, message: `${piece.name} names ${sizeShown(outside.join(', '))}, no longer in the style's range.` })
+    if (outside.length > 0) issues.push({ code: 'SIZE_NOT_IN_RANGE', pieceId: piece.id, lineId: null, ...inWords(`${piece.name} names ${sizeShown(outside.join(', '))}, no longer in the style's range.`, `${piece.name} è per ${sizeShown(outside.join(', '))}, che non è più tra le taglie del modello.`) })
     if (piece.minGradeId !== null) {
       const line = piece.bomLineId === null ? null : world.lines.get(piece.bomLineId)
       const grade = world.grades.get(piece.minGradeId)
-      if (!line || !line.leather) issues.push({ code: 'GRADE_NOT_LEATHER', pieceId: piece.id, lineId: piece.bomLineId, message: `${piece.name} has a minimum grade but is not cut from a leather line.` })
-      if (grade && !grade.active) issues.push({ code: 'GRADE_RETIRED', pieceId: piece.id, lineId: null, message: `${piece.name}: grade ${grade.code} is retired.` })
+      if (!line || !line.leather) issues.push({ code: 'GRADE_NOT_LEATHER', pieceId: piece.id, lineId: piece.bomLineId, ...inWords(`${piece.name} has a minimum grade but is not cut from a leather line.`, `${piece.name} chiede una scelta minima, ma non si taglia da una riga di pelle.`) })
+      if (grade && !grade.active) issues.push({ code: 'GRADE_RETIRED', pieceId: piece.id, lineId: null, ...inWords(`${piece.name}: grade ${grade.code} is retired.`, `${piece.name}: la scelta ${grade.code} non si usa più.`) })
     }
   }
   const named = new Set(pieces.map((piece) => piece.bomLineId).filter((id): id is string => id !== null))
   for (const line of [...world.lines.values()].sort((a, b) => a.seq - b.seq)) {
-    if (line.leather && !named.has(line.id)) issues.push({ code: 'LEATHER_LINE_NO_PIECES', pieceId: null, lineId: line.id, message: `Line ${line.seq} (${line.code}) is leather and no piece names it: any grade may be cut for it.` })
+    if (line.leather && !named.has(line.id)) issues.push({ code: 'LEATHER_LINE_NO_PIECES', pieceId: null, lineId: line.id, ...inWords(`Line ${line.seq} (${line.code}) is leather and no piece names it: any grade may be cut for it.`, `La riga ${line.seq} (${line.code}) è pelle e nessun pezzo la usa: si può tagliare qualsiasi scelta.`) })
   }
   return issues
 }

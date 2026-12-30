@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { figuresOf, groupsOf, monthsOf, shareOf, SPEND_CATEGORIES, SPEND_LIMITS, type SpendFigures, type SpendGroup } from '@nexus/factory-domain/purchasing/reports/rules'
@@ -80,22 +80,22 @@ export async function spendAnswer(caller: CommandCaller, query: SpendQuery) {
 
 /** The lines a group key names (400 in words for a key that cannot be one of the group's). */
 function keyWhere(by: SpendGroup, key: string, months: readonly string[]): Prisma.PurchaseOrderLineWhereInput {
-  const refuse = (message: string) => new ValidationError(message, [{ path: 'querystring/key', message }])
+  const refuse = (message: string, it: string) => new ValidationError(message, [{ path: 'querystring/key', ...inWords(message, it) }])
   switch (by) {
     case 'supplier':
-      if (!isUuid(key)) throw refuse('Name a supplier by its id.')
+      if (!isUuid(key)) throw refuse('Name a supplier by its id.', 'Scegli un fornitore dell’elenco.')
       return { purchaseOrder: { partyId: key } }
     case 'material':
-      if (!isUuid(key)) throw refuse('Name a material by its id.')
+      if (!isUuid(key)) throw refuse('Name a material by its id.', 'Scegli un materiale dell’elenco.')
       return { itemId: key }
     case 'company':
-      if (!isUuid(key)) throw refuse('Name a company by its id.')
+      if (!isUuid(key)) throw refuse('Name a company by its id.', 'Scegli una società dell’elenco.')
       return { purchaseOrder: { companyId: key } }
     case 'category':
-      if (!(SPEND_CATEGORIES as readonly string[]).includes(key)) throw refuse(`A category is one of ${SPEND_CATEGORIES.join(', ')}.`)
+      if (!(SPEND_CATEGORIES as readonly string[]).includes(key)) throw refuse(`A category is one of ${SPEND_CATEGORIES.join(', ')}.`, `Scegli una di queste categorie: ${SPEND_CATEGORIES.join(', ')}.`)
       return { item: { kind: key as (typeof SPEND_CATEGORIES)[number] } } as Prisma.PurchaseOrderLineWhereInput
     case 'month':
-      if (!months.includes(key)) throw refuse(`A month of the period: ${months.join(', ')}.`)
+      if (!months.includes(key)) throw refuse(`A month of the period: ${months.join(', ')}.`, `Scegli un mese del periodo: ${months.join(', ')}.`)
       return {}
   }
 }

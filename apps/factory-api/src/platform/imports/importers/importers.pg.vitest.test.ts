@@ -189,8 +189,8 @@ describe("a customer's commercial terms in the parties import (B-W2b-25)", () =>
     expect(job).toMatchObject({ status: 'PLANNED', createCount: 1, updateCount: 1, errorCount: 4 })
     const rows = await rowsOf('manager', job.id)
     expect(rows.find((row) => row.rowNumber === 3)).toMatchObject({ action: 'UPDATE', before: { list: null, incoterm: null }, after: { list: 'TEST-PL-ALL', incoterm: 'FCA' } })
-    expect(errorsOf(rows, 4)).toEqual([{ column: 'incoterm', message: expect.stringContaining("Commercial terms are a customer's") }])
-    expect(errorsOf(rows, 5)).toEqual([{ column: 'paymentTermsCode', message: 'TEST-OLD is archived: give the customer active terms.' }])
+    expect(errorsOf(rows, 4)).toEqual([{ column: 'incoterm', message: expect.stringContaining("Commercial terms are a customer's"), words: { en: "Commercial terms are a customer's: give the party the customer or brand role (cliente, marchio), or leave the terms blank.", it: 'Le condizioni commerciali sono di un cliente: dagli il ruolo di cliente o marchio, oppure lascia vuote le condizioni.' } }])
+    expect(errorsOf(rows, 5)).toEqual([{ column: 'paymentTermsCode', message: 'TEST-OLD is archived: give the customer active terms.', words: { en: 'TEST-OLD is archived: give the customer active terms.', it: 'TEST-OLD è archiviato: da’ al cliente condizioni attive.' } }])
     expect(errorsOf(rows, 6)).toEqual([{ column: 'list', message: "TEST-PL-USD is in USD; NEW-C4's documents are in EUR." }])
     expect(errorsOf(rows, 7).map((issue) => issue.column)).toEqual(['defaultDepositPct', 'incoterm'])
 
@@ -248,7 +248,7 @@ describe("a customer's commercial terms in the parties import (B-W2b-25)", () =>
     expect(await upload('noLists', 'parties.parties', csv(['Code;Minimum order;Incoterm', 'SEED-C2;100;FCA']))).toMatchObject({ status: 'PLANNED', updateCount: 1 })
     // The currency moves while the customer keeps a list in euros: refused in the dry run, at the currency.
     const currency = await upload('manager', 'parties.parties', csv(['Code;Currency', 'SEED-C2;USD']))
-    expect(errorsOf(await rowsOf('manager', currency.id), 2)).toEqual([{ column: 'currency', message: expect.stringContaining('give it a list in USD') }])
+    expect(errorsOf(await rowsOf('manager', currency.id), 2)).toEqual([{ column: 'currency', message: expect.stringContaining('give it a list in USD'), words: { en: 'SEED-C2 is priced from TEST-PL-ALL (EUR): give it a list in USD with its new currency (the Price list column).', it: 'SEED-C2 ha i prezzi di TEST-PL-ALL (EUR): con la valuta nuova dagli anche un listino in USD (colonna del listino).' } }])
   })
 })
 
@@ -269,17 +269,17 @@ describe('the Workshop column of the locations import (B-W2b-25)', () => {
     )
     expect(job).toMatchObject({ status: 'PLANNED', createCount: 1, errorCount: 4 })
     const rows = await rowsOf('manager', job.id)
-    expect(errorsOf(rows, 3)).toEqual([{ column: 'workshop', message: 'The party is no subcontractor: give it the SUBCONTRACTOR role first.' }])
-    expect(errorsOf(rows, 4)).toEqual([{ column: 'workshop', message: expect.stringContaining('Only a Subcontractor location') }])
-    expect(errorsOf(rows, 5)).toEqual([{ column: 'workshop', message: expect.stringContaining('named twice') }])
-    expect(errorsOf(rows, 6)).toEqual([{ column: 'workshop', message: expect.stringContaining('name it') }])
+    expect(errorsOf(rows, 3)).toEqual([{ column: 'workshop', message: 'The party is no subcontractor: give it the SUBCONTRACTOR role first.', words: { en: 'The party is no subcontractor: give it the SUBCONTRACTOR role first.', it: 'Questa azienda non è un terzista: prima dalle quel ruolo.' } }])
+    expect(errorsOf(rows, 4)).toEqual([{ column: 'workshop', message: expect.stringContaining('Only a Subcontractor location'), words: { en: 'Only a Subcontractor location names a workshop (and a Customer location its customer): leave the cell blank.', it: 'Solo un’ubicazione di tipo Subcontractor ha un terzista (e una di tipo Customer il suo cliente): lascia vuota la cella.' } }])
+    expect(errorsOf(rows, 5)).toEqual([{ column: 'workshop', message: expect.stringContaining('named twice'), words: { en: 'SEED-S1 is named twice for site A1 in this sheet: one stock location per workshop and site.', it: 'SEED-S1 c’è due volte per la sede A1 in questo foglio: un’ubicazione per terzista e sede.' } }])
+    expect(errorsOf(rows, 6)).toEqual([{ column: 'workshop', message: expect.stringContaining('name it'), words: { en: "A Subcontractor location is our stock at one workshop: name it (the subcontractor's party code).", it: 'Un’ubicazione di tipo Subcontractor è la nostra merce da un terzista: scrivi quale (il codice del terzista).' } }])
     expect(await apply('manager', job)).toMatchObject({ status: 'APPLIED', appliedCount: 1 })
     expect(await admin(`SELECT kind::text, "partyId"::text AS "partyId" FROM "Location" WHERE code = 'A1-TERZ-S1'`)).toEqual([{ kind: 'SUBCONTRACTOR', partyId: S1 }])
 
     // One stock location per workshop and site: a second one is refused; the same row again is unchanged.
     const second = await upload('manager', 'inventory.locations', csv(['Site;Code;Name;Kind;Workshop', 'A1;A1-TERZ-S1C;Another;SUBCONTRACTOR;SEED-S1', 'A1;A1-TERZ-S1;Stock at the workshop;SUBCONTRACTOR;SEED-S1']), { companyId: companyA })
     expect(second).toMatchObject({ errorCount: 1, unchangedCount: 1 })
-    expect(errorsOf(await rowsOf('manager', second.id), 2)).toEqual([{ column: 'workshop', message: expect.stringContaining('has its stock location A1-TERZ-S1 on site A1 already') }])
+    expect(errorsOf(await rowsOf('manager', second.id), 2)).toEqual([{ column: 'workshop', message: expect.stringContaining('has its stock location A1-TERZ-S1 on site A1 already'), words: { en: 'SEED-S1 has its stock location A1-TERZ-S1 on site A1 already: one per workshop and site.', it: 'SEED-S1 ha già la sua ubicazione A1-TERZ-S1 nella sede A1: una per terzista e sede.' } }])
   })
 })
 
@@ -306,13 +306,13 @@ describe('the machines import (B-W2b-25)', () => {
     expect(job).toMatchObject({ status: 'PLANNED', createCount: 1, updateCount: 1, errorCount: 4 })
     const rows = await rowsOf('manager', job.id)
     expect(rows.find((row) => row.rowNumber === 3)).toMatchObject({ action: 'UPDATE', before: { station: 'SEW-01', note: null }, after: { station: 'SEW-02', note: 'Spostata' } })
-    expect(errorsOf(rows, 4)).toEqual([{ column: 'machineClass', message: "No machine class NOPE in the group's list." }])
-    expect(errorsOf(rows, 5)).toEqual([{ column: 'site', message: 'Site is needed for a new machine.' }])
+    expect(errorsOf(rows, 4)).toEqual([{ column: 'machineClass', message: "No machine class NOPE in the group's list.", words: { en: "No machine class NOPE in the group's list.", it: 'Nella lista del gruppo non c’è il tipo di macchina NOPE.' } }])
+    expect(errorsOf(rows, 5)).toEqual([{ column: 'site', message: 'Site is needed for a new machine.', words: { en: 'Site is needed for a new machine.', it: 'Per una macchina nuova questa cella serve.' } }])
     expect(errorsOf(rows, 6)).toEqual([
-      { column: 'station', message: 'Site A1 has no station CUT-99.' },
-      { column: 'supplier', message: 'SEED-C2 is not a supplier.' },
+      { column: 'station', message: 'Site A1 has no station CUT-99.', words: { en: 'Site A1 has no station CUT-99.', it: 'La sede A1 non ha la postazione CUT-99.' } },
+      { column: 'supplier', message: 'SEED-C2 is not a supplier.', words: { en: 'SEED-C2 is not a supplier.', it: 'SEED-C2 non è un fornitore.' } },
     ])
-    expect(errorsOf(rows, 7)).toEqual([{ column: 'site', message: "Site B1 is not a site of the import's company." }])
+    expect(errorsOf(rows, 7)).toEqual([{ column: 'site', message: "Site B1 is not a site of the import's company.", words: { en: "Site B1 is not a site of the import's company.", it: 'La sede B1 non è di questa società.' } }])
 
     expect(await apply('manager', job)).toMatchObject({ status: 'APPLIED', appliedCount: 2 })
     const made = (await admin<Json>(`SELECT id::text, status::text, "purchaseCost", year, make, note, "companyId"::text AS "companyId" FROM "Machine" WHERE "assetNumber" = 'NEW-SEW-09'`))[0]!
@@ -331,7 +331,7 @@ describe('the machines import (B-W2b-25)', () => {
     expect(cost.status).toBe('FAILED')
     expect(JSON.stringify(cost.issues)).toContain('cost')
     const other = await upload('manager', 'plant.machines', csv(['Asset number;Note', 'SEED-SEW-L1-01;From B']), { companyId: companyB })
-    expect(errorsOf(await rowsOf('manager', other.id), 2)).toEqual([{ column: 'assetNumber', message: expect.stringContaining("another company's machine") }])
+    expect(errorsOf(await rowsOf('manager', other.id), 2)).toEqual([{ column: 'assetNumber', message: expect.stringContaining("another company's machine"), words: { en: "This asset number is another company's machine: import it with that company.", it: 'Questo numero è di una macchina di un’altra società: importala con quella.' } }])
     expect((await start('companyB', 'plant.machines', csv(['Asset number;Note', 'X-1;x']), { companyId: companyA })).statusCode).toBe(403)
   })
 })

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { decimalOf, decimalText, type Uom } from '../../product/units/units'
 import { unitShort } from '../../product/units/words'
 import { sizeShown } from '../../product/sizes/shown'
@@ -73,7 +73,7 @@ export function artworkRefusal(act: ArtworkAct, version: ArtworkFact, facts: { r
 export function noteProblems(note: string | null | undefined, path = 'body/note'): Issue[] {
   if (note === null || note === undefined) return []
   const text = note.trim()
-  if (text.length === 0 || text.length > ARTWORK_NOTE_MAX) return [{ path, message: `A note is 1 to ${ARTWORK_NOTE_MAX} characters.` }]
+  if (text.length === 0 || text.length > ARTWORK_NOTE_MAX) return [{ path, ...inWords(`A note is 1 to ${ARTWORK_NOTE_MAX} characters.`, `Una nota ha da 1 a ${ARTWORK_NOTE_MAX} caratteri.`) }]
   return []
 }
 
@@ -369,10 +369,10 @@ export interface SpoilAsk {
 
 export function spoilProblems(ask: SpoilAsk): Issue[] {
   const issues: Issue[] = []
-  if (!Number.isInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > SPOIL_MAX) issues.push({ path: 'body/quantity', message: `Count 1 to ${SPOIL_MAX} labels.` })
+  if (!Number.isInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > SPOIL_MAX) issues.push({ path: 'body/quantity', ...inWords(`Count 1 to ${SPOIL_MAX} labels.`, `Conta da 1 a ${SPOIL_MAX} etichette.`) })
   const reason = ask.reason?.trim() ?? ''
-  if (ask.kind === 'SPOILED' && reason.length < SPOIL_REASON_MIN) issues.push({ path: 'body/reason', message: 'Say why the labels are spoiled.' })
-  if (reason.length > SPOIL_REASON_MAX) issues.push({ path: 'body/reason', message: `A reason is at most ${SPOIL_REASON_MAX} characters.` })
+  if (ask.kind === 'SPOILED' && reason.length < SPOIL_REASON_MIN) issues.push({ path: 'body/reason', ...inWords('Say why the labels are spoiled.', 'Scrivi perché le etichette sono rovinate.') })
+  if (reason.length > SPOIL_REASON_MAX) issues.push({ path: 'body/reason', ...inWords(`A reason is at most ${SPOIL_REASON_MAX} characters.`, `Un motivo ha al massimo ${SPOIL_REASON_MAX} caratteri.`) })
   return issues
 }
 

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, said, saidOf, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -25,7 +25,7 @@ import { retainFilesInCommand } from '../../../platform/files/files'
 import { tenantOf } from '../../shipping/cells'
 import { dayOf, dayValue, officeContextOf, type Reader } from '../store'
 import { nameOf, officeOrder } from '../subcontracting/store'
-import { inWords } from './guarded'
+import { guarded } from './guarded'
 import { companyDay, companyZone } from '../../../core/zones'
 import { groupToday } from '../../../core/today'
 
@@ -110,7 +110,7 @@ async function agreementViews(db: Reader, context: OfficeContext, rows: readonly
     const facts = factsOf(row, days.zone(row.companyId))
     const inForce = inForceOn(byPair.get(`${row.companyId}|${row.partyId}`) ?? [], days.of(row.companyId))
     const writer = may(context, PURCHASING_SUBCONTRACT_TERMS, row)
-    const noWriter = writer ? null : 'You may read these terms; writing them needs the right to write subcontract terms.'
+    const noWriter = writer ? null : said('You may read these terms; writing them needs the right to write subcontract terms.', 'Puoi leggere queste condizioni; per scriverle ti serve quel permesso.')
     const company = companies.get(row.companyId)
     const party = parties.get(row.partyId)
     const file = row.termsFileId ? files.get(row.termsFileId) : undefined
@@ -135,8 +135,8 @@ async function agreementViews(db: Reader, context: OfficeContext, rows: readonly
       actions: {
         edit: noWriter ?? draftHeld(facts),
         delete: noWriter ?? draftHeld(facts),
-        sign: noWriter ?? draftHeld(facts) ?? (row.termsFileId ? null : 'Attach the signed terms first (a file of this revision or of the workshop).'),
-        terminate: noWriter ?? (facts.status === 'SIGNED' ? null : `Revision ${row.revision} is ${facts.status.toLowerCase()}: only the signed revision in force is ended.`),
+        sign: noWriter ?? draftHeld(facts) ?? (row.termsFileId ? null : said('Attach the signed terms first (a file of this revision or of the workshop).', 'Prima allega le condizioni firmate.')),
+        terminate: noWriter ?? (facts.status === 'SIGNED' ? null : said(`Revision ${row.revision} is ${facts.status.toLowerCase()}: only the signed revision in force is ended.`, `Queste condizioni (${row.revision}) non sono in vigore: finiscono solo quelle firmate e in vigore.`)),
       },
     }
   })
@@ -147,7 +147,7 @@ export type AgreementView = Awaited<ReturnType<typeof agreementViews>>[number]
 async function readAgreement(caller: CommandCaller, agreementId: string, permission: typeof PURCHASING_VIEW | typeof PURCHASING_SUBCONTRACT_TERMS = PURCHASING_VIEW): Promise<{ context: OfficeContext; row: AgreementRow }> {
   const context = officeContextOf(caller)
   const row = isUuid(agreementId) ? await caller.withClient((client) => client.subcontractAgreement.findUnique({ where: { id: agreementId }, select: AGREEMENT_COLUMNS })) : null
-  if (!row || !may(context, PURCHASING_VIEW, row)) throw new NotFoundError('Subcontract terms not found.')
+  if (!row || !may(context, PURCHASING_VIEW, row)) throw new NotFoundError('Subcontract terms not found.', 'Le condizioni del terzista non si trovano.')
   if (!may(context, permission, row)) throw new ForbiddenError()
   return { context, row }
 }
@@ -197,26 +197,26 @@ export interface CreateAgreementInput {
   readonly termsFileId?: string | null | undefined
 }
 
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The terms are not valid as they stand.', problems)
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The terms are not valid as they stand.', problems, problems.length === 1 ? undefined : 'Le condizioni così non vanno bene.')
 
 /** POST /purchasing/subcontracting/agreements — a DRAFT revision of the company's terms with the workshop. */
 export async function createAgreement(caller: CommandCaller, input: CreateAgreementInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const scope = { companyId: input.companyId, partyId: input.partyId }
-  if (!may(context, PURCHASING_VIEW, scope)) throw new NotFoundError('Workshop not found.')
+  if (!may(context, PURCHASING_VIEW, scope)) throw new NotFoundError('Workshop not found.', 'Il terzista non si trova.')
   if (!may(context, PURCHASING_SUBCONTRACT_TERMS, scope)) throw new ForbiddenError()
   const problems = draftProblems({ title: input.title, validFrom: input.validFrom, validUntil: input.validUntil ?? null })
   if (problems.length > 0) throw refuse(problems)
   const id = newId()
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.write', idempotencyKey, input }, async (tools) => {
       const { tx } = tools
       const company = await tx.company.findUnique({ where: { id: input.companyId }, select: { id: true } })
-      if (!company) throw refuse([{ path: 'body/companyId', message: 'Not a company of this business.' }])
+      if (!company) throw refuse([{ path: 'body/companyId', ...inWords('Not a company of this business.', 'Questa non è una delle nostre società.') }])
       const party = await tx.party.findUnique({ where: { id: input.partyId }, select: { id: true, companyId: true, roles: true, status: true, legalName: true, tradeName: true } })
-      if (!party || (party.companyId !== null && party.companyId !== input.companyId)) throw refuse([{ path: 'body/partyId', message: 'Not a workshop of the company.' }])
-      if (!party.roles.includes('SUBCONTRACTOR')) throw refuse([{ path: 'body/partyId', message: `${nameOf(party)} is no subcontractor: give it the SUBCONTRACTOR role first.` }])
-      if (party.status === 'ARCHIVED') throw refuse([{ path: 'body/partyId', message: `${nameOf(party)} is archived.` }])
+      if (!party || (party.companyId !== null && party.companyId !== input.companyId)) throw refuse([{ path: 'body/partyId', ...inWords('Not a workshop of the company.', 'Questo terzista non è di questa società.') }])
+      if (!party.roles.includes('SUBCONTRACTOR')) throw refuse([{ path: 'body/partyId', ...inWords(`${nameOf(party)} is no subcontractor: give it the SUBCONTRACTOR role first.`, `${nameOf(party)} non è un terzista: prima dagli quel ruolo.`) }])
+      if (party.status === 'ARCHIVED') throw refuse([{ path: 'body/partyId', ...inWords(`${nameOf(party)} is archived.`, `${nameOf(party)} è archiviato.`) }])
       await lockTerms(tools, input.companyId, input.partyId)
       const revision = nextRevision(await agreementsOf(tx, input.companyId, input.partyId))
       await tx.subcontractAgreement.create({
@@ -254,7 +254,7 @@ export interface UpdateAgreementInput {
 /** PATCH /purchasing/subcontracting/agreements/:agreementId — a DRAFT's title, days and the signed file it will carry. */
 export async function updateAgreement(caller: CommandCaller, agreementId: string, input: UpdateAgreementInput, idempotencyKey?: string) {
   const { context, row } = await readAgreement(caller, agreementId, PURCHASING_SUBCONTRACT_TERMS)
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.edit', idempotencyKey, input: { agreementId, ...input }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: input.version } }, async (tools) => {
       const before = (await tools.tx.subcontractAgreement.findUniqueOrThrow({ where: { id: agreementId }, select: AGREEMENT_COLUMNS }))!
       const held = draftHeld(factsOf(before, await companyZone(tools.tx, before.companyId)))
@@ -288,7 +288,7 @@ export async function updateAgreement(caller: CommandCaller, agreementId: string
 /** DELETE /purchasing/subcontracting/agreements/:agreementId?version= — a DRAFT only. */
 export async function deleteAgreement(caller: CommandCaller, agreementId: string, query: { readonly version: number }, idempotencyKey?: string) {
   const { row } = await readAgreement(caller, agreementId, PURCHASING_SUBCONTRACT_TERMS)
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.delete', idempotencyKey, input: { agreementId, version: query.version }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: query.version } }, async (tools) => {
       const before = await tools.tx.subcontractAgreement.findUniqueOrThrow({ where: { id: agreementId }, select: AGREEMENT_COLUMNS })
       const held = draftHeld(factsOf(before, await companyZone(tools.tx, before.companyId)))
@@ -314,7 +314,7 @@ export interface SignInput {
  */
 export async function signAgreement(caller: CommandCaller, agreementId: string, input: SignInput, idempotencyKey?: string) {
   const { context, row } = await readAgreement(caller, agreementId, PURCHASING_SUBCONTRACT_TERMS)
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.sign', idempotencyKey, input: { agreementId, ...input }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: input.version } }, async (tools) => {
       const { tx, now } = tools
       await lockTerms(tools, row.companyId, row.partyId)
@@ -323,10 +323,10 @@ export async function signAgreement(caller: CommandCaller, agreementId: string, 
       const fileId = input.termsFileId ?? before.termsFileId
       const file = fileId ? await tx.storedFile.findUnique({ where: { id: fileId }, select: { status: true, companyId: true, recordType: true, recordId: true } }) : null
       const problems = signProblems(factsOf(before, await companyZone(tx, row.companyId)), signedAt, { file, companyId: row.companyId, partyId: row.partyId }, now)
-      if (problems[0]?.path === 'body/version') throw new ConflictError(problems[0].message)
+      if (problems[0]?.path === 'body/version') throw new ConflictError(problems[0].message, saidOf(problems[0]).words?.it)
       const current = (await agreementsOf(tx, row.companyId, row.partyId)).find((other) => other.status === 'SIGNED' && other.id !== agreementId)
       if (current?.signedAt && signedAt.getTime() < current.signedAt.getTime()) {
-        problems.push({ path: 'body/signedAt', message: `Revision ${current.revision} in force was signed on ${await companyDay(tx, row.companyId, current.signedAt)}: this one is signed after it.` })
+        problems.push({ path: 'body/signedAt', ...inWords(`Revision ${current.revision} in force was signed on ${await companyDay(tx, row.companyId, current.signedAt)}: this one is signed after it.`, `Le condizioni in vigore (${current.revision}) sono firmate il ${(await companyDay(tx, row.companyId, current.signedAt)).split('-').reverse().join('/')}: queste si firmano dopo.`) })
       }
       if (problems.length > 0) throw refuse(problems)
       if (current) {
@@ -365,13 +365,13 @@ export interface TerminateInput {
 /** POST /purchasing/subcontracting/agreements/:agreementId/terminate — SIGNED → TERMINATED with when and why. */
 export async function terminateAgreement(caller: CommandCaller, agreementId: string, input: TerminateInput, idempotencyKey?: string) {
   const { context, row } = await readAgreement(caller, agreementId, PURCHASING_SUBCONTRACT_TERMS)
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.end', idempotencyKey, input: { agreementId, ...input }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: input.version } }, async (tools) => {
       const before = await tools.tx.subcontractAgreement.findUniqueOrThrow({ where: { id: agreementId }, select: AGREEMENT_COLUMNS })
       const endedAt = input.endedAt ? parseInstant(input.endedAt)! : tools.now
       const problems = terminateProblems(factsOf(before, await companyZone(tools.tx, before.companyId)), endedAt, input.reason, tools.now)
       if (problems.length > 0) {
-        if (problems[0]!.path === 'body/version') throw new ConflictError(problems[0]!.message)
+        if (problems[0]!.path === 'body/version') throw new ConflictError(problems[0]!.message, saidOf(problems[0]!).words?.it)
         throw refuse(problems)
       }
       await tools.tx.subcontractAgreement.update({ where: { id: agreementId }, data: { status: 'TERMINATED', endedAt, endReason: input.reason.trim(), updatedAt: tools.now }, select: { id: true } })

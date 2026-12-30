@@ -118,7 +118,13 @@
     "noRows": "No order in this view.",
     "reading": "Reading the order…"
   },
+  "over": {
+    "cancelled": "We cancelled this order. You do not need to answer.",
+    "changing": "We are changing this order. You get the new version to confirm.",
+    "answered": "This order no longer waits for your answer."
+  },
   "confirmAll": {
+    "again": "This order was changed a moment ago. Read the lines again, then say yes.",
     "title": "Confirm {number} as asked?",
     "titleMany_one": "Confirm {count} order as asked?",
     "titleMany_other": "Confirm {count} orders as asked?",
@@ -371,6 +377,7 @@
     "title": "This page is not part of your access",
     "ask": "Ask your admin ({names}) if you need it.",
     "askAdmin": "Ask your admin if you need it.",
+    "askUs": "Your company does not have this page. If you need it, write to us in the chat.",
     "home": "Back to Home"
   },
   "home": {

@@ -99,7 +99,7 @@ export function stillToPayOf(order: Pick<Order, 'money'>, settlement: Settlement
   return order.money?.stillToPay ?? settlement?.thisOrder?.stillToPay ?? null
 }
 
-export function totalsOf(input: { readonly order: Order; readonly settlement: Settlement | null; readonly can: OrderAbilities; readonly marginNow?: string | null; readonly today: string }): TotalsModel {
+export function totalsOf(input: { readonly order: Order; readonly settlement: Settlement | null; readonly can: OrderAbilities; readonly marginNow?: string | null; /** The same read's cost now; for an order that kept no cost of its own. */ readonly costNow?: number | null; readonly today: string }): TotalsModel {
   const { order, settlement, can } = input
   const price = can.price
   const cancelled = order.status === 'CANCELLED'
@@ -210,7 +210,8 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
     const now = input.marginNow ?? order.marginPct ?? null
     facts.push({ label: word('moneyTab.totals.fact.marginNow'), value: now === null ? word('summary.marginUnknown') : word('moneyTab.totals.fact.marginValue', { pcts: { pct: now } }), door: 'margin' })
   }
-  if (can.cost) facts.push({ label: word('moneyTab.totals.fact.costNow'), value: order.costAmount === null || order.costAmount === undefined ? word('summary.costIncomplete') : word('moneyTab.totals.fact.cost', { money: { amount: order.costAmount } }), door: null })
+  const cost = order.costAmount ?? input.costNow ?? null
+  if (can.cost) facts.push({ label: word('moneyTab.totals.fact.costNow'), value: cost === null ? word('summary.costIncomplete') : word('moneyTab.totals.fact.cost', { money: { amount: cost } }), door: null })
 
   // ---- ⋯ Close unsettled… (orders.close; the band's dialog): only while it is not settled, held by state in words ----
   const close = can.close && !settled && !cancelled
@@ -247,7 +248,7 @@ export function depositWordsOf(order: Order, price: boolean): MoneyWord {
     return price && asked.amount !== undefined ? word('moneyTab.totals.fact.notNeededExtra', { money: { amount: left ?? asked.amount }, days: { date: asked.dueDate } }) : word('moneyTab.totals.fact.notNeededExtraWords', { days: { date: asked.dueDate } })
   }
   if (gate.state === 'MISSING' || !request) return word('summary.depositMissing')
-  if (gate.state === 'WAIVED') return word('summary.depositWaived')
+  if (gate.state === 'WAIVED') return word(request.onInvoice ? 'summary.depositInInvoice' : 'summary.depositWaived')
   const paidOne = liveDepositsOf(order).find((entry) => entry.status === 'PAID') ?? null
   if (gate.state === 'PAID') {
     if (!price || request.paidAmount === undefined) return word('deposit.PAID')

@@ -1,0 +1,4 @@
+/* Why an invoice goes into a closed month: its hint keeps off the buttons under it. DS tokens only. */
+.fw-month-why {
+  margin-bottom: var(--nds-space-8);
+}

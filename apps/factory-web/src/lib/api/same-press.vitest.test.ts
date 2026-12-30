@@ -264,7 +264,7 @@ describe('the same press after a lost answer', () => {
   it('every client of the browser has it, one memory for all; the floor does not: its device goes from hand to hand', () => {
     const browser = readFileSync(new URL('./browser.ts', import.meta.url), 'utf8')
     expect(browser).toContain('const presses = new SamePress()')
-    expect(browser).toContain('...(options.handedOn ? {} : { samePress: presses, readAgain: true })')
+    expect(browser).toContain('...(options.handedOn ? {} : { samePress: presses, readAgain: true, askDone: true })')
     expect(readFileSync(new URL('../../floor/FloorApp.tsx', import.meta.url), 'utf8')).toContain('browserApi({ handedOn: true })')
   })
 })

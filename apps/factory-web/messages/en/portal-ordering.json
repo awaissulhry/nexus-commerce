@@ -314,6 +314,7 @@
     "title": "This page is not part of your access",
     "ask": "Ask {names} if you need it.",
     "askAdmin": "Ask your admin if you need it.",
+    "askUs": "Your company does not have this page. If you need it, write to us in the chat.",
     "home": "Go to Home"
   },
   "ref": {

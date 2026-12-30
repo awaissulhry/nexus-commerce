@@ -14,6 +14,8 @@ import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
 import { useWindowWords } from '../../../../../../../lib/window-shell/words'
 import type { Said, ShipWay, TogetherRow, WarehouseChoice, WaysChoice, WayModel } from '../model'
+import type { WhereModel } from '../where'
+import { WhereStep, type WhereActions } from './WhereStep'
 import '../../legs/legs.css'
 
 /**
@@ -42,13 +44,15 @@ export interface ShipWaysViewModel {
   readonly busy: boolean
   /** A refused create, in the Warehouse's words (`shipments`: problem.write.*), with the API's sentence. */
   readonly writeProblem: { readonly key: string; readonly detail: string | null } | null
+  /** The order has no delivery address yet: where it goes is asked here, in the place of the ways (null: not asked). */
+  readonly where?: WhereModel | null
   /** The draft made: its number and its home in Warehouse. */
   readonly made: { readonly number: string; readonly href: string; readonly way: ShipWay } | null
   /** owb-ss-lm1b: the host's picture reader; none: the placeholder. */
   readonly pictures?: ReadPictures | null
 }
 
-export interface ShipWaysViewActions {
+export interface ShipWaysViewActions extends WhereActions {
   readonly onClose: () => void
   readonly onChoice?: (choice: WaysChoice) => void
   /** owb-ss-lm1b: a way pressed — the shipment is made at once. */
@@ -104,8 +108,9 @@ export function ShipWaysView({ model, actions = NO_ACTIONS }: { model: ShipWaysV
                 </div>
               </div>
             ) : null}
+            {model.where ? <WhereStep where={model.where} busy={model.busy} actions={actions} /> : null}
             {order && order.pieces === 0 ? <p className="fw-ways-line">{t('ways.held.nothing')}</p> : null}
-            <div className="fw-ways-tiles" role="group" aria-label={t('ways.question')}>
+            {model.where ? null : <div className="fw-ways-tiles" role="group" aria-label={t('ways.question')}>
               {model.ways.map((way) => {
                 const held = model.held[way.id] ?? null
                 return (
@@ -127,8 +132,8 @@ export function ShipWaysView({ model, actions = NO_ACTIONS }: { model: ShipWaysV
                   </SelectableCard>
                 )
               })}
-            </div>
-            {model.warehouses && model.warehouses.length > 1 ? (
+            </div>}
+            {!model.where && model.warehouses && model.warehouses.length > 1 ? (
               <div className="fw-ways-which" role="group" aria-label={t('ways.warehouse.pick')}>
                 <span className="fw-ways-hint">{t('ways.warehouse.pick')}</span>
                 {model.warehouses.map((warehouse) => (

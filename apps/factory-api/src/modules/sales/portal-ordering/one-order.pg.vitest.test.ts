@@ -354,7 +354,7 @@ describe('many drafts at once (owb- po2.1)', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     const answer = await ok(browsers.buyer, 'POST', '/portal/order-requests/bulk-delete', { items: [{ id: mine.request.id, version: mine.request.version }, { id: theirs.request.id, version: theirs.request.version }] })
     expect(answer.results).toEqual([
       { id: mine.request.id, ok: true, words: null },
-      { id: theirs.request.id, ok: false, words: { en: 'Order not found.', it: 'Ordine non trovato.' } },
+      { id: theirs.request.id, ok: false, words: { en: 'Order not found.', it: 'L’ordine non si trova.' } },
     ])
     expect(JSON.stringify(answer)).not.toContain('Made-up bulk theirs')
     expect((await one('SELECT count(*)::int AS n FROM "PortalOrderRequest" WHERE id = $1', [theirs.request.id])).n).toBe(1)
@@ -372,6 +372,12 @@ describe('many drafts at once (owb- po2.1)', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     const sentMany = await ok(browsers.buyer, 'POST', '/portal/order-requests/bulk-send', { items: [{ id: a.request.id, version: a.request.version }, { id: b.request.id, version: b.request.version + 5 }] })
     expect(sentMany.results[0]).toEqual({ id: a.request.id, ok: true, words: null })
     expect(sentMany.results[1]).toMatchObject({ id: b.request.id, ok: false })
+    // One that something stops: what it is, in both languages, not how many things.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "PortalOrderRequest" SET "requestedDate" = '2020-01-01' WHERE id = '${b.request.id}'; COMMIT`)
+    const stopped = await ok(browsers.buyer, 'POST', '/portal/order-requests/bulk-send', { items: [{ id: b.request.id, version: b.request.version }] })
+    expect(stopped.results).toEqual([{ id: b.request.id, ok: false, words: { en: expect.stringMatching(/date/i), it: expect.stringMatching(/data/i) } }])
+    expect(JSON.stringify(stopped)).not.toContain('holds the send')
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "PortalOrderRequest" SET "requestedDate" = NULL WHERE id = '${b.request.id}'; COMMIT`)
     expect((await one('SELECT status::text AS status FROM "PortalOrderRequest" WHERE id = $1', [a.request.id])).status).toBe('SENT')
     expect((await call(browsers.designer, 'POST', '/portal/order-requests/bulk-send', { items: [{ id: b.request.id, version: b.request.version }] })).status).toBe(403)
     expect((await call(browsers.buyer, 'POST', '/portal/order-requests/bulk-delete', { items: [] })).status).toBe(400)

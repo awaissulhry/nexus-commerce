@@ -1,5 +1,6 @@
 'use client'
 
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Banknote, Check, CircleAlert, Copy, Pencil, Plus, RotateCcw, Send } from 'lucide-react'
@@ -94,7 +95,7 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
           {model.paper ? (
             <PaperBeside frame={model.paper.frame} paper={{ document: model.paper.document, language: model.paper.language, lookId: null }} docType={model.invoice.docType} label={t('side.paper', { customer: model.invoice.party.legalName })} />
           ) : (
-            <p className="fw-fin-hint">{model.paperHidden ? t('side.noPrice') : t('front.noPaper')}</p>
+            <p className="fw-fin-hint">{model.paperHidden ? t('side.noPrice') : t(isSelfInvoiceDocType(model.invoice.docType) ? 'front.ownPaper' : 'front.noPaper')}</p>
           )}
           {draft && model.can.manageInvoices && (
             <div className="fw-ivd-acts">

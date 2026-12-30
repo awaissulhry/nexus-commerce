@@ -11,6 +11,8 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { officeMediaPort, useMessageDelete } from './use-message-delete'
 import { isDesigner } from '../../../lib/session/designer'
 import { useDesignerWall } from './use-designer-wall'
+import { useBroughtMail } from './use-brought-mail'
+import { NOT_SHAREABLE_TYPES } from './state'
 import { useChatPanel } from '../../../lib/record-frame/chat-panel'
 import { beginText } from '../../../lib/record-thread/partner/begun-text'
 import type { TalkTarget } from '../../../lib/record-thread/talk/model'
@@ -71,8 +73,12 @@ function Thread(host: OfficeThreadHost) {
     messages: feed.messages,
     onThread: () => void base.loadThread(),
   })
+  // A mail that the customer wrote to a mailbox the app does not read: put in by hand, by whoever may answer them here.
+  const party = host.party ?? null
+  const brought = useBroughtMail({ api, record: base.key, party, partyHref: party && base.held.has('parties.view') ? `${base.prefix}/${/^(Purchase|Supplier)/.test(base.key.type) ? 'purchasing/suppliers' : 'sales/customers'}/${encodeURIComponent(party.id)}` : null, onDone: () => void base.loadThread() })
+  const bringsMail = party !== null && base.can.post && base.closed === null && base.offline === null && !base.server.now && !NOT_SHAREABLE_TYPES.has(base.key.type) && (!isDesigner(session.permissions) || base.server.contact === 'WRITE')
   const told = useMemo(() => withWords(shown, wall.wordsOf), [shown, wall.wordsOf])
-  const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid, ...(wall.moreOf && !base.server.now ? { moreOf: wall.moreOf } : {}), ...(wall.noteOf && !base.server.now ? { noteOf: wall.noteOf } : {}) }
+  const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid, ...(bringsMail ? { onTheirMail: brought.open } : {}), ...(wall.moreOf && !base.server.now ? { moreOf: wall.moreOf } : {}), ...(wall.noteOf && !base.server.now ? { noteOf: wall.noteOf } : {}) }
   // ---- the talk before the order: a line on top of the order's chat, and the order's door in a sent order's (nothing new is written there).
   const panel = useChatPanel()
   const onTalk = panel ? (talk: TalkTarget) => panel.open(talk) : null
@@ -92,6 +98,7 @@ function Thread(host: OfficeThreadHost) {
       {reminder.dialog}
       {removal.dialog}
       {wall.windows}
+      {brought.window}
     </>
   )
   return (

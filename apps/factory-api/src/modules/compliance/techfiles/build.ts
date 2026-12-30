@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
-import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { letterCompany } from '@nexus/factory-domain/documents/legal'
 import { packPaper, paperLanguageOf, type PackPaperInput } from '@nexus/factory-domain/compliance/techfiles/paper'
 import {
   manifestText,
@@ -300,7 +300,7 @@ async function failPack(caller: CommandCaller, pack: Pack, reason: string, causa
       { name: 'compliance.techfiles.packFailed', input: { packId: pack.id, reason }, causationId, record: { type: 'EvidencePack', id: pack.id } },
       async (tools) => {
         const row = await tools.tx.evidencePack.findUniqueOrThrow({ where: { id: pack.id }, select: { status: true } })
-        if (row.status !== 'BUILDING') throw new InvalidStateError('The pack is not building any more.')
+        if (row.status !== 'BUILDING') throw new InvalidStateError('The pack is not building any more.', 'Il pacchetto non è più in preparazione.')
         await tools.tx.evidencePack.update({ where: { id: pack.id }, data: { status: 'FAILED', failureReason: reason.slice(0, 500), builtAt: tools.now, updatedAt: tools.now }, select: { id: true } })
         tools.audit({ recordType: 'EvidencePack', recordId: pack.id, companyId: pack.companyId, before: { status: 'BUILDING' }, after: { status: 'FAILED', failureReason: reason } })
         tools.emit({ type: 'technical_file.pack_changed', subject: pack.technicalFileId, companyId: pack.companyId, payload: { packId: pack.id, number: pack.number, technicalFileId: pack.technicalFileId, status: 'FAILED', change: 'FAILED', documents: null } })
@@ -357,7 +357,7 @@ export async function buildPack(caller: CommandCaller, packId: string, work: Bui
       recipient: pack.recipient,
       builtAt: toUtcIso(now),
       builtAtWords: builtWords(now, clockOf(company)),
-      company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+      company: letterCompany(company, language),
       technicalFile: { number: technicalFile.number, styleCode: material.style.code, styleName: material.style.name, certificate: material.named ? material.named.number : null },
       scopeWords: scopeWords(pack.scope, material.orders, language),
       fingerprint,
@@ -380,7 +380,7 @@ export async function buildPack(caller: CommandCaller, packId: string, work: Bui
       async (tools) => {
         const { tx, audit, emit } = tools
         const current = await tx.evidencePack.findUniqueOrThrow({ where: { id: packId }, select: { status: true } })
-        if (current.status !== 'BUILDING') throw new InvalidStateError('The pack is not building any more.')
+        if (current.status !== 'BUILDING') throw new InvalidStateError('The pack is not building any more.', 'Il pacchetto non è più in preparazione.')
         const pdfFile = await recordGeneratedFile(tools, preparedPdf, { details: { documentType: 'EVIDENCE_PACK', number: pack.number, language } })
         const zipFile = await recordGeneratedFile(tools, preparedZip, { details: { documentType: 'EVIDENCE_PACK_ZIP', number: pack.number } })
         await tx.evidencePack.update({ where: { id: packId }, data: { status: 'BUILT', contents, fingerprint, fileId: pdfFile.id, zipFileId: zipFile.id, builtAt: now, retainUntil, updatedAt: tools.now }, select: { id: true } })

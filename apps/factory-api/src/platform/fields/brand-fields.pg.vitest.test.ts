@@ -122,7 +122,7 @@ describe('a field for one customer is made', () => {
     expect((await refused('keeper', 'POST', '/fields', { recordType: 'STYLE', partyId: orderB.partyId, code: 'beta_style', type: 'TEXT', labelIt: 'a', labelEn: 'b' }, 400)).issues[0].path).toBe('body/partyId')
     const supplier = (await admin<{ id: string }>(`SELECT id FROM "Party" WHERE "tenantId" = $1 AND NOT ('CUSTOMER' = ANY (roles::text[])) LIMIT 1`, [A.tenant]))[0]!
     const notCustomer = await refused('keeper', 'POST', '/fields', { recordType: 'ORDER', partyId: supplier.id, code: 'supplier_only', type: 'TEXT', labelIt: 'a', labelEn: 'b' }, 409)
-    expect(notCustomer.issues[0]).toEqual({ path: 'body/partyId', message: 'Pick one of our customers.' })
+    expect(notCustomer.issues[0]).toMatchObject({ path: 'body/partyId', message: 'Pick one of our customers.' })
   })
 })
 
@@ -132,7 +132,7 @@ describe('it is on that customer’s records only', () => {
     expect(written.set).toEqual(['beta_lining_code', 'finish_label'])
     await ok('keeper', 'PUT', `/fields/values/ORDER/${orderA.id}`, { values: [{ code: 'finish_label', value: 'STANDARD', version: null }] })
     const onA = await refused('keeper', 'PUT', `/fields/values/ORDER/${orderA.id}`, { values: [{ code: 'beta_lining_code', value: 'X', version: null }] }, 400)
-    expect(onA.issues[0]).toEqual({ path: 'body/values/0/code', message: 'No custom field beta_lining_code on this order.' })
+    expect(onA.issues[0]).toMatchObject({ path: 'body/values/0/code', message: 'No custom field beta_lining_code on this order.' })
 
     const formA = await ok('keeper', 'GET', `/fields/values/ORDER/${orderA.id}`)
     expect(formA.fields.map((field: Json) => field.code)).not.toContain('beta_lining_code')
@@ -151,7 +151,7 @@ describe('it is on that customer’s records only', () => {
     const context: RequestContext = { ...(SESSIONS.keeper as Extract<SessionContext, { audience: 'office' }>), requestId: newId() }
     const check: CheckRow[] = [{ rowNumber: 2, key: { record: orderA.number, field: 'beta_lining_code' }, values: { value: 'X' } }]
     const issues = await callerFor(database, context).withClient((client) => adapter.check!(client, check, { companyId: A.companyA }, { audience: 'office', tenantId: A.tenant, grants: SESSIONS.keeper!.grants }))
-    expect(issues[0]).toEqual([{ column: 'field', message: 'No custom field beta_lining_code on this order.' }])
+    expect(issues[0]).toEqual([{ column: 'field', message: 'No custom field beta_lining_code on this order.', words: { en: 'No custom field beta_lining_code on this order.', it: 'Qui non c’è il campo beta_lining_code.' } }])
   })
 
   it('a sales rep limited to customer A never sees customer B’s field, not even its name', async () => {

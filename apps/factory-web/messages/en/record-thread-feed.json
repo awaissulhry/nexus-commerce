@@ -48,6 +48,8 @@
       "uploaded_one": "{who} added {count} file",
       "uploaded_other": "{who} added {count} files",
       "setStageByHand_one": "{who} set the stage by hand {count} time",
+      "sameFromTaxOffice_one": "{who} got the same invoice from the tax office {count} time",
+      "sameFromTaxOffice_other": "{who} got the same invoice from the tax office {count} times",
       "setStageByHand_other": "{who} set the stage by hand {count} times",
       "clearedStageByHand_one": "{who} cleared the stage set by hand {count} time",
       "clearedStageByHand_other": "{who} cleared the stage set by hand {count} times",
@@ -98,6 +100,7 @@
     "cancelled": "cancelled it",
     "changed": "changed the record",
     "setStageByHand": "set the stage by hand",
+    "sameFromTaxOffice": "got the same invoice from the tax office: it says the same",
     "clearedStageByHand": "cleared the stage set by hand",
     "stageByHandEnded": "ended the stage set by hand: the floor's own stage shows again"
   },

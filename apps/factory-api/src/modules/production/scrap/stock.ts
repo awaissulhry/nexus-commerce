@@ -1,5 +1,6 @@
+import { workOrderIs } from '@nexus/factory-domain/production/work-orders/status-words'
 import type { Uom } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { availabilityOf } from '@nexus/factory-domain/inventory/reservations/rules'
@@ -76,10 +77,10 @@ export async function scrapStock(caller: CommandCaller, body: ScrapStockInput, i
   const order = await caller.withClient((client) => client.workOrder.findUnique({ where: { id: body.workOrderId }, select: { id: true, companyId: true, siteId: true, partyId: true } }))
   if (!order || !reachesWorkOrder(actorOf(context), PRODUCTION_SCRAP, order)) throw new NotFoundError('Work order not found.')
   const shape = body.lines.flatMap((line, index) => {
-    if (line.hideId) return line.itemId || line.lotId ? [{ path: path(index), message: 'A hide names its own lot and material: send the hide alone.' }] : []
-    if (!line.itemId && !line.lotId) return [{ path: path(index, 'itemId'), message: 'Name the material, its lot, or a hide.' }]
-    if (!line.fromLocationId) return [{ path: path(index, 'fromLocationId'), message: 'Name the location it leaves.' }]
-    if (!line.quantity) return [{ path: path(index, 'quantity'), message: 'Name how much is scrapped.' }]
+    if (line.hideId) return line.itemId || line.lotId ? [{ path: path(index), ...inWords('A hide names its own lot and material: send the hide alone.', 'Una pelle dice già il suo lotto e il suo materiale: indica solo la pelle.') }] : []
+    if (!line.itemId && !line.lotId) return [{ path: path(index, 'itemId'), ...inWords('Name the material, its lot, or a hide.', 'Indica il materiale, il suo lotto o una pelle.') }]
+    if (!line.fromLocationId) return [{ path: path(index, 'fromLocationId'), ...inWords('Name the location it leaves.', 'Indica il posto da cui esce.') }]
+    if (!line.quantity) return [{ path: path(index, 'quantity'), ...inWords('Name how much is scrapped.', 'Indica quanto si scarta.') }]
     return []
   })
   if (shape.length > 0) throw new ValidationError(shape[0]!.message, shape)
@@ -88,18 +89,18 @@ export async function scrapStock(caller: CommandCaller, body: ScrapStockInput, i
     const { tx } = tools
     const workOrder = (await tx.workOrder.findUnique({ where: { id: order.id }, select: { id: true, companyId: true, siteId: true, number: true, status: true, /* B-PR-09 */ partyId: true } }))!
     if (!(SCRAP_STATUSES as readonly string[]).includes(workOrder.status)) {
-      throw new ValidationError(`Work order ${workOrder.number} is ${workOrder.status}: material is scrapped for it while it is RELEASED, IN_PROGRESS, ON_HOLD or COMPLETED.`, [{ path: 'body/workOrderId', message: 'Not a work order material is scrapped for now.' }])
+      throw new ValidationError(`Work order ${workOrder.number} is ${workOrder.status}: material is scrapped for it while it is RELEASED, IN_PROGRESS, ON_HOLD or COMPLETED.`, [{ path: 'body/workOrderId', ...inWords('Not a work order material is scrapped for now.', 'Adesso per questo ordine di lavoro non si scarta materiale.') }], `L’ordine di lavoro ${workOrder.number} è ${workOrderIs(workOrder.status)}: si scarta materiale quando è rilasciato, in lavorazione, in sospeso o completato.`)
     }
     const reason = await tx.scrapReason.findFirst({ where: { kind: 'SCRAP', code: body.reasonCode }, select: { code: true, active: true, labelEn: true } })
-    if (!reason || !reason.active) throw new ValidationError(`${body.reasonCode} is not an active scrap reason.`, [{ path: 'body/reasonCode', message: 'Pick an active scrap reason of the floor list.' }])
+    if (!reason || !reason.active) throw new ValidationError(`${body.reasonCode} is not an active scrap reason.`, [{ path: 'body/reasonCode', ...inWords('Pick an active scrap reason of the floor list.', 'Scegli un motivo di scarto attivo dall’elenco del reparto.') }], `${body.reasonCode} non è un motivo di scarto attivo.`)
     if (body.sourceScanId && !(await tx.operationScan.findFirst({ where: { id: body.sourceScanId, workOrderId: workOrder.id }, select: { id: true } }))) {
-      throw new ValidationError('That scan is not of this work order.', [{ path: 'body/sourceScanId', message: 'A scan of this work order.' }])
+      throw new ValidationError('That scan is not of this work order.', [{ path: 'body/sourceScanId', ...inWords('A scan of this work order.', 'Una scansione di questo ordine di lavoro.') }], 'Quella scansione non è di questo ordine di lavoro.')
     }
     // B-W2b-53 (MES-128): a scan's scrap above the site's limit posts no stock before the team leader approved it.
     const held = body.sourceScanId ? await scrapPostingHeld(tx, body.sourceScanId) : null
     if (held) throw new OverLimitRefusedError({ code: held.state === 'WAITING' ? 'SCRAP_WAITS_APPROVAL' : 'SCRAP_REFUSED', message: held.words })
     if (body.reworkOrderId && !(await tx.reworkOrder.findFirst({ where: { id: body.reworkOrderId, workOrderId: workOrder.id }, select: { id: true } }))) {
-      throw new ValidationError('That rework is not of this work order.', [{ path: 'body/reworkOrderId', message: 'A rework of this work order.' }])
+      throw new ValidationError('That rework is not of this work order.', [{ path: 'body/reworkOrderId', ...inWords('A rework of this work order.', 'Una rilavorazione di questo ordine di lavoro.') }], 'Quella rilavorazione non è di questo ordine di lavoro.')
     }
     const note = body.note?.trim() ? `${reason.code}: ${body.note.trim()}` : `${reason.code}: ${reason.labelEn}`
 
@@ -112,17 +113,17 @@ export async function scrapStock(caller: CommandCaller, body: ScrapStockInput, i
       const common = { siteId: workOrder.siteId, reason: 'SCRAP' as const, workOrderId: workOrder.id, note, reasonCode: reason.code, reference: workOrder.number }
       if (line.hideId) {
         const hide = hides.get(line.hideId)
-        if (!hide || hide.siteId !== workOrder.siteId) throw new ValidationError('Not a hide of this site.', [{ path: path(index, 'hideId'), message: 'Not a hide of this site.' }])
+        if (!hide || hide.siteId !== workOrder.siteId) throw new ValidationError('Not a hide of this site.', [{ path: path(index, 'hideId'), ...inWords('Not a hide of this site.', 'Non è una pelle di questo stabilimento.') }])
         const held = (await readSiteStock(tx, workOrder.siteId, { itemIds: [hide.itemId], hideId: hide.id })).filter((balance) => !line.fromLocationId || balance.locationId === line.fromLocationId)
-        if (held.length === 0) throw new ValidationError(`Hide ${hide.code} is not in stock${line.fromLocationId ? ' at that location' : ''} (${hide.state}): only stock in a location is scrapped here.`, [{ path: path(index, 'hideId'), message: 'Not in stock.' }])
-        if (line.quantity && held.length > 1) throw new ValidationError(`Hide ${hide.code} is at ${held.length} locations: name the one its area leaves.`, [{ path: path(index, 'fromLocationId'), message: 'Name the location.' }])
+        if (held.length === 0) throw new ValidationError(`Hide ${hide.code} is not in stock${line.fromLocationId ? ' at that location' : ''} (${hide.state}): only stock in a location is scrapped here.`, [{ path: path(index, 'hideId'), ...inWords('Not in stock.', 'Non è in magazzino.') }], `La pelle ${hide.code} non è in magazzino${line.fromLocationId ? ' in quel posto' : ''}: qui si scarta solo merce che è in un posto del magazzino.`)
+        if (line.quantity && held.length > 1) throw new ValidationError(`Hide ${hide.code} is at ${held.length} locations: name the one its area leaves.`, [{ path: path(index, 'fromLocationId'), ...inWords('Name the location.', 'Indica il posto.') }], `La pelle ${hide.code} risulta in ${held.length} posti: indica da quale esce.`)
         for (const balance of held) {
           drafts.push({ ...common, itemId: hide.itemId, lotId: hide.lotId, hideId: hide.id, fromLocationId: balance.locationId, quantity: line.quantity ?? quantityText(balance.onHand), ...(line.uom ? { uom: line.uom } : {}) })
           lineOf.push(index)
         }
       } else {
         const itemId = line.itemId ?? (line.lotId ? lots.get(line.lotId)?.itemId : undefined)
-        if (!itemId) throw new ValidationError('Name the material.', [{ path: path(index, 'itemId'), message: 'Name the material, its lot, or a hide.' }])
+        if (!itemId) throw new ValidationError('Name the material.', [{ path: path(index, 'itemId'), ...inWords('Name the material, its lot, or a hide.', 'Indica il materiale, il suo lotto o una pelle.') }], 'Indica il materiale.')
         drafts.push({ ...common, itemId, ...(line.itemColourId !== undefined ? { itemColourId: line.itemColourId } : {}), ...(line.lotId !== undefined ? { lotId: line.lotId } : {}), hideId: null, fromLocationId: line.fromLocationId!, quantity: line.quantity!, ...(line.uom ? { uom: line.uom } : {}) })
         lineOf.push(index)
       }
@@ -141,7 +142,7 @@ export async function scrapStock(caller: CommandCaller, body: ScrapStockInput, i
         // limited to some customers (who scraps for their own customer's work order) reads neutral words, the path kept.
         const neutral = await otherWorkFor(tx, context, PRODUCTION_SCRAP, { companyId: workOrder.companyId, siteId: workOrder.siteId })
         const issues = holding.map((row) => ({ path: path(body.lines.findIndex((line) => line.hideId === row.hideId), 'hideId'), message: neutral ? neutral('HIDE', hides.get(row.hideId!)?.code ?? null) : `Hide ${hides.get(row.hideId!)?.code} is reserved for ${demandWords(row, demands)}: release that reservation first.` }))
-        throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : `${issues.length} hides are reserved for other work: release their reservations first.`, issues)
+        throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : said(`${issues.length} hides are reserved for other work: release their reservations first.`, `${issues.length} pelli sono riservate per altri lavori: prima libera le loro prenotazioni.`), issues)
       }
     }
 

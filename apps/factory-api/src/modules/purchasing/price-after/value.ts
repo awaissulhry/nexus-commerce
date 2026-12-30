@@ -37,7 +37,7 @@ export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: strin
     if (!order) return null
     const lines = await db.goodsReceiptLine.findMany({
       where: { purchaseOrderLine: { is: { purchaseOrderId, OR: [{ unitPrice: { gt: 0 } }, { noInvoice: { not: null } }] } }, receipt: { is: { status: 'POSTED' } } },
-      select: { id: true, itemId: true, receipt: { select: { id: true, number: true } }, lots: { select: { id: true } }, item: { select: { tracking: true, standardCost: true, currency: true } }, purchaseOrderLine: { select: { unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true } } },
+      select: { id: true, itemId: true, hideCount: true, baseQuantity: true, receipt: { select: { id: true, number: true } }, lots: { select: { id: true } }, item: { select: { tracking: true, standardCost: true, currency: true } }, purchaseOrderLine: { select: { uom: true, unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true } } },
       orderBy: [{ receiptId: 'asc' }, { seq: 'asc' }],
     })
     return { order, lines, lotIds: await lotsSentOn(db, lines.flatMap((line) => line.lots.map((lot) => lot.id))) }
@@ -48,7 +48,7 @@ export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: strin
   const waiting = await find()
   for (const line of waiting.length === 0 ? [] : lines) {
     if (line.lots.length > 0 || line.item.standardCost !== null) continue
-    const first = worthPerBaseOf(line.purchaseOrderLine!, order.currency, line.item.currency)
+    const first = worthPerBaseOf(line.purchaseOrderLine!, order.currency, line.item.currency, line)
     // A present says nothing of what the thing costs.
     if (first === null || !priceIsKnown(first)) continue
     await command(system, { name: 'purchasing.firstCost', idempotencyKey: `first-cost-${order.id}-${line.itemId}`, input: { itemId: line.itemId, purchaseOrderId: order.id }, causationId }, async (tools) => {

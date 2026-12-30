@@ -1,3 +1,4 @@
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import type { FastifyRequest } from 'fastify'
 import { DomainError, ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -55,8 +56,13 @@ export async function invoiceContacts(db: Reader, { companyId, partyId }: { read
   return []
 }
 
+type Addressed = Pick<InvoiceRow, 'companyId' | 'buyerPartyId' | 'docType'>
+/** Who this paper goes to. A document we write to ourselves about a supplier's bill (TD16 to TD19) goes to nobody: its party is that supplier. */
+export const paperContacts = async (db: Reader, invoice: Addressed): Promise<MailContact[]> => (isSelfInvoiceDocType(invoice.docType) ? [] : invoiceContacts(db, { companyId: invoice.companyId, partyId: invoice.buyerPartyId }))
+
 /** Why no mail with this invoice could go now; null: it could. */
-export async function mailHindrance(db: Reader, context: OfficeContext, invoice: Pick<InvoiceRow, 'companyId' | 'buyerPartyId'>, contacts: readonly MailContact[]): Promise<MailNotSent | null> {
+export async function mailHindrance(db: Reader, context: OfficeContext, invoice: Addressed, contacts: readonly MailContact[]): Promise<MailNotSent | null> {
+  if (isSelfInvoiceDocType(invoice.docType)) return 'OUR_OWN'
   if (!mayOn(context, EMAIL_SEND, { companyId: invoice.companyId, partyId: invoice.buyerPartyId }) || !heldGrains(actorOf(context)).has('price')) return 'NO_RIGHT'
   if (!(await companyMailReady(db, invoice.companyId))) return 'NO_MAILBOX'
   const at = { companyId: invoice.companyId, partyId: invoice.buyerPartyId }
@@ -106,7 +112,7 @@ export async function mailInvoice(caller: CommandCaller, invoiceId: string, inpu
   const invoice = await officeInvoice(caller, invoiceId)
   if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: it goes to the customer once it has its number.')
   const facts = await caller.withClient(async (db) => {
-    const all = await invoiceContacts(db, { companyId: invoice.companyId, partyId: invoice.buyerPartyId })
+    const all = await paperContacts(db, invoice)
     const named = input.contactId ? await db.partyContact.findUnique({ where: { id: input.contactId }, select: { id: true, partyId: true, name: true, email: true, status: true } }) : null
     if (input.contactId && (!named || named.partyId !== invoice.buyerPartyId || named.status !== 'ACTIVE' || !named.email?.trim())) throw new ValidationError('This person is no contact of the customer with an e-mail address.', [{ path: 'body/contactId', message: 'Pick a person of the customer.' }])
     const to = named ? { id: named.id, name: named.name, email: named.email!.trim().toLowerCase() } : (all[0] ?? null)
@@ -147,7 +153,7 @@ export async function mailState(caller: CommandCaller, invoiceId: string) {
   const context = officeContextOf(caller)
   const invoice = await officeInvoice(caller, invoiceId)
   return caller.withClient(async (db) => {
-    const contacts = await invoiceContacts(db, { companyId: invoice.companyId, partyId: invoice.buyerPartyId })
+    const contacts = await paperContacts(db, invoice)
     const phone = (await db.partyContact.findFirst({ where: { partyId: invoice.buyerPartyId, status: 'ACTIVE', phone: { not: null } }, select: { phone: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] }))?.phone ?? null
     const mails = await db.emailOutbound.findMany({ where: { recordType: 'Invoice', recordId: invoice.id }, select: { id: true, queuedAt: true, to: true, status: true, createdById: true }, orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }], take: 20 })
     const people = new Map((await db.user.findMany({ where: { id: { in: mails.flatMap((mail) => (mail.createdById ? [mail.createdById] : [])) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]))
@@ -166,6 +172,7 @@ export async function paperLink(request: FastifyRequest, invoiceId: string, idem
   const scope = { companyId: invoice.companyId, partyId: invoice.buyerPartyId }
   if (!mayOn(context, INVOICES_VIEW, scope) || !mayOn(context, EMAIL_SEND, scope) || !heldGrains(actorOf(context)).has('price')) throw new ForbiddenError()
   if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: there is no paper to show yet.')
+  if (isSelfInvoiceDocType(invoice.docType)) throw new MailNotSentError('OUR_OWN')
   if (invoice.pdfFileId === null) throw new InvalidStateError('The PDF is not made yet: try again in a minute.')
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: invoice.buyerPartyId, linkId })

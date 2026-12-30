@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState, type HTMLAttributes, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, PackageX, UserPlus, X } from 'lucide-react'
+import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, PackageX, TriangleAlert, UserPlus, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -53,6 +53,8 @@ export interface ToPayActions {
   onAddSupplier?: (row: NewSupplierRow) => void
   /** Asks the tax office's service now for the invoices suppliers sent us. */
   onFetch?: () => void
+  /** The computer's own window for files, at once. */
+  onFromFile?: () => void
   onOpen?: (id: string) => void
   onTick?: (id: string) => void
   onTickAll?: (ids: readonly string[], on: boolean) => void
@@ -77,7 +79,19 @@ export interface ToPayActions {
 }
 
 /** What we must pay: this week, what is to look at first, later, and what was said paid lately. Fetches nothing. */
-export function ToPayView(props: { readonly model: ToPayModel; readonly actions?: ToPayActions; readonly top?: ReactNode; readonly side?: ReactNode | null }) {
+interface ToPayProps {
+  readonly model: ToPayModel
+  readonly actions?: ToPayActions
+  readonly top?: ReactNode
+  readonly side?: ReactNode | null
+  /** Files let go anywhere on the page, and whether some hang over it now. */
+  readonly drop?: Pick<HTMLAttributes<HTMLDivElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>
+  readonly over?: boolean
+  /** A window of the page (its files). */
+  readonly above?: ReactNode
+}
+
+export function ToPayView(props: ToPayProps) {
   return (
     <WithMessages namespaces={['finance-money', 'finance-desk', 'finance', 'finance-payables', 'stock']}>
       <Page {...props} />
@@ -85,13 +99,14 @@ export function ToPayView(props: { readonly model: ToPayModel; readonly actions?
   )
 }
 
-function Page({ model, actions, top, side }: { readonly model: ToPayModel; readonly actions?: ToPayActions; readonly top?: ReactNode; readonly side?: ReactNode | null }) {
+function Page({ model, actions, top, side, drop, over, above }: ToPayProps) {
   const t = useT('finance-money')
   const f = useT('finance')
   const locale = useLocale()
   const { can, list, prefix } = model
   const old = `${prefix}/finance/payables?show=all`
   const add: MenuItemDef[] = [
+    { id: 'file', label: t('add.file'), description: t('add.fileNote'), onSelect: () => actions?.onFromFile?.() },
     { id: 'pdf', label: t('add.pdf'), description: t('add.pdfNote'), href: `${prefix}/finance/payables?new=1` },
     { id: 'new', label: model.busy === 'fetch' ? t('add.fetching') : t('add.fetch'), description: t('add.fetchNote'), disabled: model.busy !== null, onSelect: () => actions?.onFetch?.() },
   ]
@@ -150,7 +165,7 @@ function Page({ model, actions, top, side }: { readonly model: ToPayModel; reado
     </div>
   )
   return (
-    <div className="fw-fin fw-mtp">
+    <div className={over ? 'fw-fin fw-mtp fw-iff-over' : 'fw-fin fw-mtp'} {...drop}>
       {top}
       {model.refused && (
         <Banner tone="warning" title={t('pay.refused', { count: model.refused.length })} action={<Button size="sm" variant="quiet" onClick={actions?.onDismiss}>{f('common.dismiss')}</Button>}>
@@ -173,6 +188,7 @@ function Page({ model, actions, top, side }: { readonly model: ToPayModel; reado
         <SplitPane list={body} pane={side ?? null} labels={{ pane: t('look.title'), close: t('look.back') }} />
       </Card>
       {model.back && <TakeBackWindow key={model.back.row.id} kind="supplier" title={t('back.titleSupplier', { number: model.back.row.number, supplier: model.back.row.supplier.name })} what={[t('back.whatSupplier'), ...(model.back.row.byBank ? [t('back.whatBank')] : [])]} lock={model.back.lock} busy={model.busy === 'back'} problem={null} onGo={(reason, lockReason) => actions?.onTakeBack?.(model.back!.row, reason, lockReason)} onClose={() => actions?.onBack?.(null)} />}
+      {above}
       <StepUpModal open={model.stepUp.open} title={f('stepUp.title')} sentence={model.stepUp.sentence ? t(model.stepUp.sentence) : ''} busy={model.stepUp.busy} error={model.stepUp.problem ? f(model.stepUp.problem) : null} onSubmit={(code) => actions?.onStepUpSubmit?.(code)} onClose={() => actions?.onStepUpCancel?.()} confirmLabel={f('stepUp.confirm')} />
     </div>
   )
@@ -346,6 +362,7 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
             )}
           </span>
         ))}
+        {row.taxOffice && <TaxOfficeSays row={row} says={row.taxOffice} prefix={model.prefix} />}
         {row.bankSays && <BankSays row={row} says={row.bankSays} model={model} actions={actions} />}
       </span>
       {row.transfer !== undefined && <b className="fw-mtp-amount">{money(row.transfer, row.currency, locale)}</b>}
@@ -363,6 +380,22 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
         <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('row.menu', { number: row.number }) }} items={[...(act ? [] : [{ id: 'look', label: t('act.LOOK'), onSelect: () => actions?.onPick?.(row.id) }]), { id: 'open', label: t('row.open'), onSelect: () => actions?.onOpen?.(row.id) }]} />
       </span>
     </li>
+  )
+}
+
+/** It came from a file, and the tax office's own copy says something else: which one counts, and what to do. */
+function TaxOfficeSays({ row, says, prefix }: { readonly row: ToPayRow; readonly says: NonNullable<ToPayRow['taxOffice']>; readonly prefix: string }) {
+  const t = useT('finance-money')
+  const locale = useLocale()
+  return (
+    <span className="fw-mtp-bank fw-mtp-other" role="alert">
+      <span className="fw-mtp-bank-line">
+        <TriangleAlert size={14} aria-hidden /> {says.why === 'OTHER_SUM' && says.amount !== undefined ? t('other.OTHER_SUM', { amount: money(says.amount, says.currency, locale) }) : t(says.why === 'OTHER_SUM' ? 'other.OTHER_SUM_NO_SUM' : 'other.OTHER_ACCOUNT')} {t('other.what')}
+      </span>
+      <Link className="fw-fin-link" href={`${prefix}/finance/payables/${row.id}`}>
+        {t('other.open')}
+      </Link>
+    </span>
   )
 }
 
@@ -425,6 +458,13 @@ function Paid({ rows, model, actions }: { readonly rows: readonly PaidRow[]; rea
               <span className="fw-mtp-who">
                 <b className="fw-fin-ellipsis">{row.supplier.name}</b>
                 <span className="fw-fin-hint fw-mtp-for">{[t('row.number', { number: row.number }), row.words].filter(Boolean).join(' · ')}</span>
+                {row.taxOffice && (
+                  <span className="fw-mtp-bank fw-mtp-other">
+                    <span className="fw-mtp-bank-line">
+                      <TriangleAlert size={14} aria-hidden /> {row.taxOffice.why === 'OTHER_SUM' && row.taxOffice.amount !== undefined ? t('other.PAID_SUM', { amount: money(row.taxOffice.amount, row.taxOffice.currency, locale) }) : t(row.taxOffice.why === 'OTHER_SUM' ? 'other.PAID_SUM_NO_SUM' : 'other.PAID_ACCOUNT')}
+                    </span>
+                  </span>
+                )}
               </span>
               {row.wentOut !== undefined && (
                 <span className="fw-mtp-amount">

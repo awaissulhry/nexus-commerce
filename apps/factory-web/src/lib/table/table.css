@@ -1,0 +1,7 @@
+/* The place of a table whose program is on its way (table.tsx): its head and its rows, grey. It takes the table's room, so what stands above and beside it does not move. */
+.fw-table-comes {
+  width: 100%;
+  background:
+    linear-gradient(var(--nds-surface-sunken) 0 0) 0 0 / 100% var(--fw-head) no-repeat,
+    repeating-linear-gradient(transparent 0 calc(var(--fw-row) / 2 - 5px), var(--nds-border-subtle) 0 calc(var(--fw-row) / 2 + 5px), transparent 0 var(--fw-row)) var(--nds-space-12) var(--fw-head) / calc(100% - 2 * var(--nds-space-12)) 100% no-repeat;
+}

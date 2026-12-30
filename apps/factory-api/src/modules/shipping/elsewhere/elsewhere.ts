@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError, InvalidStateError, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 // owr-ov-d (BLOCKS D45): the override kit — goods on a quality hold, a batch style's garments beyond their releases.
 import { inBoth, joinedCheck, OverrideNeededError, overrideOutcome, type CheckResult } from '@nexus/factory-domain/core/overrides'
@@ -41,7 +41,8 @@ import { cellCounts, mayShipUnreleased } from '../cells'
 import { shipGoods } from '../ddt/ddt'
 import { shipmentDocumentBlockers } from '../documents/read'
 import { joinShipmentFacts, ordersChanged, ordersOfShipment } from '../shipments/orders-of'
-import { addGarments, cellLabel, cellsFor, garmentsByCell, otherOrdersOf, packingChanged, shipmentDetail, shipToOf, type ShippableCell } from '../shipments/shipments'
+import { ordersTakeShipTo, type FollowingOrders } from '../../sales/orders/takes-ship-to'
+import { addGarments, cellLabel, cellsFor, followingOf, garmentsByCell, otherOrdersOf, packingChanged, shipmentDetail, shipToOf, type ShippableCell } from '../shipments/shipments'
 import { readShipment } from '../store'
 import type { ElsewhereBody } from './contract'
 
@@ -76,6 +77,8 @@ interface Plan {
   readonly order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }
   readonly siteId: string
   readonly shipTo: Prisma.InputJsonValue
+  /** Its orders that had no delivery address yet: they take this one. */
+  readonly following: FollowingOrders | null
   readonly others: string[]
   readonly byCell: Map<string, { quantity: number; index: number }>
   readonly cells: Map<string, ShippableCell>
@@ -141,11 +144,12 @@ async function planOf(caller: CommandCaller, body: ElsewhereBody, permission: Pe
     if (order.status === 'CANCELLED' || order.status === 'CLOSED') throw new InvalidStateError(`The sales order is ${order.status}; nothing more ships for it.`)
     if (order.status === 'PENDING_APPROVAL') throw new InvalidStateError('The sales order waits for a yes; nothing ships for it until it is confirmed.')
     // owr-s2-ov3 (BLOCKS A18): an order made with its delivery address to follow (shipTo JSON null) ships only to an address chosen here.
-    if (order.shipTo === null && !body.shipToAddressId) throw new ValidationError(ORDER_STOP_WORDS.shipToFollows, [{ path: 'body/shipToAddressId', message: ORDER_STOP_WORDS.shipToFollows }])
+    if (order.shipTo === null && !body.shipToAddressId) throw new ValidationError(ORDER_STOP_WORDS.shipToFollows, [{ path: 'body/shipToAddressId', ...inWords(ORDER_STOP_WORDS.shipToFollows, ORDER_STOP_WORDS.shipToFollowsIt) }])
     const shipTo = body.shipToAddressId ? await shipToOf(client, order.partyId, body.shipToAddressId, 'body/shipToAddressId') : (order.shipTo as Prisma.InputJsonValue)
     // B-OP-040 (N6): the other orders asked, each checked against the first (B-OP-047: the real join rules only).
     const join = await joinShipmentFacts(client, { number: null, status: 'DRAFT', siteId, salesOrderId: order.id, shipTo })
     const others = await otherOrdersOf(client, context, { salesOrderId: order.id, salesOrderIds: body.salesOrderIds }, order.id, join)
+    const following = await followingOf(client, [order.id, ...others], { shipTo, addressId: body.shipToAddressId ?? null }, order.id)
     const cells = await cellsFor(client, { siteId, partyId: order.partyId, salesOrderId: order.id, status: 'DRAFT', salesOrderIds: [order.id, ...others], join }, byCell, 'body/lines')
     // Each cell: what it can still ship, the release that covers these garments, whether its style is serial-tracked.
     const ids = [...byCell.keys()]
@@ -192,6 +196,7 @@ async function planOf(caller: CommandCaller, body: ElsewhereBody, permission: Pe
       order: { id: order.id, number: order.number, companyId: order.companyId, partyId: order.partyId },
       siteId,
       shipTo,
+      following,
       others,
       byCell,
       cells,
@@ -289,6 +294,7 @@ export async function recordElsewhere(caller: CommandCaller, body: ElsewhereBody
     const again = holdRefusal(holds, { mayRelease: plan.holds.mayRelease, reason: body.holdReason })
     if (again) refused(again.code, again.message)
     const overridden = isHeld(holds)
+    await ordersTakeShipTo(tools, plan.order.companyId, plan.following)
 
     const id = newId()
     const number = await allocateNumber(tools, { companyId: plan.order.companyId, kind: 'SHIPMENT' }, { type: 'Shipment', id })

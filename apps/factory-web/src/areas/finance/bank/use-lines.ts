@@ -8,7 +8,7 @@ import { allocationsOf, knownName, leftToPlace, takesAhead } from '../_shared/mo
 import { planOf } from '../_shared/placement'
 import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, putAway, refreshSuggestions, reverseMatch, type Accepted, type LeftOut, type BankLine, type BankStatement, type LineCounts } from './api'
 import { usePaidInvoices } from './suppliers/use-paid-invoices'
-import { acceptedPhrases, BANK_BAR, besideOf, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
+import { acceptedPhrases, BANK_BAR, besideOf, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase, takesAsCredit } from './model'
 import type { ReviewModel } from './view/AcceptAllReview'
 import type { ChooseModel } from './view/ChooseDialog'
 import { MATCH_IDLE, type MatchState } from './view/MatchPanel'
@@ -252,13 +252,15 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     const allocations = allocationsOf(choose.items, planOf(choose.typed))
     const left = leftToPlace(choose.line.amount ?? 0, planOf(choose.typed))
     const ahead = takesAhead(choose.orders ?? [], left).find((order) => order.id === choose.order)
-    if (allocations.length === 0 && !ahead) return
+    const credit = allocations.length === 0 && !ahead && takesAsCredit(choose)
+    if (allocations.length === 0 && !ahead && !credit) return
     setBusy(true)
     setChoose((state) => (state ? { ...state, busy: true, problems: null } : state))
     try {
       const answer = await chooseMatch(api, choose.line.id, {
         partyId: choose.customer.id,
         ...(allocations.length > 0 ? { items: allocations.map((entry) => ({ ...(entry.invoiceId ? { invoiceId: entry.invoiceId } : { depositRequestId: entry.depositRequestId }), amount: entry.amount })) } : {}),
+        ...(credit ? { credit: true as const } : {}),
         ...(ahead ? { forOrder: { orderId: ahead.id, amount: left } } : {}),
         ...(choose.writeOff.on && !ahead ? { writeOff: { reason: choose.writeOff.reason, ...(choose.writeOff.note.trim() ? { note: choose.writeOff.note.trim() } : {}) } } : {}),
         ...(choose.lockAsked && choose.lockReason.trim() ? { periodLockOverride: { reason: choose.lockReason.trim() } } : {}),

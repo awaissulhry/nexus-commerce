@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { countProblem } from '@nexus/factory-domain/quality/final/plan'
 import { dueProblem } from '@nexus/factory-domain/quality/final/rules'
@@ -22,7 +22,7 @@ import { checkViewOf } from './views'
  *                                                    when it opens; the floor never sets or moves it: the database).
  */
 
-const invalid = (message: string, problems: readonly Issue[]) => new ValidationError(message, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const invalid = (message: string, it: string | undefined, problems: readonly Issue[]) => new ValidationError(message, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), it)
 
 export interface CountBody {
   readonly version: number
@@ -34,15 +34,15 @@ export async function countCheck(caller: CommandCaller, checkId: string, body: C
   const context = checkerOf(caller)
   const row = await checkFor(caller, context, checkId)
   assertOpen(row)
-  if ((body.inspected === undefined) === (body.add === undefined)) throw invalid('Give the units inspected, or how many to add.', [{ path: 'inspected', message: 'Give `inspected` (the count) or `add` (units to add), one of the two.' }])
-  if (row.sampleSize === null) refuse({ code: 'NO_SAMPLE', message: 'This check has no AQL sample: there is nothing to count.', fix: 'Record what you found when you decide it.' })
+  if ((body.inspected === undefined) === (body.add === undefined)) throw invalid('Give the units inspected, or how many to add.', 'Scrivi quanti capi hai controllato, o quanti ne aggiungi.', [{ path: 'inspected', ...inWords('Give `inspected` (the count) or `add` (units to add), one of the two.', 'Scrivi il numero totale o quanti capi aggiungere, uno dei due.') }])
+  if (row.sampleSize === null) refuse({ code: 'NO_SAMPLE', ...inWords('This check has no AQL sample: there is nothing to count.', 'Questo controllo non ha un campione AQL: non c’è niente da contare.'), fix: 'Record what you found when you decide it.' })
   const { result } = await command(caller, { name: 'quality.inprocess.count', idempotencyKey, input: { checkId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockCheck(tx, row.id, body.version)
     const was = current.inspectedCount ?? 0
     const inspected = body.inspected ?? was + (body.add ?? 0)
     const problem = countProblem(inspected, current.sampleSize!)
-    if (problem) throw invalid(problem.message, [problem])
+    if (problem) throw invalid(problem.message, problem.words?.it, [problem])
     await tx.inProcessCheck.update({ where: { id: current.id }, data: { inspectedCount: inspected, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ recordType: 'InProcessCheck', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { inspected: current.inspectedCount }, after: { inspected, sampleSize: current.sampleSize, by: postedBy(context) } })
     changedEvent(tools, (await readCheck(tx, current.id))!, 'COUNTED')
@@ -65,7 +65,10 @@ export async function setCheckDue(caller: CommandCaller, checkId: string, body: 
   const { result } = await command(caller, { name: 'quality.inprocess.due', idempotencyKey, input: { checkId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const problem = dueProblem(dueAt, now)
-    if (problem) throw invalid(problem.message.replace('The inspection', 'The check'), [{ ...problem, message: problem.message.replace('The inspection', 'The check') }])
+    if (problem) {
+      const words = inWords(problem.message.replace('The inspection', 'The check'), problem.words?.it ?? problem.message)
+      throw invalid(words.message, words.words.it, [{ ...problem, ...words }])
+    }
     const current = await lockCheck(tx, row.id, body.version)
     if ((current.dueAt?.getTime() ?? null) === (dueAt?.getTime() ?? null)) return { id: current.id }
     await tx.inProcessCheck.update({ where: { id: current.id }, data: { dueAt, version: { increment: 1 }, updatedAt: now }, select: { id: true } })

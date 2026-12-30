@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -52,11 +52,11 @@ export async function orderPlaceOf(client: Client, recordType: OrderType, record
 /** The customer this person may open contacts with, by its id or by one of its orders; else not found. */
 async function placeOf(client: FactoryClient, actor: Actor, query: { readonly partyId?: string | undefined; readonly recordType?: OrderType | undefined; readonly recordId?: string | undefined }) {
   const order = query.recordType && query.recordId ? await orderPlaceOf(client, query.recordType, query.recordId) : null
-  if (query.recordId && (!order || (query.partyId && order.partyId !== query.partyId))) throw new NotFoundError('Order not found.')
+  if (query.recordId && (!order || (query.partyId && order.partyId !== query.partyId))) throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
   const partyId = order?.partyId ?? query.partyId
-  if (!partyId) throw new ValidationError('Name a customer or an order.', [{ path: 'querystring/partyId', message: 'Name a customer or an order.' }])
+  if (!partyId) throw new ValidationError('Name a customer or an order.', [{ path: 'querystring/partyId', ...inWords('Name a customer or an order.', 'Serve un cliente o un ordine.') }])
   const party = await client.party.findFirst({ where: { id: partyId, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true } })
-  if (!party || !mayContact(actor, { companyId: order?.companyId ?? party.companyId, partyId: party.id })) throw new NotFoundError('Customer not found.')
+  if (!party || !mayContact(actor, { companyId: order?.companyId ?? party.companyId, partyId: party.id })) throw new NotFoundError('Customer not found.', 'Il cliente non si trova.')
   return { party: { id: party.id, code: party.code, name: party.tradeName ?? party.legalName }, companyId: order?.companyId ?? party.companyId, order: order && query.recordType && query.recordId ? { type: query.recordType, id: query.recordId } : null }
 }
 
@@ -184,7 +184,7 @@ const sameDay = (a: Date | null, b: string | null): boolean => (a === null ? nul
 /** Ends one open row, once. */
 async function endRow(tools: CommandTools, row: Pick<Row, 'id'>, reason: 'CHANGED' | 'STOPPED' | 'UNDONE' | 'DESIGN_APPROVED', byId: string | null, actId: string | null): Promise<void> {
   const ended = await tools.tx.designerContact.updateMany({ where: { id: row.id, endedAt: null }, data: { endedAt: tools.now, endReason: reason, endedById: byId, endActId: actId, version: { increment: 1 }, updatedAt: tools.now } })
-  if (ended.count === 0) throw new ConflictError(PASS_WORDS.CHANGED.en)
+  if (ended.count === 0) throw new ConflictError(PASS_WORDS.CHANGED.en, PASS_WORDS.CHANGED.it)
 }
 
 /** The act on one designer and one customer told: the line in the order's conversation, the log's row, the live event. */
@@ -218,19 +218,19 @@ export async function setContact(caller: CommandCaller, body: SetContactInput, i
   const { context, actor } = officeOf(caller)
   const now = serverClock.now()
   const all = body.recordId === undefined
-  if (all !== (body.recordType === undefined)) throw new ValidationError('Name the order.', [{ path: 'body/recordId', message: 'Name the order, or none for all of them.' }])
+  if (all !== (body.recordType === undefined)) throw new ValidationError('Name the order.', [{ path: 'body/recordId', ...inWords('Name the order, or none for all of them.', 'Scegli l’ordine, oppure nessuno per tutti.') }], 'Serve l’ordine.')
   // On an order the design is the usual end; for all of them there is no one design.
   const choice = { step: body.step, all, until: body.step === 'NONE' ? ('NO_END' as const) : body.until, untilDay: body.step === 'NONE' ? null : body.untilDay }
   const problems = contactChoiceProblems(choice, DAY_OF(now))
-  if (problems.length > 0) throw new ValidationError('The contact is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The contact is not valid.', problems, 'Il contatto non è giusto.')
   const read = await caller.withClient(async (client) => {
     const place = await placeOf(client, actor, body)
     const user = await client.user.findFirst({ where: { id: body.userId, status: 'ACTIVE', audience: 'OFFICE' }, select: { displayName: true } })
     const designer = user !== null && (await designersAmong(client, [body.userId], { companyId: place.companyId, partyId: place.party.id }, now)).has(body.userId)
-    if (!designer) throw new ValidationError(PASS_WORDS.NOT_A_DESIGNER.en, [{ path: 'body/userId', message: PASS_WORDS.NOT_A_DESIGNER.en, words: PASS_WORDS.NOT_A_DESIGNER }])
+    if (!designer) throw new ValidationError(PASS_WORDS.NOT_A_DESIGNER.en, [{ path: 'body/userId', message: PASS_WORDS.NOT_A_DESIGNER.en, words: PASS_WORDS.NOT_A_DESIGNER }], PASS_WORDS.NOT_A_DESIGNER.it)
     const linked = place.order ? await linkedOrders(client, place.order) : []
     // An end that came already would never come: the contact would stand for ever.
-    if (choice.step !== 'NONE' && choice.until === 'DESIGN_APPROVED' && (await designIsApproved(client, linked))) throw new ValidationError(PASS_WORDS.APPROVED_ALREADY.en, [{ path: 'body/until', message: PASS_WORDS.APPROVED_ALREADY.en, words: PASS_WORDS.APPROVED_ALREADY }])
+    if (choice.step !== 'NONE' && choice.until === 'DESIGN_APPROVED' && (await designIsApproved(client, linked))) throw new ValidationError(PASS_WORDS.APPROVED_ALREADY.en, [{ path: 'body/until', message: PASS_WORDS.APPROVED_ALREADY.en, words: PASS_WORDS.APPROVED_ALREADY }], PASS_WORDS.APPROVED_ALREADY.it)
     const { replaces } = body
     const moved = replaces && replaces !== 'ALL' ? (await linkedOrders(client, { type: replaces.recordType, id: replaces.recordId })).map((record) => record.id) : []
     return { ...place, name: user.displayName, linked, moved }
@@ -298,7 +298,7 @@ export async function undoContact(caller: CommandCaller, actId: string, idempote
     const touched = [...made, ...ended]
     const parties = new Map((await tx.party.findMany({ where: { id: { in: [...new Set(touched.map((row) => row.partyId))] } }, select: { id: true, companyId: true } })).map((party) => [party.id, party.companyId]))
     if (touched.length === 0 || touched.some((row) => !mayContact(actor, { companyId: parties.get(row.partyId) ?? null, partyId: row.partyId }))) throw new NotFoundError('Not found.')
-    if (made.some((row) => row.endedAt !== null)) throw new ConflictError(PASS_WORDS.CHANGED.en)
+    if (made.some((row) => row.endedAt !== null)) throw new ConflictError(PASS_WORDS.CHANGED.en, PASS_WORDS.CHANGED.it)
     const undoId = newId()
     for (const row of made) await endRow(tools, row, 'UNDONE', context.actorId, undoId)
     const names = new Map((await tx.user.findMany({ where: { id: { in: [...new Set(touched.map((row) => row.userId))] } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
@@ -308,7 +308,7 @@ export async function undoContact(caller: CommandCaller, actId: string, idempote
       if (row.untilDay && row.untilDay.toISOString().slice(0, 10) < today) continue // its last day is over meanwhile
       if (row.until === 'DESIGN_APPROVED' && row.recordType && row.recordId && (await designIsApproved(tx, await linkedOrders(tx, { type: row.recordType as OrderType, id: row.recordId })))) continue // so is its design
       // Somebody opened another one since: theirs stands.
-      if (await tx.designerContact.findFirst({ where: { endedAt: null, partyId: row.partyId, userId: row.userId, recordId: row.recordId }, select: { id: true } })) throw new ConflictError(PASS_WORDS.CHANGED.en)
+      if (await tx.designerContact.findFirst({ where: { endedAt: null, partyId: row.partyId, userId: row.userId, recordId: row.recordId }, select: { id: true } })) throw new ConflictError(PASS_WORDS.CHANGED.en, PASS_WORDS.CHANGED.it)
       await tx.designerContact.create({ data: { id: newId(), partyId: row.partyId, userId: row.userId, step: row.step, recordType: row.recordType, recordId: row.recordId, until: row.until, untilDay: row.untilDay, actId: undoId, createdById: context.actorId, createdAt: tools.now, updatedAt: tools.now }, select: { id: true } })
       const order = row.recordType && row.recordId ? { type: row.recordType as OrderType, id: row.recordId } : null
       told.add(`${row.userId}:${row.recordId ?? row.partyId}`)

@@ -32,7 +32,7 @@ const addressInput = input({
   province: z.string().trim().max(10).nullish(),
   country,
 }).refine((address) => address.country !== 'IT' || address.postalCode !== '', { path: ['postalCode'], message: 'An Italian address has its postal code.' })
-const addressView = output({
+export const addressView = output({
   line1: z.string(),
   line2: z.string().nullable().optional(),
   postalCode: z.string(),

@@ -67,7 +67,7 @@ export async function handEntry(caller: CommandCaller, input: HandEntryInput, op
   const basket = await reader.withClient((db: Reader) => basketOf(db, input))
   if (office) {
     const workOrder = basket ? await reader.withClient((db: Reader) => readHeader(db, basket.workOrderId)) : null
-    if (!workOrder || !mayScan(context, PRODUCTION_SCAN_BEHALF, workOrder)) throw new NotFoundError('Basket not found.')
+    if (!workOrder || !mayScan(context, PRODUCTION_SCAN_BEHALF, workOrder)) throw new NotFoundError('Basket not found.', 'Cesto non trovato.')
   }
   const siteId = context.audience === 'floor' ? context.siteId : basket!.siteId
   const deviceId = context.audience === 'floor' ? context.deviceId : null

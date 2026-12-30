@@ -8,31 +8,31 @@ import { capped, dayOrNull, partyNames, SOURCE_LIMIT, type Source } from './comm
 
 /**
  * Purchasing (B-W1-30 orders, B-W1-31 the supplier's answer): changes a supplier proposed by link, waiting for the buyer
- * (P2 answer A: the buyer decides), and purchase orders still SENT 48 hours after they went out. Purchase prices are the
+ * (P2 answer A: the buyer decides), an order a supplier does not take, until it is changed or cancelled, and purchase orders still SENT 48 hours after they went out. Purchase prices are the
  * cost grain.
  */
 
-const COLUMNS = { id: true, number: true, companyId: true, siteId: true, partyId: true, status: true, currency: true, netAmount: true, requestedDate: true, sentAt: true, proposedAt: true, createdAt: true } as const
+const COLUMNS = { id: true, number: true, companyId: true, siteId: true, partyId: true, status: true, currency: true, netAmount: true, requestedDate: true, sentAt: true, proposedAt: true, declinedAt: true, createdAt: true } as const
 
 function scopeOf(viewer: Viewer): Prisma.PurchaseOrderWhereInput {
   return scopeWhere(viewer.actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput
 }
 
-/** PO_PROPOSAL: orders in CHANGES_PROPOSED. */
+/** PO_PROPOSAL: orders in CHANGES_PROPOSED or DECLINED. */
 export const poProposal: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
-    const found = await db.purchaseOrder.findMany({ where: { AND: [scopeOf(viewer), { status: 'CHANGES_PROPOSED' }] }, orderBy: [{ proposedAt: 'asc' }, { id: 'asc' }], take: SOURCE_LIMIT + 1, select: COLUMNS })
+    const found = await db.purchaseOrder.findMany({ where: { AND: [scopeOf(viewer), { status: { in: ['CHANGES_PROPOSED', 'DECLINED'] } }] }, orderBy: [{ proposedAt: 'asc' }, { id: 'asc' }], take: SOURCE_LIMIT + 1, select: COLUMNS })
     const { rows, complete } = capped(found, SOURCE_LIMIT)
     const names = await partyNames(db, rows.map((row) => row.partyId))
     const candidates: AttentionCandidate[] = rows.map((row) => ({
       kind: 'PO_PROPOSAL',
-      state: 'CHANGES_PROPOSED',
+      state: row.status,
       severity: 'MEDIUM',
       record: { type: 'PurchaseOrder', id: row.id, label: row.number },
       scope: { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId },
-      ...poProposalWords({ number: row.number, supplier: names.get(row.partyId) ?? 'The supplier' }),
+      ...poProposalWords({ number: row.number, supplier: names.get(row.partyId) ?? 'The supplier', declined: row.status === 'DECLINED' }),
       due: dayOrNull(row.requestedDate),
-      since: row.proposedAt ?? row.createdAt,
+      since: (row.status === 'DECLINED' ? row.declinedAt : row.proposedAt) ?? row.createdAt,
       amounts: { currency: row.currency, purchaseAmount: row.netAmount },
     }))
     return { kind: 'PO_PROPOSAL', candidates, complete }

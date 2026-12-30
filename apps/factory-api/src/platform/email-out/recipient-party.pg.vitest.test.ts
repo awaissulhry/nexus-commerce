@@ -71,13 +71,13 @@ describe('B-TH-004 one recipient rule for every mail on a party’s record', () 
     const cc = await send({ to: [ALPHA_CONTACT], cc: [BETA_CONTACT] })
     expect(cc.status, JSON.stringify(cc.body)).toBe(409)
     expect(cc.body.error.message).toBe(RECIPIENT_REFUSALS.OTHER_PARTY.en)
-    expect(cc.body.error.issues).toEqual([
+    expect(cc.body.error.issues).toMatchObject([
       { path: 'refusal/OTHER_PARTY', message: RECIPIENT_REFUSALS.OTHER_PARTY.en },
       { path: 'body/cc/0', message: `${BETA_CONTACT} belongs to Brand Beta.` },
     ])
     const to = await send({ to: [ALPHA_CONTACT, BETA_PORTAL] })
     expect(to.status, JSON.stringify(to.body)).toBe(409)
-    expect(to.body.error.issues).toContainEqual({ path: 'body/to/1', message: `${BETA_PORTAL} belongs to Brand Beta.` })
+    expect(to.body.error.issues).toContainEqual(expect.objectContaining({ path: 'body/to/1', message: `${BETA_PORTAL} belongs to Brand Beta.` }))
     expect(await outbound()).toBe(before)
   })
 
@@ -100,7 +100,7 @@ describe('B-TH-004 one recipient rule for every mail on a party’s record', () 
     for (const bcc of [[BETA_CONTACT], ['hidden@nobody.example']]) {
       const refused = await send({ to: [ALPHA_CONTACT], bcc, sendOutside: true })
       expect(refused.status, JSON.stringify(refused.body)).toBe(409)
-      expect(refused.body.error.issues[0]).toEqual({ path: 'refusal/HIDDEN_OUTSIDE', message: RECIPIENT_REFUSALS.HIDDEN_OUTSIDE.en })
+      expect(refused.body.error.issues[0]).toMatchObject({ path: 'refusal/HIDDEN_OUTSIDE', message: RECIPIENT_REFUSALS.HIDDEN_OUTSIDE.en })
       expect(refused.body.error.issues[1].path).toBe('body/bcc/0')
     }
     expect(await outbound()).toBe(before)

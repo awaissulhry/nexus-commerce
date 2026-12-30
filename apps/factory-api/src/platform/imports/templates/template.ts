@@ -26,7 +26,7 @@ export function templateFor(caller: CommandCaller, importerKey: string, numberFo
   if (!caller.factoryContext) throw new ApiError('unauthenticated')
   const actor = actorOf(caller.factoryContext)
   const adapter = processImporters().list().find((item) => item.importer.key === importerKey)
-  if (!adapter || !(can(actor, adapter.viewPermission) || can(actor, adapter.permission))) throw new NotFoundError('Importer not found.')
+  if (!adapter || !(can(actor, adapter.viewPermission) || can(actor, adapter.permission))) throw new NotFoundError('Importer not found.', 'Questo tipo di importazione non si trova.')
   const { examples, formatted } = examplesOf(importerKey, numberFormat)
   return importTemplate(adapter.importer, { numberFormat, grains: [...heldGrains(actor)], examples, formatted })
 }

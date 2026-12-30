@@ -55,7 +55,7 @@ export function CompositionGroups({ checks, language, current, onUse }: { checks
             </ul>
             {missing.length > 0 && <p className="fw-q-hint">{d('composition.missing', { parts: missing.map((part) => part.words[language === 'it' ? 'it' : 'en'] || part.part).join(', ') })}</p>}
             {group.findings.length > 0 && (
-              <ul className="fw-lbd-findings" lang="en">
+              <ul className="fw-lbd-findings">
                 {group.findings.map((finding) => (
                   <li key={`${finding.path}-${finding.message}`}>{finding.message}</li>
                 ))}

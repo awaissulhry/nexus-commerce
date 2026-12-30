@@ -46,8 +46,8 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
   const reader = portalReader(app, request)
   const it = reader.session.person.locale === 'it'
   const locale = it ? 'it' : 'en'
-  if (reader.session.preview === true) throw new ForbiddenError(it ? 'In un’anteprima non si chiede un nuovo design.' : 'A preview asks for no new design.')
-  if (!isDraftKeeper(reader)) throw new ForbiddenError(it ? 'Il tuo ruolo non chiede nuovi design.' : 'Your role does not ask for new designs.')
+  if (reader.session.preview === true) throw new ForbiddenError(it ? 'In un’anteprima non si chiede un nuovo design.' : 'A preview asks for no new design.', 'In un’anteprima non si chiede un nuovo design.')
+  if (!isDraftKeeper(reader)) throw new ForbiddenError(it ? 'Il tuo ruolo non chiede nuovi design.' : 'Your role does not ask for new designs.', 'Il tuo ruolo non chiede nuovi design.')
   const name = body.name.trim()
   const companyId = reader.session.company.id
   const partyId = reader.session.partyId
@@ -73,7 +73,7 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
       : await client.sizeScale.findFirst({ where: { status: 'ACTIVE', OR: [{ companyId: null }, { companyId }] }, select: { id: true }, orderBy: { code: 'asc' } })
     return { facts: fixed ?? designFactsOfType(type!), said: saidProtection(name, fixed, type), kind: type?.name ?? fixed!.typeName, typeId: type?.id ?? null, scaleId: scale?.id ?? null }
   })
-  if (scaleId === null) throw new InvalidStateError(it ? 'La fabbrica non ha ancora una scala taglie: chiedi alla fabbrica.' : 'The factory has no size scale yet: ask the factory.')
+  if (scaleId === null) throw new InvalidStateError(it ? 'La fabbrica non ha ancora una scala taglie: chiedi alla fabbrica.' : 'The factory has no size scale yet: ask the factory.', 'La fabbrica non ha ancora una scala taglie: chiedi alla fabbrica.')
 
   const party = await caller.withClient((client) => client.party.findUniqueOrThrow({ where: { id: partyId }, select: { legalName: true, tradeName: true } }))
   for (let attempt = 1; ; attempt += 1) {

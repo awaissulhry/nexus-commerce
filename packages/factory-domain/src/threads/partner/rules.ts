@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { MAX_ATTACHMENTS, MAX_BODY_LENGTH, type MessageDirection, type ThreadStatus } from '../rules'
 
 /**
@@ -101,9 +101,9 @@ export interface PostDraft {
 /** The problems of a portal post before it is written (empty when it may be posted). */
 export function postProblems(draft: PostDraft, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (draft.bodyText.length === 0 && draft.attachments.length === 0) problems.push({ path: `${at}/body`, message: 'Write something, or attach a file.' })
-  if (draft.bodyText.length > MAX_BODY_LENGTH) problems.push({ path: `${at}/body`, message: `A message holds at most ${MAX_BODY_LENGTH} characters.` })
-  if (draft.attachments.length > MAX_ATTACHMENTS) problems.push({ path: `${at}/attachments`, message: `A message attaches at most ${MAX_ATTACHMENTS} files.` })
+  if (draft.bodyText.length === 0 && draft.attachments.length === 0) problems.push({ path: `${at}/body`, ...inWords('Write something, or attach a file.', 'Scrivete qualcosa, oppure allegate un file.') })
+  if (draft.bodyText.length > MAX_BODY_LENGTH) problems.push({ path: `${at}/body`, ...inWords(`A message holds at most ${MAX_BODY_LENGTH} characters.`, `Un messaggio ha al massimo ${MAX_BODY_LENGTH} caratteri.`) })
+  if (draft.attachments.length > MAX_ATTACHMENTS) problems.push({ path: `${at}/attachments`, ...inWords(`A message attaches at most ${MAX_ATTACHMENTS} files.`, `In un messaggio stanno al massimo ${MAX_ATTACHMENTS} file.`) })
   return problems
 }
 

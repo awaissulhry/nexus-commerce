@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { z } from 'zod'
 import { CELL_META, cell, plainDecimal, readNumberText, type CellInput, type CellValue, type NumberFormat } from '../../imports/cells'
 import { defineImporter, diffPlan, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
@@ -37,30 +38,30 @@ import { MAX_SEQ } from './rules'
 export const BOM_IMPORTER_KEY = 'product.bom'
 
 /** `KEY=VALUE` pairs split by `;` or `|` (also `KEY:VALUE`): the cell's text, canonical (`;` between, no spaces). */
-function pairsCell(options: { readonly what: string; readonly example: string; readonly max: number; readonly key: (text: string) => string | null; readonly value: (text: string, format: NumberFormat, raw: CellInput['raw']) => string | null; readonly valueRule: string }) {
+function pairsCell(options: { readonly what: string; readonly example: string; readonly max: number; readonly key: (text: string) => string | null; readonly value: (text: string, format: NumberFormat, raw: CellInput['raw']) => string | null; readonly valueRule: string; readonly valueRuleIt: string }) {
   const schema = z
     .custom<CellInput>((value) => value !== null && typeof value === 'object' && 'context' in (value as object))
     .transform((input, ctx) => {
-      const fail = (message: string) => {
-        ctx.issues.push({ code: 'custom', message, input })
+      const fail = (message: string, it: string) => {
+        ctx.issues.push({ code: 'custom', message, input, params: { it } })
         return z.NEVER
       }
       const raw = typeof input.raw === 'string' ? input.raw : null
-      if (raw === null) return fail(`Expected ${options.what} like ${options.example}.`)
+      if (raw === null) return fail(`Expected ${options.what} like ${options.example}.`, `Qui va una scrittura come ${options.example}.`)
       const parts = raw.split(/[;|]/).map((part) => part.trim()).filter((part) => part !== '')
-      if (parts.length === 0) return fail(`Expected ${options.what} like ${options.example}.`)
-      if (parts.length > options.max) return fail(`At most ${options.max} entries.`)
+      if (parts.length === 0) return fail(`Expected ${options.what} like ${options.example}.`, `Qui va una scrittura come ${options.example}.`)
+      if (parts.length > options.max) return fail(`At most ${options.max} entries.`, `Al massimo ${options.max} voci.`)
       const seen = new Set<string>()
       const out: string[] = []
       for (const part of parts) {
         const at = part.search(/[=:]/)
-        if (at <= 0) return fail(`Expected ${options.what} like ${options.example}.`)
+        if (at <= 0) return fail(`Expected ${options.what} like ${options.example}.`, `Qui va una scrittura come ${options.example}.`)
         const key = options.key(part.slice(0, at).trim())
-        if (key === null) return fail(`Expected ${options.what} like ${options.example}.`)
-        if (seen.has(key)) return fail(`${key} is listed twice.`)
+        if (key === null) return fail(`Expected ${options.what} like ${options.example}.`, `Qui va una scrittura come ${options.example}.`)
+        if (seen.has(key)) return fail(`${key} is listed twice.`, `${key} c’è due volte.`)
         seen.add(key)
         const value = options.value(part.slice(at + 1).trim(), input.context.numberFormat, input.raw)
-        if (value === null) return fail(`${key}: ${options.valueRule}`)
+        if (value === null) return fail(`${key}: ${options.valueRule}`, `${key}: ${options.valueRuleIt}`)
         out.push(`${key}=${value}`)
       }
       return out.join(';')
@@ -90,9 +91,9 @@ const colourCode = (text: string): string | null => {
 
 /** A size-dependent line's quantities: `50=43,5; 52=45`. */
 const sizesCell = () =>
-  pairsCell({ what: 'quantities by size', example: '50=43,5; 52=45', max: MAX_RANGE_SIZES, key: sizeKey, value: sizeQuantity, valueRule: `expected a quantity of 0 or more with at most ${QUANTITY_SCALE} decimals.` })
+  pairsCell({ what: 'quantities by size', example: '50=43,5; 52=45', max: MAX_RANGE_SIZES, key: sizeKey, value: sizeQuantity, valueRule: `expected a quantity of 0 or more with at most ${QUANTITY_SCALE} decimals.`, valueRuleIt: `serve una quantità da 0 in su, con al massimo ${QUANTITY_SCALE} decimali.` })
 /** A colour-dependent line's material colours: `BLK=BLK; RED=RED`. */
-const coloursCell = () => pairsCell({ what: 'material colours by colourway', example: 'BLK=BLK; RED=RED', max: MAX_COLOURWAYS, key: colourwayKey, value: colourCode, valueRule: 'expected the material colour code.' })
+const coloursCell = () => pairsCell({ what: 'material colours by colourway', example: 'BLK=BLK; RED=RED', max: MAX_COLOURWAYS, key: colourwayKey, value: colourCode, valueRule: 'expected the material colour code.', valueRuleIt: 'serve il codice del colore del materiale.' })
 
 export const bomImporter = defineImporter({
   key: BOM_IMPORTER_KEY,
@@ -119,9 +120,9 @@ export const bomImporter = defineImporter({
   batchSize: 100,
   validateRow(values) {
     const issues: RowIssue[] = []
-    if (typeof values.style === 'string' && !STYLE_CODE.test(values.style)) issues.push({ column: 'style', message: 'Not a style code.' })
-    if (values.sizes !== undefined && values.sizeDependent === false) issues.push({ column: 'sizes', message: 'A line that is not by size gives one quantity per garment, not quantities by size.' })
-    if (values.colours !== undefined && values.colourDependent === false) issues.push({ column: 'colours', message: 'A line that is not by colourway gives one colour, not colours by colourway.' })
+    if (typeof values.style === 'string' && !STYLE_CODE.test(values.style)) issues.push({ column: 'style', ...inWords('Not a style code.', 'Questo non è il codice di un modello.') })
+    if (values.sizes !== undefined && values.sizeDependent === false) issues.push({ column: 'sizes', ...inWords('A line that is not by size gives one quantity per garment, not quantities by size.', 'Una riga che non cambia con la taglia ha una sola quantità per capo, non una per taglia.') })
+    if (values.colours !== undefined && values.colourDependent === false) issues.push({ column: 'colours', ...inWords('A line that is not by colourway gives one colour, not colours by colourway.', 'Una riga che non cambia con il colore del capo ha un solo colore, non uno per colore del capo.') })
     return issues
   },
   plan: (values, existing) => planBomRow(values, existing),
@@ -161,7 +162,7 @@ function samePairs(column: 'sizes' | 'colours', a: CellValue | null, b: CellValu
  */
 export function planBomRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
-    if (values.material === undefined) return { action: 'ERROR', errors: [{ column: 'material', message: 'Material is needed for a new line.' }] }
+    if (values.material === undefined) return { action: 'ERROR', errors: [{ column: 'material', ...inWords('Material is needed for a new line.', 'Per una riga nuova serve il materiale.') }] }
     return { action: 'CREATE', after: values }
   }
   const plain = Object.fromEntries(Object.entries(values).filter(([name]) => name !== 'sizes' && name !== 'colours'))

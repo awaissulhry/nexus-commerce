@@ -1,4 +1,4 @@
-import { ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { removeGroupRowProblem, subAssemblyMaterialProblem } from '@nexus/factory-domain/product/bom-structure/rules'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import type { CommandTx } from '../../../core/command'
@@ -17,7 +17,7 @@ import type { CommandTx } from '../../../core/command'
  *   a group row           not removed while lines are grouped under it (ungroup them first)
  */
 
-const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The BOM line is not valid.', issues)
+const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The BOM line is not valid.', issues, 'La riga di distinta così non va bene.')
 
 interface LineBefore {
   readonly id: string
@@ -40,25 +40,25 @@ export async function assertLineKeepsStructure(tx: CommandTx, before: LineBefore
   if (!item) return // W1's own check says "No such material."
   const issues: Issue[] = []
   if (materialChanged && item.approval === 'BLOCKED') {
-    issues.push({ path: 'body/itemId', message: `${item.code} is blocked (refused for use); choose another material.${item.approvalNote ? ` Why: ${item.approvalNote}` : ''}` })
+    issues.push({ path: 'body/itemId', ...inWords(`${item.code} is blocked (refused for use); choose another material.${item.approvalNote ? ` Why: ${item.approvalNote}` : ''}`, `${item.code} è bloccato (non si usa): scegli un altro materiale.${item.approvalNote ? ` Perché: ${item.approvalNote}` : ''}`) })
   }
   if (before !== null) {
     const stored = await tx.bomLine.findUnique({ where: { id: before.id }, select: { subAssemblyRevisionId: true, customerSuppliedByPartyId: true } })
     const customerSupplied = (stored?.customerSuppliedByPartyId ?? null) !== null
     if (stored?.subAssemblyRevisionId && (materialChanged || before.uom !== line.uom) && item.kind !== 'FINISHED') {
       const problem = subAssemblyMaterialProblem({ seq: line.seq, styleId: '', uom: line.uom, customerSupplied, material: { code: item.code, kind: item.kind, sourcing: item.sourcing } })
-      if (problem) issues.push({ path: materialChanged ? 'body/itemId' : 'body/uom', message: `${problem} (It takes a sub-assembly: clear it first to use another material.)` })
+      if (problem) issues.push({ path: materialChanged ? 'body/itemId' : 'body/uom', ...inWords(`${problem} (It takes a sub-assembly: clear it first to use another material.)`, 'Questa riga prende un sottoassieme: prima toglilo, poi scegli un altro materiale.') })
     }
     if (customerSupplied && line.supplierId !== null && line.supplierId !== before.supplierId) {
-      issues.push({ path: 'body/supplierId', message: `Line ${line.seq} is sent by the customer, so it is not bought: it names no supplier.` })
+      issues.push({ path: 'body/supplierId', ...inWords(`Line ${line.seq} is sent by the customer, so it is not bought: it names no supplier.`, `La riga ${line.seq} la manda il cliente, quindi non si compra: non ha un fornitore.`) })
     }
     if (materialChanged) {
       const alternates = await tx.bomLineAlternate.findMany({ where: { bomLineId: before.id }, select: { priority: true, itemId: true, certificateCheck: true }, orderBy: { priority: 'asc' } })
       const same = alternates.find((alternate) => alternate.itemId === line.itemId)
-      if (same) issues.push({ path: 'body/itemId', message: `${item.code} is alternate ${same.priority} of line ${line.seq}: remove that alternate first, or choose another material.` })
+      if (same) issues.push({ path: 'body/itemId', ...inWords(`${item.code} is alternate ${same.priority} of line ${line.seq}: remove that alternate first, or choose another material.`, `${item.code} è l’alternativa ${same.priority} della riga ${line.seq}: prima togli quell’alternativa, o scegli un altro materiale.`) })
       const unchecked = alternates.filter((alternate) => !alternate.certificateCheck)
       if (item.isPpeComponent && unchecked.length > 0) {
-        issues.push({ path: 'body/itemId', message: `${item.code} is a PPE component, so every alternate of line ${line.seq} needs a certificate check (alternate ${unchecked.map((alternate) => alternate.priority).join(', ')} has none).` })
+        issues.push({ path: 'body/itemId', ...inWords(`${item.code} is a PPE component, so every alternate of line ${line.seq} needs a certificate check (alternate ${unchecked.map((alternate) => alternate.priority).join(', ')} has none).`, `${item.code} è un componente di un DPI: ogni alternativa della riga ${line.seq} ha bisogno del controllo del certificato (l’alternativa ${unchecked.map((alternate) => alternate.priority).join(', ')} non ce l’ha).`) })
       }
     }
   }

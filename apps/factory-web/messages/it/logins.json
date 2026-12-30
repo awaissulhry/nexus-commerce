@@ -161,7 +161,8 @@
     "go": "Crea l’accesso",
     "sees": "Vede solo {brand}.",
     "mail": "Riceve subito il link per e-mail. Lo ricevi anche tu.",
-    "byHand": "Non riceve nulla prima che tu mandi il link."
+    "byHand": "Non riceve nulla prima che tu mandi il link.",
+    "orders": "Anche i nostri ordini vanno a questo indirizzo. Per ora lì non li riceve nessuno."
   },
   "already": {
     "title": "C’è già un invito per {name}",

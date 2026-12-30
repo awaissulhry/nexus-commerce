@@ -6,6 +6,7 @@ import { zxingCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { homeTiles, modeOf, tilePage } from '../model'
 import { heldWorkOf } from '../queue/actions'
+import { hasNoJob } from '../rights-now'
 import { readScan } from '../scan/scan-model'
 import { TASK_ROUTES, taskForScan, taskOfTile } from '../tasks/routes'
 import { cabinetOfScan, CABINET_PATH } from '../tasks/sds/model'
@@ -121,7 +122,9 @@ export function FloorHome() {
         mode,
         tiles: shown.tiles,
         more: shown.pages > 1 ? shown.more : null,
-        notice: { due: me.notice.due, blocksScans: me.notice.blocksScans },
+        // The letter opens for who has a job here: until then the page says only that.
+        notice: hasNoJob(me) ? { due: false, blocksScans: false } : { due: me.notice.due, blocksScans: me.notice.blocksScans },
+        noJob: hasNoJob(me),
         switched: store.switched,
         badgeRefused: refused,
         offline: store.online ? null : { held: heldWorkOf(mode) },

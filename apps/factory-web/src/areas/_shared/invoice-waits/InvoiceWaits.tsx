@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { StepUpModal } from '../../../lib/i18n/ds-parts'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -11,7 +11,7 @@ import { useLiveBus } from '../../../shell/live/use-live'
 import { isStepUpCancelled, useStepUp } from '../../finance/_shared/hooks'
 import { abilitiesOf } from '../../finance/_shared/model'
 import { makeDepositInvoice } from '../vat-check/api'
-import { vatProblem, type VatSaid } from '../vat-check/model'
+import { asksReason, vatProblem, type VatSaid } from '../vat-check/model'
 import { readOrderWaits, type DepositWait } from './api'
 import { InvoiceWaitsContext } from './slot'
 import { InvoiceWaitsView } from './view/InvoiceWaitsView'
@@ -33,6 +33,8 @@ function Part({ wait, onDone }: { readonly wait: DepositWait; readonly onDone: (
   const { stepUp, guard, ensureFresh, submitStepUp, cancelStepUp } = useStepUp(api)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<VatSaid | null>(null)
+  const [reason, setReason] = useState<string | null>(null)
+  const locale = useLocale()
   const make = async () => {
     if (busy) return
     setBusy(true)
@@ -40,18 +42,22 @@ function Part({ wait, onDone }: { readonly wait: DepositWait; readonly onDone: (
     try {
       await ensureFresh('stepUp.sentence.issue')
       const key = newIdempotencyKey()
-      const made = await guard('stepUp.sentence.issue', () => makeDepositInvoice(api, wait.depositRequestId, key))
+      const made = await guard('stepUp.sentence.issue', () => makeDepositInvoice(api, wait.depositRequestId, key, reason))
       setSaid({ tone: 'success', key: 'said.made', params: { number: made.map((invoice) => invoice.number).join(', ') } })
+      setReason(null)
       onDone()
     } catch (error) {
-      if (!isStepUpCancelled(error)) setSaid(vatProblem(error, 'invoice'))
+      if (isStepUpCancelled(error)) return
+      const problem = vatProblem(error, 'invoice', locale)
+      setSaid(problem)
+      if (asksReason(problem)) setReason((current) => current ?? '')
     } finally {
       setBusy(false)
     }
   }
   return (
     <>
-      <InvoiceWaitsView model={{ wait, prefix: companyPrefix(session.company?.code ?? ''), can, busy, said }} onMake={() => void make()} />
+      <InvoiceWaitsView model={{ wait, prefix: companyPrefix(session.company?.code ?? ''), can, busy, said, reason }} onMake={() => void make()} onReason={setReason} />
       <StepUpModal open={stepUp.open} title={f('stepUp.title')} sentence={stepUp.sentence ? f(stepUp.sentence) : ''} busy={stepUp.busy} error={stepUp.problem ? f(stepUp.problem) : null} onSubmit={(code) => void submitStepUp(code)} onClose={cancelStepUp} confirmLabel={f('stepUp.confirm')} />
     </>
   )

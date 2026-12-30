@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -48,13 +48,13 @@ export interface ConvertInput {
 /** The requests the body names, built, in its order; 404 for one the caller does not reach (its site). */
 export async function resolveRequests(db: Reader, actor: Actor, body: Pick<ConvertInput, 'requests'>, today: GroupToday): Promise<Built[]> {
   const ids = body.requests.map((request) => requestIdOf(request.kind, request.id))
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A request is listed twice.', [{ path: 'body/requests', message: 'Each request once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A request is listed twice.', [{ path: 'body/requests', ...inWords('Each request once.', 'Ogni richiesta una volta sola.') }], 'Una richiesta c’è due volte.')
   const planIds = body.requests.filter((request) => request.kind === 'PLAN').map((request) => request.id)
   const ruleIds = body.requests.filter((request) => request.kind === 'REORDER').map((request) => request.id)
   const plans = planIds.length === 0 ? [] : await planRaws(db, null, { id: { in: planIds } })
   for (const raw of plans) {
-    if (raw.row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.')
-    if (!raw.row.suggestedQuantity.gt(0) && raw.row.firmQuantity === null) throw new ConflictError('Nothing is short on this line: there is nothing to buy.')
+    if (raw.row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.', 'Una parte che facciamo noi non si compra: non ha una riga d’acquisto.')
+    if (!raw.row.suggestedQuantity.gt(0) && raw.row.firmQuantity === null) throw new ConflictError('Nothing is short on this line: there is nothing to buy.', 'In questa riga non manca niente: non c’è niente da comprare.')
   }
   const reorders = ruleIds.length === 0 ? [] : await reorderRaws(db, { id: { in: ruleIds } })
   const askedIds = body.requests.filter((request) => request.kind === 'ASKED').map((request) => request.id)
@@ -63,7 +63,7 @@ export async function resolveRequests(db: Reader, actor: Actor, body: Pick<Conve
   const built = new Map((await buildRequests(db, [...plans, ...reorders, ...asked], { today, choices, triggeredOnly: false })).map((entry) => [entry.id, entry]))
   return ids.map((id) => {
     const entry = built.get(id)
-    if (!entry || !can(actor, PURCHASING_VIEW, { companyId: entry.companyId, siteId: entry.siteId })) throw new NotFoundError('Request not found.')
+    if (!entry || !can(actor, PURCHASING_VIEW, { companyId: entry.companyId, siteId: entry.siteId })) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
     // gh-c WS-PU-1: a line of the plan, which mixes customers, is read only with every party (as planning's requirements).
     if (entry.kind === 'PLAN') assertEveryPartyAt(actor, PURCHASING_VIEW, entry)
     return entry

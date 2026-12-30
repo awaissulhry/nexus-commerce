@@ -709,7 +709,7 @@
       "proposed": "{supplier} ha proposto modifiche: le accetti o le rifiuti tu.",
       "seeAnswer": "Vedi la loro risposta",
       "readOnly": "Sola lettura: il tuo ruolo vede l’ordine e non cambia nulla.",
-      "frozen": "L’ordine è stato inviato: qui le righe non cambiano più.",
+      "frozen": "L’ordine non è più una bozza: qui le righe non cambiano più.",
       "dockLabel": "La conversazione dell’ordine d’acquisto",
       "previewPdf": "Anteprima PDF",
       "previewPdfHint": "Un esempio marcato come tale, con l’ordine com’è adesso, in una nuova scheda. Riporta i prezzi; il link di conferma non ne mostra."
@@ -763,7 +763,7 @@
       "CONTACT_NOT_ORDERS": "Il contatto non riceve ordini (dagli il ruolo Ordini, o scegline un altro).",
       "NO_CONTACT_EMAIL": "Il contatto non ha un indirizzo email.",
       "COMPANY_LEGAL": "La carta intestata della nostra azienda non è completa (Sistema › Società e stabilimenti).",
-      "NO_DELIVERY_ADDRESS": "Lo stabilimento di consegna non ha un indirizzo (Sistema › Società e stabilimenti).",
+      "NO_DELIVERY_ADDRESS": "Lo stabilimento di consegna non ha un indirizzo: scrivilo nella sua pagina (Sistema › Società e stabilimenti).",
       "NO_LINES": "L’ordine non ha ancora righe.",
       "LINE_NOT_PRICED": "Una riga non ha prezzo.",
       "NEED_DATE_PAST": "La data di fabbisogno di una riga è nel passato.",

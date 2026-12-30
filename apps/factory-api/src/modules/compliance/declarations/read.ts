@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { versionsByBatch } from '@nexus/factory-domain/compliance/declarations/batches'
 import { coverageCounts, coverageMatrix, type CoverageDocument, type CoverageKind, type CoverageMarket, type CoverageStyle } from '@nexus/factory-domain/compliance/declarations/coverage'
@@ -388,9 +389,9 @@ export async function declarationPdf(caller: CommandCaller, documentId: string):
   const { row, book } = await caller.withClient(async (db) => {
     const found = await readVisibleDocument(db, context, documentId)
     if (found.origin !== 'GENERATED') {
-      throw refused('invalid_state', { code: 'SIGNED', message: 'A signed declaration\'s PDF is the file uploaded with it: GET /product/styles/:styleId/compliance/documents/:documentId/files/:fileId/download.' })
+      throw refused('invalid_state', { code: 'SIGNED', ...inWords('A signed declaration\'s PDF is the file uploaded with it: GET /product/styles/:styleId/compliance/documents/:documentId/files/:fileId/download.', 'Il PDF di una dichiarazione firmata è il file caricato con lei: scaricalo dal modello.') })
     }
-    if (found.kind !== 'DECLARATION_OF_CONFORMITY') throw refused('invalid_state', { code: 'USER_INFORMATION', message: 'This is user information: its PDF is the leaflet step\'s (B-W2b-258).' })
+    if (found.kind !== 'DECLARATION_OF_CONFORMITY') throw refused('invalid_state', { code: 'USER_INFORMATION', ...inWords('This is user information: its PDF is the leaflet step\'s (B-W2b-258).', 'Questa è una nota informativa: il suo PDF si fa nella sua pagina.') })
     return { row: found, book: await readPhraseBook(db, found.companyId, [found.language]) }
   })
   const title = wordsFor(book, 'doc.title', row.language).words ?? wordsFor(book, 'doc.title', 'en').words!

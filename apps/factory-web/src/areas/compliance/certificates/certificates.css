@@ -395,6 +395,13 @@
   margin: 0 0 var(--nds-space-4);
 }
 
+/* Which version the notified body examined: two answers beside the question, under it where the place is narrow. */
+.fw-ce-examined {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
 .fw-ce-change {
   display: inline-flex;
   flex-wrap: wrap;

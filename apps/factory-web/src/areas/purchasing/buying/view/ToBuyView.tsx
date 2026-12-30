@@ -20,6 +20,7 @@ import { pageDayOf } from '../../../../lib/i18n/clock'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../lib/undo/stays'
+import { Doubt } from '../../../../lib/doubt/Doubt'
 
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
 const STAYS = ['late.asked', 'noWindow.doneAsked']
@@ -382,6 +383,7 @@ function Row({ model, row, onAction }: { readonly model: ToBuyModel; readonly ro
           {may.manage && canOrder(row) ? <Input size="sm" inputMode="decimal" aria-label={t('window.howManyOf', { thing: row.item.name })} value={model.typed[key] ?? asTyped(row.quantity, comma)} onChange={(event) => onAction({ type: 'typed', key, text: event.target.value })} /> : <b>{quantity(row.quantity, locale)}</b>}
           <span className="fw-bn-hint">{t(`uom.${row.uom}`)}</span>
         </span>
+        <Doubt text={model.typed[key] ?? ''} />
       </td>
       <td data-label={t('col.needed')}>
         {hurry === 'none' ? (

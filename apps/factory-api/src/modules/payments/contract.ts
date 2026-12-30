@@ -547,5 +547,7 @@ export const carryDepositContract = defineContract({
 /** POST /payments/deposit-requests/:depositRequestId/invoice: the deposit's own invoice with the VAT of today, by a person's word. */
 export const depositInvoiceByPersonContract = defineContract({
   params: input({ depositRequestId: id() }),
+  /** Today's month is closed softly: why the invoice goes there all the same. */
+  body: input({ periodLockOverride: periodLockOverride.optional() }).nullish(),
   response: { 200: output({ invoices: z.array(output({ id: id(), number: z.string(), gross: money.price(z.number().int()), currency: z.string() })) }) },
 })

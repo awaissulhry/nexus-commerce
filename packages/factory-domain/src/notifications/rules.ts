@@ -235,6 +235,15 @@ export const MESSAGE_TEMPLATES = {
   // ---- end B-SA-051
   // B-W2b-385 (NT1:01-03): a request to buy put on a purchase order ({title}: the order's number) or refused by the buyer, to who
   // asked; an inquiry given to a person; a product-safety report to the people who assess them (with an accident: said).
+  // What the supplier answered to an order of ours, to who sent it ({supplier} by its name). The order opens at the answer.
+  'notifications.purchasing.confirmed': { en: '{supplier} confirmed {record}: everything as asked', it: '{supplier} ha confermato {record}: tutto come richiesto' },
+  'notifications.purchasing.changesProposed': { en: '{supplier} asks for changes to {record}: accept or refuse them', it: '{supplier} chiede modifiche a {record}: accettale o rifiutale' },
+  'notifications.purchasing.declined': { en: '{supplier} does not accept {record}: change it and send it again, or cancel it', it: '{supplier} non accetta {record}: cambialo e invialo di nuovo, oppure annullalo' },
+  // What the system could not do for a person: who and what (threads/system-says.ts); the reasons stand in its note on the record.
+  'notifications.purchasing.notGone': { en: '{record} did not go to {supplier}: read why, and send it again', it: '{record} non è partito per {supplier}: leggi perché e invialo di nuovo' },
+  'notifications.purchasing.mailNotGone': { en: '{record} is written down, but its mail did not reach {supplier}: send the mail again', it: '{record} è registrato, ma la mail non è partita per {supplier}: inviala di nuovo' },
+  'notifications.purchasing.approvedNotGone': { en: '{record} has its yes, but it could not go to {supplier}: read why', it: '{record} ha il suo sì, ma non è potuto partire per {supplier}: leggi perché' },
+  'notifications.purchasing.deliveryNotTold': { en: '{supplier} does not know about the bad delivery {record} yet: read why, and tell them', it: '{supplier} non sa ancora della consegna non buona {record}: leggi perché e avvisalo' },
   'notifications.purchasing.requestOrdered': { en: 'Your request to buy {record} was put on purchase order {title}', it: 'La tua richiesta di acquisto {record} è stata messa nell’ordine di acquisto {title}' },
   'notifications.purchasing.requestRefused': { en: '{actor} refused your request to buy {record}', it: '{actor} ha rifiutato la tua richiesta di acquisto {record}' },
   // B-TH-224 (threads plan TH-1b): one word — request (Sales › Incoming).

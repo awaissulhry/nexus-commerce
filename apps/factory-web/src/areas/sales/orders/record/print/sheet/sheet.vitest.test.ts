@@ -83,6 +83,11 @@ describe('the design pages', () => {
     const pages = sheetPagesOf({ ...ANSWER, pages: [{ ...design, kind: 'DESIGN' }, { ...design, kind: 'MEASUREMENTS', fileId: 'sheet-1', contentType: 'image/jpeg' }, { ...design, kind: 'MEASUREMENTS', fileId: 'file-1' }] })
     expect(pages.map((page) => [page.measurements, page.pdf, page.qr])).toEqual([[false, true, 'WO-2026-0041'], [true, false, 'WO-2026-0041'], [true, true, 'WO-2026-0041']])
     expect(new Set(pages.map((page) => page.key)).size).toBe(3)
+    // A page of measures is the customer's own and begins at the top with its title: our words stand at its foot, never over it.
+    const view = readFileSync(new URL('./view/PrintSheetView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('{page.measurements ? null : (\n        <span className="fw-psheet-head">')
+    // A long foot is cut at its end: the work order's number stands first.
+    expect(view).toContain("[page.workOrderNumber, page.styleCode, page.label, customerCode, t('sheet.measurementPage')].join(' · ')")
     // An answer without the kind (an older server) reads as design pages.
     expect(sheetPagesOf(ANSWER).every((page) => !page.measurements)).toBe(true)
   })

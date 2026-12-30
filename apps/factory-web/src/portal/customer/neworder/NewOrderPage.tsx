@@ -7,6 +7,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath, uploadsClosed } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { addAddress } from '../account/api'
 import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type AddressDraft } from '../account/model'
 import { fetchCatalogue, fetchStyle } from '../catalogue/api'
@@ -1188,7 +1189,7 @@ function NewOrderContainer() {
   // "Ask for a price" on a line of this draft: a person with the price right who may ask.
   const draftHasLines = record?.request.status === 'DRAFT' && record.request.lines.length + customLinesOf(record.request).length > 0
   const priceAsk = usePriceAsk(api, allowed && !preview && !offline && draftHasLines && record.seesPrices && can('portal.salesOrders.ask'))
-  if (!allowed) return <NotInAccess admins={admins} homeHref={frame.prefix} />
+  if (!allowed) return <NotInAccess {...closedHere(frame)} />
 
   const addAddressHeld = !can('portal.addresses.manage') ? (admins.length > 0 ? t('head.addAddressAdmin', { names: admins.join(', ') }) : t('head.addAddressAdminNone')) : heldWords
 

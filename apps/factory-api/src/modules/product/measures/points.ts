@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -26,7 +26,7 @@ import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 
 const NOUN = 'point of measure'
 
-const codeTaken = (code: string) => new ConflictError(`The point of measure code ${code} is taken (whatever the letter case).`)
+const codeTaken = (code: string) => new ConflictError(`The point of measure code ${code} is taken (whatever the letter case).`, `Il codice ${code} è già di un altro punto di misura (maiuscole e minuscole contano uguale).`)
 
 /** Another point with this code, whatever the case (the unique key is exact; the inspection matches without case). */
 async function codeClash(tx: CommandTx, code: string, exceptId: string | null): Promise<boolean> {
@@ -130,7 +130,7 @@ export async function createPom(caller: CommandCaller, body: CreatePomBody, idem
 
   const { result } = await command(caller, { name: 'product.measures.createPoint', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', message: 'No such company.' }], NOUN)
+    if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }], NOUN)
     const problems = prefixed(pomProblems(fields, { id: null, bodyPoint: await bodyPointFacts(tx, fields.bodyPointId) }))
     if (problems.length > 0) throw invalid(problems, NOUN)
     if (await codeClash(tx, fields.code, null)) throw codeTaken(fields.code)
@@ -190,14 +190,14 @@ export async function updatePom(caller: CommandCaller, pomId: string, body: Upda
       const next = patchedPom(before, patch)
       const fields = pomChanges(before, next)
       const move = status !== undefined && status !== row.status ? status : undefined
-      if (fields.length === 0 && !move) throw invalid([{ path: 'body', message: 'Nothing changes: name a field with a new value.' }], NOUN)
-      if (fields.length > 0 && row.status !== 'ACTIVE' && move !== 'ACTIVE') throw new InvalidStateError(`Point of measure ${row.code} is archived: restore it before changing it.`)
+      if (fields.length === 0 && !move) throw invalid([{ path: 'body', ...inWords('Nothing changes: name a field with a new value.', 'Non cambia niente: scrivi un valore nuovo.') }], NOUN)
+      if (fields.length > 0 && row.status !== 'ACTIVE' && move !== 'ACTIVE') throw new InvalidStateError(`Point of measure ${row.code} is archived: restore it before changing it.`, `Il punto di misura ${row.code} è archiviato: prima ripristinalo, poi cambialo.`)
       const problems = prefixed(pomProblems(next, { id: pomId, bodyPoint: fields.includes('bodyPointId') ? await bodyPointFacts(tx, next.bodyPointId) : undefined }))
       if (problems.length > 0) throw invalid(problems, NOUN)
       const use = (await pomUses(tx, [pomId])).get(pomId)!
       const refusal = kindChangeRefusal(row.code, fields, use)
       if (refusal) throw new ConflictError(refusal)
-      if (fields.includes('kind') && next.kind === 'BODY' && use.garmentPoints > 0) throw new ConflictError(`Garment points answer to ${row.code}: it stays a body point.`)
+      if (fields.includes('kind') && next.kind === 'BODY' && use.garmentPoints > 0) throw new ConflictError(`Garment points answer to ${row.code}: it stays a body point.`, `Alcuni punti del capo rispondono a ${row.code}: resta un punto del corpo.`)
       if (fields.includes('code') && (await codeClash(tx, next.code, pomId))) throw codeTaken(next.code)
       const data: Prisma.PointOfMeasureUncheckedUpdateInput = { updatedAt: now }
       const cleared: ('nameI18n' | 'howToI18n')[] = []
@@ -237,7 +237,7 @@ export async function updatePom(caller: CommandCaller, pomId: string, body: Upda
 export async function setPomStatus(caller: CommandCaller, body: PomStatusBody, idempotencyKey?: string): Promise<{ points: PomRow[] }> {
   const context = contextOf(caller)
   const ids = body.points.map((point) => point.id)
-  if (new Set(ids).size !== ids.length) throw invalid([{ path: 'body/points', message: 'Each point once.' }], NOUN)
+  if (new Set(ids).size !== ids.length) throw invalid([{ path: 'body/points', ...inWords('Each point once.', 'Ogni punto una volta sola.') }], NOUN)
   const seen = await Promise.all(ids.map((id) => readPomFor(caller, id)))
   for (const row of seen) assertMayWrite(context, PRODUCT_STYLES_MANAGE, row.companyId, NOUN)
 
@@ -248,9 +248,9 @@ export async function setPomStatus(caller: CommandCaller, body: PomStatusBody, i
     const moved: PomRowData[] = []
     for (const asked of sorted) {
       const [locked] = await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "PointOfMeasure" WHERE "id" = ${asked.id}::uuid FOR UPDATE`
-      if (!locked) throw new NotFoundError('Point of measure not found.')
+      if (!locked) throw new NotFoundError('Point of measure not found.', 'Il punto di misura non si trova.')
       const row = seen.find((entry) => entry.id === asked.id)!
-      if (locked.version !== asked.version) issues.push({ path: `body/points/${asked.id}/version`, message: `${row.code} changed since it was read: load the list again.` })
+      if (locked.version !== asked.version) issues.push({ path: `body/points/${asked.id}/version`, ...inWords(`${row.code} changed since it was read: load the list again.`, `${row.code} nel frattempo è cambiato: rileggi la lista.`) })
       else if (row.status !== body.status) moved.push(row)
     }
     if (issues.length > 0) throw new ConflictError(issues.map((issue) => issue.message).join(' '))

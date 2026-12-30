@@ -1,5 +1,6 @@
+import { italianOf } from '../../core/words-it'
 import { inBoth, type CheckResult } from '../../core/overrides'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, said } from '../../core/errors'
 import type { WorkOrderStatus } from '../../production/work-orders/machine'
 import type { BusinessDate } from '../../core/time'
 
@@ -135,15 +136,15 @@ export interface PlaceDraft {
 /** The body's own rules (the records, the reason list and the place are the command's). `today`: the site's date. */
 export function placeProblems(draft: PlaceDraft, today: string): Issue[] {
   const problems: Issue[] = []
-  if (draft.subjectIds.length === 0) problems.push({ path: 'subjectIds', message: `Name what to hold: one or more ${subjectNoun(draft.subjectType, 2)}.` })
-  else if (draft.subjectIds.length > HOLD_LIMITS.subjects) problems.push({ path: 'subjectIds', message: `At most ${HOLD_LIMITS.subjects} records in one hold.` })
-  else if (new Set(draft.subjectIds).size !== draft.subjectIds.length) problems.push({ path: 'subjectIds', message: 'Name each record once.' })
-  if (((draft.sourceType ?? null) === null) !== ((draft.sourceId ?? null) === null)) problems.push({ path: 'sourceType', message: 'Name the record that caused the hold as a type and an id, or neither.' })
-  else if (draft.sourceType && !(HOLD_SOURCE_TYPES as readonly string[]).includes(draft.sourceType)) problems.push({ path: 'sourceType', message: 'A hold comes from an inspection, an NCR, a lab result, a certificate, a reversed release, a complaint, an incoming inspection or a recall.' })
-  if (draft.expectedReleaseOn && draft.expectedReleaseOn < today) problems.push({ path: 'expectedReleaseOn', message: 'The expected release is today or later.' })
-  if (draft.askQuarantine && !STOCK_SUBJECTS.includes(draft.subjectType)) problems.push({ path: 'askQuarantine', message: 'Only stock (lots, hides) moves to quarantine; a work order, a bundle, garments and shipments stay where they are.' })
-  if ((draft.reasonNote ?? '').length > HOLD_LIMITS.reasonNote) problems.push({ path: 'reasonNote', message: `At most ${HOLD_LIMITS.reasonNote} characters.` })
-  if ((draft.note ?? '').length > HOLD_LIMITS.note) problems.push({ path: 'note', message: `At most ${HOLD_LIMITS.note} characters.` })
+  if (draft.subjectIds.length === 0) problems.push({ path: 'subjectIds', ...inWords(`Name what to hold: one or more ${subjectNoun(draft.subjectType, 2)}.`, 'Indica che cosa bloccare: almeno uno.') })
+  else if (draft.subjectIds.length > HOLD_LIMITS.subjects) problems.push({ path: 'subjectIds', ...inWords(`At most ${HOLD_LIMITS.subjects} records in one hold.`, `Al massimo ${HOLD_LIMITS.subjects} in un blocco.`) })
+  else if (new Set(draft.subjectIds).size !== draft.subjectIds.length) problems.push({ path: 'subjectIds', ...inWords('Name each record once.', 'Indicalo una volta sola.') })
+  if (((draft.sourceType ?? null) === null) !== ((draft.sourceId ?? null) === null)) problems.push({ path: 'sourceType', ...inWords('Name the record that caused the hold as a type and an id, or neither.', 'Indica il documento all’origine del blocco con il tipo e il codice, oppure niente.') })
+  else if (draft.sourceType && !(HOLD_SOURCE_TYPES as readonly string[]).includes(draft.sourceType)) problems.push({ path: 'sourceType', ...inWords('A hold comes from an inspection, an NCR, a lab result, a certificate, a reversed release, a complaint, an incoming inspection or a recall.', 'Un blocco nasce da un’ispezione, una NC, un risultato di laboratorio, un certificato, un rilascio ripreso, un reclamo, un controllo in entrata o un richiamo.') })
+  if (draft.expectedReleaseOn && draft.expectedReleaseOn < today) problems.push({ path: 'expectedReleaseOn', ...inWords('The expected release is today or later.', 'La data prevista è oggi o più avanti.') })
+  if (draft.askQuarantine && !STOCK_SUBJECTS.includes(draft.subjectType)) problems.push({ path: 'askQuarantine', ...inWords('Only stock (lots, hides) moves to quarantine; a work order, a bundle, garments and shipments stay where they are.', 'Solo la merce di magazzino (lotti, pelli) va in quarantena; ordini di lavoro, cesti, capi e spedizioni restano dove sono.') })
+  if ((draft.reasonNote ?? '').length > HOLD_LIMITS.reasonNote) problems.push({ path: 'reasonNote', ...inWords(`At most ${HOLD_LIMITS.reasonNote} characters.`, `Al massimo ${HOLD_LIMITS.reasonNote} caratteri.`) })
+  if ((draft.note ?? '').length > HOLD_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${HOLD_LIMITS.note} characters.`, `Al massimo ${HOLD_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -216,8 +217,10 @@ export interface ReleaseCheck {
   readonly key: ReleaseCheckKey
   readonly ok: boolean
   readonly words: string
-  /** The same in Italian, of a check somebody may pass. */
+  /** The same in Italian, where it is known. */
   readonly wordsIt?: string
+  /** It holds only because this person is alone in the company (approvals/alone). */
+  readonly alone?: true
 }
 
 export interface ReleaseFacts {
@@ -239,51 +242,62 @@ export interface ReleaseFacts {
    * off"): the company's rule lets the person who placed a hold release it too. Absent or false: someone else releases it.
    */
   readonly placerMayRelease?: boolean | undefined
+  /**
+   * The releaser placed the hold or worked on the held garments, and is alone: nothing of it protects its rider, the company switched it on and
+   * nobody else could release it (approvals/alone). Absent or false: a second person does.
+   */
+  readonly alone?: boolean | undefined
 }
 
 /** What must be true to release, each line in words (design qh-release GateExplainer and its four-eyes lines). */
 export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   const checks: ReleaseCheck[] = [
-    { key: 'ACTIVE', ok: facts.status === 'ACTIVE', words: facts.status === 'ACTIVE' ? 'The hold is active.' : `The hold is ${facts.status.toLowerCase()} already.` },
+    { key: 'ACTIVE', ok: facts.status === 'ACTIVE', words: facts.status === 'ACTIVE' ? said('The hold is active.', 'Il blocco è attivo.') : said(`The hold is ${facts.status.toLowerCase()} already.`, 'Questo blocco è già tolto o chiuso.') },
     {
       key: 'NOT_PLACER',
-      ok: !facts.placedByReleaser || facts.placerMayRelease === true,
+      ok: !facts.placedByReleaser || facts.placerMayRelease === true || facts.alone === true,
+      ...(facts.placedByReleaser && facts.alone ? { alone: true as const } : {}),
       words: !facts.placedByReleaser
-        ? 'Released by someone other than the person who placed it.'
-        : facts.placerMayRelease === true
-          ? "You placed this hold; the company's rule lets the person who placed it release it."
-          : 'You placed this hold - another person must release it.',
+        ? said('Released by someone other than the person who placed it.', 'Lo toglie una persona diversa da chi l’ha messo.')
+        : facts.alone === true
+          ? said('You placed this hold. Nobody else in the company could release it: the record says so.', 'Questo blocco l’hai messo tu. Nella società nessun altro potrebbe toglierlo: la registrazione lo dice.')
+          : facts.placerMayRelease === true
+            ? said("You placed this hold; the company's rule lets the person who placed it release it.", 'Questo blocco l’hai messo tu; la regola della società permette a chi l’ha messo di toglierlo.')
+            : said('You placed this hold - another person must release it.', 'Questo blocco l’hai messo tu: lo deve togliere un’altra persona.'),
     },
   ]
   if (facts.madeBy !== null) {
     checks.push({
       key: 'NOT_MAKER',
-      ok: facts.madeBy.length === 0,
+      ok: facts.madeBy.length === 0 || facts.alone === true,
+      ...(facts.madeBy.length > 0 && facts.alone ? { alone: true as const } : {}),
       words:
         facts.madeBy.length === 0
-          ? 'You made none of the held garments (the floor records).'
-          : `You made garments of work order ${facts.madeBy.join(', ')}: another person, who made none of them, releases the hold.`,
+          ? said('You made none of the held garments (the floor records).', 'Non hai fatto nessuno dei capi bloccati (lo dicono le registrazioni del reparto).')
+          : facts.alone === true
+            ? said('You worked on these garments yourself. Nobody else in the company could release the hold: the record says so.', 'A questi capi hai lavorato tu. Nella società nessun altro potrebbe togliere il blocco: la registrazione lo dice.')
+            : said(`You made garments of work order ${facts.madeBy.join(', ')}: another person, who made none of them, releases the hold.`, `Hai fatto dei capi dell’ordine di lavoro ${facts.madeBy.join(', ')}: il blocco lo toglie un’altra persona, che non ne ha fatto nessuno.`),
     })
-    if (facts.makersUnnamed) {
+    if (facts.makersUnnamed && !facts.alone) {
       checks.push({
         key: 'STATEMENT',
         ok: facts.notMakerStatement,
-        words: facts.notMakerStatement ? 'You signed that you made none of the held garments.' : 'The floor records name the station only: sign that you made none of the held garments.',
+        words: facts.notMakerStatement ? said('You signed that you made none of the held garments.', 'Hai firmato che non hai fatto nessuno dei capi bloccati.') : said('The floor records name the station only: sign that you made none of the held garments.', 'Il reparto registra solo la postazione: firma che non hai fatto nessuno dei capi bloccati.'),
       })
     }
   }
   if (facts.crViOpen !== null) {
-    checks.push({ key: 'CR_VI', ok: facts.crViOpen.length === 0, words: facts.crViOpen.length === 0 ? 'Cr VI result PASS.' : `Cr VI result PASS (now: ${facts.crViOpen.join(', ')}).` })
+    checks.push({ key: 'CR_VI', ok: facts.crViOpen.length === 0, words: facts.crViOpen.length === 0 ? said('Cr VI result PASS.', 'Cromo VI superato.') : said(`Cr VI result PASS (now: ${facts.crViOpen.join(', ')}).`, `Serve il cromo VI superato (adesso: ${facts.crViOpen.join(', ')}).`) })
   }
   if (facts.reinspectionOpen !== null) {
     checks.push({
       key: 'REINSPECTION',
       ok: facts.reinspectionOpen.length === 0,
-      words: facts.reinspectionOpen.length === 0 ? 'Re-inspection signed (passed after the hold).' : `Re-inspection signed (now: missing for ${facts.reinspectionOpen.join(', ')}).`,
+      words: facts.reinspectionOpen.length === 0 ? said('Re-inspection signed (passed after the hold).', 'Nuova ispezione firmata (superata dopo il blocco).') : `Re-inspection signed (now: missing for ${facts.reinspectionOpen.join(', ')}).`,
       ...(facts.reinspectionOpen.length === 0 ? {} : { wordsIt: `Serve una nuova ispezione firmata (adesso manca per ${facts.reinspectionOpen.join(', ')}).` }),
     })
   }
-  return checks
+  return checks.map((check) => ({ ...italianOf(check.words), ...check }))
 }
 
 export const releasable = (checks: readonly ReleaseCheck[]): boolean => checks.every((check) => check.ok)

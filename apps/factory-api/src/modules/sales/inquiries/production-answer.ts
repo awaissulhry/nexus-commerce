@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -44,7 +44,7 @@ import { companyDay } from '../../../core/zones'
 const answered = inquiryEvents.find((event) => event.type === 'inquiry.production_answered')!
 
 /** The 409 of taking back an answer production never gave. */
-const noAnswer = () => new DomainError('conflict', PRODUCTION_REFUSAL_WORDS.NO_ANSWER.en, [{ path: 'refusal/NO_ANSWER', message: PRODUCTION_REFUSAL_WORDS.NO_ANSWER.en }])
+const noAnswer = () => new DomainError('conflict', PRODUCTION_REFUSAL_WORDS.NO_ANSWER.en, [{ path: 'refusal/NO_ANSWER', ...inWords(PRODUCTION_REFUSAL_WORDS.NO_ANSWER.en, PRODUCTION_REFUSAL_WORDS.NO_ANSWER.it) }], { en: PRODUCTION_REFUSAL_WORDS.NO_ANSWER.en, it: PRODUCTION_REFUSAL_WORDS.NO_ANSWER.it })
 
 /** The request locked at the version read: seen by the caller (else 404), its answer the caller's to type (else 403). */
 async function lockForAnswer(tools: CommandTools, context: OfficeContext, inquiryId: string, version: number): Promise<InquiryData> {
@@ -52,7 +52,7 @@ async function lockForAnswer(tools: CommandTools, context: OfficeContext, inquir
   await tools.tx.$queryRaw`SELECT id FROM "Inquiry" WHERE id = ${inquiryId}::uuid FOR UPDATE`
   const row = await readInquiryRow(tools.tx, inquiryId)
   if (!row || !may(context, SALES_INQUIRIES_VIEW, row)) throw new NotFoundError('Inquiry not found.')
-  if (!mayAnswer(context, row)) throw new ForbiddenError(PRODUCTION_REFUSAL_WORDS.NOT_PRODUCTION.en)
+  if (!mayAnswer(context, row)) throw new ForbiddenError(PRODUCTION_REFUSAL_WORDS.NOT_PRODUCTION.en, PRODUCTION_REFUSAL_WORDS.NOT_PRODUCTION.it)
   if (row.version !== version) throw new StaleVersionError('Inquiry', inquiryId, row.version, version)
   return row
 }
@@ -60,10 +60,10 @@ async function lockForAnswer(tools: CommandTools, context: OfficeContext, inquir
 /** PUT /sales/inquiries/:inquiryId/production-answer */
 export async function setProductionAnswer(caller: CommandCaller, inquiryId: string, body: ProductionAnswerBody, idempotencyKey?: string) {
   const { context, inquiry } = await officeInquiry(caller, inquiryId)
-  if (!mayAnswer(context, inquiry)) throw new ForbiddenError(PRODUCTION_REFUSAL_WORDS.NOT_PRODUCTION.en)
+  if (!mayAnswer(context, inquiry)) throw new ForbiddenError(PRODUCTION_REFUSAL_WORDS.NOT_PRODUCTION.en, PRODUCTION_REFUSAL_WORDS.NOT_PRODUCTION.it)
   refuse(editRefusal(factsOf(inquiry)))
   const checked = checkedProductionAnswer({ answer: body.answer, week: body.week }, await caller.withClient((client) => companyDay(client, inquiry.companyId, serverClock.now())))
-  if (!checked.ok) throw new ValidationError(checked.words.en, [{ path: checked.path, message: checked.words.en }])
+  if (!checked.ok) throw new ValidationError(checked.words.en, [{ path: checked.path, ...inWords(checked.words.en, checked.words.it) }], checked.words.it)
   if (checked.answer === null && inquiry.productionAnswer === null) throw noAnswer()
   const { result } = await command(caller, { name: 'sales.inquiries.productionAnswer', idempotencyKey, input: { inquiryId, ...body } }, async (tools) => {
     const row = await lockForAnswer(tools, context, inquiryId, body.version)

@@ -108,8 +108,8 @@ describe('a BOM line (PRD-076, PRD-079, PRD-043, PRD-100)', () => {
   })
 
   it('needs one quantity above 0 when the line is not size-dependent', () => {
-    expect(refused(null, { itemId: protector.id }, protector)).toEqual([{ path: 'qty', message: 'Say how much one garment takes.' }])
-    expect(refused(null, { itemId: protector.id, qty: '0' }, protector)).toEqual([{ path: 'qty', message: 'The quantity is above 0.' }])
+    expect(refused(null, { itemId: protector.id }, protector)).toEqual([{ path: 'qty', message: 'Say how much one garment takes.', words: { en: 'Say how much one garment takes.', it: 'Scrivi quanto ne serve per un capo.' } }])
+    expect(refused(null, { itemId: protector.id, qty: '0' }, protector)).toEqual([{ path: 'qty', message: 'The quantity is above 0.', words: { en: 'The quantity is above 0.', it: 'La quantità è sopra 0.' } }])
     expect(refused(null, { itemId: protector.id, qty: '2', sizes: [{ size: '52', qty: '2' }] }, protector)[0]!.path).toBe('sizes')
   })
 
@@ -159,10 +159,10 @@ describe('a BOM line (PRD-076, PRD-079, PRD-043, PRD-100)', () => {
       ],
     })
     expect(issues).toEqual([
-      { path: 'itemColourId', message: 'A colour-dependent line takes its colour per colourway: send colours.' },
+      { path: 'itemColourId', message: 'A colour-dependent line takes its colour per colourway: send colours.', words: { en: 'A colour-dependent line takes its colour per colourway: send colours.', it: 'Una riga che cambia con il colore del capo ha un colore per ogni colore del capo: scrivili.' } },
       { path: `colours/${ids.RED}`, message: 'Colour TAN of LEA-1 is archived.' },
-      { path: `colours/${ids.OLD}`, message: 'Colourway OLD is archived.' },
-      { path: 'colours/cw-other', message: 'No such colourway of this style.' },
+      { path: `colours/${ids.OLD}`, message: 'Colourway OLD is archived.', words: { en: 'Colourway OLD is archived.', it: 'Il colore OLD è archiviato.' } },
+      { path: 'colours/cw-other', message: 'No such colourway of this style.', words: { en: 'No such colourway of this style.', it: 'Questo modello non ha questo colore.' } },
       { path: `colours/${ids.BLK}`, message: 'Not a colour of LEA-1.' },
     ])
     expect(planned(leatherLine, { colours: [{ colourwayId: ids.RED, itemColourId: null }] }).colours).toEqual([{ colourwayId: ids.BLK, itemColourId: 'lea-blk' }])
@@ -224,8 +224,8 @@ describe('what a draft BOM lacks before its release', () => {
   it('needs a quantity for every size of the range (PRD-079) and a colour for every active colourway (PRD-043)', () => {
     const missing = { ...leatherLine, sizes: leatherLine.sizes.filter((row) => row.size !== '54'), colours: leatherLine.colours.filter((cell) => cell.colourwayId !== ids.RED) }
     expect(check([missing]).blockers).toEqual([
-      { code: 'SIZE_QUANTITY_MISSING', lineId: 'l-10', size: '54', colourwayId: null, message: 'Line 10 (LEA-1): no quantity for size 54 (0 if the size does not use it).' },
-      { code: 'COLOUR_MISSING', lineId: 'l-10', size: null, colourwayId: ids.RED, message: 'Line 10 (LEA-1): no LEA-1 colour for colourway RED.' },
+      { code: 'SIZE_QUANTITY_MISSING', lineId: 'l-10', size: '54', colourwayId: null, message: 'Line 10 (LEA-1): no quantity for size 54 (0 if the size does not use it).', words: { en: 'Line 10 (LEA-1): no quantity for size 54 (0 if the size does not use it).', it: 'Riga 10 (LEA-1): manca la quantità per la taglia 54 (0 se la taglia non lo usa).' } },
+      { code: 'COLOUR_MISSING', lineId: 'l-10', size: null, colourwayId: ids.RED, message: 'Line 10 (LEA-1): no LEA-1 colour for colourway RED.', words: { en: 'Line 10 (LEA-1): no LEA-1 colour for colourway RED.', it: 'Riga 10 (LEA-1): manca il colore di LEA-1 per il colore del capo RED.' } },
     ])
     const zero = { ...leatherLine, sizes: style.sizes.map((size) => ({ size, qty: '0' })) }
     expect(check([zero]).blockers.map((issue) => issue.code)).toEqual(['SIZE_QUANTITIES_ALL_ZERO'])

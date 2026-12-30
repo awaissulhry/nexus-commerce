@@ -50,6 +50,7 @@ import { OrderRecordView } from './view/OrderRecordView'
 // ---- F-OP-134 (N-5): one acts hook per tab — the container mounts them and hands the view what they return as plain props ----
 import { useBandActs } from './use-band-acts'
 import { CREDIT_TERM, creditAgainDoorOf, withoutCreditTerm } from './credit-again-door'
+import { SEND_TERM, sendDoorOf, withoutSendTerm } from './send-door'
 import { useOverviewActs } from './use-overview-acts'
 import { useLinesActs } from './use-lines-acts'
 import { useProductionActs } from './use-production-acts'
@@ -65,7 +66,7 @@ import { ADD_TERM, addDoorOf, withoutAddTerm } from './lines-add-door' // owr-s2
 // ---- B-W2b-323 (orders in depth on screen) ----
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOrderDepth } from '../depth/use-order-depth'
-import { NAMESPACE as DEPTH } from '../depth/model'
+import { confirmationHeld, NAMESPACE as DEPTH } from '../depth/model'
 // B-W2b-340: the configurator of an order line (its "Options" dialog).
 import { OrderLineOptions } from './configurator/OrderLineOptions'
 // B-W2b-368 (XF1:02): "Waits for the factory review" with each unit's review.
@@ -640,6 +641,19 @@ function RecordContainer({ orderId }: { orderId: string }) {
     if (creditDoor === 'open') setDialog({ kind: 'creditCheck' })
     router.replace(withoutCreditTerm(window.location.href), { scroll: false })
   }, [creditDoor, router])
+
+  // `?tab=changes&send=confirmation` (the message after Confirm, where nobody of the customer reads the portal): the window that sends it is open on arrival.
+  const confirmationPart = depth.model.confirmation
+  const sendDoor = sendDoorOf(params?.get(SEND_TERM) ?? null, { tab, order: ready, can: depth.model.can, held: confirmationPart?.value ? confirmationHeld(confirmationPart.value, depth.model.can) : confirmationPart?.problem ? 'problem' : undefined })
+  const openDepth = depth.actions.onDialog
+  const sendDone = useRef(false)
+  useEffect(() => {
+    if (sendDoor === null) sendDone.current = false
+    if (sendDone.current || !sendDoor) return
+    sendDone.current = true
+    if (sendDoor === 'open') openDepth?.({ kind: 'send', cc: '', subject: '', message: '' })
+    router.replace(withoutSendTerm(window.location.href), { scroll: false })
+  }, [sendDoor, openDepth, router])
 
   const reviewBanner = useReviewBanner(api, order.status === 'ready' ? order.value : null, session.permissions, prefix) // B-W2b-368
   // B-TH-256: read with the order and again whenever it is read again; an accepted or declined re-promise reads the order again.

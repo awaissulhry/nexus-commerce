@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, said, type BothWords, type Issue } from '../../core/errors'
 
 /**
  * A site's floor rules (B-W1-37; A2 SCR-074 Production › Settings; features MES-278, PLT-208): the monitoring switch.
@@ -213,7 +213,7 @@ export function floorRulesStatus(input: { readonly scanSubject: ScanSubject; rea
   if (!input.basisOnRecord) {
     return {
       readyForFloor: false,
-      notes: [!input.inItaly ? `Floor records name workers, but nobody said yet when they got the letter: say it, or name the station only, before real floor work starts.` : `Floor records name workers, but no legal basis is on record (${MONITORING_LAW}): record it, or name the station only, before real floor work starts.`],
+      notes: [!input.inItaly ? said(`Floor records name workers, but nobody said yet when they got the letter: say it, or name the station only, before real floor work starts.`, 'Le registrazioni del reparto hanno il nome delle persone, ma nessuno ha ancora scritto quando hanno ricevuto la lettera: scrivilo, o registra solo la postazione, prima di iniziare il lavoro vero.') : said(`Floor records name workers, but no legal basis is on record (${MONITORING_LAW}): record it, or name the station only, before real floor work starts.`, `Le registrazioni del reparto hanno il nome delle persone, ma manca la base di legge (${MONITORING_LAW}): scrivila, o registra solo la postazione, prima di iniziare il lavoro vero.`)],
     }
   }
   const notes = [SCAN_SUBJECT_WORDS.WORKER]
@@ -227,7 +227,7 @@ export function floorRulesStatus(input: { readonly scanSubject: ScanSubject; rea
 /** What a floor record at the site names, or why it cannot be written (for scans B-W1-42 and cut logs B-W1-40). */
 export type FloorRecordSubject =
   | { readonly ok: true; readonly workerId: string | null; readonly stationId: string | null }
-  | { readonly ok: false; readonly message: string }
+  | { readonly ok: false; readonly code: 'DEVICE_NO_STATION' | 'NOT_SIGNED_IN' | 'NOTICE_NOT_ACKNOWLEDGED'; readonly message: string; readonly words: BothWords }
 
 /**
  * The subject of a floor record, as the …_production_guards triggers will check it: at a STATION site the device's
@@ -241,12 +241,30 @@ export function floorRecordSubject(input: {
   readonly stationId: string | null | undefined
 }): FloorRecordSubject {
   if (input.scanSubject === 'STATION') {
-    if (!input.stationId) return { ok: false, message: 'This device has no station, and this site names the station on every floor record: an administrator gives the device a station first (Admin › Devices).' }
+    if (!input.stationId) {
+      return {
+        ok: false,
+        code: 'DEVICE_NO_STATION',
+        ...inWords(
+          'This device has no station, and this site names the station on every floor record: an administrator gives the device a station first (Admin › Devices).',
+          'Questo dispositivo non ha una postazione, e questo stabilimento scrive la postazione su ogni lavoro: prima un amministratore gli dà una postazione (Sistema › Dispositivi e stampanti).',
+        ),
+      }
+    }
     return { ok: true, workerId: null, stationId: input.stationId }
   }
-  if (!input.workerId) return { ok: false, message: 'Sign in first: this site names the signed-in worker on every scan and cut log.' }
+  if (!input.workerId) {
+    return { ok: false, code: 'NOT_SIGNED_IN', ...inWords('Sign in first: this site names the signed-in worker on every scan and cut log.', 'Prima accedi: questo stabilimento scrive su ogni lavoro chi lo fa.') }
+  }
   if (!input.workerAcknowledged) {
-    return { ok: false, message: 'Read and acknowledge the information notice first: no scan or cut log names you before that (L. 300/1970 art. 4 c.3; GDPR art. 13).' }
+    return {
+      ok: false,
+      code: 'NOTICE_NOT_ACKNOWLEDGED',
+      ...inWords(
+        'Read and acknowledge the information notice first: no scan or cut log names you before that (L. 300/1970 art. 4 c.3; GDPR art. 13).',
+        'Prima leggi l’informativa ai lavoratori e conferma: fino ad allora nessun lavoro porta il tuo nome (L. 300/1970 art. 4 c. 3; GDPR art. 13).',
+      ),
+    }
   }
   return { ok: true, workerId: input.workerId, stationId: input.stationId ?? null }
 }

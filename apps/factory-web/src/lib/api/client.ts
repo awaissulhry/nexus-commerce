@@ -1,8 +1,9 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
 import { rememberAct } from './recent-acts'
-import { readAgain } from './read-again'
-import { noteMade, type SamePress } from './same-press'
+import { ASKED_AGAIN_HEADER, askDone, isOurs, tellArrived } from './ask-done'
+import { isBusy, readAgain } from './read-again'
+import { noteMade, SIGNS, type SamePress } from './same-press'
 import { tellFileRefused } from '../file-refused/refused'
 import { rememberRead } from '../store-address/fresh' // PR-14 (OFF-08 fix 1): a picture's expired address is asked again
 
@@ -62,11 +63,15 @@ export interface ApiClientOptions {
   samePress?: SamePress
   /** A question whose answer was lost is asked again by itself (read-again.ts). The browser's client only. */
   readAgain?: boolean
+  /** An act whose answer was lost: the server is asked once whether it was done (ask-done.ts). The browser's client only, never on the floor. */
+  askDone?: boolean
 }
 
 export interface RequestOptions<T> {
   query?: Readonly<Record<string, string | number | boolean | null | undefined>>
   body?: unknown
+  /** A file as the request's body, its bytes as they are (a mail's own file); never with `body`. */
+  file?: Blob
   /** Validates the answer; without it the answer is returned as parsed JSON. */
   schema?: ZodType<T>
   /** For the API's idempotent writes. */
@@ -115,12 +120,18 @@ export function apiUrl(baseUrl: string, path: string, query?: RequestOptions<unk
   return `${baseUrl.replace(/\/+$/, '')}${path}${qs ? `?${qs}` : ''}`
 }
 
+/** What says that a file is the same one when a lost press is made again: its name, size and time. */
+const fileSign = (file: Blob | undefined): string | undefined => (file ? [file instanceof File ? `${file.name}|${file.lastModified}` : '', file.size].join('|') : undefined)
+
 /** The headers of one call. Exported for the tests. */
-export function requestHeaders(options: ApiClientOptions, method: HttpMethod, request: Pick<RequestOptions<unknown>, 'body' | 'idempotencyKey' | 'headers'>): Headers {
+export function requestHeaders(options: ApiClientOptions, method: HttpMethod, request: Pick<RequestOptions<unknown>, 'body' | 'file' | 'idempotencyKey' | 'headers'>): Headers {
   const headers = new Headers({ accept: 'application/json' })
   // B-W2b-169: the call's own headers first, so the client's (company, link token, key, CSRF) always win.
   for (const [name, value] of Object.entries(request.headers ?? {})) headers.set(name, value)
+  // Only the program asks what was done; with this sign a press would do nothing.
+  headers.delete(ASKED_AGAIN_HEADER)
   if (request.body !== undefined) headers.set('content-type', 'application/json')
+  else if (request.file) headers.set('content-type', 'application/octet-stream')
   if (options.company) headers.set(COMPANY_HEADER, options.company)
   if (options.linkToken) headers.set(LINK_HEADER, options.linkToken)
   if (options.cookie) headers.set('cookie', options.cookie)
@@ -138,13 +149,15 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   async function request<T>(method: HttpMethod, path: string, request: RequestOptions<T> = {}): Promise<T> {
     const said = request.body === undefined ? undefined : JSON.stringify(request.body)
-    const whole = [options.company, options.linkToken, method, apiUrl('', path, request.query), said].join('|')
+    const whole = [options.company, options.linkToken, method, apiUrl('', path, request.query), said ?? fileSign(request.file)].join('|')
     const press = UNSAFE.has(method) ? options.samePress?.of({ method, path, whole, given: request.idempotencyKey || undefined, asks: request.reread }) : undefined
-    const ask = async () => {
+    const ask = async (whatWasDone = false) => {
+      const headers = requestHeaders(options, method, press ? { ...request, idempotencyKey: press.key } : request)
+      if (whatWasDone) headers.set(ASKED_AGAIN_HEADER, '1')
       const response = await doFetch(apiUrl(options.baseUrl, path, request.query), {
         method,
-        headers: requestHeaders(options, method, press ? { ...request, idempotencyKey: press.key } : request),
-        body: said,
+        headers,
+        body: said ?? request.file,
         credentials: 'same-origin',
         cache: 'no-store',
         signal: request.signal,
@@ -153,17 +166,31 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       // The connection may die inside the answer: as lost as one that never came, and the request may have been recorded.
       return { response, status: response.status, text: await response.text() }
     }
-    let answer: Awaited<ReturnType<typeof ask>>
+    let answer: Awaited<ReturnType<typeof ask>> | null = null
+    let cause: unknown = null
     try {
       answer = await (options.readAgain && (method === 'GET' || request.reread) ? readAgain(ask, request.signal) : ask())
-    } catch (cause) {
-      press?.lost()
-      if ((cause as { name?: string } | null)?.name === 'AbortError') throw cause
+    } catch (error) {
+      cause = error
+    }
+    const leaves = (cause as { name?: string } | null)?.name === 'AbortError'
+    // Nobody knows whether it was done: no answer, a server that fell over, or a "200" that is not the server's.
+    const unsure = answer === null || answer.status >= 500 || (answer.response.ok && !isOurs(answer.text))
+    // Remembered at once: a press in the next second is the same press.
+    if (unsure) press?.lost()
+    else press?.answered(answer!.status)
+    if (options.askDone && press && unsure && !(answer && isBusy(answer)) && !request.reread && !request.keepalive && !SIGNS.test(path)) {
+      const done = await askDone(() => ask(true), request.signal)
+      if (done) answer = done
+      if (done?.response.ok) press.answered(done.status)
+      // "It arrived" is no answer to it: pressed once more it stays the same press.
+      else press.stillLost()
+    }
+    if (answer === null) {
+      if (leaves) throw cause
       throw networkError(cause)
     }
     const { response, text } = answer
-    if (response.status >= 500) press?.lost()
-    else press?.answered(response.status)
     let body: unknown = undefined
     if (text !== '') {
       try {
@@ -172,7 +199,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         if (response.ok) throw new ApiError('contract', response.status, 'contract', 'The factory API answered something that is not JSON.')
       }
     }
-    if (!response.ok) throw tellFileRefused(apiErrorFrom(response.status, body, response.headers))
+    if (!response.ok) throw tellArrived(tellFileRefused(apiErrorFrom(response.status, body, response.headers)))
     // The page's own acts of the last minute, by the number of their request: the message with "Undo" takes them.
     if (options.rememberAddresses && UNSAFE.has(method) && !request.reread && path !== '/shell/undo-keep') rememberAct(response.headers.get('x-request-id'))
     if (options.rememberAddresses && (method === 'GET' || (method === 'POST' && request.reread))) {

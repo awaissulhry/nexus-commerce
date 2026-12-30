@@ -3,8 +3,9 @@
 import type { KeyboardEvent } from 'react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
+import { useMailNow } from '../../../mail-now/context'
 import { SendCheckWindow } from '../../popups/view/Confirms'
-import { confirmHeld, warningLines, type CheckState, type Recipient } from '../model'
+import { answerComes, confirmHeld, warningLines, type CheckState, type Recipient } from '../model'
 import '../send-check.css'
 
 export interface SendCheckModel {
@@ -31,12 +32,13 @@ export interface SendCheckActions {
 /**
  * "Send to <customer>?" (B-TH-207, T7-F02; picture 5) in TH-1c's send-check window (popups' SendCheckWindow, B-TH-211): who
  * gets it, each person with their organisation; every risk the check found in words (an office-only file is the blocking one);
- * another customer's address waits for the window's recorded tick "Send outside this customer"; that it goes from you with the
- * record's reply address; checking, and a check that could not run (the send may still go: the API refuses another customer's
+ * another customer's address waits for the window's recorded tick "Send outside this customer"; where the answer comes: back here with the
+ * record's reply address, or, from the factory's own mailbox, into that mailbox, which the app does not read; checking, and a check that could not run (the send may still go: the API refuses another customer's
  * address on its own). Enter confirms when nothing holds Send.
  */
 export function SendCheckDialog({ model, actions }: { model: SendCheckModel; actions: SendCheckActions }) {
   const t = useT('record-thread-send')
+  const mail = useMailNow()
   if (!model.open) return null
   const check = model.state.status === 'ready' ? model.state.check : null
   const outside = check?.outsideCustomer ?? []
@@ -78,7 +80,7 @@ export function SendCheckDialog({ model, actions }: { model: SendCheckModel; act
       >
         <p className="fw-rt-check-who">
           {model.files > 0 && `${t('who.files', { count: model.files })} · `}
-          {t('who.from')}
+          {t(answerComes(mail))}
         </p>
         {/* B-TH-236 (B-TH-048): the 10 seconds after Send, said before it goes; a correction says the old mail stays. */}
         <p className="fw-rt-check-who">

@@ -1,3 +1,5 @@
+import { italianOf } from '../../core/words-it'
+import { inWords, said, saidAlways } from '../../core/errors'
 import { animalOriginText, type CareEntry, type CompositionPart, type LabelLayout } from '../labels/rules'
 import { careWordsOf, CARE_GROUP_WORDS, missingCareGroups, type CareGroup, type CareWordsOfEntry } from './care'
 import {
@@ -97,15 +99,15 @@ export const CHECK_WORDS: Readonly<Record<CheckKey, { readonly title: string; re
 export const SWITCH_WORDS: Readonly<Record<SwitchableRule, { readonly on: string; readonly off: string }>> = Object.freeze({
   textileShare: {
     on: 'Weighs the textiles of each style against the garment and says whether textile labelling applies (80 % or more).',
-    off: 'Switched off: the Owner has not yet said whether any style is 80 % textile or more by weight (OWNER-QUESTIONS Q10). Switch it on when a style or a market needs it.',
+    off: saidAlways('Switched off: the Owner has not yet said whether any style is 80 % textile or more by weight (OWNER-QUESTIONS Q10). Switch it on when a style or a market needs it.', 'Spento: non è ancora deciso se un modello è per l’80 % o più tessile in peso. Accendilo quando un modello o un mercato lo chiede.'),
   },
   careLabel: {
     on: 'Asks each label for the five groups of care symbols and their words in every language it prints.',
-    off: 'Switched off: whether a care label is mandatory in Italy is not verified. Switch it on when a market or a brand asks for one; the care words are offered either way.',
+    off: saidAlways('Switched off: whether a care label is mandatory in Italy is not verified. Switch it on when a market or a brand asks for one; the care words are offered either way.', 'Spento: non è verificato se in Italia l’etichetta di manutenzione è obbligatoria. Accendilo quando un mercato o un marchio la chiede; le parole si propongono in ogni caso.'),
   },
   madeInItaly: {
     on: 'Reads where each routing step is done and says whether "Made in Italy" and "100% Made in Italy" are allowed.',
-    off: 'Switched off: the Owner has not yet said whether any step is done outside Italy or whether an origin is claimed (OWNER-QUESTIONS Q22, Q23). Switch it on before a label or a catalogue says "Made in Italy".',
+    off: saidAlways('Switched off: the Owner has not yet said whether any step is done outside Italy or whether an origin is claimed (OWNER-QUESTIONS Q22, Q23). Switch it on before a label or a catalogue says "Made in Italy".', 'Spento: non è ancora deciso se un passo si fa fuori dall’Italia o se si dichiara un’origine. Accendilo prima che un’etichetta o un catalogo dica “Made in Italy”.'),
   },
 })
 
@@ -119,6 +121,8 @@ export interface CheckResult {
   readonly outcome: Outcome
   /** The check's sentence (OFF: why it is off). */
   readonly words: string
+  /** The same in Italian, where it is known. */
+  readonly wordsIt?: string
   readonly law: readonly LawReference[]
   readonly findings: readonly Finding[]
 }
@@ -191,16 +195,19 @@ const outcomeOf = (findings: readonly Finding[]): Outcome => (findings.some((fin
 const inColourways = (group: Grouped<unknown>, groups: number): string => (groups > 1 && group.colourways.length > 0 ? ` (colourway ${group.colourways.join(', ')})` : '')
 
 const tagged = (findings: readonly Finding[], group: Grouped<unknown>, groups: number): Finding[] =>
-  groups > 1 && group.colourways.length > 0 ? findings.map((finding) => ({ ...finding, message: `${group.colourways.join(', ')}: ${finding.message}` })) : [...findings]
+  groups > 1 && group.colourways.length > 0 ? findings.map((finding) => ({ ...finding, message: `${group.colourways.join(', ')}: ${finding.message}`, ...(finding.words ? { words: { en: `${group.colourways.join(', ')}: ${finding.words.en}`, it: `${group.colourways.join(', ')}: ${finding.words.it}` } } : {}) })) : [...findings]
 
 const noLabel = (revision: number) => `Version ${revision} names no label yet`
+const noLabelIt = (revision: number) => `La versione ${revision} non ha ancora un’etichetta`
+/** The same words with the colourways said in Italian. */
+const coloursIt = (words: string): string => words.replaceAll(' (colourway ', ' (colore ')
 
 /** Every check of a style revision, with what each computed. */
 export function textileChecks(facts: TextileFacts, switches: Switches): TextileReport {
   const results: CheckResult[] = []
   const result = (key: CheckKey, outcome: Outcome, words: string, findings: readonly Finding[], on = true): void => {
     const switchable = isSwitchableRule(key)
-    results.push({ key, title: CHECK_WORDS[key].title, on, switchable, outcome: on ? outcome : 'OFF', words: on ? words : SWITCH_WORDS[key as SwitchableRule].off, law: CHECK_WORDS[key].law, findings: on ? findings : [] })
+    results.push({ key, title: CHECK_WORDS[key].title, on, switchable, outcome: on ? outcome : 'OFF', words: on ? words : SWITCH_WORDS[key as SwitchableRule].off, ...italianOf(on ? words : SWITCH_WORDS[key as SwitchableRule].off), law: CHECK_WORDS[key].law, findings: on ? findings : [] })
   }
   const label = facts.label
   const sets = facts.colourways.length > 0 ? facts.colourways : [{ colourway: null, lines: [] }]
@@ -221,11 +228,11 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
       .map((group) => group.value.parts.filter((part) => part.fibres !== null).map((part) => partText(part.part, part.fibres!)).join('; ') + inColourways(group, composition.length))
       .filter((text) => text.trim() !== '')
       .join(' · ')
-    if (!anyPart) result('composition', label && label.composition.length > 0 ? 'WARN' : 'NOT_APPLICABLE', 'The BOM has no textile part.', label ? compareWithLabel([], label.composition) : [])
-    else if (!label) result('composition', 'UNKNOWN', `${noLabel(facts.revision)}: the BOM gives ${words || 'a composition that cannot be computed yet'}.`, findings)
+    if (!anyPart) result('composition', label && label.composition.length > 0 ? 'WARN' : 'NOT_APPLICABLE', said('The BOM has no textile part.', 'La distinta base non ha parti tessili.'), label ? compareWithLabel([], label.composition) : [])
+    else if (!label) result('composition', 'UNKNOWN', said(`${noLabel(facts.revision)}: the BOM gives ${words || 'a composition that cannot be computed yet'}.`, `${noLabelIt(facts.revision)}: la distinta base dà ${coloursIt(words) || 'una composizione che non si può ancora calcolare'}.`), findings)
     else {
       const outcome = outcomeOf(findings)
-      result('composition', unknown && outcome !== 'FAIL' ? 'UNKNOWN' : outcome, outcome === 'PASS' && !unknown ? `The label's composition matches the BOM: ${words}.` : `The BOM gives ${words || 'a composition that cannot be computed yet'}.`, findings)
+      result('composition', unknown && outcome !== 'FAIL' ? 'UNKNOWN' : outcome, outcome === 'PASS' && !unknown ? said(`The label's composition matches the BOM: ${words}.`, `La composizione sull’etichetta è quella della distinta base: ${coloursIt(words)}.`) : said(`The BOM gives ${words || 'a composition that cannot be computed yet'}.`, `La distinta base dà ${coloursIt(words) || 'una composizione che non si può ancora calcolare'}.`), findings)
     }
   }
 
@@ -236,15 +243,15 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
     const seen = new Set<string>()
     const check = (typed: string, path: string): void => {
       const reading = readFibre(typed)
-      if (reading.kind === 'UNKNOWN') findings.push({ path, severity: 'WARN', message: `"${typed}" is not a fibre name of this list of Reg. (EU) 1007/2011 Annex I: check it (art. 5: only the Annex's names).` })
-      else if (reading.kind === 'NOT_TEXTILE') findings.push({ path, severity: 'WARN', message: `"${typed}" is no textile fibre: leather and fur are said by the animal-origin phrase (art. 12), not in the fibres.` })
+      if (reading.kind === 'UNKNOWN') findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is not a fibre name of this list of Reg. (EU) 1007/2011 Annex I: check it (art. 5: only the Annex's names).`, `"${typed}" non è tra i nomi di fibra ammessi dalla legge: controllalo.`) })
+      else if (reading.kind === 'NOT_TEXTILE') findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is no textile fibre: leather and fur are said by the animal-origin phrase (art. 12), not in the fibres.`, `"${typed}" non è una fibra tessile: pelle e pelliccia le dice la frase sull’origine animale.`) })
       else {
-        if (reading.brand) findings.push({ path, severity: 'WARN', message: `"${typed}" is a trade mark: the label prints the official name "${reading.fibre.key}" (art. 5); the mark may follow it.` })
+        if (reading.brand) findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is a trade mark: the label prints the official name "${reading.fibre.key}" (art. 5); the mark may follow it.`, `"${typed}" è un marchio: l’etichetta stampa il nome ufficiale "${reading.fibre.key}" (art. 5); il marchio può venire dopo.`) })
         for (const language of languages) {
           const key = `${reading.fibre.key}|${language}`
           if (officialName(reading.fibre, language) === null && !seen.has(key)) {
             seen.add(key)
-            findings.push({ path: `languages/${language}`, severity: 'WARN', message: `The label prints ${language}, and the official ${language} name of ${reading.fibre.key} is not on file here: check the label's wording in ${language} (art. 16(3)).` })
+            findings.push({ path: `languages/${language}`, severity: 'WARN', ...inWords(`The label prints ${language}, and the official ${language} name of ${reading.fibre.key} is not on file here: check the label's wording in ${language} (art. 16(3)).`, `L’etichetta stampa in ${language}, e qui manca il nome ufficiale di ${reading.fibre.key} in quella lingua: controlla le parole.`) })
           }
         }
       }
@@ -254,8 +261,8 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
     for (const material of materials.values()) fibresOf(material).forEach((share, index) => check(share.fibre, `materials/${material.code}/composition/${index}/fibre`))
     label?.composition.forEach((part, index) => part.fibres.forEach((share, fibreIndex) => check(share.fibre, `label/composition/${index}/fibres/${fibreIndex}/fibre`)))
     const any = materials.size > 0 && [...materials.values()].some((material) => fibresOf(material).length > 0)
-    if (!any && !(label && label.composition.length > 0)) result('fibreNames', 'NOT_APPLICABLE', 'No fibre is typed on the BOM\'s materials or the label.', [])
-    else result('fibreNames', outcomeOf(findings), outcomeOf(findings) === 'PASS' ? 'Every fibre is named as Annex I names it.' : 'Some fibre names need a look.', findings)
+    if (!any && !(label && label.composition.length > 0)) result('fibreNames', 'NOT_APPLICABLE', said('No fibre is typed on the BOM\'s materials or the label.', 'Nessuna fibra è scritta sui materiali della distinta base o sull’etichetta.'), [])
+    else result('fibreNames', outcomeOf(findings), outcomeOf(findings) === 'PASS' ? said('Every fibre is named as Annex I names it.', 'Ogni fibra ha il nome dell’allegato I.') : said('Some fibre names need a look.', 'Alcuni nomi di fibre sono da guardare.'), findings)
   }
 
   // PRD-340: the 80 % threshold (switch).
@@ -266,12 +273,13 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
     for (const group of textileShare) findings.push(...tagged(group.value.findings, group, textileShare.length))
     const unknown = textileShare.some((group) => group.value.applies === null)
     const words = textileShare.map((group) => (group.value.pct === null ? `not known${inColourways(group, textileShare.length)}` : `${group.value.pct} % by weight${inColourways(group, textileShare.length)}`)).join(' · ')
+    const wordsIt = textileShare.map((group) => coloursIt(group.value.pct === null ? `non si sa${inColourways(group, textileShare.length)}` : `${group.value.pct} % in peso${inColourways(group, textileShare.length)}`)).join(' · ')
     const applies = textileShare.some((group) => group.value.applies === true)
-    if (unknown) result('textileShare', 'UNKNOWN', `Textile share ${words}: weights are missing.`, findings, switches.textileShare)
+    if (unknown) result('textileShare', 'UNKNOWN', said(`Textile share ${words}: weights are missing.`, `Quota tessile ${wordsIt}: mancano dei pesi.`), findings, switches.textileShare)
     else if (applies) {
-      if (label && label.composition.length === 0) findings.push({ path: 'label/composition', severity: 'FAIL', message: 'Textile labelling applies, and the label gives no fibre composition.' })
-      result('textileShare', outcomeOf(findings), `Textile share ${words}: textile labelling applies.`, findings, switches.textileShare)
-    } else result('textileShare', outcomeOf(findings), `Textile share ${words}: not a textile product under art. 2(2)(a); its label need not give the fibres.`, findings, switches.textileShare)
+      if (label && label.composition.length === 0) findings.push({ path: 'label/composition', severity: 'FAIL', ...inWords('Textile labelling applies, and the label gives no fibre composition.', 'Serve la composizione tessile, e l’etichetta non la indica.') })
+      result('textileShare', outcomeOf(findings), said(`Textile share ${words}: textile labelling applies.`, `Quota tessile ${wordsIt}: serve l’etichetta tessile.`), findings, switches.textileShare)
+    } else result('textileShare', outcomeOf(findings), said(`Textile share ${words}: not a textile product under art. 2(2)(a); its label need not give the fibres.`, `Quota tessile ${wordsIt}: non è un prodotto tessile (art. 2(2)(a)); la sua etichetta può non dire le fibre.`), findings, switches.textileShare)
   }
 
   // PRD-339: the animal-origin phrase.
@@ -284,17 +292,17 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
   {
     const names = animalMaterials.map((material) => material.code).join(', ')
     if (switches.textileShare && notTextile) {
-      result('animalOrigin', 'NOT_APPLICABLE', needed ? `Not a textile product (art. 2(2)(a)): the phrase is not required for ${names}; it may stay.` : 'Not a textile product, and no non-textile part of animal origin.', [])
+      result('animalOrigin', 'NOT_APPLICABLE', needed ? said(`Not a textile product (art. 2(2)(a)): the phrase is not required for ${names}; it may stay.`, `Non è un prodotto tessile (art. 2(2)(a)): la frase non serve per ${names}; può restare.`) : said('Not a textile product, and no non-textile part of animal origin.', 'Non è un prodotto tessile, e non ha parti non tessili di origine animale.'), [])
     } else if (!label) {
-      result('animalOrigin', 'UNKNOWN', needed ? `${noLabel(facts.revision)}: its label must say "Contains non-textile parts of animal origin" (the BOM has ${names}).` : `${noLabel(facts.revision)}: the BOM has no non-textile part of animal origin.`, [])
+      result('animalOrigin', 'UNKNOWN', needed ? said(`${noLabel(facts.revision)}: its label must say "Contains non-textile parts of animal origin" (the BOM has ${names}).`, `${noLabelIt(facts.revision)}: l’etichetta deve dire “Contiene parti non tessili di origine animale” (la distinta base ha ${names}).`) : said(`${noLabel(facts.revision)}: the BOM has no non-textile part of animal origin.`, `${noLabelIt(facts.revision)}: la distinta base non ha parti non tessili di origine animale.`), [])
     } else if (needed && !label.animalOriginPhrase) {
-      result('animalOrigin', 'FAIL', `The BOM has ${names}: the label must say "Contains non-textile parts of animal origin".`, [{ path: 'label/animalOriginPhrase', severity: 'FAIL', message: `Label ${label.code} r${label.revision} leaves the animal-origin phrase out, and the BOM has ${names} (Reg. (EU) 1007/2011 art. 12).` }])
+      result('animalOrigin', 'FAIL', said(`The BOM has ${names}: the label must say "Contains non-textile parts of animal origin".`, `La distinta base ha ${names}: l’etichetta deve dire “Contiene parti non tessili di origine animale”.`), [{ path: 'label/animalOriginPhrase', severity: 'FAIL', ...inWords(`Label ${label.code} r${label.revision} leaves the animal-origin phrase out, and the BOM has ${names} (Reg. (EU) 1007/2011 art. 12).`, `Sull’etichetta ${label.code} r${label.revision} manca la frase sull’origine animale, e la distinta base ha ${names}.`) }])
     } else if (!needed && label.animalOriginPhrase) {
-      result('animalOrigin', 'WARN', 'The label carries the animal-origin phrase, and no material of the BOM is a non-textile part of animal origin.', [{ path: 'label/animalOriginPhrase', severity: 'WARN', message: `Label ${label.code} r${label.revision} says "Contains non-textile parts of animal origin", and the BOM has no leather or fur: check the BOM or remove the phrase.` }])
+      result('animalOrigin', 'WARN', said('The label carries the animal-origin phrase, and no material of the BOM is a non-textile part of animal origin.', 'L’etichetta ha la frase sull’origine animale, ma nessun materiale della distinta base è una parte non tessile di origine animale.'), [{ path: 'label/animalOriginPhrase', severity: 'WARN', ...inWords(`Label ${label.code} r${label.revision} says "Contains non-textile parts of animal origin", and the BOM has no leather or fur: check the BOM or remove the phrase.`, `L’etichetta ${label.code} r${label.revision} dice che ci sono parti di origine animale, ma nella distinta base non c’è pelle o pelliccia: controlla la distinta base o togli la frase.`) }])
     } else {
       const missing = phrases.filter((phrase) => phrase.text === null)
-      const findings: Finding[] = needed ? missing.map((phrase) => ({ path: `label/layout/texts/animalOrigin/${phrase.language}`, severity: 'FAIL' as const, message: `Type the animal-origin phrase in ${phrase.language}: no official text is on file for it.` })) : []
-      result('animalOrigin', outcomeOf(findings), needed ? `Added because the BOM has ${names}: the label carries the phrase.` : 'No non-textile part of animal origin, and the label carries no phrase.', findings)
+      const findings: Finding[] = needed ? missing.map((phrase) => ({ path: `label/layout/texts/animalOrigin/${phrase.language}`, severity: 'FAIL' as const, ...inWords(`Type the animal-origin phrase in ${phrase.language}: no official text is on file for it.`, `Scrivi la frase sull’origine animale in ${phrase.language}: qui manca il testo ufficiale.`) })) : []
+      result('animalOrigin', outcomeOf(findings), needed ? said(`Added because the BOM has ${names}: the label carries the phrase.`, `Aggiunta perché la distinta base ha ${names}: l’etichetta ha la frase.`) : said('No non-textile part of animal origin, and the label carries no phrase.', 'Nessuna parte non tessile di origine animale, e l’etichetta non ha la frase.'), findings)
     }
   }
 
@@ -304,14 +312,14 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
   {
     const findings: Finding[] = []
     if (label) {
-      if (label.care.length === 0) findings.push({ path: 'label/care', severity: 'FAIL', message: `Label ${label.code} r${label.revision} shows no care symbol.` })
-      else if (missingGroups.length > 0) findings.push({ path: 'label/care', severity: 'WARN', message: `The label shows no symbol for ${missingGroups.map((group) => CARE_GROUP_WORDS[group]).join(', ')} (ISO 3758: washing, bleaching, drying, ironing, professional care).` })
+      if (label.care.length === 0) findings.push({ path: 'label/care', severity: 'FAIL', ...inWords(`Label ${label.code} r${label.revision} shows no care symbol.`, `L’etichetta ${label.code} r${label.revision} non mostra nessun simbolo di manutenzione.`) })
+      else if (missingGroups.length > 0) findings.push({ path: 'label/care', severity: 'WARN', ...inWords(`The label shows no symbol for ${missingGroups.map((group) => CARE_GROUP_WORDS[group]).join(', ')} (ISO 3758: washing, bleaching, drying, ironing, professional care).`, 'All’etichetta mancano dei simboli di manutenzione: servono lavaggio, candeggio, asciugatura, stiratura e pulitura professionale.') })
       careEntries.forEach((entry, index) => {
-        for (const words of entry.words) if (words.text === null) findings.push({ path: `label/care/${index}/text/${words.language}`, severity: 'WARN', message: `The care symbol ${entry.symbol} has no ${words.language} words: type them on the label.` })
+        for (const words of entry.words) if (words.text === null) findings.push({ path: `label/care/${index}/text/${words.language}`, severity: 'WARN', ...inWords(`The care symbol ${entry.symbol} has no ${words.language} words: type them on the label.`, `Il simbolo ${entry.symbol} non ha parole in ${words.language}: scrivile sull’etichetta.`) })
       })
     }
-    if (!label) result('careLabel', 'UNKNOWN', `${noLabel(facts.revision)}: its care symbols cannot be checked.`, [], switches.careLabel)
-    else result('careLabel', outcomeOf(findings), outcomeOf(findings) === 'PASS' ? 'The label shows every group of care symbols, with words in each language it prints.' : 'The care label needs a look.', findings, switches.careLabel)
+    if (!label) result('careLabel', 'UNKNOWN', said(`${noLabel(facts.revision)}: its care symbols cannot be checked.`, `${noLabelIt(facts.revision)}: i simboli di manutenzione non si possono controllare.`), [], switches.careLabel)
+    else result('careLabel', outcomeOf(findings), outcomeOf(findings) === 'PASS' ? said('The label shows every group of care symbols, with words in each language it prints.', 'L’etichetta ha tutti i gruppi di simboli di manutenzione, con le parole in ogni lingua che stampa.') : said('The care label needs a look.', 'L’etichetta di manutenzione è da guardare.'), findings, switches.careLabel)
   }
 
   // PRD-344: Made in Italy (switch).
@@ -320,10 +328,10 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
   {
     const words =
       origin.madeInItaly === 'ALLOWED'
-        ? `"Made in Italy" allowed: every step after cutting is done in Italy.${origin.fullMadeInItaly === 'ALLOWED' ? ' "100% Made in Italy" allowed as far as the routing goes (design and planning are not in the records).' : ''}`
+        ? said(`"Made in Italy" allowed: every step after cutting is done in Italy.${origin.fullMadeInItaly === 'ALLOWED' ? ' "100% Made in Italy" allowed as far as the routing goes (design and planning are not in the records).' : ''}`, `“Made in Italy” permesso: ogni passo dopo il taglio si fa in Italia.${origin.fullMadeInItaly === 'ALLOWED' ? ' “100% Made in Italy” permesso per quello che dice il ciclo (disegno e progettazione qui non sono scritti).' : ''}`)
         : origin.madeInItaly === 'NOT_ALLOWED'
-          ? '"Made in Italy" not allowed: the garment is made up outside Italy.'
-          : '"Made in Italy" cannot be decided from the routing yet.'
+          ? said('"Made in Italy" not allowed: the garment is made up outside Italy.', '“Made in Italy” non permesso: il capo si confeziona fuori dall’Italia.')
+          : said('"Made in Italy" cannot be decided from the routing yet.', 'Dal ciclo non si può ancora dire se “Made in Italy” è permesso.')
     const outcome = outcomeOf(origin.findings)
     result('madeInItaly', origin.madeInItaly === 'UNKNOWN' && outcome !== 'FAIL' ? 'UNKNOWN' : outcome, words, origin.findings, switches.madeInItaly)
   }
@@ -331,7 +339,7 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
   // PRD-345: leather names.
   {
     const findings = leatherNaming(facts.style, facts.materials)
-    result('leatherNaming', outcomeOf(findings), findings.length === 0 ? 'Leather words are used only for leather from an animal\'s skin.' : 'Some names use leather words wrongly.', findings)
+    result('leatherNaming', outcomeOf(findings), findings.length === 0 ? said('Leather words are used only for leather from an animal\'s skin.', 'Le parole della pelle si usano solo per la pelle di un animale.') : said('Some names use leather words wrongly.', 'Alcuni nomi usano male le parole della pelle.'), findings)
   }
 
   const order = (key: CheckKey) => CHECK_KEYS.indexOf(key)

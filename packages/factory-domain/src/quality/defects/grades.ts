@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { Dec } from '../../tax/decimal'
 import { appliesAt, wordsProblems, type QualityStage, type WordsDraft } from './rules'
 
@@ -47,19 +47,19 @@ const shareProblem = (value: string): string | null => {
 /** A new grade (`creating`) or a change of one: a change never names the code. */
 export function gradeDraftProblems(draft: GradeDraft, creating: boolean): Issue[] {
   const problems: Issue[] = []
-  if (creating && (draft.code === undefined || !GRADE_CODE.test(draft.code))) problems.push({ path: 'code', message: 'A grade is 1 to 10 upper-case letters, digits, hyphens and underscores (A, B, 1-ST).' })
-  if (!creating && draft.code !== undefined) problems.push({ path: 'code', message: 'A grade\'s code never changes (hides copy it): retire it and add another.' })
+  if (creating && (draft.code === undefined || !GRADE_CODE.test(draft.code))) problems.push({ path: 'code', ...inWords('A grade is 1 to 10 upper-case letters, digits, hyphens and underscores (A, B, 1-ST).', 'Una scelta ha da 1 a 10 lettere maiuscole, cifre, trattini e trattini bassi (A, B, 1-ST).') })
+  if (!creating && draft.code !== undefined) problems.push({ path: 'code', ...inWords('A grade\'s code never changes (hides copy it): retire it and add another.', 'Il codice di una scelta non cambia mai (le pelli lo copiano): ritirala e aggiungine un’altra.') })
   problems.push(...wordsProblems(draft, 'grade'))
   if (creating) {
-    if (draft.labelIt === undefined) problems.push({ path: 'labelIt', message: 'Name the grade in Italian.' })
-    if (draft.labelEn === undefined) problems.push({ path: 'labelEn', message: 'Name the grade in English.' })
-    if (draft.usableShare === undefined) problems.push({ path: 'usableShare', message: 'Say what share of a hide of this grade can be cut, in percent.' })
+    if (draft.labelIt === undefined) problems.push({ path: 'labelIt', ...inWords('Name the grade in Italian.', 'Scrivi il nome della scelta in italiano.') })
+    if (draft.labelEn === undefined) problems.push({ path: 'labelEn', ...inWords('Name the grade in English.', 'Scrivi il nome della scelta in inglese.') })
+    if (draft.usableShare === undefined) problems.push({ path: 'usableShare', ...inWords('Say what share of a hide of this grade can be cut, in percent.', 'Scrivi quanta parte di una pelle di questa scelta si può tagliare, in percentuale.') })
   }
   if (draft.usableShare !== undefined) {
     const problem = shareProblem(draft.usableShare)
     if (problem) problems.push({ path: 'usableShare', message: problem })
   }
-  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1_000_000)) problems.push({ path: 'sortOrder', message: 'A whole number from 0.' })
+  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1_000_000)) problems.push({ path: 'sortOrder', ...inWords('A whole number from 0.', 'Un numero intero, da 0 in su.') })
   return problems
 }
 

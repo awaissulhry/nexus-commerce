@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { IntegrationMode, IntegrationProviderCode } from '../../ports/provider'
 import type { ProviderState } from './port'
 
@@ -174,12 +175,12 @@ export const unavailableWords = (reason: AccountRefusal | 'NO_ACCOUNT', locale: 
 
 /** The refusals of starting a payment (409 `payment/<CODE>`), in English (the API's message); the web words them itself. */
 export const START_REFUSALS = {
-  NOT_OPEN: 'There is nothing left to pay on this document.',
-  NO_PROVIDER: 'Card and SEPA payments are not available for this company: pay by bank transfer.',
-  CURRENCY: 'Card and SEPA payments are taken in euro only: pay by bank transfer.',
-  NOT_PAYABLE: 'This document is not paid online: a deposit invoice is paid through its deposit request, a credit note is not paid.',
-  PROVIDER: 'The payment service did not answer: try again in a moment, or pay by bank transfer.',
-  IN_PROGRESS: 'A payment of this document is under way (being confirmed at the bank, or a SEPA debit on its way): wait for it, or pay by bank transfer.',
+  NOT_OPEN: saidAlways('There is nothing left to pay on this document.', 'Su questo documento non resta niente da pagare.'),
+  NO_PROVIDER: saidAlways('Card and SEPA payments are not available for this company: pay by bank transfer.', 'Qui non si paga con carta o addebito SEPA: pagate con bonifico.'),
+  CURRENCY: saidAlways('Card and SEPA payments are taken in euro only: pay by bank transfer.', 'Con carta e addebito SEPA si paga solo in euro: pagate con bonifico.'),
+  NOT_PAYABLE: saidAlways('This document is not paid online: a deposit invoice is paid through its deposit request, a credit note is not paid.', 'Questo documento non si paga online: la fattura di un acconto si paga dalla richiesta dell’acconto, una nota di credito non si paga.'),
+  PROVIDER: saidAlways('The payment service did not answer: try again in a moment, or pay by bank transfer.', 'Il servizio di pagamento non ha risposto: riprovate tra poco, o pagate con bonifico.'),
+  IN_PROGRESS: saidAlways('A payment of this document is under way (being confirmed at the bank, or a SEPA debit on its way): wait for it, or pay by bank transfer.', 'Un pagamento di questo documento è già in corso: aspettate che finisca, o pagate con bonifico.'),
 } as const
 
 /** A live intent of someone else younger than this is a payment under way: a new one waits (IN_PROGRESS). */

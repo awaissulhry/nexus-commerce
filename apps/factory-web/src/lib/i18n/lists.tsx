@@ -7,7 +7,7 @@ import { listNames } from './bring'
 import type { FloorLocale, Locale } from './locales'
 import { PACK_MARK } from './pack-mark'
 import { useLocale } from './provider'
-import { pageTurns } from '../router-guard/turn'
+import { whenQuiet } from '../ahead/when-quiet'
 
 /**
  * The page and its word lists (word-lists.browser.ts): the browser has only the lists that a page names.
@@ -118,16 +118,9 @@ export function WordListsLater({ languages, lists }: { /** Left out: the page's.
   const key = `${(languages ?? [own]).join(',')}|${lists.join(',')}`
   useEffect(() => {
     const [said, named] = key.split('|') as [string, string]
-    let gone = false
-    const bring = () => {
-      if (gone) return
+    return whenQuiet(() => {
       for (const language of said.split(',') as (Locale | FloorLocale)[]) void loadLists(listNames(language, named.split(',')))?.catch(() => undefined)
-    }
-    // Safari has no requestIdleCallback.
-    void pageTurns()
-      .comes()
-      .then(() => (typeof requestIdleCallback === 'function' ? requestIdleCallback(bring, { timeout: 5000 }) : setTimeout(bring, 200)))
-    return () => void (gone = true)
+    })
   }, [key])
   return null
 }

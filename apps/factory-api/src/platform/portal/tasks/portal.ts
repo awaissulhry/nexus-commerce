@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { KIND_RULES } from '@nexus/factory-domain/portal/tasks/kinds'
 import { badgesOf, byDue, DAY_MS, dueStateOf, isTaskFor, undoProblem } from '@nexus/factory-domain/portal/tasks/rules'
@@ -109,18 +109,18 @@ async function myTask(request: FastifyRequest, taskId: string): Promise<TaskRow>
   const session = portalSessionOf(request)
   const actor = actorOf(requireContext(request))
   const task = await request.withClient((client) => taskById(client, taskId))
-  if (!task || task.companyId !== session.company.id || !isTaskFor(actor, task)) throw new NotFoundError('Request not found.')
+  if (!task || task.companyId !== session.company.id || !isTaskFor(actor, task)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   return task
 }
 
 export async function markDone(app: FastifyInstance, request: FastifyRequest, taskId: string, version: number, idempotencyKey: string | undefined, now: Date) {
   const session = portalSessionOf(request)
   const before = await myTask(request, taskId)
-  if (sourceOf(before.sourceKey)?.partnerDone !== true) throw new InvalidStateError(`Answer it where it is: ${KIND_RULES[before.kind].verb.en.toLowerCase()} on its page.`)
+  if (sourceOf(before.sourceKey)?.partnerDone !== true) throw new InvalidStateError(`Answer it where it is: ${KIND_RULES[before.kind].verb.en.toLowerCase()} on its page.`, 'A questa richiesta si risponde nella sua pagina.')
   const { result } = await commandOn(app, request, { name: 'portalTasks.done', idempotencyKey, input: { taskId, version } }, async (tools) => {
     const task = await taskById(tools.tx, taskId)
-    if (!task) throw new NotFoundError('Request not found.')
-    if (task.version !== version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`)
+    if (!task) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
+    if (task.version !== version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
     await closeOne(tools, task, 'DONE', session.userId, true)
     return null
   })
@@ -175,7 +175,7 @@ export async function undoDone(app: FastifyInstance, request: FastifyRequest, ta
   const p = portalOf(app)
   await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portalTasks.undo', idempotencyKey, input: { taskId, version: task.version } }, async (tools) => {
     const current = await taskById(tools.tx, taskId)
-    if (!current || current.partyId !== session.partyId) throw new NotFoundError('Request not found.')
+    if (!current || current.partyId !== session.partyId) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
     const again = undoProblem(current, session.userId, tools.now)
     if (again) throw new InvalidStateError(again)
     await reopenInCommand(tools, current, true)
@@ -201,30 +201,30 @@ const notAssignable = (code: 'INACTIVE' | 'NO_ACCESS' | 'CANNOT_ACT', message: s
  */
 export async function assignTask(app: FastifyInstance, request: FastifyRequest, taskId: string, body: AssignBody, idempotencyKey: string | undefined, now: Date) {
   const session = portalSessionOf(request)
-  if (session.preview) throw new ForbiddenError('A preview reads only.')
+  if (session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   const task = await myTask(request, taskId)
-  if (task.status !== 'OPEN') throw new DomainError('invalid_state', task.status === 'DONE' ? 'This request is already done: only an open request is handed to a colleague.' : 'This request was withdrawn: only an open request is handed to a colleague.', [{ path: `task/${task.status}`, message: 'Only an open request moves.' }])
-  if (task.version !== body.version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`)
+  if (task.status !== 'OPEN') throw new DomainError('invalid_state', task.status === 'DONE' ? 'This request is already done: only an open request is handed to a colleague.' : 'This request was withdrawn: only an open request is handed to a colleague.', [{ path: `task/${task.status}`, ...inWords('Only an open request moves.', 'Si passa solo una richiesta aperta.') }], { en: task.status === 'DONE' ? 'This request is already done: only an open request is handed to a colleague.' : 'This request was withdrawn: only an open request is handed to a colleague.', it: task.status === 'DONE' ? 'Questa richiesta è già fatta: a un collega si passa solo una richiesta aperta.' : 'Questa richiesta è stata ritirata: a un collega si passa solo una richiesta aperta.' })
+  if (task.version !== body.version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
   if (task.assigneeId === body.assigneeId) return { task: await viewOf(request, session, taskId, now) }
   if (body.assigneeId !== null && body.assigneeId !== session.userId) {
     const colleagueId = body.assigneeId
     // The partner scope reads its own party's people only: another party's person is as unknown as a wrong id.
     const colleague = await request.withClient((client) => client.user.findUnique({ where: { id: colleagueId }, select: { id: true, partyId: true, audience: true, status: true, displayName: true } }))
-    if (!colleague || colleague.partyId !== session.partyId || colleague.audience !== 'PARTNER') throw new NotFoundError('Colleague not found.')
-    if (colleague.status !== 'ACTIVE') throw notAssignable('INACTIVE', `${colleague.displayName} is not active in the portal: hand it to an active colleague.`)
+    if (!colleague || colleague.partyId !== session.partyId || colleague.audience !== 'PARTNER') throw new NotFoundError('Colleague not found.', 'Questa persona non si trova.')
+    if (colleague.status !== 'ACTIVE') throw notAssignable('INACTIVE', said(`${colleague.displayName} is not active in the portal: hand it to an active colleague.`, `${colleague.displayName} non è una persona attiva del portale: scegliete un collega attivo.`))
     const p = portalOf(app)
     const readers = await p.auth.inTenant(session.tenantId, session.userId, (client) => partyReaders(client, session.tenantId, session.partyId, session.company.id, now))
     const reader = readers.find((entry) => entry.personId === colleague.id)
-    if (!reader) throw notAssignable('NO_ACCESS', `${colleague.displayName} cannot use the portal now (their access ended or is paused): hand it to someone else.`)
-    if (!isTaskFor(reader.actor, task)) throw notAssignable('CANNOT_ACT', `${colleague.displayName} cannot ${KIND_RULES[task.kind].verb.en.toLowerCase()} this: their role does not allow it.`)
+    if (!reader) throw notAssignable('NO_ACCESS', said(`${colleague.displayName} cannot use the portal now (their access ended or is paused): hand it to someone else.`, `${colleague.displayName} adesso non può usare il portale: scegliete un’altra persona.`))
+    if (!isTaskFor(reader.actor, task)) throw notAssignable('CANNOT_ACT', said(`${colleague.displayName} cannot ${KIND_RULES[task.kind].verb.en.toLowerCase()} this: their role does not allow it.`, `${colleague.displayName} non può farlo: il suo ruolo non lo permette.`))
   }
   const why: AssignWhy = body.assigneeId === null ? 'RELEASED' : body.assigneeId === session.userId ? 'TAKEN' : 'GIVEN'
   // The partner role only marks a task done: the move runs in the tenant's office scope as the person, after the checks above.
   const p = portalOf(app)
   await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portalTasks.assign', idempotencyKey, input: { taskId, ...body } }, async (tools) => {
     const current = await taskById(tools.tx, taskId)
-    if (!current || current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Request not found.')
-    if (current.version !== body.version) throw new ConflictError(`This request changed since you read it (now version ${current.version}). Read it again.`)
+    if (!current || current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
+    if (current.version !== body.version) throw new ConflictError(`This request changed since you read it (now version ${current.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
     await assignInCommand(tools, current, body.assigneeId, why)
     return null
   })
@@ -233,9 +233,9 @@ export async function assignTask(app: FastifyInstance, request: FastifyRequest, 
 
 export async function handover(app: FastifyInstance, request: FastifyRequest, userId: string, now: Date) {
   const session = portalSessionOf(request)
-  if (userId === session.userId) throw new ForbiddenError('You cannot hand over your own requests: ask another admin or the factory.')
+  if (userId === session.userId) throw new ForbiddenError('You cannot hand over your own requests: ask another admin or the factory.', 'Le vostre richieste non le potete passare da soli: chiedete a un altro amministratore o alla fabbrica.')
   const colleague = await request.withClient((client) => client.user.findUnique({ where: { id: userId }, select: { id: true, partyId: true, audience: true } }))
-  if (!colleague || colleague.partyId !== session.partyId || colleague.audience !== 'PARTNER') throw new NotFoundError('Colleague not found.')
+  if (!colleague || colleague.partyId !== session.partyId || colleague.audience !== 'PARTNER') throw new NotFoundError('Colleague not found.', 'Questa persona non si trova.')
   const open = await request.withClient((client) => client.partnerTask.findMany({ where: { companyId: session.company.id, status: 'OPEN' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: LIST_MAX, select: TASK_COLUMNS }))
   const p = portalOf(app)
   const readers = await p.auth.inTenant(session.tenantId, session.userId, (client) => partyReaders(client, session.tenantId, session.partyId, session.company.id, now, { includeAll: true }))

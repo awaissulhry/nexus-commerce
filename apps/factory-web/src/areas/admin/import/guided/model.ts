@@ -1,3 +1,4 @@
+import { issueSaid } from '../../../../lib/api/errors'
 import { FIRST_LOAD_STEPS, type FirstLoadStep, type FirstLoadStepView, type Reconciliation, type StepState } from './api'
 
 /**
@@ -84,7 +85,7 @@ export function differenceWords(step: Pick<FirstLoadStepView, 'differences' | 'r
       const line = r.quantities?.find((entry) => entry.unit === unit)
       if (line) return { key: 'imp.first.diff.quantity', params: { unit, sheet: line.sheet, loaded: line.loaded } }
     }
-    return { said: item.message }
+    return { said: issueSaid(item) }
   })
 }
 

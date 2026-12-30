@@ -12,13 +12,13 @@ import type { Ahead } from '../look-api'
  * nothing and would be made wrong. Each names its
  * record and opens the place where it is solved in a new tab, so nothing typed here is lost; back on this tab it is asked again.
  */
-export function AheadList({ ahead, prefix }: { readonly ahead: readonly Ahead[]; readonly prefix: string }) {
+export function AheadList({ ahead, prefix, offer = false }: { readonly ahead: readonly Ahead[]; readonly prefix: string; /** The window makes an offer, not the order. */ readonly offer?: boolean }) {
   const f = useFlowWords()
   if (ahead.length === 0) return null
   const part = (stops: Ahead['stops'], tone: 'danger' | 'warning') => {
     const rows = ahead.filter((entry) => entry.stops === stops)
     return rows.length > 0 ? (
-      <Banner tone={tone} title={f(TITLES[stops], { count: rows.length })}>
+      <Banner tone={tone} title={f((offer ? OFFER_TITLES : TITLES)[stops], { count: rows.length })}>
         <ul className="fw-ahead">
           {rows.map((entry) => (
             <li key={`${entry.code}:${entry.on?.id ?? entry.words}`}>
@@ -49,6 +49,8 @@ export function AheadList({ ahead, prefix }: { readonly ahead: readonly Ahead[];
 }
 
 const TITLES = { CONFIRM: 'ahead.confirm', PRINT: 'ahead.print', NOTHING: 'ahead.nothing' } as const
+/** The same where the window makes an offer: nothing is confirmed there. */
+const OFFER_TITLES = { CONFIRM: 'ahead.offerHeld', PRINT: 'ahead.offerPrint', NOTHING: 'ahead.offerNothing' } as const
 
 /** The place where it is solved: the customer's addresses, the certificates or the materials of the product. */
 export const hrefOf = (prefix: string, on: NonNullable<Ahead['on']>, code: Ahead['code']): string =>

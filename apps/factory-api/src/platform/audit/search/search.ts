@@ -7,7 +7,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { fieldLinesOf } from '../../threads/timeline/field-lines'
 import type { AuditViewName } from '../contract'
-import { peopleAsked, AUDIT_VIEW_ACTIONS, auditBarWhere, auditScope } from '../read'
+import { peopleAsked, auditBarWhere, auditScope, viewWhere } from '../read'
 import { addressHashOf } from '../security-events/address'
 import { wallGarmentValues } from '../garment-wall'
 import { wallMoneyWords } from '../money-words'
@@ -70,11 +70,6 @@ function instantOf(value: string | undefined, path: string): Date | undefined {
   const parsed = parseInstant(value)
   if (parsed === null) throw new ValidationError('Not a time.', [{ path: `querystring/${path}`, message: 'Expected an ISO 8601 time with a zone.' }])
   return parsed
-}
-
-function viewWhere(view: AuditViewName): Prisma.AuditLogWhereInput {
-  const rule = AUDIT_VIEW_ACTIONS[view]
-  return { OR: [...rule.prefixes.map((prefix) => ({ action: { startsWith: prefix } })), ...(rule.contains ?? []).map((part) => ({ action: { contains: part } }))] }
 }
 
 /**

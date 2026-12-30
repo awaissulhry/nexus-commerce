@@ -224,7 +224,7 @@ describe('fabric rolls (SCM-260)', () => {
     const give = (quantity: number) => ({ siteId: A.siteA1, itemId: lining!.item, itemColourId: lining!.colour, workOrderId: A.wo1, quantity: String(quantity), overReason: 'Made-up.' })
     const more = await refused('keeper', 'POST', '/inventory/now/give', give(loose + 1), 409)
     expect(paths(more)).toContain('refusal/NOT_ENOUGH')
-    expect(more.issues).toContainEqual({ path: 'facts/inRolls', message: lining!.tagged })
+    expect(more.issues).toContainEqual(expect.objectContaining({ path: 'facts/inRolls', message: lining!.tagged }))
     const van = newId()
     await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $2, $3, $4, 'T-VAN', 'Made-up van', 'TRANSIT')`, [van, A.tenant, A.companyA, A.siteA1])
     await admin(`UPDATE "FabricRoll" SET "locationId" = $2 WHERE id = $1`, [made.b!.id, van])

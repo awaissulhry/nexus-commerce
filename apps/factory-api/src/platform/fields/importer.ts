@@ -11,7 +11,7 @@ import { ApiError } from '../../core/errors'
 import type { CheckRow, ImportAdapter, ImportScope, WriteRow } from '../imports/registry'
 import { CUSTOM_RECORDS, recordsByKey, recordsOfModel, isCustomModel, type CustomRecord, type RecordFacts } from './records'
 // B-OO-014: a sales order's values keep its version and its freeze (the Orders sheet's rules), in the import too.
-import { ConflictError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { recordStateOf, touchRecordInCommand } from './records'
 import { fieldsOfModel, fieldsSeen, valuesOfRecords, writeValuesInCommand, type FieldRow, type ValueRow } from './registry'
 
@@ -72,11 +72,11 @@ const columnOfField = (field: FieldRow): string | null => (field.type === 'MONEY
 /** The value a row asks for, checked for its field (references found in the database), or the issue. */
 async function valueOfRow(client: Client, facts: RecordFacts, field: FieldRow, current: ValueRow | null, values: Readonly<Record<string, CellValue>>): Promise<{ readonly value: StoredValue } | { readonly issue: RowIssue }> {
   const column = columnOfField(field)
-  if (column === null) return { issue: { column: 'field', message: `${field.code} holds piece pay: it is typed on its record, never imported.` } }
+  if (column === null) return { issue: { column: 'field', ...inWords(`${field.code} holds piece pay: it is typed on its record, never imported.`, `${field.code} contiene una paga a cottimo: si scrive nella sua scheda, non si importa.`) } }
   const given = VALUE_COLUMNS.find((name) => values[name] !== undefined)
   if (given !== column) {
     const where = field.type === 'MONEY' ? `the ${column} column with its currency` : field.type === 'NUMBER' ? 'the Number column' : 'the Value column'
-    return { issue: { column: given ?? column, message: `${field.code} takes its value in ${where}.` } }
+    return { issue: { column: given ?? column, ...inWords(`${field.code} takes its value in ${where}.`, `Il valore di ${field.code} va scritto in ${where}.`) } }
   }
   let input: unknown
   if (field.type === 'MONEY') {
@@ -90,12 +90,12 @@ async function valueOfRow(client: Client, facts: RecordFacts, field: FieldRow, c
     if ('ref' in asked) {
       if (field.type === 'PERSON') {
         const person = await client.user.findFirst({ where: { email: asked.ref, audience: 'OFFICE' }, select: { id: true } })
-        if (!person) return { issue: { column, message: `No person of the office with the e-mail ${asked.ref}.` } }
+        if (!person) return { issue: { column, ...inWords(`No person of the office with the e-mail ${asked.ref}.`, `In ufficio nessuno ha l’e-mail ${asked.ref}.`) } }
         input = person.id
       } else {
         const target = field.linkTo && isCustomModel(field.linkTo) ? recordsOfModel(field.linkTo)[0] : undefined
         const found = target ? (await recordsByKey(client, target, [asked.ref], facts.companyId)).get(asked.ref) : undefined
-        if (!found) return { issue: { column, message: `No ${target?.labelEn.toLowerCase() ?? 'record'} ${asked.ref} to link to.` } }
+        if (!found) return { issue: { column, ...inWords(`No ${target?.labelEn.toLowerCase() ?? 'record'} ${asked.ref} to link to.`, `${asked.ref}: non c’è niente con questo codice da collegare.`) } }
         input = found.id
       }
     } else input = asked.input
@@ -119,15 +119,15 @@ function rowWithCurrent(resolved: Resolved, field: FieldRow, row: Pick<CheckRow,
 /** The issues of one row for one person (see above). */
 async function rowIssues(client: Client, record: CustomRecord, resolved: Resolved, row: CheckRow, actor: Actor): Promise<RowIssue[]> {
   // One this person does not see is one nobody has.
-  if (!resolved.record || !can(actor, record.view, resolved.record)) return [{ column: 'record', message: `No ${record.labelEn.toLowerCase()} ${String(row.key.record)} here (or two with that code).` }]
-  if (!can(actor, record.edit, resolved.record)) return [{ column: 'record', message: `Changing ${String(row.key.record)} needs the right to change it.` }]
+  if (!resolved.record || !can(actor, record.view, resolved.record)) return [{ column: 'record', ...inWords(`No ${record.labelEn.toLowerCase()} ${String(row.key.record)} here (or two with that code).`, `${String(row.key.record)}: qui non c’è (o ce ne sono due con questo codice).`) }]
+  if (!can(actor, record.edit, resolved.record)) return [{ column: 'record', ...inWords(`Changing ${String(row.key.record)} needs the right to change it.`, `Per cambiare ${String(row.key.record)} ti serve il diritto di cambiarlo.`) }]
   // B-OO-014: a closed or cancelled order never changes (the sheet's words).
   const final = (await recordStateOf(client, record, resolved.record.id)).final
   if (final !== null) return [{ column: 'record', message: final }]
   const field = resolved.field
   // B-TH-056: a field for another customer is no field of this record (refused per row as unknown, in words).
-  if (!field || fieldsSeen(actor, [field], resolved.record.companyId, resolved.record.partyId ?? null).length === 0) return [{ column: 'field', message: `No custom field ${String(row.key.field)} on this ${record.labelEn.toLowerCase()}.` }]
-  if (field.type === 'FILE') return [{ column: 'field', message: 'A file field takes no import: add the file on the record.' }]
+  if (!field || fieldsSeen(actor, [field], resolved.record.companyId, resolved.record.partyId ?? null).length === 0) return [{ column: 'field', ...inWords(`No custom field ${String(row.key.field)} on this ${record.labelEn.toLowerCase()}.`, `Qui non c’è il campo ${String(row.key.field)}.`) }]
+  if (field.type === 'FILE') return [{ column: 'field', ...inWords('A file field takes no import: add the file on the record.', 'Un campo con un file non si importa: aggiungi il file nella scheda.') }]
   const value = await valueOfRow(client, resolved.record, field, resolved.current, rowWithCurrent(resolved, field, row))
   return 'issue' in value ? [value.issue] : []
 }

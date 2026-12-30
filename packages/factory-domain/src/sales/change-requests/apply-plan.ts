@@ -120,7 +120,7 @@ export const APPLY_WORDS = {
   closed: (status: RequestStatus): Words =>
     status === 'WITHDRAWN' ? { en: 'Withdrawn: nothing to do', it: 'Ritirata: niente da fare' } : { en: 'Refused: nothing to do', it: 'Rifiutata: niente da fare' },
   /** Somebody else answers this kind (a production ask). */
-  production: { en: 'Production answers this ask in Home › Approvals', it: 'A questa richiesta risponde la produzione in Home › Approvazioni' } as Words,
+  production: { en: 'Production answers this ask in Today › Approvals', it: 'A questa richiesta risponde la produzione in Oggi › Approvazioni' } as Words,
 } as const
 
 // ---- On the floor now --------------------------------------------------------------------------------------------------------

@@ -3,6 +3,7 @@ import { canTransition } from '../../state/machine'
 import {
   answerRefusal,
   approvedBaseOf,
+  asksExamined,
   holdsLabel,
   isWaiting,
   kindOfMaterial,
@@ -126,5 +127,46 @@ describe('changes to an approved type (B-W2a-66; PRD-285, Annex V 7.2)', () => {
       { kind: 'LINING', what: 'Body lining', before: 'a', after: 'b', bomLineId: 'l' },
       { kind: 'OTHER', what: 'Other construction', before: 'x', after: '', bomLineId: null },
     ])
+  })
+})
+
+describe('which version did the notified body examine?', () => {
+  const first = { status: 'OPEN', revision: 2, inUse: true, comparedRevisionId: 'r1', lowestMade: null, answered: [] as number[] }
+  it('is asked of a first product whose earlier versions nobody ever made', () => {
+    expect(asksExamined(first)).toBe(true)
+    // A piece of the version itself says nothing of the ones before it.
+    expect(asksExamined({ ...first, lowestMade: 2 })).toBe(true)
+    // Saved three times before anybody made a piece: the version in use is asked, not the one before it.
+    expect(asksExamined({ ...first, revision: 3 })).toBe(true)
+    expect(asksExamined({ ...first, inUse: false })).toBe(false)
+  })
+  it('is not asked where it is known: something was made of ANY earlier version, or somebody has answered for one', () => {
+    // An old product: version 1 made for years, version 2 only another label and never made, version 3 another leather.
+    expect(asksExamined({ ...first, revision: 3, lowestMade: 1 })).toBe(false)
+    // A register entry that does not say which version.
+    expect(asksExamined({ ...first, lowestMade: 0 })).toBe(false)
+    // The notified body said yes to version 2, or was told of it, or a person wrote that it was the examined one.
+    expect(asksExamined({ ...first, revision: 3, answered: [2] })).toBe(false)
+    expect(asksExamined({ ...first, answered: [3] })).toBe(true) // of a later one: nothing said of the ones before
+    for (const status of ['NOTIFIED', 'APPROVED', 'REFUSED', 'NOT_NEEDED']) expect(asksExamined({ ...first, status })).toBe(false)
+    expect(asksExamined({ ...first, comparedRevisionId: null })).toBe(false)
+  })
+  it('in made-up histories it never asks against what is on record, and always asks the first product', () => {
+    let seed = 7
+    const dice = (sides: number) => (seed = (seed * 48271) % 2147483647) % sides
+    let asked = 0
+    for (let turn = 0; turn < 4000; turn++) {
+      const made: number[] = []
+      const answers: number[] = []
+      for (let revision = 1; revision <= 5; revision++) {
+        const lowestMade = made.length === 0 ? null : Math.min(...made)
+        const asks = revision > 1 && asksExamined({ ...first, revision, lowestMade, answered: answers })
+        if (asks) asked++
+        expect(asks).toBe(revision > 1 && made.length === 0 && answers.length === 0)
+        if (revision > 1 && dice(3) === 0) answers.push(revision)
+        if (dice(4) === 0) made.push(revision)
+      }
+    }
+    expect(asked).toBeGreaterThan(1000)
   })
 })

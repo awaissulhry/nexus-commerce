@@ -53,6 +53,7 @@
     "title": "Questa pagina non fa parte del vostro accesso",
     "ask": "Chiedete l'accesso a {names}.",
     "askAdmin": "Chiedete l'accesso al vostro amministratore.",
+    "askUs": "La vostra azienda non ha questa pagina. Se vi serve, scriveteci nella chat.",
     "home": "Vai alla Home"
   },
   "band": {
@@ -232,8 +233,8 @@
     "answerBy": "Rispondiamo entro il {date}.",
     "investigation": "Fasi dell'analisi",
     "investigationQuality": "L'analisi e la nostra lettera sono per il vostro referente qualità.",
-    "eightD": "Rapporto 8D",
-    "capa": "Azione correttiva",
+    "eightD": "Otto passi, uno dopo l’altro.",
+    "capa": "Tre passi, uno dopo l’altro.",
     "investigationSteps": "Analisi di {number}",
     "investigationNone": "Non abbiamo aperto un rapporto di analisi per questo reclamo.",
     "answeredEmail": "Abbiamo risposto per e-mail il {date}.",
@@ -243,7 +244,7 @@
     "documentsNone": "Nessuna lettera o rapporto condiviso per ora.",
     "letter": "La nostra lettera di risposta",
     "letterV": "La nostra lettera di risposta (versione {version})",
-    "eightDReport": "Rapporto 8D",
+    "eightDReport": "Il nostro rapporto",
     "replacementOpen": "Apri l’ordine"
   },
   "grade": {

@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { fromRefusal, quantityToMove, toRefusal, type MoveRefusal, type PlaceFacts } from '@nexus/factory-domain/inventory/bin-moves/rules'
 import { INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
@@ -140,8 +140,8 @@ export async function moveByScan(caller: CommandCaller, body: MoveByScanBody, pu
   const deviceTime = context.audience === 'floor' && occurredAt ? { deviceTime: occurredAt } : {}
 
   if (hand.roll) {
-    if (!hand.roll.locationId) refuse({ code: 'NOTHING_HERE', message: `${hand.label} is not in stock: there is nothing to move.` })
-    if (body.quantity && !new Dec(body.quantity).eq(hand.lying[0]?.onHand ?? 0)) refuse({ code: 'WHOLE_ONLY', message: `${hand.label} moves whole: a roll's length is taken off by an issue.` }, 'body/quantity')
+    if (!hand.roll.locationId) refuse({ code: 'NOTHING_HERE', ...inWords(`${hand.label} is not in stock: there is nothing to move.`, `${hand.label} non è in magazzino: non c’è niente da spostare.`) })
+    if (body.quantity && !new Dec(body.quantity).eq(hand.lying[0]?.onHand ?? 0)) refuse({ code: 'WHOLE_ONLY', ...inWords(`${hand.label} moves whole: a roll's length is taken off by an issue.`, `${hand.label} si sposta intero: da un rotolo si toglie una parte solo con un prelievo.`) }, 'body/quantity')
     const plan = await caller.withClient((db) => planMove(db, hand, { ...body, quantity: null }, purpose, occurredAt))
     const rolled = await moveRoll(caller, hand.roll.id, { toLocationId: plan.to.id, note: body.note ?? null, ...(body.occurredAt ? { occurredAt: body.occurredAt } : {}) }, idempotencyKey ? `${name}:${idempotencyKey}` : undefined)
     const { result } = await command(caller, { name, idempotencyKey: idempotencyKey ? `${idempotencyKey}:tasks` : undefined, input: { ...body, purpose, moveIds: rolled.moveIds }, ...deviceTime }, async (tools) => {
@@ -165,5 +165,5 @@ export async function moveByScan(caller: CommandCaller, body: MoveByScanBody, pu
 
 /** A body's problems a contract cannot say (a quantity above 0). */
 export function moveBodyProblems(body: Pick<MoveByScanBody, 'quantity'>): void {
-  if (body.quantity !== null && body.quantity !== undefined && !new Dec(body.quantity).gt(0)) throw new ValidationError('How much is above 0.', [{ path: 'body/quantity', message: 'How much is above 0.' }])
+  if (body.quantity !== null && body.quantity !== undefined && !new Dec(body.quantity).gt(0)) throw new ValidationError('How much is above 0.', [{ path: 'body/quantity', ...inWords('How much is above 0.', 'La quantità deve essere più di 0.') }])
 }

@@ -200,7 +200,7 @@ export async function reorderInto(app: FastifyInstance, request: FastifyRequest,
     lines.push({ styleId: line.styleId, colourwayId: colour ?? line.colourwayId, sizes: plan.sizes, note: null, sourceOrderLineId: line.id, ...(catalogue.own.has(line.styleId) ? { ownDesign: true } : {}) })
   }
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-  if (lines.length === 0) throw new ValidationError('No line of this order can be copied today.', skipped.flatMap((entry) => entry.notices.map((notice) => ({ path: `lines/${entry.seq}`, message: notice.words.en }))))
+  if (lines.length === 0) throw new ValidationError('No line of this order can be copied today.', skipped.flatMap((entry) => entry.notices.map((notice) => ({ path: `lines/${entry.seq}`, ...inWords(notice.words.en, notice.words.it) }))))
   const prices = pricesFor(lines, catalogue, reader.seesPrices)
   const { result } = await commandOn(app, request, { name: 'portalOrdering.reorder', idempotencyKey, input: { requestId, ...body }, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: body.version } }, async (tools) => {
     const current = await readRequest(tools.tx, row.id)

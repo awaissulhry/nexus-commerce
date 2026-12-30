@@ -250,7 +250,8 @@ export const placedByMe = (hold: Pick<Hold, 'placedBy'>, me: string): boolean =>
  * B-W2b-17: a check's line for this reader. "Another person" met although the reader placed the hold means the company's
  * rule lets the placer release (QualitySettings.placerMayRelease): said as such, never as "someone else placed it".
  */
-export function checkLineKeyFor(check: Pick<HoldCheck, 'key' | 'ok'>, hold: Pick<Hold, 'placedBy'>, me: string, placerMayRelease: boolean): string {
+export function checkLineKeyFor(check: Pick<HoldCheck, 'key' | 'ok' | 'alone'>, hold: Pick<Hold, 'placedBy'>, me: string, placerMayRelease: boolean): string {
+  if (check.alone && check.ok) return `check.${check.key}.alone`
   if (check.key === 'NOT_PLACER' && check.ok && placerMayRelease && placedByMe(hold, me)) return 'check.NOT_PLACER.placerMay'
   return checkLineKey(check.key, check.ok)
 }

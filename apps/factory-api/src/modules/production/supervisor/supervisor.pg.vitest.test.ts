@@ -258,13 +258,13 @@ describe('B-PR-42a the customer’s default supervisor and backup (PUT /producti
       { path, message: SUPERVISOR_REFUSAL_WORDS.NO_MEASUREMENTS.en },
       { path, message: ELIGIBILITY_WORDS.NO_THREAD.en },
     ]
-    expect(await issues(ids.a, { supervisorId: people.officeB, backupId: null, version })).toEqual(outside('body/supervisorId'))
-    expect(await issues(ids.a, { supervisorId: people.supervisorA, backupId: people.officeB, version })).toEqual(outside('body/backupId'))
-    expect(await issues(ids.b, { supervisorId: people.plannerB, backupId: null, version: settingsB!.version })).toEqual([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NO_MEASUREMENTS.en }])
-    expect(await issues(ids.a, { supervisorId: people.noThread, backupId: null, version })).toEqual([{ path: 'body/supervisorId', message: ELIGIBILITY_WORDS.NO_THREAD.en }])
-    expect(await issues(ids.a, { supervisorId: people.inactive, backupId: null, version })).toEqual([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NOT_ACTIVE.en }])
-    expect(await issues(ids.b, { supervisorId: w.second.userId, backupId: null, version: settingsB!.version })).toEqual([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NOT_OFFICE.en }])
-    expect(await issues(ids.a, { supervisorId: newId(), backupId: null, version })).toEqual([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NOT_OFFICE.en }])
+    expect(await issues(ids.a, { supervisorId: people.officeB, backupId: null, version })).toMatchObject(outside('body/supervisorId'))
+    expect(await issues(ids.a, { supervisorId: people.supervisorA, backupId: people.officeB, version })).toMatchObject(outside('body/backupId'))
+    expect(await issues(ids.b, { supervisorId: people.plannerB, backupId: null, version: settingsB!.version })).toMatchObject([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NO_MEASUREMENTS.en }])
+    expect(await issues(ids.a, { supervisorId: people.noThread, backupId: null, version })).toMatchObject([{ path: 'body/supervisorId', message: ELIGIBILITY_WORDS.NO_THREAD.en }])
+    expect(await issues(ids.a, { supervisorId: people.inactive, backupId: null, version })).toMatchObject([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NOT_ACTIVE.en }])
+    expect(await issues(ids.b, { supervisorId: w.second.userId, backupId: null, version: settingsB!.version })).toMatchObject([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NOT_OFFICE.en }])
+    expect(await issues(ids.a, { supervisorId: newId(), backupId: null, version })).toMatchObject([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NOT_OFFICE.en }])
     expect((await issues(ids.a, { supervisorId: null, backupId: people.backupA, version }))[0]!.message).toBe('A backup is named only beside a supervisor.')
     expect((await issues(ids.a, { supervisorId: people.supervisorA, backupId: people.supervisorA, version }))[0]!.message).toBe('The backup is another person than the supervisor.')
     expect((await refused('office.all', 'PUT', customerUrl(ids.a), { supervisorId: people.backupA, backupId: null, version: version - 1 }, 409)).error.message).toMatch(/changed since it was read/)

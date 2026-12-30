@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { cellKey, heldBack, waitingCells, writtenMeanwhile } from './opened-cell'
+import { cellKey, columnIn, heldBack, waitingCells, writtenMeanwhile } from './opened-cell'
 import { createGridWriter, type GridWriterDoor } from './writer'
 import type { CellInput, RowResult, RowWrite, Unsaved } from './model'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+/** Prices and pieces are typed as numbers; a code of the customer's own is words. */
+const isNumber = (cell: string): boolean => ['price:factory', 'pieces'].includes(columnIn(cell))
 const number = (value: number): CellInput => ({ kind: 'number', value })
 const typedOf = (input: CellInput): string => (input.kind === 'number' ? String(input.value) : input.kind === 'clear' ? '' : 'text' in input ? (input.text ?? '') : '')
 
@@ -19,15 +21,37 @@ describe('a cell somebody else writes while it is open here', () => {
     expect([writtenMeanwhile(opened, cell, '5', '6'), writtenMeanwhile(opened, cell, '6', ' 6 '), writtenMeanwhile(opened, cellKey('l2', 'pieces'), '7', '6'), writtenMeanwhile(null, cell, '7', '6'), writtenMeanwhile({ ...opened, mine: true }, cell, '7', '6')]).toEqual([false, false, false, false, false])
   })
 
+  it('knows one\'s own price when it comes home with another place: two prices typed at once are never "somebody else\'s"', () => {
+    const price = cellKey('l1', 'price:factory')
+    const waiting = waitingCells(isNumber)
+    // 1280.5 goes; 1290.25 is typed over it before the answer; the line then says 1280.50.
+    waiting.goes(price, ['1270.25'])
+    waiting.goes(price, ['1270.25', '1280.5'])
+    expect(waiting.again(price, '1280.50', '1290.25')).toBe(false)
+    expect(waiting.again(price, '1300.50', '1290.25')).toBe(true)
+    // Both wrote the same price: nothing to ask.
+    expect(writtenMeanwhile({ cell: price, knows: ['1270.25'], mine: false, number: true }, price, '1280.50', '1280.5')).toBe(false)
+    // A code is no number.
+    expect(writtenMeanwhile({ cell: price, knows: ['7'], mine: false, number: true }, price, '007', '8')).toBe(true)
+  })
+
+  it('in a cell of words 1.1 and 1.10 are two codes: a colleague who wrote the other one is not written over', () => {
+    const code = cellKey('l1', 'code')
+    const waiting = waitingCells(isNumber)
+    expect(writtenMeanwhile(waiting.opens(code, '1.1', 'saved'), code, '1.10', '1.2')).toBe(true)
+    waiting.goes(code, ['1.1'])
+    expect([waiting.again(code, '1.10', '1.2'), waiting.again(code, '1.1', '1.2')]).toEqual([true, false])
+  })
+
   it('opened again while one\'s own value is on its way: that value is no surprise, the next one is', () => {
-    const waiting = waitingCells()
+    const waiting = waitingCells(isNumber)
     expect(waiting.opens(cell, '5', 'going')).toMatchObject({ mine: true })
     const home = waiting.opens(cell, '6', 'saved')
     expect([writtenMeanwhile(home, cell, '6', '8'), writtenMeanwhile(home, cell, '7', '8')]).toEqual([false, true])
   })
 
   it('a value that was refused still knows what the cell said when it was typed; a value held back knows what its person was told', () => {
-    const waiting = waitingCells()
+    const waiting = waitingCells(isNumber)
     waiting.goes(cell, ['5'])
     // Refused; the row is read anew and says 8, which the typed 6 covers on the screen.
     const again = waiting.opens(cell, '8', 'waits')
@@ -35,11 +59,11 @@ describe('a cell somebody else writes while it is open here', () => {
     expect([writtenMeanwhile(again, cell, '8', '7'), waiting.again(cell, '8', '6'), waiting.again(cell, '5', '6'), waiting.again(cell, '6', '6')]).toEqual([true, true, false, false])
     waiting.holds(cell, number(6), '8')
     const told = waiting.opens(cell, '8', 'waits')
-    expect(told).toEqual({ cell, knows: ['8'], mine: false, held: number(6) })
+    expect(told).toEqual({ cell, knows: ['8'], mine: false, held: number(6), number: true })
     // Told of the 8: Enter writes. A third value nobody was told of: asked again.
     expect([writtenMeanwhile(told, cell, '8', '6'), writtenMeanwhile(told, cell, '9', '6')]).toEqual([false, true])
     waiting.letGo(cell)
-    expect(waiting.opens(cell, '8', 'saved')).toEqual({ cell, knows: ['8'], mine: false, held: undefined })
+    expect(waiting.opens(cell, '8', 'saved')).toEqual({ cell, knows: ['8'], mine: false, held: undefined, number: true })
   })
 
   it('says what stands there now and how to keep one\'s own, in both languages', () => {
@@ -55,7 +79,7 @@ describe('a cell somebody else writes while it is open here', () => {
   /** A writer whose row says `saved.pieces`; the host refuses while `refuse`. */
   const desk = () => {
     const saved: Record<string, string> = { pieces: '5' }
-    const waiting = waitingCells()
+    const waiting = waitingCells(isNumber)
     const sent: RowWrite[] = []
     const state = { unsaved: new Map() as Unsaved, refuse: false, slow: Promise.resolve() as Promise<void>, lands: (_: readonly RowWrite[]): void => undefined }
     const door: GridWriterDoor = {

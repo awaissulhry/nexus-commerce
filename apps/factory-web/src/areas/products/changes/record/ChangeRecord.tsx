@@ -58,6 +58,7 @@ import type { ChangeRecordModel, Loaded, RecordDialog } from './view-model'
 import { ChangeRecordView } from './view/ChangeRecordView'
 // ---- B-TH-262: the docked thread on the change (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { WithMessages } from '../../../../record-panels/i18n'
 
 const LIVE_TYPES = ['change_request.', 'change_order.'] as const
 
@@ -70,7 +71,15 @@ const LIVE_TYPES = ['change_request.', 'change_order.'] as const
  * change_request.* / change_order.* of this record read it again (while a tab holds unsaved work: the "changed elsewhere"
  * banner instead).
  */
-export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
+export function ChangeRecord(props: { kind: RecordKind; id: string }) {
+  return (
+    <WithMessages namespaces={['products-changes']}>
+      <ChangeRecordContainer {...props} />
+    </WithMessages>
+  )
+}
+
+function ChangeRecordContainer({ kind, id }: { kind: RecordKind; id: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const params = useSearchParams()

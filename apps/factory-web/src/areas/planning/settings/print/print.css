@@ -64,7 +64,15 @@
     display: none !important;
   }
 
+  /* A month is one block: never its first week on one sheet and the others on the next. */
+  .fw-psp .nds-cal-mini,
   .fw-psp-section {
     break-inside: avoid-page;
+  }
+
+  /* A day off is told by its hatching: it prints also where the browser leaves backgrounds out. */
+  .fw-psp :is(.nds-cal-mday, [class*='legend'] *) {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

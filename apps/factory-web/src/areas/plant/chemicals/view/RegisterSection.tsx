@@ -65,6 +65,7 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
     const site = siteColumn<Chemical>(scope, (row) => row.siteId, t('register.col.site'))
     return [
       { colId: 'name', headerName: t('register.col.name'), minWidth: 220, flex: 1.6, valueGetter: (params) => params.data?.name ?? '', cellRenderer: NameCell },
+      { colId: 'sds', headerName: t('register.col.sds'), minWidth: 190, flex: 1.2, valueGetter: (params) => (params.data ? sheetsText(params.data, day, t('sds.none')) : ''), cellRenderer: SdsCell },
       { colId: 'use', headerName: t('register.col.use'), minWidth: 120, flex: 0.8, valueGetter: (params) => (params.data ? t(`use.${params.data.use}`) : '') },
       // "GHS pictograms" on two lines, not "GHS pictog…": the register is over its card already (VS1), so no wider column
       // (owr-gh-s2-open-nolane V06-P05)
@@ -74,7 +75,6 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
       { colId: 'place', headerName: t('register.col.place'), minWidth: 180, flex: 1.2, valueGetter: (params) => (params.data ? placeOf(params.data) : '') },
       { colId: 'maxQuantity', headerName: t('register.col.maxQuantity'), minWidth: 110, flex: 0.6, valueGetter: (params) => (params.data ? (quantityOf(params.data, unit) ?? '—') : '') },
       { colId: 'roles', headerName: t('register.col.roles'), minWidth: 150, flex: 1, valueGetter: (params) => (params.data ? params.data.roles.map((role) => role.name).join(', ') || '—' : '') },
-      { colId: 'sds', headerName: t('register.col.sds'), minWidth: 190, flex: 1.2, valueGetter: (params) => (params.data ? sheetsText(params.data, day, t('sds.none')) : ''), cellRenderer: SdsCell },
       ...(site ? [site] : []),
       ...(address.status !== 'ACTIVE' ? [{ colId: 'status', headerName: t('register.col.status'), minWidth: 110, flex: 0.6, valueGetter: (params: { data?: Chemical }) => (params.data ? t(`status.${params.data.status}`) : '') } as ColDef<Chemical>] : []),
     ]

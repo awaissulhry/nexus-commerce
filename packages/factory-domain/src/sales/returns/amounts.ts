@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import type { CurrencyCode, MinorUnits } from '../../core/money'
 import { isFinal, type ReturnStatus, type Words } from './rules'
 
@@ -190,7 +190,7 @@ export const WITHDRAW_REASON_WORDS: Readonly<Record<WithdrawAct, Words>> = Objec
 })
 
 /** The fixed reason the API stores for an act (English). */
-export const withdrawReasonOf = (act: WithdrawAct): string => WITHDRAW_REASON_WORDS[act].en
+export const withdrawReasonOf = (act: WithdrawAct): string => said(WITHDRAW_REASON_WORDS[act].en, WITHDRAW_REASON_WORDS[act].it)
 
 /** The act a stored reason is the fixed words of (either language), or null: a person's own words. */
 export function withdrawActOf(reason: string | null | undefined): WithdrawAct | null {

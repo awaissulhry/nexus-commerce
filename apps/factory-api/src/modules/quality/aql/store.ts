@@ -31,7 +31,7 @@ export const mayView = (context: OfficeContext, companyId: string): boolean => c
 export const mayManage = (context: OfficeContext, companyId: string): boolean => can(actorOf(context), QUALITY_AQL_MANAGE, { companyId })
 
 export function assertManage(context: OfficeContext, companyId: string, named?: Named): void {
-  if (!mayManage(context, companyId) || (named && !reachesNamed(context, [QUALITY_AQL_MANAGE], companyId, named))) throw new ForbiddenError("A company's AQL profiles are kept with the right to keep AQL profiles over that company.")
+  if (!mayManage(context, companyId) || (named && !reachesNamed(context, [QUALITY_AQL_MANAGE], companyId, named))) throw new ForbiddenError("A company's AQL profiles are kept with the right to keep AQL profiles over that company.", 'Per cambiare i profili AQL di una società serve il permesso di gestirli per quella società.')
 }
 
 // ── op-fx9 (the brand wall; Owner rule 2026-11-16: "One brand must not be able to see anything related to any other brand. But

@@ -1,10 +1,10 @@
 import type { Prisma } from '@nexus/factory-db'
 import { approveRefusal, claimProblems, useRecordTypeOf, useRefusal, wordingOf, type ClaimInput, type ClaimKind, type ClaimScope, type Refusal, type UseKind } from '@nexus/factory-domain/compliance/claims/rules'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings, type CommandTools, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { problemsError, refuse } from '../../people/employees/access'
+import { problemsError } from '../../people/employees/access'
 import { readClaimRow } from './reads'
 import { assertManage, CLAIM_SELECT, claimsClock, claimViews, dateOf, dayOf, evidenceFiles, factOf, guarded, mayApprove, officeOf, stateOf, useViews, USE_SELECT, wordingOfRow, type ClaimRow, type Reader, claimDay } from './store'
 
@@ -30,8 +30,21 @@ import { assertManage, CLAIM_SELECT, claimsClock, claimViews, dateOf, dayOf, evi
  */
 
 const settings = (): CommandSettings => ({ ...COMMAND_SETTINGS, clock: claimsClock() })
+/** A claim's rule says no (409): `refusal/<CODE>`, and the field at fault when there is one. */
+class ClaimRefusedError extends ConflictError {
+  override name = 'ClaimRefusedError'
+  override readonly issues: readonly Issue[]
+  constructor(code: string, message: string, it?: string, field?: string) {
+    super(message, it)
+    const said = it === undefined ? { message } : inWords(message, it)
+    this.issues = [{ path: `refusal/${code}`, ...said }, ...(field ? [{ path: `body/${field}`, ...said }] : [])]
+  }
+}
+const refuse = (code: string, message: string, it?: string, field?: string): never => {
+  throw new ClaimRefusedError(code, message, it, field)
+}
 const refuseWith = (refusal: Refusal | null): void => {
-  if (refusal) refuse(refusal.code, refusal.message, refusal.field)
+  if (refusal) refuse(refusal.code, refusal.message, refusal.words?.it, refusal.field)
 }
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
@@ -89,21 +102,21 @@ const auditedRow = (row: ClaimRow) => ({ kind: row.kind, wording: wordingOfRow(r
 async function assertNamed(tx: CommandTx, companyId: string, input: ClaimInput, before: ClaimRow | null): Promise<void> {
   if (input.scope === 'STYLE' && input.styleId && input.styleId !== before?.styleId) {
     const style = await tx.style.findUnique({ where: { id: input.styleId }, select: { companyId: true } })
-    if (!style || (style.companyId !== null && style.companyId !== companyId)) refuse('STYLE_OTHER_COMPANY', "The style is one of the company's styles or a tenant-wide one.", 'styleId')
+    if (!style || (style.companyId !== null && style.companyId !== companyId)) refuse('STYLE_OTHER_COMPANY', "The style is one of the company's styles or a tenant-wide one.", 'Serve un modello della società o di tutto il gruppo.', 'styleId')
   }
   if (input.scope === 'MATERIAL' && input.itemId && input.itemId !== before?.itemId) {
     const item = await tx.item.findUnique({ where: { id: input.itemId }, select: { companyId: true, kind: true } })
-    if (!item || (item.companyId !== null && item.companyId !== companyId) || item.kind === 'FINISHED') refuse('MATERIAL_NOT_ALLOWED', "The material is one of the company's materials or a tenant-wide one, never a finished garment.", 'itemId')
+    if (!item || (item.companyId !== null && item.companyId !== companyId) || item.kind === 'FINISHED') refuse('MATERIAL_NOT_ALLOWED', "The material is one of the company's materials or a tenant-wide one, never a finished garment.", 'Serve un materiale della società o di tutto il gruppo, mai un capo finito.', 'itemId')
   }
   if (input.phraseKey && input.phraseKey !== before?.phraseKey) {
     const phrase = await tx.phrase.findFirst({ where: { key: input.phraseKey }, select: { id: true } })
-    if (!phrase) refuse('PHRASE_UNKNOWN', 'The phrase is not in the phrase library.', 'phraseKey')
+    if (!phrase) refuse('PHRASE_UNKNOWN', 'The phrase is not in the phrase library.', 'La frase non è nella libreria delle frasi.', 'phraseKey')
   }
   const fresh = input.evidenceFileIds.filter((id) => !before?.evidenceFileIds.includes(id))
   if (fresh.length > 0) {
     const files = await tx.storedFile.findMany({ where: { id: { in: fresh } }, select: { id: true, companyId: true, status: true } })
     const usable = files.filter((file) => (file.companyId === null || file.companyId === companyId) && file.status !== 'DELETED')
-    if (usable.length !== fresh.length) refuse('EVIDENCE_OTHER_COMPANY', "The evidence files are files of the company (or tenant-wide) that are not deleted.", 'evidenceFileIds')
+    if (usable.length !== fresh.length) refuse('EVIDENCE_OTHER_COMPANY', "The evidence files are files of the company (or tenant-wide) that are not deleted.", 'Le prove sono file della società (o di tutto il gruppo) non eliminati.', 'evidenceFileIds')
   }
 }
 
@@ -129,7 +142,7 @@ export interface CreateBody extends ClaimBody {
 /** POST /compliance/claims. */
 export async function createClaim(caller: CommandCaller, body: CreateBody, idempotencyKey?: string) {
   const context = officeOf(caller)
-  if (context.companyId && context.companyId !== body.companyId) throw new ForbiddenError('A claim is drafted in the company the screen works in.')
+  if (context.companyId && context.companyId !== body.companyId) throw new ForbiddenError('A claim is drafted in the company the screen works in.', 'Una dichiarazione si prepara nella società in cui stai lavorando.')
   assertManage(context, body.companyId)
   const input = checked(body.code, body)
   const id = newId()
@@ -141,12 +154,12 @@ export async function createClaim(caller: CommandCaller, body: CreateBody, idemp
         { name: 'compliance.claims.draft', idempotencyKey, input: body },
         async (tools) => {
           const { tx, now } = tools
-          if (await tx.sustainabilityClaim.findFirst({ where: { companyId: body.companyId, code: input.code }, select: { id: true } })) refuse('CODE_TAKEN', `The code ${input.code} is taken in this company: choose another.`, 'code')
+          if (await tx.sustainabilityClaim.findFirst({ where: { companyId: body.companyId, code: input.code }, select: { id: true } })) refuse('CODE_TAKEN', `The code ${input.code} is taken in this company: choose another.`, `Il codice ${input.code} è già usato in questa società: scegline un altro.`, 'code')
           let replaces: { id: string; code: string } | null = null
           if (supersedesId) {
             const old = await tx.sustainabilityClaim.findUnique({ where: { id: supersedesId }, select: { id: true, code: true, companyId: true, status: true } })
-            if (!old || old.companyId !== body.companyId || old.status === 'DRAFT') refuse('REPLACES_OTHER', 'A replacement replaces an approved or withdrawn claim of the same company.', 'supersedesId')
-            if (await tx.sustainabilityClaim.findFirst({ where: { supersedesId, status: { not: 'WITHDRAWN' } }, select: { id: true } })) refuse('ALREADY_REPLACED', 'This claim has a replacement already: change or withdraw that one.', 'supersedesId')
+            if (!old || old.companyId !== body.companyId || old.status === 'DRAFT') refuse('REPLACES_OTHER', 'A replacement replaces an approved or withdrawn claim of the same company.', 'Si sostituisce solo una dichiarazione approvata o ritirata della stessa società.', 'supersedesId')
+            if (await tx.sustainabilityClaim.findFirst({ where: { supersedesId, status: { not: 'WITHDRAWN' } }, select: { id: true } })) refuse('ALREADY_REPLACED', 'This claim has a replacement already: change or withdraw that one.', 'Questa dichiarazione ha già una sostituta: cambia o ritira quella.', 'supersedesId')
             replaces = { id: old!.id, code: old!.code }
           }
           await assertNamed(tx, body.companyId, input, null)
@@ -167,7 +180,7 @@ export async function editClaim(caller: CommandCaller, claimId: string, body: Cl
   const context = officeOf(caller)
   const before = await caller.withClient((client) => readClaimRow(client, context, claimId))
   assertManage(context, before.companyId)
-  if (before.status !== 'DRAFT') refuse('NOT_DRAFT', 'Only a draft claim changes; an approved claim is replaced by a new one (Draft a replacement).')
+  if (before.status !== 'DRAFT') refuse('NOT_DRAFT', 'Only a draft claim changes; an approved claim is replaced by a new one (Draft a replacement).', 'Si cambia solo una bozza; una dichiarazione approvata si sostituisce con una nuova.')
   const input = checked(before.code, body)
   const { result } = await guarded(() =>
     runCommand(
@@ -176,7 +189,7 @@ export async function editClaim(caller: CommandCaller, claimId: string, body: Cl
       async (tools) => {
         const { tx, now } = tools
         const current = (await tx.sustainabilityClaim.findUniqueOrThrow({ where: { id: before.id }, select: CLAIM_SELECT })) as ClaimRow
-        if (current.status !== 'DRAFT') refuse('NOT_DRAFT', 'Only a draft claim changes; an approved claim is replaced by a new one (Draft a replacement).')
+        if (current.status !== 'DRAFT') refuse('NOT_DRAFT', 'Only a draft claim changes; an approved claim is replaced by a new one (Draft a replacement).', 'Si cambia solo una bozza; una dichiarazione approvata si sostituisce con una nuova.')
         await assertNamed(tx, current.companyId, input, current)
         await tx.sustainabilityClaim.update({ where: { id: current.id }, data: { ...columns(input), updatedAt: now }, select: { id: true } })
         tools.audit({ action: 'compliance.claims.edit', recordType: 'SustainabilityClaim', recordId: current.id, companyId: current.companyId, before: auditedRow(current), after: { status: 'DRAFT', ...audited(input) } })
@@ -213,7 +226,7 @@ export interface StepUp {
 export async function approveClaim(caller: CommandCaller, claimId: string, body: { readonly version: number }, options: StepUp) {
   const context = officeOf(caller)
   const before = await caller.withClient((client) => readClaimRow(client, context, claimId))
-  if (!mayApprove(context, before.companyId)) throw new ForbiddenError('A claim is approved by a role that approves claims.')
+  if (!mayApprove(context, before.companyId)) throw new ForbiddenError('A claim is approved by a role that approves claims.', 'La approva solo chi ha il permesso di approvare le dichiarazioni.')
   refuseWith(await caller.withClient(async (client) => approvalRefusal(client, before, await claimDay(client, before.companyId))))
   options.stepUp()
   const { result } = await guarded(() =>
@@ -259,7 +272,7 @@ export async function withdrawClaim(caller: CommandCaller, claimId: string, body
   const context = officeOf(caller)
   const before = await caller.withClient((client) => readClaimRow(client, context, claimId))
   assertManage(context, before.companyId)
-  if (before.status === 'WITHDRAWN') refuse('ALREADY_WITHDRAWN', 'This claim is withdrawn already.')
+  if (before.status === 'WITHDRAWN') refuse('ALREADY_WITHDRAWN', 'This claim is withdrawn already.', 'Questa dichiarazione è già ritirata.')
   const reason = body.reason.trim()
   const { result } = await guarded(() =>
     runCommand(
@@ -268,7 +281,7 @@ export async function withdrawClaim(caller: CommandCaller, claimId: string, body
       async (tools) => {
         const { tx, now } = tools
         const current = (await tx.sustainabilityClaim.findUniqueOrThrow({ where: { id: before.id }, select: CLAIM_SELECT })) as ClaimRow
-        if (current.status === 'WITHDRAWN') refuse('ALREADY_WITHDRAWN', 'This claim is withdrawn already.')
+        if (current.status === 'WITHDRAWN') refuse('ALREADY_WITHDRAWN', 'This claim is withdrawn already.', 'Questa dichiarazione è già ritirata.')
         await tx.sustainabilityClaim.update({ where: { id: current.id }, data: { status: 'WITHDRAWN', withdrawnAt: now, withdrawnById: context.actorId, withdrawReason: reason, updatedAt: now }, select: { id: true } })
         const ended = await endLiveUses(tx, current.id, now, context.actorId)
         for (const use of ended) useChanged(tools, current, { ...use, kind: use.kind as UseKind }, 'ENDED')
@@ -299,7 +312,7 @@ export async function addUse(caller: CommandCaller, claimId: string, body: UseBo
   const claim = await caller.withClient((client) => readClaimRow(client, context, claimId))
   assertManage(context, claim.companyId)
   const label = blankToNull(body.label)
-  if ((body.kind === 'CATALOGUE' || body.kind === 'OTHER') && !label) throw problemsError([{ path: 'label', message: 'Name where it appears ("Autumn catalogue 2026").' }], 'Name where it appears.')
+  if ((body.kind === 'CATALOGUE' || body.kind === 'OTHER') && !label) throw problemsError([{ path: 'label', ...inWords('Name where it appears ("Autumn catalogue 2026").', 'Scrivi dove appare ("Catalogo autunno 2026").') }], 'Name where it appears.')
   const recordType = useRecordTypeOf(body.kind)
   const id = newId()
   const { result, replayed } = await guarded(() =>
@@ -315,8 +328,8 @@ export async function addUse(caller: CommandCaller, claimId: string, body: UseBo
           recordType === 'Style'
             ? await tx.style.findUnique({ where: { id: body.recordId }, select: { companyId: true } })
             : await tx.labelTemplate.findUnique({ where: { id: body.recordId }, select: { companyId: true } })
-        if (!record || (record.companyId !== null && record.companyId !== current.companyId)) refuse('USE_RECORD', recordType === 'Style' ? "The style is one of the claim's company's styles or a tenant-wide one." : "The label is one of the claim's company's label templates or a tenant-wide one.", 'recordId')
-        if (await tx.claimUse.findFirst({ where: { claimId: current.id, kind: body.kind, recordType, recordId: body.recordId, endedAt: null }, select: { id: true } })) refuse('USE_TAKEN', 'This claim is recorded there already.', 'recordId')
+        if (!record || (record.companyId !== null && record.companyId !== current.companyId)) refuse('USE_RECORD', recordType === 'Style' ? "The style is one of the claim's company's styles or a tenant-wide one." : "The label is one of the claim's company's label templates or a tenant-wide one.", recordType === 'Style' ? 'Serve un modello della società o di tutto il gruppo.' : 'Serve un’etichetta della società o di tutto il gruppo.', 'recordId')
+        if (await tx.claimUse.findFirst({ where: { claimId: current.id, kind: body.kind, recordType, recordId: body.recordId, endedAt: null }, select: { id: true } })) refuse('USE_TAKEN', 'This claim is recorded there already.', 'Questa dichiarazione è già segnata lì.', 'recordId')
         await tx.claimUse.create({ data: { id, claimId: current.id, kind: body.kind, recordType, recordId: body.recordId, label, note: blankToNull(body.note), createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
         tools.audit({ action: 'compliance.claims.addUse', recordType: 'SustainabilityClaim', recordId: current.id, companyId: current.companyId, after: { useId: id, kind: body.kind, recordType, label } })
         useChanged(tools, current, { id, kind: body.kind, recordType, recordId: body.recordId }, 'ADDED')
@@ -337,7 +350,7 @@ export async function endUse(caller: CommandCaller, claimId: string, useId: stri
   if (!isUuid(useId)) throw new NotFoundError(USE_NOT_FOUND)
   const use = await caller.withClient((client) => client.claimUse.findUnique({ where: { id: useId }, select: USE_SELECT }))
   if (!use || use.claimId !== claim.id) throw new NotFoundError(USE_NOT_FOUND)
-  if (use.endedAt !== null) refuse('USE_ENDED', 'This use ended already.')
+  if (use.endedAt !== null) refuse('USE_ENDED', 'This use ended already.', 'Questo uso è già finito.')
   const { result } = await guarded(() =>
     runCommand(
       caller,
@@ -345,7 +358,7 @@ export async function endUse(caller: CommandCaller, claimId: string, useId: stri
       async (tools) => {
         const { tx, now } = tools
         const current = await tx.claimUse.findUniqueOrThrow({ where: { id: use.id }, select: USE_SELECT })
-        if (current.endedAt !== null) refuse('USE_ENDED', 'This use ended already.')
+        if (current.endedAt !== null) refuse('USE_ENDED', 'This use ended already.', 'Questo uso è già finito.')
         await tx.claimUse.update({ where: { id: use.id }, data: { endedAt: now, endedById: context.actorId, updatedAt: now }, select: { id: true } })
         tools.audit({ action: 'compliance.claims.endUse', recordType: 'SustainabilityClaim', recordId: claim.id, companyId: claim.companyId, after: { useId: use.id, kind: use.kind, recordType: use.recordType, label: use.label } })
         useChanged(tools, claim, { ...use, kind: use.kind as UseKind }, 'ENDED')

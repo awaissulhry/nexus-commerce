@@ -10,6 +10,7 @@ import type { PreferencesColumnSpec, PreferencesValue } from '@nexus/ui/patterns
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerbs } from '@nexus/ui/grid'
 import { ABOVE_VALUE_WORDS } from '@nexus/factory-domain/sales/returns/amounts'
 import type { Locale } from '../../i18n/locales'
+import { typedShown } from '../../i18n/typed-decimal'
 import { MediaStrip } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
 import {
@@ -173,6 +174,9 @@ export function draftOf(kind: EditKind, line: SheetLine, door: Door): string {
   if (kind === 'reason') return line.reason.code
   return kind === 'wish' ? (line.wish.code ?? '') : amountDraft(line.money?.[ownColumn(door)] ?? null)
 }
+
+/** The same as its person reads and types it. For showing only: what is compared stays `draftOf`. */
+export const draftSeen = (kind: EditKind, line: SheetLine, door: Door, locale: Locale): string => (kind === 'amount' ? typedShown(draftOf(kind, line, door), locale) : draftOf(kind, line, door))
 
 /** A row's reason with its words: both are one answer, and either may be changed by somebody else. */
 export const reasonSays = (code: string, note: string | null): string => `${code}\n${(note ?? '').trim()}`

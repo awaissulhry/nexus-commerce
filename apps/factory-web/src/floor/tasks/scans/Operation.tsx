@@ -618,8 +618,7 @@ export function FloorOperation() {
   const timed = async (from: CountsStep, route: TimingRoute, extra: Readonly<Record<string, unknown>>): Promise<{ answer: TimingAnswer | null; queuedId: string | null; at: Date } | null> => {
     if (acting.current) return null
     acting.current = true
-    // owr-a-gh-floor-data-4: a Start carries the reason kept for this step of other work (the API's kindReason).
-    const body = { code: from.card.bundle.code, workOrderOperationId: from.operation.id, ...extra, ...(route === 'start' ? kindReasonFor(from) : {}) }
+    const body = { code: from.card.bundle.code, workOrderOperationId: from.operation.id, ...extra }
     // owr-s5-pr2a (C22): the act's client id made here — a Start or Resume the kit stops is sent again under it with the reason.
     const clientScanId = newIdempotencyKey()
     try {
@@ -651,8 +650,8 @@ export function FloorOperation() {
       handInstructions({ code: from.card.bundle.code, operationId: from.operation.id, from: 'start', workerId: person, flag: from.work?.instruction ?? null })
       return router.push(TASK_ROUTES.instructions)
     }
-    const body = members()
-    const sent = await timed(from, 'start', body)
+    // owr-a-gh-floor-data-4: a Start carries the reason kept for this step of other work (the API's kindReason); no other act knows the word.
+    const sent = await timed(from, 'start', { ...members(), ...kindReasonFor(from) })
     if (!sent) return
     const next = updateCounts(from, sent.answer ? { timing: sent.answer.timing, skewMs: skewOf(sent.answer.scan.serverTime, sent.at), qualification: sent.answer.qualification } : { timing: afterStart(from.work?.timing ?? null, sent.at, Math.max(1, crew.current.length)), skewMs: 0 })
     setRunning(null)

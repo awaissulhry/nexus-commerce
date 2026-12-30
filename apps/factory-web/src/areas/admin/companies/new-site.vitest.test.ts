@@ -93,6 +93,23 @@ describe('a new site stands where its company does', () => {
     expect(model.siteAtCompany({ ...model.blankSite(demo), ...typed }, FAR)).toMatchObject({ ...typed, companyId: FAR.id, country: 'PK', timezone: 'Asia/Karachi' })
   })
 
+  it('the second line of the company’s address comes with it, and goes with it', () => {
+    const office = { line1: 'Via Seed 7', line2: 'Scala B', postalCode: '40100', city: 'Seedpur', province: 'BO', country: 'IT' }
+    const alone: CompanyWithSites = { ...demo, address: office }
+    const first = model.blankSite(alone)
+    expect(model.siteAddress(first)).toEqual(office)
+    expect(model.siteAtCompany(first, FAR, alone)).toMatchObject({ line1: '1 Seed Road', line2: '', country: 'PK' })
+    expect(model.siteInCountry(first, 'PK', alone)).toMatchObject({ line1: '', line2: '', city: '', country: 'PK' })
+    // Another stair is another place: somebody typed it.
+    expect(model.standsAtCompany({ ...first, line2: 'Scala C' }, alone)).toBe(false)
+  })
+
+  it('a postal code is asked in Italy only: some countries have none', () => {
+    const draft = { line1: '9 Seed Road', line2: '', postalCode: '', city: 'Seedpur', province: '', country: 'AE' }
+    expect(model.addressProblems(draft)).toEqual({})
+    expect(model.addressProblems({ ...draft, country: 'IT' })).toEqual({ postalCode: 'form.required' })
+  })
+
   it('never drops a country that was chosen: another one than the company’s asks for the address that keeps it', () => {
     const bare = { ...model.blankSite(FAR), name: 'Plant', code: 'P1' }
     expect(model.newSiteProblems(bare, [], FAR)).toEqual({})
@@ -118,6 +135,37 @@ describe('the window opened by its address', () => {
       expect(html, locale).toMatch(/<option value="PK" selected="">/)
       expect(html, locale).toMatch(/<option value="Asia\/Karachi" selected="">/)
     }
+  })
+})
+
+const sitePage = (id: string, locale: (typeof LOCALES)[number] = 'en') => {
+  const View = sitesScreen.view as unknown as ComponentType<{ model: unknown }>
+  return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'admin', 'lists', 'records', 'ds-words', 'parties']) }, createElement(View, { model: sitesScreen.cases.find((item) => item.id === id)!.model })))
+}
+
+describe('the address of a site on its page', () => {
+  it('stands in one line with its press; a place without one says what waits for it, an office only that it has none', () => {
+    expect(sitePage('structure')).toMatch(/Via Esempio 11, 00000 Demoville MI<\/span><\/span><button[^>]*>Change…/)
+    expect(sitePage('structure-empty')).toMatch(/No order to a supplier can go without it\..*Write the address…/)
+    expect(sitePage('structure-empty', 'it')).toMatch(/nessun ordine a un fornitore può partire\..*Scrivi l’indirizzo…/)
+    expect(sitePage('no-address-office')).toContain('No address yet')
+    expect(sitePage('no-address-office')).not.toContain('No order to a supplier')
+    // Without the right to keep the sites it is read, and there is no dead press.
+    expect(sitePage('read-only')).toContain('Via Esempio 11')
+    expect(sitePage('read-only')).not.toContain('Change…')
+  })
+
+  it('its window has the address in it, or the company’s own for its only place', () => {
+    expect(sitePage('address')).toMatch(/Address of Stabilimento Demo Nord.*value="Via Esempio 11"/)
+    const start = sitePage('address-start')
+    expect(start).toContain('The company’s address.')
+    expect(start).toContain('value="Via Esempio 1"')
+  })
+
+  it('a new address takes the clock of its country with it', () => {
+    const address = { line1: '2 Seed Road', postalCode: '51310', city: 'Seedpur', country: 'PK' }
+    expect(model.siteWithAddress({ timezone: 'Europe/Rome' }, address)).toEqual({ address, timezone: 'Asia/Karachi' })
+    expect(model.siteWithAddress({ timezone: 'Asia/Karachi' }, address)).toEqual({ address })
   })
 })
 

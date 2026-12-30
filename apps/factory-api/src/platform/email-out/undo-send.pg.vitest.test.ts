@@ -193,7 +193,7 @@ describe('taking a mail back', () => {
     const mine = (await send(sales, { to: ['late@customer-a.example.com'], body: 'Parte.' })).body.email.id as string
     const notYours = await undo(colleague, mine)
     expect(notYours.status).toBe(409)
-    expect(notYours.body.error.issues[0]).toEqual({ path: 'refusal/NOT_YOURS', message: 'Only the person who sent this mail can undo the send.' })
+    expect(notYours.body.error.issues[0]).toMatchObject({ path: 'refusal/NOT_YOURS', message: 'Only the person who sent this mail can undo the send.' })
     expect((await undo(sales, mine, newId())).status).toBe(404)
 
     // Left: claimed and sent after its window.
@@ -201,7 +201,7 @@ describe('taking a mail back', () => {
     expect(await deliverOutbound(h.email, system(), mine, { retry: true, clock: at(row.queuedAt, 11_000), build: threadMailBuilder(h.email, system()) })).toBe('sent')
     const left = await undo(sales, mine)
     expect(left.status).toBe(409)
-    expect(left.body.error.issues[0]).toEqual({ path: 'refusal/LEFT', message: 'This mail has already left: the send can no longer be undone.' })
+    expect(left.body.error.issues[0]).toMatchObject({ path: 'refusal/LEFT', message: 'This mail has already left: the send can no longer be undone.' })
 
     // A try that failed and went back to QUEUED was claimed once: it may have reached the mail service.
     const tried = (await send(sales, { to: ['retry@customer-a.example.com'], body: 'Riprova.' })).body.email.id as string
@@ -216,7 +216,7 @@ describe('taking a mail back', () => {
     await admin(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES ($1, $2, 'blocked@customer-a.example.com', 'MANUAL', now())`, [newId(), tenant.id])
     const blockedRow = await outboundOf(blocked)
     expect(await deliverOutbound(h.email, system(), blocked, { retry: true, clock: at(blockedRow.queuedAt, 11_000), build: threadMailBuilder(h.email, system()) })).toBe('failed')
-    expect((await undo(sales, blocked)).body.error.issues[0]).toEqual({ path: 'refusal/NOT_SENT', message: 'This mail did not go: there is nothing to undo.' })
+    expect((await undo(sales, blocked)).body.error.issues[0]).toMatchObject({ path: 'refusal/NOT_SENT', message: 'This mail did not go: there is nothing to undo.' })
 
     // No window: a module's document mail leaves at once (it never waits, and is not taken back).
     const sender = { userId: salesId, name: 'sara sales', email: 'sara.sales@undo-a.example.com' }
@@ -227,7 +227,7 @@ describe('taking a mail back', () => {
     })
     expect(await outboundOf(result.outboundId)).toMatchObject({ sendAfter: null })
     expect((await first(`SELECT held FROM "Message" WHERE id = $1`, [result.messageId])).held).toBe(false)
-    expect((await undo(sales, result.outboundId)).body.error.issues[0]).toEqual({ path: 'refusal/NO_WINDOW', message: 'This mail went at once, without the 10 seconds to undo the send.' })
+    expect((await undo(sales, result.outboundId)).body.error.issues[0]).toMatchObject({ path: 'refusal/NO_WINDOW', message: 'This mail went at once, without the 10 seconds to undo the send.' })
   })
 })
 

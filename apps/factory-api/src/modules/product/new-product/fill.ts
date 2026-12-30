@@ -44,11 +44,11 @@ export async function fillFrom(caller: CommandCaller, styleId: string, body: { r
       sameProduct: source.id === styleId,
       sameCompany: source.companyId === null || target.companyId === null || source.companyId === target.companyId,
     })
-    if (refusal) throw new DomainError('conflict', FILL_REFUSALS[refusal].en, [{ path: `refusal/${refusal}`, message: FILL_REFUSALS[refusal].en, words: FILL_REFUSALS[refusal] }])
+    if (refusal) throw new DomainError('conflict', FILL_REFUSALS[refusal].en, [{ path: `refusal/${refusal}`, message: FILL_REFUSALS[refusal].en, words: FILL_REFUSALS[refusal] }], { en: FILL_REFUSALS[refusal].en, it: FILL_REFUSALS[refusal].it })
     const revisionId = revisions[0]?.id ?? (await createRevisionInCommand(tools, styleId, { changeNote: otherCustomers(source, target.brandPartyId) ? 'Filled from another product.' : `Filled from ${source.code}.` })).id
     const from = await findStyleRow(tx, source.id)
     const own = await findStyleRow(tx, styleId)
-    if (!from || !own) throw new ConflictError('The product was changed at the same time: load it again.')
+    if (!from || !own) throw new ConflictError('The product was changed at the same time: load it again.', 'Il prodotto è cambiato nello stesso momento: rileggilo.')
     const revision = chosenRevision(await revisionsOf(tx, source.id), undefined)
     // A part the source does not have is not an error here: it stays empty.
     const offers = await partOffers(tx, actorOf(context), from, revision, true)

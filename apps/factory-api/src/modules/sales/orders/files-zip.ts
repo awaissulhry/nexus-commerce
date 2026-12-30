@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { defineContract, id, input } from '@nexus/factory-domain/core/contracts'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import { command } from '../../../core/command'
 import { storeCall, systemCallerOf } from '../../../platform/files/files'
 import { attachmentDisposition } from '../../../platform/files/rules'
@@ -37,7 +37,7 @@ export const ZIP_EMPTY_WORDS = Object.freeze({
  * language (the portal's door answers in its own: order-files-write.ts); the message stays the English log line.
  */
 export function zipRefusal(kind: 'EMPTY' | 'TOO_BIG'): DomainError {
-  const words = kind === 'EMPTY' ? ZIP_EMPTY_WORDS.en : ZIP_TOO_BIG_WORDS.en
+  const words = kind === 'EMPTY' ? said(ZIP_EMPTY_WORDS.en, ZIP_EMPTY_WORDS.it) : said(ZIP_TOO_BIG_WORDS.en, ZIP_TOO_BIG_WORDS.it)
   return new DomainError('conflict', words, [{ path: `zip/${kind}`, message: words }])
 }
 

@@ -372,7 +372,7 @@ describe('the tenant wall', () => {
     expect((await f.call('manager-b', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.protector, locationId: ids.store, direction: 'IN', quantity: '1', note: 'x' }, key())).statusCode).toBe(404)
     const sameSite = await f.call('manager-b', 'POST', '/inventory/adjustments', { siteId: ids.siteB1, itemId: ids.protector, locationId: ids.store, direction: 'IN', quantity: '1', note: 'x' }, key())
     expect(sameSite.statusCode).toBe(400)
-    expect(sameSite.json().error.issues).toEqual([{ path: 'body/itemId', message: 'Not an item of the tenant.' }])
+    expect(sameSite.json().error.issues).toMatchObject([{ path: 'body/itemId', message: 'Not an item of the tenant.' }])
     expect((await f.call('manager-b', 'GET', '/inventory/moves')).json().moves).toEqual([])
     const office = { audience: 'office' as const, tenantId: ids.tenantB, actorId: ids.user }
     expect(await f.database.withScope(office, (client) => client.stockMove.count())).toBe(0)

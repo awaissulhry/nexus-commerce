@@ -206,6 +206,19 @@ describe('B-TH-237: “In the portal only” — offered by the customer’s por
     expect(toCustomer('note')).toBe(false)
   })
 
+  it('where nobody of the customer signs in and mail can go, what is written for them begins as an e-mail; the portal stays a choice', () => {
+    const first: ComposerContext = { ...PORTAL, byMailFirst: true }
+    expect(startDraft(first, { chat: true }).mode).toBe('reply')
+    expect(composerModes(first)).toEqual(['note', 'reply', 'portal'])
+    // Every other visit starts where it did, and so does who may send no mail.
+    expect(startDraft(first).mode).toBe('note')
+    expect(startDraft({ ...first, can: { ...first.can, email: false } }, { chat: true }).mode).toBe('portal')
+    expect(startDraft({ ...first, party: null }, { chat: true }).mode).toBe('note')
+    // The customer's tab leads there too, with the words; who chose the portal keeps it.
+    expect(draftForAudience(draft({ body: 'Hello.' }), 'customer', ['note', 'reply', 'portal'], OFFICE_PEOPLE, true, true).draft).toMatchObject({ mode: 'reply', body: 'Hello.' })
+    expect(draftForAudience(draft({ mode: 'portal' }), 'customer', ['note', 'reply', 'portal'], OFFICE_PEOPLE, true, true).draft.mode).toBe('portal')
+  })
+
   it('the portal box: blue, no To or Cc, its line names the customer’s mail setting, Send names the customer (W08, W20)', () => {
     const html = composer(PORTAL, draft({ mode: 'portal', body: 'Yes, both sizes.' }))
     expect(html).toContain('data-mode="portal"')

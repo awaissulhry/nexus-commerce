@@ -7,14 +7,15 @@ import { deadlineState } from '@nexus/factory-domain/invoicing/sdi/deadline'
 import { sdiErrorsOf } from '@nexus/factory-domain/invoicing/sdi/errors'
 import { failureOf } from '@nexus/factory-domain/invoicing/sdi/states'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
+import { PAYMENTS_RECORD, PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { daysBetween } from '@nexus/factory-domain/receivables/ledger'
 import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { lineAmount } from '@nexus/factory-domain/tax/vat-summary'
 import type { CommandCaller } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { freeMoneyOf } from '../../payments/deposit-free'
 import { openInvoices, settingsFor } from '../../receivables/store'
 import { invoiceWall } from '../invoices'
 import { depositWaitRows } from './deposit-waits'
@@ -224,6 +225,20 @@ async function draftsOf(db: Reader, where: Prisma.InvoiceWhereInput, today: Grou
   }
 }
 
+async function freeRows(db: Reader, context: OfficeContext, company: { readonly companyId?: string }) {
+  const seen = (await freeMoneyOf(db, company)).filter((row) => mayOn(context, PAYMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId }))
+  const names = new Map((seen.length === 0 ? [] : await db.party.findMany({ where: { id: { in: [...new Set(seen.map((row) => row.partyId))] } }, select: { id: true, legalName: true, tradeName: true } })).map((row) => [row.id, nameOf(row)]))
+  return seen.map((row) => ({
+    depositRequestId: row.depositRequestId,
+    companyId: row.companyId,
+    party: { id: row.partyId, name: names.get(row.partyId) ?? '—' },
+    order: row.order,
+    amount: asMoney('price', row.amount),
+    currency: row.currency,
+    mayFree: mayOn(context, PAYMENTS_RECORD, { companyId: row.companyId, partyId: row.partyId }),
+  }))
+}
+
 export async function invoiceWork(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
@@ -241,6 +256,7 @@ export async function invoiceWork(caller: CommandCaller, query: { readonly compa
       asOf: dayToSay(days, query.companyId),
       goods,
       deposits: page((await depositWaitRows(db, context, company, days, now)).filter((row) => !row.vatFirst)),
+      free: holds(actor, PAYMENTS_VIEW) ? page(await freeRows(db, context, company)) : null,
       vat: await depositsWaitingForVat(db, context, company),
       refused: await refusedOf(db, where, now),
       notSent: await notSentOf(db, where, businessDate(now)), // the Italian tax office counts its days in Italy

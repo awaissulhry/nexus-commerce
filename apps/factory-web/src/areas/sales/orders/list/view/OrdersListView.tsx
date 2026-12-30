@@ -12,7 +12,7 @@ import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/
 import { Button, Input, Pill, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
-import { useCardList } from '@nexus/ui/grid/card-list/index' // F-CP-107 (cp-fx16): the phone card keeps a preset's table-wide columns
+import { useListAsCards } from '#table-or-cards' // F-CP-107 (cp-fx16): the phone card keeps a preset's table-wide columns
 import { useListSearch } from '../../../../../list-frame/search/use-list-search' // F-SA-223
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -29,7 +29,7 @@ import { sortChoicesOf, urgentRuleOf } from '../../model' // F-CW-201
 import { ArrowUpDown } from 'lucide-react' // F-CW-201: the Sort ▾ trigger's mark
 import type { OrderSort } from '../../api'
 import type { OrdersListActions, OrdersListModel } from '../list-model'
-import { marginColumn } from '../margin/MarginColumn'
+import { marginColumn, marginWidth } from '../margin/MarginColumn'
 import { OrdersBoard } from './OrdersBoard'
 // ---- B-W2b-323 (orders in depth on screen) ----
 import { depthColumns, printVerb, SetPriorityDialog } from '../../list-depth/view/ListDepth'
@@ -170,7 +170,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   const [whereShown, setShowsWhere] = useState(() => !!model.preset?.shown.includes('whereItIs'))
   // cw fx5 (walk W-29): and for what waits — the Waiting on column on screen says it, so chip 3 of Where it is does not repeat it.
   const [waitingShown, setShowsWaiting] = useState(() => !!model.preset?.shown.includes('waitingOn'))
-  const phone = useCardList() // the list frame's own rule (cards below 720 px)
+  const phone = useListAsCards() // the list frame's own rule (cards below 720 px)
   // ---- end F-CP-107 (cp-fx16)
   const [viewer, setViewer] = useState<string | null>(model.viewerOpen ?? null)
   const latest = useRef({ model, actions })
@@ -1675,7 +1675,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
         ]
       : []),
     // B-W2a-72: Margin % as estimated now (costing.view + the margin grain; Owner answer S2) — a wide column.
-    ...(model.margins ? [{ ...marginColumn(model.margins, t('col.margin'), t('col.marginHint'), locale), minWidth: 92, hide: !wide }] : []),
+    ...(model.margins ? [{ ...marginColumn(model.margins, t('col.margin'), t('col.marginHint'), { word: t('col.marginToday'), why: t('col.marginTodayWhy') }, locale), minWidth: marginWidth(model.margins, 92), hide: !wide }] : []),
     // B-W2b-323: Priority (inline, CellSaveMark) and Season — wide columns.
     ...(model.depth ? depthColumns(model.depth, latest.current.actions?.depth, d).map((column) => ({ ...column, minWidth: column.colId === 'season' ? 76 : 108, hide: !wide })) : []),
     { colId: 'quote', headerName: t('col.quote'), minWidth: 104, flex: 0.8, hide: !wide, cellRenderer: QuoteCell },

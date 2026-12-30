@@ -68,6 +68,12 @@ export const WARNING_WORDS: Readonly<Record<WarningReason, string>> = Object.fre
   REMOVABLE_PROTECTORS: 'the warning that the impact protectors can be taken out and the class holds only with them in place',
 })
 
+export const WARNING_WORDS_IT: typeof WARNING_WORDS = Object.freeze({
+  CLASS_B: 'l’avvertenza della classe B (EN 17092-5: un capo senza protezioni contro gli urti)',
+  CLASS_C: 'l’avvertenza della classe C (EN 17092-6: un capo fatto per tenere le protezioni contro gli urti, non per resistere all’abrasione)',
+  REMOVABLE_PROTECTORS: 'l’avvertenza che le protezioni contro gli urti si possono togliere e che la classe vale solo con le protezioni al loro posto',
+})
+
 /** The class of an EN 17092 style or of the certificate covering it; the pockets of its revision's protector placements. */
 export interface WarningFacts {
   readonly standardCode: string | null

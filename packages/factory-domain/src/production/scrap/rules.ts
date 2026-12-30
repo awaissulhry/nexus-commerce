@@ -1,3 +1,6 @@
+import { workOrderIs } from '../work-orders/status-words'
+import { replacementIs } from '../../core/italian-states'
+import { inWords } from '../../core/errors'
 import { quantityText } from '../../inventory/ledger/moves'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import type { WorkOrderStatus } from '../work-orders/machine'
@@ -86,23 +89,23 @@ export interface AskFacts {
 /** Why the replacement may not be asked, or null. */
 export function askRefusal(facts: AskFacts): ReplacementRefusal | null {
   if (!REPLACE_STATUSES.includes(facts.workOrder.status)) {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its scrap is replaced while it is RELEASED, IN_PROGRESS, ON_HOLD or COMPLETED.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its scrap is replaced while it is RELEASED, IN_PROGRESS, ON_HOLD or COMPLETED.`, `L’ordine di lavoro ${facts.workOrder.number} è ${workOrderIs(facts.workOrder.status)}: il suo scarto si sostituisce quando è rilasciato, in lavorazione, in sospeso o completato.`) }
   }
   if (facts.quantity < 1 || facts.quantity > facts.cell.quantity) {
-    return { code: 'MORE_THAN_CELL', message: `${facts.cell.label} makes ${plural(facts.cell.quantity, 'garment')}; ${facts.quantity} asked.` }
+    return { code: 'MORE_THAN_CELL', ...inWords(`${facts.cell.label} makes ${plural(facts.cell.quantity, 'garment')}; ${facts.quantity} asked.`, `${facts.cell.label} fa ${facts.cell.quantity} ${facts.cell.quantity === 1 ? 'capo' : 'capi'}; ne hai chiesti ${facts.quantity}.`) }
   }
-  if (facts.kind === 'REDUCE' && facts.part !== null) return { code: 'PART_ON_REDUCE', message: 'An order is lowered by whole garments: name no part.' }
+  if (facts.kind === 'REDUCE' && facts.part !== null) return { code: 'PART_ON_REDUCE', ...inWords('An order is lowered by whole garments: name no part.', 'Un ordine si riduce di capi interi: non indicare una parte.') }
   if (facts.part !== null && !facts.cell.parts.includes(facts.part)) {
-    return { code: 'NOT_A_PART', message: `${facts.part} is not a part of ${facts.cell.label} cut from hides${facts.cell.parts.length > 0 ? ` (${facts.cell.parts.join(', ')})` : ''}.` }
+    return { code: 'NOT_A_PART', ...inWords(`${facts.part} is not a part of ${facts.cell.label} cut from hides${facts.cell.parts.length > 0 ? ` (${facts.cell.parts.join(', ')})` : ''}.`, `${facts.part} non è una parte di ${facts.cell.label} tagliata dalla pelle${facts.cell.parts.length > 0 ? ` (${facts.cell.parts.join(', ')})` : ''}.`) }
   }
   if (facts.source) {
-    if (facts.source.scrapped < 1) return { code: 'NO_SCRAP', message: `${facts.source.what} scrapped nothing.` }
+    if (facts.source.scrapped < 1) return { code: 'NO_SCRAP', ...inWords(`${facts.source.what} scrapped nothing.`, 'Qui non è stato scartato niente.') }
     if (facts.source.heldBy) return { code: facts.source.heldBy.state === 'WAITING' ? 'SCRAP_WAITS_APPROVAL' : 'SCRAP_REFUSED', message: facts.source.heldBy.words }
     const left = facts.source.scrapped - facts.source.replaced
     if (facts.quantity > left) {
       return {
         code: 'MORE_THAN_SCRAPPED',
-        message: left <= 0 ? `Every garment ${facts.source.what} scrapped (${facts.source.scrapped}) is replaced already.` : `${facts.source.what} scrapped ${plural(facts.source.scrapped, 'garment')}; ${left} not yet replaced, ${facts.quantity} asked.`,
+        ...inWords(left <= 0 ? `Every garment ${facts.source.what} scrapped (${facts.source.scrapped}) is replaced already.` : `${facts.source.what} scrapped ${plural(facts.source.scrapped, 'garment')}; ${left} not yet replaced, ${facts.quantity} asked.`, left <= 0 ? `Tutti i capi scartati qui (${facts.source.scrapped}) sono già sostituiti.` : `Qui sono stati scartati ${facts.source.scrapped} capi; da sostituire ne restano ${left}, ne hai chiesti ${facts.quantity}.`),
       }
     }
   }
@@ -116,15 +119,15 @@ export function replacedFrom(requests: readonly { readonly status: ReplacementSt
 
 /** Why a REDUCE may not be approved or refused by this person, or null. */
 export function decisionRefusal(facts: { readonly kind: ReplacementKind; readonly status: ReplacementStatus; readonly createdById: string | null; readonly deciderId: string }): ReplacementRefusal | null {
-  if (facts.kind !== 'REDUCE') return { code: 'NOT_A_REDUCE', message: 'A recut needs no approval: it is done by the cut that cuts it.' }
-  if (facts.status !== 'OPEN') return { code: 'WRONG_STATE', message: `This request is ${facts.status}; it was decided already.` }
-  if (facts.createdById !== null && facts.createdById === facts.deciderId) return { code: 'SELF_DECISION', message: 'You asked for it: another person approves or refuses it (four eyes).' }
+  if (facts.kind !== 'REDUCE') return { code: 'NOT_A_REDUCE', ...inWords('A recut needs no approval: it is done by the cut that cuts it.', 'Un ritaglio non ha bisogno di approvazione: è fatto quando si taglia.') }
+  if (facts.status !== 'OPEN') return { code: 'WRONG_STATE', ...inWords(`This request is ${facts.status}; it was decided already.`, `Questa richiesta è ${replacementIs(facts.status)}: è già stato deciso.`) }
+  if (facts.createdById !== null && facts.createdById === facts.deciderId) return { code: 'SELF_DECISION', ...inWords('You asked for it: another person approves or refuses it (four eyes).', 'L’hai chiesto tu: approva o rifiuta un’altra persona.') }
   return null
 }
 
 /** Why the request may not be cancelled, or null: only OPEN, or an APPROVED reduction not carried out yet. */
 export function cancelRefusal(status: ReplacementStatus): ReplacementRefusal | null {
-  return status === 'OPEN' || status === 'APPROVED' ? null : { code: 'WRONG_STATE', message: `This request is ${status}; it stays as it is.` }
+  return status === 'OPEN' || status === 'APPROVED' ? null : { code: 'WRONG_STATE', ...inWords(`This request is ${status}; it stays as it is.`, `Questa richiesta è ${replacementIs(status)}: resta così.`) }
 }
 
 /** Why the recut may not be marked done by this cut log entry, or null. */
@@ -144,17 +147,17 @@ export function recutDoneRefusal(facts: {
   readonly entryAfterRequest?: boolean
   readonly entryUsedByOther?: boolean
 }): ReplacementRefusal | null {
-  if (facts.kind !== 'RECUT') return { code: 'NOT_A_RECUT', message: 'An order reduction is not cut: it is approved, then the order line is lowered.' }
-  if (facts.status !== 'OPEN') return { code: 'WRONG_STATE', message: `This recut is ${facts.status}.` }
+  if (facts.kind !== 'RECUT') return { code: 'NOT_A_RECUT', ...inWords('An order reduction is not cut: it is approved, then the order line is lowered.', 'Una riduzione dell’ordine non si taglia: si approva, poi si riduce la riga dell’ordine.') }
+  if (facts.status !== 'OPEN') return { code: 'WRONG_STATE', ...inWords(`This recut is ${facts.status}.`, `Questo ritaglio è ${replacementIs(facts.status, 'm')}.`) }
   const cut = facts.entry?.live ? facts.entry.pieces.filter((piece) => piece.cellId === facts.cellId && (facts.part === null || piece.part === facts.part)) : []
   if (cut.length === 0) {
-    return { code: 'CUT_NOT_OF_CELL', message: `That cut log entry cut no pieces of ${facts.cellId ? facts.cellLabel : 'this cell'}${facts.part ? ` (${facts.part})` : ''}, or it is a reversal or reversed.` }
+    return { code: 'CUT_NOT_OF_CELL', ...inWords(`That cut log entry cut no pieces of ${facts.cellId ? facts.cellLabel : 'this cell'}${facts.part ? ` (${facts.part})` : ''}, or it is a reversal or reversed.`, `Quel taglio non ha pezzi di ${facts.cellId ? facts.cellLabel : 'questo colore e taglia'}${facts.part ? ` (${facts.part})` : ''}, oppure è uno storno o è stato stornato.`) }
   }
-  if (facts.entryAfterRequest === false) return { code: 'CUT_BEFORE_REQUEST', message: 'That cut log entry was cut before this recut was asked: pick the cut made for the recut.' }
-  if (facts.entryUsedByOther) return { code: 'CUT_USED', message: 'That cut log entry already marks another recut as cut: pick the cut made for this one.' }
+  if (facts.entryAfterRequest === false) return { code: 'CUT_BEFORE_REQUEST', ...inWords('That cut log entry was cut before this recut was asked: pick the cut made for the recut.', 'Quel taglio è di prima che si chiedesse questo ritaglio: scegli il taglio fatto per il ritaglio.') }
+  if (facts.entryUsedByOther) return { code: 'CUT_USED', ...inWords('That cut log entry already marks another recut as cut: pick the cut made for this one.', 'Quel taglio vale già per un altro ritaglio: scegli il taglio fatto per questo.') }
   const most = Math.max(...cut.map((piece) => piece.pieces))
   if (facts.quantity !== undefined && most < facts.quantity) {
-    return { code: 'CUT_TOO_FEW', message: `That cut log entry cut ${most} of ${facts.cellLabel}${facts.part ? ` (${facts.part})` : ''}; this recut asks ${facts.quantity}.` }
+    return { code: 'CUT_TOO_FEW', ...inWords(`That cut log entry cut ${most} of ${facts.cellLabel}${facts.part ? ` (${facts.part})` : ''}; this recut asks ${facts.quantity}.`, `Quel taglio ha ${most} pezzi di ${facts.cellLabel}${facts.part ? ` (${facts.part})` : ''}; questo ritaglio ne chiede ${facts.quantity}.`) }
   }
   return null
 }

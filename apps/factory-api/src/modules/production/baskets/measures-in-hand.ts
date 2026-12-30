@@ -1,4 +1,4 @@
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, said } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -107,7 +107,7 @@ export async function openMeasures(caller: CommandCaller, bundleId: string) {
     const order = line ? await db.salesOrder.findUnique({ where: { id: line.orderId }, select: { floorRestricted: true } }) : null
     return { toMeasure: (await toMeasureOf(db, [workOrderSizeId])).has(workOrderSizeId), restricted: order?.floorRestricted ?? false, companyId: cell?.workOrder.companyId ?? null }
   })
-  if (restricted) await assertNeedsToKnow(caller, floor, { bundleId: card.bundle.id, workOrderId: card.workOrder.id }, 'This order is need to know: ask your team leader for its measures.')
+  if (restricted) await assertNeedsToKnow(caller, floor, { bundleId: card.bundle.id, workOrderId: card.workOrder.id }, said('This order is need to know: ask your team leader for its measures.', 'Quest’ordine è solo per le persone indicate: chiedi le misure al tuo capo squadra.'))
   const { stop, recordId } = await measuresHere(caller, floor, { bundleId: card.bundle.id, workOrderId: card.workOrder.id, workOrderSizeId, toMeasure })
   if (stop !== null || recordId === null) {
     const code = stop ?? 'ON_PAPER'

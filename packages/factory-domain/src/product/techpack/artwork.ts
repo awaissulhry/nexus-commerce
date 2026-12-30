@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 
 /**
  * owr-s4-7s step 2 (round 38, design order-workflow-2026-11-25 techpack.js TECH_HOW, TECH_PLACES, the logo rows and their gaps):
@@ -129,12 +129,12 @@ export function artworkRowsOf<Row extends ArtworkFacts>(rows: readonly Row[], pr
 // ---- refusals, in the design's words ------------------------------------------------------------------------------------------
 
 export const ARTWORK_WORDS = Object.freeze({
-  FULL: 'A product has 12 logo rows at most. Take one out first.',
-  ARCHIVED: 'This product is archived. Its logos stay as they are. Take the product back first.',
-  NO_RIGHT: 'You may read the logos: placing them is for the designer, the production manager and the owner.',
-  ALREADY_OUT: 'This logo is taken out already.',
-  ALREADY_IN: 'This logo is in already.',
-  OUT: 'This logo is taken out: put it back before changing it.',
+  FULL: saidAlways('A product has 12 logo rows at most. Take one out first.', 'Un prodotto ha al massimo 12 loghi: prima togline uno.'),
+  ARCHIVED: saidAlways('This product is archived. Its logos stay as they are. Take the product back first.', 'Questo prodotto è archiviato: i suoi loghi restano così. Prima riattivalo.'),
+  NO_RIGHT: saidAlways('You may read the logos: placing them is for the designer, the production manager and the owner.', 'Puoi leggere i loghi: li mettono il designer, il responsabile della produzione e il titolare.'),
+  ALREADY_OUT: saidAlways('This logo is taken out already.', 'Questo logo è già tolto.'),
+  ALREADY_IN: saidAlways('This logo is in already.', 'Questo logo c’è già.'),
+  OUT: saidAlways('This logo is taken out: put it back before changing it.', 'Questo logo è tolto: prima rimettilo, poi cambialo.'),
 })
 
 const size = (letter: string, which: 'width' | 'height') => `Logo ${letter}, the ${which}: type a number from ${ARTWORK_LIMITS.mmMin} to ${ARTWORK_LIMITS.mmMax}, in millimetres. The old value stays.`
@@ -147,14 +147,14 @@ export function artworkChangeProblems(
 ): Issue[] {
   const issues: Issue[] = []
   const name = change.name === undefined || change.name === null ? null : change.name.trim()
-  if (name !== null && name.length > ARTWORK_LIMITS.name) issues.push({ path: 'body/name', message: `Logo ${letter}: what it is, in ${ARTWORK_LIMITS.name} characters at most. The old value stays.` })
-  if (change.place !== undefined && change.place !== null && placeOf(productType, change.place) === null) issues.push({ path: 'body/place', message: `Logo ${letter}: choose one of the places of this product. The old value stays.` })
+  if (name !== null && name.length > ARTWORK_LIMITS.name) issues.push({ path: 'body/name', ...inWords(`Logo ${letter}: what it is, in ${ARTWORK_LIMITS.name} characters at most. The old value stays.`, `Logo ${letter}: scrivi che cos’è, in al massimo ${ARTWORK_LIMITS.name} caratteri. Resta il valore di prima.`) })
+  if (change.place !== undefined && change.place !== null && placeOf(productType, change.place) === null) issues.push({ path: 'body/place', ...inWords(`Logo ${letter}: choose one of the places of this product. The old value stays.`, `Logo ${letter}: scegli uno dei posti di questo prodotto. Resta il valore di prima.`) })
   for (const which of ['widthMm', 'heightMm'] as const) {
     const value = change[which]
     if (value !== undefined && value !== null && (!Number.isInteger(value) || value < ARTWORK_LIMITS.mmMin || value > ARTWORK_LIMITS.mmMax)) issues.push({ path: `body/${which}`, message: size(letter, which === 'widthMm' ? 'width' : 'height') })
   }
   const colour = change.colourRef === undefined || change.colourRef === null ? null : change.colourRef.trim()
-  if (colour !== null && colour.length > ARTWORK_LIMITS.colour) issues.push({ path: 'body/colourRef', message: `Logo ${letter}: the colour reference, in ${ARTWORK_LIMITS.colour} characters at most. The old value stays.` })
+  if (colour !== null && colour.length > ARTWORK_LIMITS.colour) issues.push({ path: 'body/colourRef', ...inWords(`Logo ${letter}: the colour reference, in ${ARTWORK_LIMITS.colour} characters at most. The old value stays.`, `Logo ${letter}: scrivi il riferimento del colore, in al massimo ${ARTWORK_LIMITS.colour} caratteri. Resta il valore di prima.`) })
   return issues
 }
 

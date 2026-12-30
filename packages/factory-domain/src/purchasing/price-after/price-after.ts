@@ -1,4 +1,4 @@
-import { unitCostPerBase } from '../../inventory/receipts/rules'
+import { pricedRatioOf, unitCostPerBase, type Brought } from '../../inventory/receipts/rules'
 import { decimalOf, type ItemUnits, type Uom } from '../../product/units/units'
 import { baseQuantityOf } from '../orders'
 
@@ -34,6 +34,7 @@ export type NoInvoice = (typeof NO_INVOICE)[number]
 
 type Text = { toString(): string }
 export interface PricedLine {
+  readonly uom: Uom
   readonly unitPrice: Text
   readonly quantity: Text
   readonly baseQuantity: Text
@@ -44,11 +45,11 @@ export interface PricedLine {
 /** Nothing about the price of this line is still to come: it has one, or no invoice comes for it. */
 export const priceIsSaid = (line: Pick<PricedLine, 'unitPrice' | 'noInvoice'>): boolean => line.noInvoice !== null || priceIsKnown(line.unitPrice)
 
-/** What a base unit of the line's goods is worth in the stock, in the material's currency; null: not known, or its price is in another currency. */
-export function worthPerBaseOf(line: PricedLine, orderCurrency: string, itemCurrency: string): string | null {
+/** What a base unit of the line's goods is worth in the stock, as this delivery `brought` them (null: as they were ordered), in the material's currency; null: not known, or its price is in another currency. */
+export function worthPerBaseOf(line: PricedLine, orderCurrency: string, itemCurrency: string, brought: Brought | null): string | null {
   if (line.noInvoice !== null) return line.worthPerBase === null ? null : line.worthPerBase.toString()
   if (orderCurrency !== itemCurrency || !priceIsKnown(line.unitPrice) || !decimalOf(line.baseQuantity.toString()).gt(0)) return null
-  return unitCostPerBase({ unitPrice: line.unitPrice.toString(), quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString() })
+  return unitCostPerBase({ unitPrice: line.unitPrice.toString(), ...pricedRatioOf(line, brought) })
 }
 
 // ---- new goods for bad ones ------------------------------------------------------------------------------------------------------------------
@@ -122,14 +123,18 @@ export interface InvoicedLine {
 export interface GoodsLine {
   readonly id: string
   readonly names: readonly (string | null)[]
+  /** Two colours of one leather have the same names: the invoice's line says which one. */
+  readonly colour?: string | null
   readonly quantity: string
 }
 
 const tidy = (value: string): string => value.toLowerCase().replace(/\s+/g, ' ').trim()
+/** As a word by itself: "nerofumo" does not say "nero". */
+const saysWord = (text: string, word: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(text)
 
 /**
  * Which line of the invoice is which thing, by the thing's id: the invoice names the thing by our code or name, or by the supplier's own number, and no
- * other line of it does, and no other thing is named by that line. One line and one thing left, of the same quantity, are each other. Anything less
+ * other line of it does, and no other thing is named by that line; of two colours of the same thing it is the one the line names. One line and one thing left, of the same quantity, are each other. Anything less
  * sure is left to a person.
  */
 export function pairedLines(invoiced: readonly InvoicedLine[], goods: readonly GoodsLine[]): ReadonlyMap<string, string> {
@@ -137,10 +142,18 @@ export function pairedLines(invoiced: readonly InvoicedLine[], goods: readonly G
     const text = tidy(`${line.itemCode ?? ''} ${line.description}`)
     return thing.names.some((name) => name !== null && tidy(name).length >= 3 && text.includes(tidy(name)))
   }
+  const meant = new Map(
+    invoiced.map((line) => {
+      const all = goods.filter((thing) => named(line, thing))
+      const text = tidy(line.description)
+      const coloured = all.filter((thing) => thing.colour && saysWord(text, tidy(thing.colour)))
+      return [line.id, all.length > 1 && coloured.length === 1 ? coloured : all] as const
+    }),
+  )
   const pairs = new Map<string, string>()
   for (const thing of goods) {
-    const lines = invoiced.filter((line) => named(line, thing))
-    if (lines.length === 1 && goods.filter((other) => named(lines[0]!, other)).length === 1) pairs.set(thing.id, lines[0]!.id)
+    const lines = invoiced.filter((line) => meant.get(line.id)!.includes(thing))
+    if (lines.length === 1 && meant.get(lines[0]!.id)!.length === 1) pairs.set(thing.id, lines[0]!.id)
   }
   const thing = goods.filter((entry) => !pairs.has(entry.id))
   const line = invoiced.filter((entry) => ![...pairs.values()].includes(entry.id))

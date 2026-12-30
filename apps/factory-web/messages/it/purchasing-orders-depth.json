@@ -44,7 +44,8 @@
     "sales_one": "{count} ordine cliente",
     "sales_other": "{count} ordini cliente",
     "work_one": "{count} ordine di lavoro",
-    "work_other": "{count} ordini di lavoro"
+    "work_other": "{count} ordini di lavoro",
+    "notCounted": "Si vede dopo il prossimo calcolo di ciò che serve agli ordini"
   },
   "schedule": {
     "hintDraft": "Dividi una riga in consegne, ognuna con il suo giorno e la sua quantità (menu Azioni sulla riga). Il fornitore le vede sull’ordine.",
@@ -92,7 +93,7 @@
       "note": "Consegna {n}: la nota è troppo lunga.",
       "sum": "Le consegne fanno {total}; la riga è {quantity}.",
       "ended": "La riga è annullata o chiusa con saldo: le sue consegne non cambiano più.",
-      "sent": "L’ordine è stato inviato: i giorni chiesti cambiano solo con una nuova versione (Modifica)."
+      "sent": "L’ordine non è più una bozza: i giorni chiesti cambiano solo con una nuova versione (Modifica)."
     },
     "refused": {
       "day": "Il giorno di una consegna è stato rifiutato: è passato o coincide con un’altra.",
@@ -199,7 +200,7 @@
       "empty": "Scrivi il cambio.",
       "bad": "Un cambio è un numero semplice sopra 0 con al massimo otto decimali.",
       "sameCurrency": "L’ordine è nella valuta dell’azienda: non prende un cambio.",
-      "sent": "L’ordine è stato inviato: il suo cambio è bloccato."
+      "sent": "L’ordine non è più una bozza: il suo cambio è bloccato."
     }
   },
   "totals": {
@@ -243,7 +244,7 @@
       "count": "Rotoli: un numero intero da 1 a 9999.",
       "length": "Lunghezza: metri sopra 0 (due decimali).",
       "width": "Altezza: centimetri sopra 0 (due decimali).",
-      "sent": "L’ordine è stato inviato: le righe cambiano solo con una nuova versione."
+      "sent": "L’ordine non è più una bozza: le righe cambiano solo con una nuova versione."
     },
     "refused": {
       "rolls": "I rotoli sono stati rifiutati: controlla numero, lunghezza e altezza.",
@@ -543,7 +544,8 @@
     "source": {
       "LINE": "Della riga",
       "RULE": "Una tolleranza di consegna",
-      "NONE": "Nessuna tolleranza"
+      "NONE": "Nessuna tolleranza",
+      "LEATHER": "La tolleranza della pelle dell’azienda"
     },
     "kind": {
       "EXACT": "Come previsto",

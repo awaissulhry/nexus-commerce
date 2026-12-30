@@ -1,3 +1,4 @@
+import { SAYS_OTHER } from '@nexus/factory-domain/payables/from-file/same'
 import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
@@ -48,6 +49,8 @@ export const keptBackContract = defineContract({
   response: { 200: output({ done: z.boolean(), invoiceVersion: z.number().int() }) },
 })
 
+/** What the tax office's own copy says otherwise. */
+const taxOffice = output({ why: z.enum(SAYS_OTHER), amount: money.cost(z.number().int()), currency: z.string() }).nullable()
 export const toPayContract = defineContract({
   querystring: input({ companyId: id().optional() }),
   response: {
@@ -67,6 +70,8 @@ export const toPayContract = defineContract({
           mine: z.boolean(),
           /** The supplier's checked account, its number covered; null: none (nothing is transferred to an unchecked one). */
           account: output({ id: id(), masked: z.string(), holder: z.string() }).nullable(),
+          /** It came from a file, and the tax office's own copy says something else: that one counts. */
+          taxOffice,
           /** It lies in a payment list that is not paid yet. */
           inList: output({ id: id(), weekStart: businessDate(), /** Approved: it is paid there; a draft: paid by hand it leaves the list. */ approved: z.boolean() }).nullable(),
           /** The open credit notes that name it. With their yes they come off what is transferred. */
@@ -80,7 +85,7 @@ export const toPayContract = defineContract({
         }),
       ),
       /** The last ones said paid, newest first: a wrong one is taken back from here. */
-      paid: z.array(output({ ...base, /** What left the bank: less the credit notes settled with it, or the sum of its payment list. */ wentOut: money.cost(z.number().int()), paidOn: businessDate(), /** A line of the bank says so: it goes back with it. */ byBank: z.boolean(), /** The bank's words; null: none given. */ words: z.string().nullable() })),
+      paid: z.array(output({ ...base, /** What left the bank: less the credit notes settled with it, or the sum of its payment list. */ wentOut: money.cost(z.number().int()), paidOn: businessDate(), /** A line of the bank says so: it goes back with it. */ byBank: z.boolean(), /** The bank's words; null: none given. */ words: z.string().nullable(), taxOffice })),
       /** Credit notes of suppliers that wait (they are not paid: they stand in the list of all invoices). */
       credits: z.number().int(),
       weekEnds: businessDate(),

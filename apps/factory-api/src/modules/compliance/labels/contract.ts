@@ -13,7 +13,7 @@ import {
   MANUFACTURE_DATE_FORMATS,
   MAX_LANGUAGES,
 } from '@nexus/factory-domain/compliance/labels/rules'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { LABEL_DPIS } from '@nexus/factory-domain/labels/zpl'
 import { DOCUMENT_KINDS } from '@nexus/factory-domain/product/compliance/rules'
 import { printJobView } from '../../../platform/print/contract'
@@ -26,7 +26,7 @@ import { printJobView } from '../../../platform/print/contract'
 
 const status = z.enum(LABEL_TEMPLATE_STATUSES)
 const version = () => z.number().int().min(1)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const text = (max: number) => z.string().trim().max(max)
 const mm = () => z.string().trim().regex(/^\d{1,4}(?:\.\d{1,2})?$/, { message: 'Expected millimetres with at most 2 decimals, as "50" or "50.5".' })
 const language = () => z.string().trim().toLowerCase().max(8)
@@ -91,7 +91,7 @@ export type TemplateDetail = z.infer<typeof templateDetail>
 
 // ---- the rendered label ---------------------------------------------------------------------------------------------------
 
-const sourceView = output({ kind: z.enum(SOURCE_KINDS), words: z.string(), recordType: z.string().nullable(), recordId: z.string().nullable() })
+const sourceView = output({ kind: z.enum(SOURCE_KINDS), words: z.string(), wordsIt: z.string().optional(), recordType: z.string().nullable(), recordId: z.string().nullable() })
 const graphicView = z
   .discriminatedUnion('kind', [
     output({ kind: z.literal('CE'), notifiedBodyNumber: z.string().nullable() }),

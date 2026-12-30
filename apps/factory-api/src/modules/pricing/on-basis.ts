@@ -11,6 +11,9 @@ export function agreedOnBasis(unitPrice: string, taxMode: SaleTaxMode, party: Qu
   return listPriceOnBasis(unitPrice, priceBasisOf(taxMode), vatRateOf(party))
 }
 
+/** The VAT a private customer pays on top of a price that is typed or agreed without it (percent); null: a business, or nobody knows the rate. */
+export const vatOnTopOf = (party: QuoteParty | null): string | null => (party && priceBasisOf(party.profile?.taxMode ?? null) === 'GROSS' ? vatRateOf(party) : null)
+
 /** The VAT rate a GROSS (consumer) order's price takes: the customer's standard treatment, when taxable (quotes/list-price rateOf). */
 function vatRateOf(party: QuoteParty): string | null {
   if (!party.profile) return null

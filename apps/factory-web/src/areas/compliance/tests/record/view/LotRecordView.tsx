@@ -13,6 +13,7 @@ import type { LabResult, LotDecision, LotDetail, LotDocument } from '../../api'
 import {
   blankDocument,
   blankResult,
+  checkSaid,
   crViWord,
   decisionHeld,
   decisionsFor,
@@ -29,7 +30,7 @@ import {
   type RecordTab,
   type ResultDraft,
 } from '../../model'
-import { CrViMark, LabMessages, LotStatusPill } from '../../view/parts'
+import { CrViMark, fixOf, LabMessages, LotStatusPill } from '../../view/parts'
 import { DecideDialog, DocumentDialog, ResultDialog } from './dialogs'
 // B-W2b-288 (FU2:03): the lab's price of a result.
 import { costWords, LAB_COST_NAMESPACE } from '../../lab-cost/lab-cost'
@@ -282,7 +283,7 @@ function Record({ model, actions, thread, asks }: { model: LotRecordModel; actio
               action={
                 model.mayInvite ? (
                   <Button size="sm" asChild>
-                    <Link href={`${model.prefix}/admin/users?new=invite`}>{t('record.addSecond')}</Link>
+                    <Link href={`${model.prefix}/admin/users?new=invite&for=releaseLots`}>{t('record.addSecond')}</Link>
                   </Button>
                 ) : undefined
               }
@@ -332,6 +333,7 @@ function Record({ model, actions, thread, asks }: { model: LotRecordModel; actio
       {dialog?.kind === 'decide' && (
         <DecideDialog
           open
+          prefix={model.prefix}
           decision={dialog.decision}
           lot={lot}
           checklist={detail.checklist}
@@ -556,7 +558,7 @@ function ReleaseTab({ model, detail, heldText, docHeld, onDecide, onAdd, onDownl
           }
         >
           {open ? (
-            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: check.words, fix: check.fix }))} />
+            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: checkSaid(check, locale).text, fix: fixOf(check, model.prefix, t, locale) }))} />
           ) : (
             <p className="fw-q-hint">{t(`release.final.${lot.qualityStatus}`)}</p>
           )}

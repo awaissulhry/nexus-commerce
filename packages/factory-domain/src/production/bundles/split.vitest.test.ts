@@ -42,7 +42,7 @@ describe('a split (MES-071)', () => {
     expect(splitRefusal({ ...facts, quantity: 6 })?.message).toBe('Bundle B-1 carries 6 garments: split off 1 to 5 (at least one stays); 6 asked.')
     expect(splitRefusal({ ...facts, quantity: 0 })?.code).toBe('SPLIT_TOO_MANY')
     expect(splitRefusal({ ...facts, bundle: { ...facts.bundle, status: 'VOID' }, quantity: 1 })?.code).toBe('VOIDED')
-    expect(splitRefusal({ ...facts, workOrder: { number: 'WO-1', status: 'ON_HOLD', holdReason: 'Stain on the lot' }, quantity: 1 })).toEqual({
+    expect(splitRefusal({ ...facts, workOrder: { number: 'WO-1', status: 'ON_HOLD', holdReason: 'Stain on the lot' }, quantity: 1 })).toMatchObject({
       code: 'WORK_ORDER_ON_HOLD',
       message: 'Work order WO-1 is on hold (Stain on the lot): its bundles are split once the hold is lifted.',
     })

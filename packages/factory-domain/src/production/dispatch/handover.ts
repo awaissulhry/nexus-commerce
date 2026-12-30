@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Shift handover notes (B-W2b-49; MES-033 "Lead writes notes per line for the next shift (problems, half-done bundles,
@@ -25,10 +25,10 @@ export const HANDOVER_LOOK: Readonly<Record<HandoverTopic, { readonly icon: stri
 export function handoverProblems(input: { readonly topics: readonly string[]; readonly text?: string | null | undefined; readonly shiftLabel?: string | null | undefined }): Issue[] {
   const issues: Issue[] = []
   const text = input.text?.trim() ?? ''
-  if (input.topics.length === 0 && text === '') issues.push({ path: 'topics', message: 'Pick a topic or write a few words.' })
-  if (new Set(input.topics).size !== input.topics.length) issues.push({ path: 'topics', message: 'Each topic once.' })
-  if (text.length > HANDOVER_LIMITS.text) issues.push({ path: 'text', message: `At most ${HANDOVER_LIMITS.text} characters.` })
-  if (input.shiftLabel !== undefined && input.shiftLabel !== null && (input.shiftLabel.trim() === '' || input.shiftLabel.trim().length > HANDOVER_LIMITS.shiftLabel)) issues.push({ path: 'shiftLabel', message: `Name the shift, in at most ${HANDOVER_LIMITS.shiftLabel} characters.` })
+  if (input.topics.length === 0 && text === '') issues.push({ path: 'topics', ...inWords('Pick a topic or write a few words.', 'Scegli un argomento o scrivi due parole.') })
+  if (new Set(input.topics).size !== input.topics.length) issues.push({ path: 'topics', ...inWords('Each topic once.', 'Ogni argomento una sola volta.') })
+  if (text.length > HANDOVER_LIMITS.text) issues.push({ path: 'text', ...inWords(`At most ${HANDOVER_LIMITS.text} characters.`, `Al massimo ${HANDOVER_LIMITS.text} caratteri.`) })
+  if (input.shiftLabel !== undefined && input.shiftLabel !== null && (input.shiftLabel.trim() === '' || input.shiftLabel.trim().length > HANDOVER_LIMITS.shiftLabel)) issues.push({ path: 'shiftLabel', ...inWords(`Name the shift, in at most ${HANDOVER_LIMITS.shiftLabel} characters.`, `Indica il turno, con al massimo ${HANDOVER_LIMITS.shiftLabel} caratteri.`) })
   return issues
 }
 

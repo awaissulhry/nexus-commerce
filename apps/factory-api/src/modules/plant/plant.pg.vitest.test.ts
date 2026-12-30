@@ -319,7 +319,15 @@ describe('a report from the station (QHS-178)', () => {
     expect(again).toMatchObject({ replayed: true, request: { id: sent.request.id } })
     const [row] = await admin<{ reportedByWorkerId: string; deviceId: string; stationId: string }>('SELECT "reportedByWorkerId"::text, "deviceId"::text, "stationId"::text FROM "MaintenanceRequest" WHERE id = $1', [sent.request.id])
     expect(row).toEqual({ reportedByWorkerId: A.operatorA1, deviceId: A.sewTablet, stationId: A.sew1Station })
-    expect((await machineRow(plant.machineIds[0])).statusReason).toContain('Thread breaks')
+    // The record keeps one English sentence; who reads it gets it in their own language, the symptom with the factory's word.
+    const written = (await machineRow(plant.machineIds[0])).statusReason!
+    expect(written).toMatch(/^Down: Thread breaks \(reported .+\)\.$/)
+    const [breaks] = await admin<{ it: string }>(`SELECT "labelIt" AS it FROM "MachineSymptom" WHERE "labelEn" = 'Thread breaks' LIMIT 1`)
+    const read = async (): Promise<string> => (await ok('manager', 'GET', '/plant/machines')).machines.find((row: Json) => row.id === plant.machineIds[0]).statusReason
+    expect(await read()).toMatch(new RegExp(`^Ferma: ${breaks!.it} \\(segnalata \\d{2} [a-z]{3}, \\d{2}:\\d{2}\\)\\.$`))
+    await admin(`UPDATE "User" SET locale = 'en' WHERE id = $1`, [A.actor])
+    expect(await read()).toBe(written)
+    await admin(`UPDATE "User" SET locale = 'it' WHERE id = $1`, [A.actor])
     // The office's list names no worker; the one record does.
     const queue = await ok('manager', 'GET', '/plant/requests?open=true')
     const listed = queue.requests.find((entry: Json) => entry.id === sent.request.id)
@@ -374,8 +382,12 @@ describe('H1: anyone marks a machine unsafe at once; only a technician signs it 
     expect(await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, (client) => client.$transaction((tx) => stationBlock(tx, A.sew1Station, null, A.sew2Station)))).toEqual(blocked)
     // The people who triage are told (ALERT); the reporter on the floor is no office user.
     expect(await fanOutSince(['maintenance_request.reported'])).toBeGreaterThanOrEqual(1)
-    const told = await admin<{ category: string; messageKey: string; recordType: string }>(`SELECT category::text, "messageKey", "recordType" FROM "Notification" WHERE "userId" = $1 AND "eventType" = 'maintenance_request.reported'`, [maintenance.id])
-    expect(told).toEqual([{ category: 'ALERT', messageKey: 'notifications.plant.unsafe', recordType: 'Machine' }])
+    const told = await admin<{ category: string; messageKey: string; recordType: string; title: string }>(`SELECT category::text, "messageKey", "recordType", params->>'title' AS title FROM "Notification" WHERE "userId" = $1 AND "eventType" = 'maintenance_request.reported'`, [maintenance.id])
+    // What the machine has, in the language of who reads it.
+    const [symptom] = await admin<{ it: string; en: string }>('SELECT "labelIt" AS it, "labelEn" AS en FROM "MachineSymptom" WHERE id = $1', [plant.symptomIds['GUARD_MISSING']])
+    const [reader] = await admin<{ locale: string }>('SELECT locale FROM "User" WHERE id = $1', [maintenance.id])
+    expect(symptom!.it).not.toBe(symptom!.en)
+    expect(told).toEqual([{ category: 'ALERT', messageKey: 'notifications.plant.unsafe', recordType: 'Machine', title: reader!.locale === 'en' ? symptom!.en : symptom!.it }])
   })
 
   it("B-W2a-35b: the station's scans are refused in its words while every machine there is do-not-use; one usable machine keeps a station working", async () => {
@@ -515,7 +527,8 @@ describe('maintenance jobs (QHS-184)', () => {
     await ok('manager', 'POST', `/plant/requests/${report.id}/close`, { version: 1, reason: 'NOT_A_FAULT', keepDown: true })
     const current = (await machineRow(spare.id)).version
     const retired = await ok('manager', 'POST', `/plant/machines/${spare.id}/retire`, { version: current, reason: 'Replaced by a new press.' })
-    expect(retired.machine).toMatchObject({ status: 'RETIRED', statusReason: 'Retired: Replaced by a new press.' })
+    expect(retired.machine).toMatchObject({ status: 'RETIRED', statusReason: 'Dismessa: Replaced by a new press.' })
+    expect((await machineRow(spare.id)).statusReason).toBe('Retired: Replaced by a new press.')
     expect(refusalOf(await no('manager', 'POST', '/plant/requests', { machineId: spare.id, description: 'x', down: true }, 409))).toBe('refusal/RETIRED')
     expect((await ok('manager', 'GET', '/plant/machines')).machines.map((row: Json) => row.id)).not.toContain(spare.id)
     expect((await ok('manager', 'GET', '/plant/machines?status=RETIRED')).machines.map((row: Json) => row.id)).toEqual([spare.id])

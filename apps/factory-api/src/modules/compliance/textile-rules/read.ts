@@ -5,7 +5,7 @@ import { COMPONENT_WORDS, COMPONENTS, type ComputedPart } from '@nexus/factory-d
 import { ANNEX_I_FIBRES, readFibre } from '@nexus/factory-domain/compliance/textile-rules/fibres'
 import { TEXTILE_RULES_VIEW } from '@nexus/factory-domain/compliance/textile-rules/permissions'
 import { SWITCHABLE_RULES, textileChecks } from '@nexus/factory-domain/compliance/textile-rules/rules'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -69,18 +69,18 @@ export async function styleChecks(request: FastifyRequest, styleId: string, quer
     let revision = revisions.find((row) => row.status === 'RELEASED') ?? revisions.find((row) => row.status === 'DRAFT') ?? revisions[0] ?? null
     if (query.revisionId !== undefined) {
       revision = revisions.find((row) => row.id === query.revisionId) ?? null
-      if (!revision) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', message: 'Not a version of the style.' }])
+      if (!revision) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', ...inWords('Not a version of the style.', 'Non è una versione del modello.') }], 'La versione non è valida.')
     }
-    if (!revision) throw new NotFoundError(`Style ${style.code} has no version yet: its BOM and routing are where the checks read.`)
+    if (!revision) throw new NotFoundError(`Style ${style.code} has no version yet: its BOM and routing are where the checks read.`, `Il modello ${style.code} non ha ancora una versione: i controlli leggono la sua distinta base e il suo ciclo.`)
     if (query.size !== undefined && !style.sizes.includes(query.size)) {
-      throw new ValidationError('The size is not valid.', [{ path: 'querystring/size', message: `Not a size of style ${style.code} (${sizeShown(style.sizes.join(', '))}).` }])
+      throw new ValidationError('The size is not valid.', [{ path: 'querystring/size', ...inWords(`Not a size of style ${style.code} (${sizeShown(style.sizes.join(', '))}).`, `Non è una taglia del modello ${style.code} (${sizeShown(style.sizes.join(', '))}).`) }], 'La taglia non è valida.')
     }
     const size = query.size ?? (style.baseSize && style.sizes.includes(style.baseSize) ? style.baseSize : (style.sizes[0] ?? null))
     let site: { id: string; code: string } | null = null
     if (query.siteId !== undefined) {
       const row = isUuid(query.siteId) ? await db.site.findUnique({ where: { id: query.siteId }, select: { id: true, code: true, companyId: true } }) : null
       if (!row || (style.companyId !== null && row.companyId !== style.companyId)) {
-        throw new ValidationError('The site is not valid.', [{ path: 'querystring/siteId', message: `Not a site of the company that makes style ${style.code}.` }])
+        throw new ValidationError('The site is not valid.', [{ path: 'querystring/siteId', ...inWords(`Not a site of the company that makes style ${style.code}.`, `Non è uno stabilimento della società che fa il modello ${style.code}.`) }], 'Lo stabilimento non è valido.')
       }
       site = { id: row.id, code: row.code }
     }

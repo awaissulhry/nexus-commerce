@@ -90,7 +90,10 @@ describe('the order a receipt is against', () => {
     expect(after('930', 20)).toMatchObject({ kind: 'EXACT', open: '0.0000', complete: true })
     expect(after('1180', 20)).toMatchObject({ kind: 'EXACT', complete: true })
     expect(after('931', 19)).toMatchObject({ kind: 'SHORT', open: '50.0000', complete: false })
-    expect(after('1000', 21)).toMatchObject({ kind: 'OVER', difference: '50.0000' })
+    expect(after('1000', 21)).toMatchObject({ kind: 'OVER', difference: '47.6191' })
+    // One in ten too many is ten percent too many, whatever they measure.
+    expect(lineDifference({ expected: expectedBaseOf(order, { area: '2200', hides: 22 }), receivedBefore: '0', receiving: '2200', tolerancePct: '5' }).kind).toBe('OVER')
+    expect(expectedBaseOf(order, { area: '450', hides: 30 }).toFixed(4)).toBe('300.0000')
     expect(after('880', 18, { ...order, confirmedQuantity: '18' } as never)).toMatchObject({ kind: 'EXACT' })
     // Nothing came, or nobody counted them: the area alone.
     expect(expectedBaseOf(order, { area: '0', hides: 0 }).toFixed(4)).toBe('1000.0000')

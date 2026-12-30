@@ -338,6 +338,10 @@ describe('WRITES: an order the office did not give', { timeout: 15 * 60_000 }, (
     'POST /threads/:recordType/:recordId/notes': () => ({ body: { body: 'Made-up: a note' } }),
     'POST /threads/:recordType/:recordId/replies': () => ({ body: { body: 'Made-up: a word' }, opens: false }),
     'POST /threads/:recordType/:recordId/replies/waiting': () => ({ body: { body: 'Made-up: a word that waits' }, opens: false }),
+    // A mail of the customer put in by hand is the customer's words: only who may answer the customer brings one (its own test is below).
+    'POST /threads/:recordType/:recordId/mails': () => ({ body: { text: 'Made-up: their words', contactId: newId(), at: new Date().toISOString() }, opens: false }),
+    'POST /threads/:recordType/:recordId/mails/read': () => ({ body: { mail: 'Made-up: a dropped file' }, opens: false }),
+    'POST /threads/:recordType/:recordId/mails/file': () => ({ body: { mail: 'Made-up: a dropped file' }, opens: false }),
     'POST /threads/:recordType/:recordId/designer-passes': () => ({ body: { kind: 'ASK' }, opens: false }),
     'POST /threads/:recordType/:recordId/read': () => ({ body: {} }),
     'POST /threads/:recordType/:recordId/unread': (id) => ({ body: { messageId: firstOf(id) } }),
@@ -395,6 +399,17 @@ describe('WRITES: an order the office did not give', { timeout: 15 * 60_000 }, (
       if (near.status >= 300) wrong.push(`${route} on their own order: ${near.status} ${text(near.body).slice(0, 300)}`)
     }
     expect(wrong).toEqual([])
+  })
+
+  it('a mail of the customer put in by hand: not even on their own order, and nothing of it stays', async () => {
+    const before = await standsOn(R.order)
+    const mails = Object.keys(DOORS).filter((route) => route.includes('/mails'))
+    expect(mails).toHaveLength(3)
+    for (const route of mails) {
+      const near = await doorOf(route, R.order)
+      expect([near.status, refusal(near)], `${route} ${text(near.body)}`).toEqual([403, ['refusal/DESIGNER_ONLY_OFFICE']])
+      expect(await standsOn(R.order), route).toEqual(before)
+    }
   })
 
   it('no write of a conversation is missing above', async () => {

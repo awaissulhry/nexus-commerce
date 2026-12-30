@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { differs, type LineFacts } from '../counts/rules'
 import type { RuleSource } from '../posting/rules'
 
@@ -89,6 +90,7 @@ export interface VarianceLine extends LineFacts {
   readonly scannedByUserIds: readonly string[]
 }
 
+const listedInItalian = (seqs: readonly number[]): string => (seqs.length <= 12 ? seqs.join(', ') : `${seqs.slice(0, 12).join(', ')} e altre ${seqs.length - 12}`)
 const listed = (seqs: readonly number[]): string => (seqs.length <= 12 ? seqs.join(', ') : `${seqs.slice(0, 12).join(', ')} and ${seqs.length - 12} more`)
 
 /**
@@ -101,7 +103,7 @@ export function ownVarianceProblems(input: { readonly switchOn: boolean; readonl
     .filter((line) => differs(line) && (line.countedById === input.approverId || line.recountedById === input.approverId || line.scannedByUserIds.includes(input.approverId)))
     .map((line) => line.seq)
   return own.length > 0
-    ? [{ code: 'OWN_VARIANCE', message: `You counted, recounted or scanned ${own.length} line(s) that differ (${listed(own)}); a person who did not count them approves the differences.` }]
+    ? [{ code: 'OWN_VARIANCE', ...inWords(`You counted, recounted or scanned ${own.length} line(s) that differ (${listed(own)}); a person who did not count them approves the differences.`, `Hai contato, ricontato o scansionato tu ${own.length} righe con una differenza (${listedInItalian(own)}): le differenze le approva chi non le ha contate.`) }]
     : []
 }
 
@@ -113,9 +115,8 @@ export function receiverProblem(input: { readonly switchOn: boolean; readonly pe
   if (!input.switchOn || !input.receiverIds.includes(input.personId)) return null
   return {
     code: 'RECEIVED_THE_GOODS',
-    message:
-      input.acting === 'APPROVE'
+    ...inWords(input.acting === 'APPROVE'
         ? `You received the goods invoice ${input.number} bills: another person approves it (separation of duties).`
-        : `You received the goods invoice ${input.number} bills: another person accepts the differences of its match (separation of duties).`,
+        : `You received the goods invoice ${input.number} bills: another person accepts the differences of its match (separation of duties).`, input.acting === 'APPROVE' ? `Hai ricevuto tu la merce della fattura ${input.number}: la approva un’altra persona.` : `Hai ricevuto tu la merce della fattura ${input.number}: le differenze del confronto le accetta un’altra persona.`),
   }
 }

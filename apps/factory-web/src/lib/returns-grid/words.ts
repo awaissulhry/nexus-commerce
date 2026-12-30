@@ -28,7 +28,7 @@ export function returnsWordsFor(locale: Locale, reader: Reader = 'office'): Tran
 }
 
 /** What to write instead of a number that can be read two ways ("1.200"), in the lines grid's own words. */
-export const unclearWords = (read: { readonly whole: string; readonly decimal: string }, door: Door, locale: Locale): string => unclearIn(createTranslator(locale, catalogueFor(locale, LINES_GRID_NS, door === 'portal' ? 'outside' : 'office')), read)
+export const unclearWords = (read: { readonly whole: string; readonly decimal: string }, door: Door, locale: Locale): string => unclearIn(createTranslator(locale, catalogueFor(locale, LINES_GRID_NS, door === 'portal' ? 'outside' : 'office')), read, locale)
 
 export function useReturnsWords(): { readonly t: Translate; readonly locale: Locale } {
   const locale = useLocale()

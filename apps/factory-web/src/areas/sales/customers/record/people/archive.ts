@@ -57,6 +57,7 @@ export interface AddressArchiveFacts {
   readonly address: Address
   readonly addresses: readonly Address[]
   readonly usage: AddressUsage | null
+  readonly abroad?: boolean | undefined
 }
 
 /** Archive "{address}"? — its defaults, the e-invoices (the invoicing rule run without it), the draft quotes and shipments that name it. */
@@ -65,9 +66,9 @@ export function addressArchiveWarnings(facts: AddressArchiveFacts): ArchiveWarni
   const out: ArchiveWarning[] = [{ tone: 'info', words: said('archive.address.copies') }]
   if (address.isDefaultShipTo) out.push({ tone: 'warning', words: said('archive.address.shipTo') })
   if (address.isDefaultBillTo) out.push({ tone: 'warning', words: said('archive.address.billTo') })
-  if (invoiceAddressOf(facts.addresses)?.id === address.id) {
+  if (invoiceAddressOf(facts.addresses, facts.abroad)?.id === address.id) {
     const rest = facts.addresses.filter((other) => other.id !== address.id)
-    const next = invoiceAddressOf(rest)
+    const next = invoiceAddressOf(rest, facts.abroad)
     out.push(next ? { tone: 'warning', words: said(registeredOffices(rest).length > 0 ? 'archive.address.einvoiceOther' : 'archive.address.einvoiceBillTo', { params: { city: next.city } }) } : { tone: 'danger', words: said('archive.address.einvoiceNone') })
   }
   if (facts.usage && facts.usage.draftQuoteVersions > 0) out.push({ tone: 'warning', words: said('archive.address.draftQuotes', { params: { count: facts.usage.draftQuoteVersions } }) })

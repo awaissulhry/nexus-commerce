@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
 import { UNLOCKED } from '@nexus/factory-domain/auth/lockout/lockout'
-import { kindFits, type Capability } from '@nexus/factory-domain/auth/partners/kinds'
+import { ACCOUNTANT_ROLE_KEY } from '@nexus/factory-domain/accounting/guest/permissions'
+import { adviserAlone, kindFits, type Capability } from '@nexus/factory-domain/auth/partners/kinds'
 import { choiceProblems, PARTNER_PEOPLE, PARTNER_WORDS, roleKeysOf, seatProblem, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -99,12 +100,13 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   if (context.audience !== 'office') throw new Error('A portal invitation is written in the office scope.')
   await lockParty(tx, work.partyId)
   const party = await partyById(tx, work.partyId)
-  if (!party) throw new NotFoundError('Organisation not found.')
+  if (!party) throw new NotFoundError('Organisation not found.', 'L’azienda non si trova.')
   if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') throw new ConflictError(PARTNER_WORDS.blocked)
   if (!kindFits(work.choice.kind, party.roles)) throw new DomainError('conflict', PARTNER_WORDS.kindDoesNotFit(work.choice.kind), [{ path: 'kind', message: PARTNER_WORDS.kindDoesNotFit(work.choice.kind) }])
+  if (work.choice.roleKey === ACCOUNTANT_ROLE_KEY && !adviserAlone(party.roles)) throw new DomainError('conflict', PARTNER_WORDS.accountantAlone, [{ path: 'roleKey', message: PARTNER_WORDS.accountantAlone }])
   const settings = await settingsOf(tx, party.id)
   const issues = choiceProblems(work.choice, settings, now)
-  if (issues.length > 0) throw new ValidationError('The access is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The access is not valid.', issues, 'L’accesso così non si può dare.')
   // B-CP-011: the guest Accountant sees our prices: only the Owner invites one (403 roleKey/onlyOwnerGivesPrices).
   await assertOwnerGivesGuestPrices(tx, work.choice.kind, work.choice.roleKey, by, now, 'roleKey')
   // GATE-PRIVACY: no invitation for the portal of a company without its portal terms published (B-W2b-159 terms.ts).
@@ -199,9 +201,9 @@ export interface ChangeWork {
 export async function changeInCommand({ tx, now, audit, emit }: CommandTools, work: ChangeWork, by: Changer, companyId: string | null) {
   await lockParty(tx, work.partyId)
   const person = await personOf(tx, work.partyId, work.userId, now)
-  if (!person) throw new NotFoundError('Person not found.')
-  if (person.status === 'DEACTIVATED') throw new InvalidStateError('This person was deactivated: invite them again.')
-  if (person.kind === null || person.roleKey === null) throw new InvalidStateError('This person holds no portal role: invite them again.')
+  if (!person) throw new NotFoundError('Person not found.', 'La persona non si trova.')
+  if (person.status === 'DEACTIVATED') throw new InvalidStateError('This person was deactivated: invite them again.', 'L’accesso di questa persona è stato tolto: invitala di nuovo.')
+  if (person.kind === null || person.roleKey === null) throw new InvalidStateError('This person holds no portal role: invite them again.', 'Questa persona non ha un ruolo nel portale: invitala di nuovo.')
   const settings = await settingsOf(tx, work.partyId)
   const next: AccessChoice = {
     kind: person.kind,
@@ -215,14 +217,15 @@ export async function changeInCommand({ tx, now, audit, emit }: CommandTools, wo
   const issues = choiceProblems(next, { ...settings, allowedRoleKeys: roleChanged ? settings.allowedRoleKeys : [] }, now).filter(
     (issue) => work.accessUntil !== undefined || issue.path !== 'accessUntil',
   )
-  if (issues.length > 0) throw new ValidationError('The access is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The access is not valid.', issues, 'L’accesso così non si può dare.')
+  if (roleChanged && next.roleKey === ACCOUNTANT_ROLE_KEY && !adviserAlone((await partyById(tx, work.partyId))?.roles ?? [])) throw new DomainError('conflict', PARTNER_WORDS.accountantAlone, [{ path: 'roleKey', message: PARTNER_WORDS.accountantAlone }])
   const changes: ('ROLE' | 'ACCESS_UNTIL')[] = []
   const before = roleKeysOf(person.roleKey, person.capabilities)
   const after = roleKeysOf(next.roleKey, next.capabilities)
   if (before.join(',') !== after.join(',')) changes.push('ROLE')
   const accessChanged = (person.accessUntil?.getTime() ?? null) !== (next.accessUntil?.getTime() ?? null)
   if (accessChanged) changes.push('ACCESS_UNTIL')
-  if (changes.length === 0) throw new InvalidStateError('Nothing changes: this is the access the person has.')
+  if (changes.length === 0) throw new InvalidStateError('Nothing changes: this is the access the person has.', 'Non cambia niente: la persona ha già questo accesso.')
   // B-CP-011: a guest Accountant's later end of access, or a new role, sees our prices longer: only the Owner (an earlier end is free).
   const later = person.accessUntil !== null && (next.accessUntil === null || next.accessUntil.getTime() > person.accessUntil.getTime())
   if (changes.includes('ROLE')) await assertOwnerGivesGuestPrices(tx, person.kind, next.roleKey, by, now, 'roleKey')

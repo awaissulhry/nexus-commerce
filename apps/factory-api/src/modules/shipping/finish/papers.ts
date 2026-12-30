@@ -120,7 +120,7 @@ export async function askLabelReads(files: FilesRuntime, caller: CommandCaller, 
   const bytes = file && (await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES).catch(() => null))
   if (!file || !bytes || (await asPages(file.contentType, bytes)).some(opens)) return
   const words = PACKAGE_REFUSALS.LABEL_UNREADABLE
-  throw new ValidationError(words.en, [{ path: DOES_NOT_OPEN_PATH, message: words.en, words }])
+  throw new ValidationError(words.en, [{ path: DOES_NOT_OPEN_PATH, message: words.en, words }], words.it)
 }
 
 /** On the paper in both languages: whoever stands at the printer reads it. */
@@ -206,7 +206,7 @@ export async function papersPdf(files: FilesRuntime, callers: PackCallers, shipm
     const words = all.some((entry) => entry.labelled)
       ? { en: 'There is no paper of this shipment yet: pack it first.', it: 'Questa spedizione non ha ancora documenti: prima va imballata.' }
       : { en: 'This shipment has no delivery note.', it: 'Questa spedizione non ha un DDT.' }
-    throw new DomainError('invalid_state', words.en, [{ path: 'papers', message: words.en, words }])
+    throw new DomainError('invalid_state', words.en, [{ path: 'papers', message: words.en, words }], { en: words.en, it: words.it })
   }
   const title = `${all.map((entry) => entry.number).join(', ')} label and note`
   const inOrder = all.flatMap((entry) => [...entry.theirs, ...entry.ours])
@@ -249,7 +249,7 @@ export async function labelFileCame(files: FilesRuntime, caller: CommandCaller, 
   if (!file) throw new NotFoundError('File not found.')
   await takeLabelFile(files, caller, file.id, idempotencyKey, () => {
     const words = PACKAGE_REFUSALS.LABEL_UNREADABLE
-    throw new DomainError('conflict', words.en, [{ path: 'refusal/LABEL_UNREADABLE', message: words.en, words }])
+    throw new DomainError('conflict', words.en, [{ path: 'refusal/LABEL_UNREADABLE', message: words.en, words }], { en: words.en, it: words.it })
   })
   return { labelFiles: (await courierLabelFilesOf(caller, shipment)).map((label) => ({ id: label.id, name: label.originalName })) }
 }

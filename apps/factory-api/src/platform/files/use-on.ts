@@ -69,7 +69,7 @@ export async function useFileOn(runtime: FilesRuntime, caller: CommandCaller, fi
   // The source as the person may read it (its company, its record's own scope: B-TH-029).
   const source = await readVisible(caller, fileId)
   if (source.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${source.status}; only an available file is carried to another record.`)
-  if (staysThere(source)) throw new DomainError('conflict', MONEY_PAPER_STAYS.en, [{ path: 'refusal/MONEY_PAPER', message: MONEY_PAPER_STAYS.en, words: MONEY_PAPER_STAYS }])
+  if (staysThere(source)) throw new DomainError('conflict', MONEY_PAPER_STAYS.en, [{ path: 'refusal/MONEY_PAPER', message: MONEY_PAPER_STAYS.en, words: MONEY_PAPER_STAYS }], { en: MONEY_PAPER_STAYS.en, it: MONEY_PAPER_STAYS.it })
   const kind: FileKind = source.kind === 'FISCAL_ARCHIVE' ? 'DOCUMENT' : (source.kind as FileKind)
   if (readsThroughModule(body.recordType) || ownerOf(body.recordType, kind)) throw new ValidationError(USE_ON_WORDS.ownedTarget, [{ path: 'body/recordType', message: USE_ON_WORDS.ownedTarget }])
   if (body.recordType === source.recordType && body.recordId === source.recordId) throw new ValidationError(USE_ON_WORDS.sameRecord, [{ path: 'body/recordId', message: USE_ON_WORDS.sameRecord }])

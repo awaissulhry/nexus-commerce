@@ -1,5 +1,5 @@
 import { heldGrains } from '../../auth/grains/grains'
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { can, type Actor } from '../../core/permissions'
 import { businessDate } from '../../core/time'
 import { KIND_RULES, taskAboutOf, taskArea, type PartnerTaskKind, type PartnerTaskStatus, type PortalArea } from './kinds'
@@ -86,7 +86,7 @@ export const ASK_MAX_DAYS = 180
 export function askProblems(input: { readonly kind: string; readonly dueAt: Date | null }, now: Date): Issue[] {
   const problems: Issue[] = []
   if (!(ASKABLE_KINDS as readonly string[]).includes(input.kind)) {
-    problems.push({ path: 'body/kind', message: 'Ask by hand for a document, an answer, measurements or progress; the other requests open with their own documents.' })
+    problems.push({ path: 'body/kind', ...inWords('Ask by hand for a document, an answer, measurements or progress; the other requests open with their own documents.', 'A mano si chiede un documento, una risposta, le misure o a che punto è il lavoro; le altre richieste si aprono con i loro documenti.') })
   }
   problems.push(...dueProblems(input.dueAt, now))
   return problems
@@ -127,8 +127,8 @@ export function requestTaskRefusal(request: { readonly partyId: string | null; r
 /** A due time: in the future, at most 180 days away (null: no date). */
 export function dueProblems(dueAt: Date | null, now: Date): Issue[] {
   if (dueAt === null) return []
-  if (dueAt.getTime() <= now.getTime()) return [{ path: 'body/dueAt', message: 'Give a due date in the future.' }]
-  if (dueAt.getTime() - now.getTime() > ASK_MAX_DAYS * DAY_MS) return [{ path: 'body/dueAt', message: `Give a due date within ${ASK_MAX_DAYS} days.` }]
+  if (dueAt.getTime() <= now.getTime()) return [{ path: 'body/dueAt', ...inWords('Give a due date in the future.', 'Scegli un momento che deve ancora venire.') }]
+  if (dueAt.getTime() - now.getTime() > ASK_MAX_DAYS * DAY_MS) return [{ path: 'body/dueAt', ...inWords(`Give a due date within ${ASK_MAX_DAYS} days.`, `La scadenza è entro ${ASK_MAX_DAYS} giorni.`) }]
   return []
 }
 
@@ -167,8 +167,8 @@ export const UNDO_WINDOW_MS = 10 * 60_000
 
 /** Undo of a portal "done": the same person, the task still DONE, within the window. */
 export function undoProblem(task: { readonly status: PartnerTaskStatus; readonly doneById: string | null; readonly closedAt: Date | null }, personId: string, now: Date): string | null {
-  if (task.status !== 'DONE' || task.closedAt === null) return 'This request is not done: there is nothing to undo.'
-  if (task.doneById !== personId) return 'Only the person who marked it done can undo it.'
-  if (now.getTime() - task.closedAt.getTime() > UNDO_WINDOW_MS) return 'It is too late to undo: ask us to reopen it.'
+  if (task.status !== 'DONE' || task.closedAt === null) return said('This request is not done: there is nothing to undo.', 'Questa richiesta non è segnata come fatta: non c’è niente da annullare.')
+  if (task.doneById !== personId) return said('Only the person who marked it done can undo it.', 'La può annullare solo chi l’ha segnata come fatta.')
+  if (now.getTime() - task.closedAt.getTime() > UNDO_WINDOW_MS) return said('It is too late to undo: ask us to reopen it.', 'È troppo tardi per annullare: chiedeteci di riaprirla.')
   return null
 }

@@ -6,6 +6,7 @@ import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { UsualSizes } from '../../../../../lib/usual-sizes/UsualSizes'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { storeUrl } from '../../../../../record-panels/store'
 import type { TypeChip } from '../../list/list-model'
@@ -42,6 +43,8 @@ export interface NewProductActions {
   readonly onChoosing: (on: boolean) => void
   readonly onMake: () => void
   readonly onLater?: () => void
+  /** The size lists were made: read them. */
+  readonly onLists?: () => void
   readonly onClose: () => void
 }
 
@@ -128,7 +131,8 @@ function WhoAndKind({ model, actions }: { readonly model: NewProductModel; reado
   const t = useT(NEW_NS)
   const { form } = model
   const own = productOf(model.offer, form)?.customer ?? null
-  const customers = [...(own && !(model.customers ?? []).some((one) => one.id === own.id) ? [own] : []), ...(model.customers ?? [])]
+  const named = [form.them, own].filter((one): one is { id: string; name: string } => !!one)
+  const customers = [...named.filter((one, index) => named.findIndex((other) => other.id === one.id) === index && !(model.customers ?? []).some((other) => other.id === one.id)), ...(model.customers ?? [])]
   return (
     <div className="fw-np-two">
       <Field label={t('for')}>
@@ -292,6 +296,7 @@ function EmptyWay({ model, actions }: { readonly model: NewProductModel; readonl
       <WhoAndKind model={model} actions={actions} />
       <Protects model={model} actions={actions} />
       <SizesAndColours model={model} actions={actions} />
+      {model.lists && !model.lists.some((list) => list.codes.length > 1) && actions.onLists ? <UsualSizes none onMade={actions.onLists} /> : null}
     </div>
   )
 }

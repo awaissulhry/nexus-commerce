@@ -176,7 +176,8 @@ export function heldOf(row: InboxRow, state: { readonly offline: boolean; readon
   if (row.task) {
     const task = row.task
     if (task.status !== 'PENDING') return 'inbox.held.notWaiting'
-    if (task.requester.me) return 'inbox.held.own'
+    // Their own ask: the server lets the yes through only for a person who is alone in the company, and where that is switched on.
+    if (task.requester.me && !task.approve.allowed) return 'inbox.held.own'
     // A changed or gone request is refused by the engine whoever decides it (its `approve` says so too): said first.
     if (task.recheck === 'CHANGED') return 'inbox.held.changed'
     if (task.recheck === 'GONE') return 'inbox.held.gone'
@@ -186,6 +187,7 @@ export function heldOf(row: InboxRow, state: { readonly offline: boolean; readon
     const quote = row.quote
     if (quote.status !== 'PENDING') return 'inbox.held.notWaiting'
     if (quote.held === 'OWN_REQUEST') return 'inbox.held.own'
+    if (quote.held === 'OWN_COST') return 'inbox.held.ownCost'
     if (!quote.mayDecide) return quote.held === 'NEEDS_MARGIN' ? 'inbox.held.needsMargin' : 'inbox.held.notYours'
   }
   if (state.offline) return 'inbox.held.offline'

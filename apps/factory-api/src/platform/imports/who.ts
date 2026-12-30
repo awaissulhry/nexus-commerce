@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { IMPORTS_RUN, IMPORTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, EVERY_PARTY_WORDS, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { reachesWholeWarehouse } from '../../modules/inventory/ledger/access'
 import type { ImportAdapter } from './registry'
@@ -39,7 +39,7 @@ export function reachesEveryCustomer(actor: Actor, permission: Permission, compa
 
 /** The start of an importer whose sheet is of every customer: these rights of it reach every one of them, else the refusal names none. */
 export const asksEveryCustomer = (actor: Actor, rights: readonly Permission[], companyId: string | null): Issue[] =>
-  rights.every((right) => reachesEveryCustomer(actor, right, companyId)) ? [] : [{ path: 'importerKey', message: EVERY_PARTY_WORDS.en }]
+  rights.every((right) => reachesEveryCustomer(actor, right, companyId)) ? [] : [{ path: 'importerKey', ...inWords(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it) }]
 
 /** Whether the plans others made for this company (null: for every company) are theirs to see. */
 function seesOthers(adapter: ImportAdapter, actor: Actor, companyId: string | null, columns: readonly string[]): boolean {

@@ -101,7 +101,7 @@ export async function setApprovalsMail(request: FastifyRequest, body: { readonly
 export async function openApprovalFromMail(request: FastifyRequest, key: string) {
   const context = officePerson(request)
   const read = readApprovalMailKey(approvalsMailKeyOf(officeAuthOf(request.server).secrets), key)
-  const notFound = new NotFoundError('This link is not valid, or it is for another person: open Home › Approvals.')
+  const notFound = new NotFoundError('This link is not valid, or it is for another person: open Today › Approvals.')
   if (!read || read.tenantId !== context.tenantId || read.userId !== context.actorId) throw notFound
   const row = await request.withClient((client) => client.notification.findUnique({ where: { id: read.notificationId }, select: { userId: true, category: true, recordType: true, recordId: true, recordLabel: true, anchor: true, messageKey: true, readAt: true, doneAt: true, companyId: true } }))
   if (!row || row.userId !== context.actorId || row.category !== 'APPROVAL') throw notFound

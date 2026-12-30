@@ -1,6 +1,6 @@
 import { countedPrices, linesAsCounted } from '../order-price/counted'
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue, said, saidAlways } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -327,8 +327,8 @@ export type ShipToAsker = 'REQUEST' | 'OFFICE'
 
 /** B-OP-015: the office's words (the same for an unknown id and another customer's address: the wall). */
 const OFFICE_SHIP_TO_WORDS = {
-  notOurs: 'Not an active delivery address of this customer.',
-  prepared: (number: string) => `Shipment ${number} is being prepared for the order's address: change it on the shipment first.`,
+  notOurs: saidAlways('Not an active delivery address of this customer.', 'Questo non è un indirizzo di consegna attivo di questo cliente.'),
+  prepared: (number: string) => said(`Shipment ${number} is being prepared for the order's address: change it on the shipment first.`, `La spedizione ${number} si prepara già per l’indirizzo dell’ordine: prima cambialo sulla spedizione.`),
 } as const
 
 /**
@@ -418,7 +418,7 @@ async function openRequestIn(tools: CommandTools, requestId: string, version: nu
   // B-PR-27b: but ship what is ready (SPLIT_SHIPMENT) is Sales' to accept (orders.manage).
   if (isProductionAccept(row.kind)) {
     const words = ORDER_REQUEST_KIND_WORDS[row.kind as OrderRequestKind]
-    throw new DomainError('invalid_state', `This is a production ask ("${words.en}"): it is answered in Home › Approvals, not here.`, [{ path: 'request/PRODUCTION_ASK', ...inWords('A production ask is answered in Home › Approvals.', 'A una richiesta per la produzione si risponde in Oggi › Approvazioni.') }], { en: `This is a production ask ("${words.en}"): it is answered in Home › Approvals, not here.`, it: `Questa è una richiesta per la produzione («${words.it}»): si risponde in Oggi › Approvazioni, non qui.` })
+    throw new DomainError('invalid_state', `This is a production ask ("${words.en}"): it is answered in Today › Approvals, not here.`, [{ path: 'request/PRODUCTION_ASK', ...inWords('A production ask is answered in Today › Approvals.', 'A una richiesta per la produzione si risponde in Oggi › Approvazioni.') }], { en: `This is a production ask ("${words.en}"): it is answered in Today › Approvals, not here.`, it: `Questa è una richiesta per la produzione («${words.it}»): si risponde in Oggi › Approvazioni, non qui.` })
   }
   // B-PR-26: a countered request is accepted once the customer said yes (carried out with the counter), refused once it lapsed.
   if (row.status === 'COUNTERED') return (await answerableIn(tools, requestId, version, answer)).row
@@ -512,7 +512,7 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
   } else if (row.kind === 'CANCEL' && cells.length === 0) {
     const impact = cancelImpact(await readCancelFacts(db, order, await readOrderFacts(db, order)))
     cancel = impactView(impact)
-    problems.push(...impact.blocks.map((item) => ({ path: `cancel/${item.code}`, message: item.message })))
+    problems.push(...impact.blocks.map((item) => ({ path: `cancel/${item.code}`, ...saidOf(item) })))
   } else if (row.kind === 'CANCEL') {
     const plan = closeShortPlan(order.status, shortLinesOf(await readOrderFacts(db, order)), cells.map((cell) => cell.orderLineId))
     if (Array.isArray(plan)) problems.push(...plan)
@@ -528,7 +528,7 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
       // The order's state speaks alone, before any line: the office reads it in its own language, not as a code in English.
       const fixed = amendStateProblem(order.status) === null ? null : linesFixedWords(order.status)
       if (fixed) {
-        problems.push({ path: 'request/LINES_FIXED', message: fixed.en })
+        problems.push({ path: 'request/LINES_FIXED', ...inWords(fixed.en, fixed.it) })
         known.set('request/LINES_FIXED', fixed)
       } else if (isIssueList(plan)) problems.push(...plan)
       else {
@@ -559,13 +559,13 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
       const words = designHeldWords(style.held, style.inWork)
       const path = `request/${style.held}`
       if (!known.has(path)) {
-        problems.push({ path, message: words.en })
+        problems.push({ path, ...inWords(words.en, words.it) })
         known.set(path, words)
       }
     }
     const moved = designMovedOn(order)
     if (moved) {
-      problems.push({ path: 'request/NOT_ASKABLE', message: moved.en })
+      problems.push({ path: 'request/NOT_ASKABLE', ...inWords(moved.en, moved.it) })
       known.set('request/NOT_ASKABLE', moved)
     }
   }
@@ -723,12 +723,12 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       // refuses it too); nothing of the order or its work orders changes here — accepting never holds a work order (BW-9: the change
       // order's work-in-progress lines are decided by a person of every customer); the customer's files stay on the request.
       const moved = designMovedOn((await readOrder(tx, order.id))!)
-      if (moved) throw new InvalidStateError(moved.en)
+      if (moved) throw new InvalidStateError(moved.en, moved.it)
       const styles = await designStylesOf(tx, context.tenantId, order, cells)
       const stop = styles.find((style) => style.held !== null)
       if (stop) {
         const words = designHeldWords(stop.held!, stop.inWork)
-        throw new DomainError('invalid_state', words.en, [{ path: `request/${stop.held}`, message: words.en }])
+        throw new DomainError('invalid_state', words.en, [{ path: `request/${stop.held}`, ...inWords(words.en, words.it) }], words)
       }
       const words = row.reason ?? ''
       for (const style of styles) {

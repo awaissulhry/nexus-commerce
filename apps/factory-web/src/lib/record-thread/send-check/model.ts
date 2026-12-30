@@ -176,3 +176,6 @@ export const namesPriceWords = (mode: 'note' | 'reply' | 'portal'): { readonly k
 /** Send's word while the box warns: "Send anyway" (a key of `record-thread-send`). */
 export const NAMES_PRICE_SEND = 'namesPrice.send' as const
 // ---- end F-CP-147
+
+/** Where the answer to this mail comes, said before it goes: from the factory's own mailbox it comes to that mailbox, which the app does not read. */
+export const answerComes = (mail: { readonly ownMailbox: boolean } | null): 'who.fromMailbox' | 'who.from' => (mail?.ownMailbox ? 'who.fromMailbox' : 'who.from')

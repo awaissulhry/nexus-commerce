@@ -1,6 +1,6 @@
 import { isLabelEditable, type LabelKind, type LabelQrTarget, type LabelTemplateStatus } from '@nexus/factory-domain/compliance/labels/rules'
 import { isOriginClaimKey, ORIGIN_CLAIM_KEYS } from '@nexus/factory-domain/compliance/textile-rules/origin'
-import { DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import type { TemplateDetail } from '../labels/contract'
 import { assertMayManage, draftProblems, labelCommand, officeOf, readTemplate, TEMPLATE_SELECT, templateDetail, type TemplateRow } from '../labels/store'
@@ -33,7 +33,7 @@ export interface MarkingBody {
 const marking = (row: Pick<TemplateRow, 'kind' | 'gpsrContact' | 'qrTarget' | 'originClaimKey'>) => ({ kind: row.kind, gpsrContact: row.gpsrContact, qrTarget: row.qrTarget, originClaimKey: row.originClaimKey })
 
 const frozen = (code: string, revision: number, status: string) =>
-  new InvalidStateError(`Label ${code} r${revision} is ${status}: its kind, GPSR contact, QR and origin claim change only while it is a draft. Start a new version of it instead.`)
+  new InvalidStateError(`Label ${code} r${revision} is ${status}: its kind, GPSR contact, QR and origin claim change only while it is a draft. Start a new version of it instead.`, `L’etichetta ${code} r${revision} non è più una bozza: per cambiare tipo, contatto GPSR, QR e origine fai una versione nuova.`)
 
 /** B-W2b-GF2: an origin claim refused, 409 `refusal/ORIGIN_CLAIM` in words. */
 const claimRefused = (message: string) => new DomainError('conflict', message, [{ path: 'refusal/ORIGIN_CLAIM', message }, { path: 'body/originClaimKey', message }])
@@ -58,7 +58,7 @@ export async function setMarking(caller: CommandCaller, templateId: string, body
     }
     data.originClaimKey = key
   }
-  if (Object.keys(data).length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Give the kind, the GPSR contact, the QR target or the origin claim.' }])
+  if (Object.keys(data).length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Give the kind, the GPSR contact, the QR target or the origin claim.', 'Indica il tipo, il contatto GPSR, la destinazione del QR o l’origine.') }], 'Niente da cambiare.')
 
   return rulesGuarded(async () => {
     const { result } = await labelCommand(

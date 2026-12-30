@@ -16,14 +16,14 @@ describe('owr-gh-s2-ship-anyway — Ship the whole order', () => {
   const ways = read('../../sales/orders/record/shipments/ShipWholeOrderWindow.tsx')
 
   it('a passable stop opens "Do it anyway…" for the way pressed, never the generic state words', () => {
-    expect(ways).toMatch(/catch \(error\) \{\n {6}const warnings = overrideWarningsOf\(error\)\n {6}if \(warnings\) \{\n {8}setAnyway\(\{ way, warnings, pieces: piecesSent\(body\.lines\) \}\)\n {8}return\n {6}\}/)
+    expect(ways).toMatch(/catch \(error\) \{\n {6}const warnings = overrideWarningsOf\(error\)\n {6}if \(warnings\) \{\n {8}setAnyway\(\{ way, warnings, pieces: piecesSent\(body\.lines\), \.\.\.\(shipToAddressId \? \{ shipToAddressId \} : \{\}\) \}\)\n {8}return\n {6}\}/)
     expect(ways.indexOf('overrideWarningsOf(error)')).toBeLessThan(ways.indexOf('const said = writeProblem(error)'))
   })
 
   it('its press makes the same way again with the reason (a new request: the body names the override)', () => {
-    expect(ways).toContain('const make = async (way: ShipWay, override?: OverrideInput) => {')
-    expect(ways).toContain('const body = { ...shipBodyOf({ order, others, choice: now }), ...(override ? { override } : {}) }')
-    expect(ways).toContain("act={{ words: s('new.create', { count: anyway?.pieces ?? 0 }), run: (override) => (anyway ? void make(anyway.way, override) : undefined), busy }}")
+    expect(ways).toContain('const make = async (way: ShipWay, override?: OverrideInput, shipToAddressId?: string) => {')
+    expect(ways).toContain('const body = { ...shipBodyOf({ order, others, choice: now }), ...(override ? { override } : {}), ...(shipToAddressId ? { shipToAddressId } : {}) }')
+    expect(ways).toContain("act={{ words: s('new.create', { count: anyway?.pieces ?? 0 }), run: (override) => (anyway ? void make(anyway.way, override, anyway.shipToAddressId) : undefined), busy }}")
     expect(ways).toContain('<DoItAnywayWindow\n        open={anyway !== null}')
   })
 })

@@ -130,6 +130,21 @@ describe("a worker's question to the designer", () => {
     await day.ok('dina', 'POST', `/production/now/calls/${call.id}/reopen`, {})
     await ring('help_call.changed')
     expect((await bells()).filter((row) => !row.done).map((row) => [row.userId, row.messageKey])).toEqual([[PEOPLE.dina, 'notifications.calls.askedDesigner']])
+
+    // Answered while only the office had it, a designer put on the order, and only then taken back: the designer hears it, who never had it before.
+    await day.replica('DELETE FROM "RecordFollower" WHERE "recordId" = $1', [day.ids.orderId])
+    await day.replica('DELETE FROM "Notification" WHERE "recordId" = $1', [day.ids.orderId])
+    await day.replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE id = $1`, [call.id])
+    const second = await ask()
+    await ring('help_call.raised')
+    await day.ok('worker', 'POST', `/production/calls/station/${second.id}/solve`, {})
+    await ring('help_call.answered')
+    await day.ok('sales', 'POST', '/sales/orders/designer', { orderIds: [day.ids.orderId], userId: PEOPLE.other })
+    await ring('thread.followers_changed')
+    expect((await bells()).every((row) => row.done)).toBe(true)
+    await day.ok('other', 'POST', `/production/now/calls/${second.id}/reopen`, {})
+    await ring('help_call.changed')
+    expect((await bells()).filter((row) => !row.done).map((row) => [row.userId, row.messageKey])).toEqual([[PEOPLE.other, 'notifications.calls.askedDesigner']])
   })
 
   it("the customer's own designer is the one offered; a question to the team leader is not the designer's", async () => {

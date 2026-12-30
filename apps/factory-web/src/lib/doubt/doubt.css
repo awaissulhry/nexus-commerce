@@ -1,0 +1,11 @@
+/* The sentence under a number in a list that could be two (Doubt.tsx). */
+.fw-doubt {
+  display: block;
+  max-width: 30ch;
+  margin-top: var(--nds-space-6);
+  margin-inline-start: auto;
+  color: var(--nds-warning-text);
+  font-size: var(--nds-font-size-xs);
+  text-align: start;
+  white-space: normal;
+}

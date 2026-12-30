@@ -27,7 +27,8 @@
     "printed_one": "Sent to the printer: {count} label ({sizes}).",
     "printed_other": "Sent to the printer: {count} labels ({sizes}).",
     "reprinted_one": "Printed again: {count} label of {what}. The reason is logged.",
-    "reprinted_other": "Printed again: {count} labels of {what}. The reason is logged."
+    "reprinted_other": "Printed again: {count} labels of {what}. The reason is logged.",
+    "saysOnce": "The label has no room for all its languages. You can use it: tell the office."
   },
   "strip": {
     "batch": "batch {batch}",

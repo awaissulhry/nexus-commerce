@@ -1,13 +1,14 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { isLocked, lockUntil, UNLOCKED } from '@nexus/factory-domain/auth/lockout/lockout'
-import { hashPassword, verifyPassword } from '@nexus/factory-domain/auth/password/password'
+import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { portalAccessProblem, type PortalAccessProblem } from '@nexus/factory-domain/auth/portal/access'
 import { portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
 import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token'
-import { DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { clientAddressOf } from '../../../core/client-address'
 import type { OfficeContext } from '../../../core/context'
+import { verifyPassword } from '../../../core/prove'
 import type { ProofInput } from '../../abuse/guard'
 import { portalSignInRefused } from '../../audit/security-events/sign-in'
 import { assertCsrf, csrfCookieOf, newCsrfToken } from '../sessions/cookies'
@@ -41,7 +42,7 @@ import { portalTermsInForce } from './terms'
  * partner role cannot read. The database refuses a hash on any person but a customer's (…_portal_password_guards).
  */
 
-export const WRONG_PASSWORD = 'The e-mail or the password is wrong. After 5 wrong tries the login waits for a minute or longer.'
+export const WRONG_PASSWORD = saidAlways('The e-mail or the password is wrong. After 5 wrong tries the login waits for a minute or longer.', 'L’e-mail o la password non è giusta. Dopo 5 tentativi sbagliati si aspetta un minuto o di più.')
 
 /** The own count of a known browser, and of a session's "Confirm it's you": this many wrong ones in this time. */
 export const OWN_TRIES = Object.freeze({ most: 5, windowMs: 60 * 60_000 })
@@ -209,11 +210,11 @@ export async function stepUpByPassword(app: FastifyInstance, request: FastifyReq
   const p = portalOf(app)
   const session = portalSessionOf(request)
   await p.guard.check(request, reply, 'portal.stepup.password', { subject: session.userId })
-  if (session.preview) throw new ForbiddenError('This is a preview of the portal: it is read-only.')
+  if (session.preview) throw new ForbiddenError('This is a preview of the portal: it is read-only.', 'Questa è solo un’anteprima del portale: qui non si cambia niente.')
   await proveOwnPassword(p, request, body.password)
   const { result } = await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portal.stepUp', input: { sessionId: session.id } }, async ({ tx, now, audit }) => {
     const { count } = await tx.session.updateMany({ where: { id: session.id, revokedAt: null }, data: { stepUpAt: now } })
-    if (count !== 1) throw new ForbiddenError('This session has ended: sign in again.')
+    if (count !== 1) throw new ForbiddenError('This session has ended: sign in again.', 'Questo accesso è finito: accedete di nuovo.')
     audit({ recordType: 'Session', recordId: session.id, companyId: session.company.id, after: { stepUpAt: toUtcIso(now), method: 'PASSWORD' } })
     return { at: toUtcIso(now) }
   })

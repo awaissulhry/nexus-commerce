@@ -32,6 +32,7 @@ import { sdiCourtesyCopyHandler } from './modules/invoicing/sdi/copy'
 import { pressHandlers } from './modules/invoicing/presses/go'
 import { sdiPollCron, sdiPollHandler } from './modules/invoicing/sdi/poll'
 import { releasedReceiptsCron } from './modules/inventory/receiving/released'
+import { completeOrdersCron } from './modules/purchasing/complete-orders'
 import { moneySweepCron } from './modules/invoicing/presses/sweep'
 import { shipDocumentsHandler } from './modules/shipping/documents/handler'
 import { trackingPollCron, trackingPollHandler } from './modules/shipping/labels/poll'
@@ -161,7 +162,6 @@ import { paperMailNotGoneHandler, partnerInstantMailHandler, partnerNotification
 // B-W2b-185: paying online (the PAY_INVOICE requests; after a payment ended: TD02, receipt, cancel at the provider).
 import { onlinePaymentHandlers } from './modules/payments/online/follow-up'
 // B-W2b-170: the tracking page's link mailed when the goods leave.
-import { trackingLinkHandler } from './modules/shipping/tracking-link/handler'
 // B-W2b-171: the body photos sent with measurements by link (their deletion day once the garment ships; deleted when it passes).
 import { measurementPhotosCron } from './modules/sales/measure-link/retention'
 // B-W2b-200: "E-mail me" of a partner invited to a record (thread.message_posted → the invited people's mails).
@@ -222,7 +222,6 @@ import { remittanceAgainHandler } from './modules/payables/proposal/remittance'
 import { bounceTaskHandler, notSentTaskHandler } from './platform/email-out/delivery-status/tasks'
 import { confirmationMailHandler } from './modules/sales/orders-depth/confirmation-mail'
 // B-W2b-398: delivery and return labels (the customer notice, tracking problems, the carrier's proof, used return labels).
-import { customerNoticeHandler } from './modules/shipping/notices/handler'
 import { takenBackNoticeHandler } from './modules/shipping/notices/taken-back'
 import { paperCameHandler } from './modules/shipping/papers-needed/came'
 import { fullBoxHandler } from './modules/shipping/papers-needed/full-box'
@@ -335,8 +334,6 @@ const W2B_160_HANDLERS: readonly EventHandler[] = [stripPicturesHandler()]
 const W2B_167_HANDLERS: readonly EventHandler[] = [partnerNotificationsHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* its mails, in their own queue */ partnerInstantMailHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* an invoice's own mail that did not go: its news by mail after all */ paperMailNotGoneHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET })]
 // B-W2b-185: paying online.
 const W2B_185_HANDLERS: readonly EventHandler[] = onlinePaymentHandlers()
-// B-W2b-170: shipment.status_changed → SHIPPED mails the customer's orders contacts the branded tracking page.
-const W2B_170_HANDLERS: readonly EventHandler[] = [trackingLinkHandler()]
 // B-W2b-200: a shared message on a record a partner is invited to → that person's mail when they asked for it.
 const W2B_200_HANDLERS: readonly EventHandler[] = [sharesNotifyHandler()]
 // s2 (customer's yes after a price): approval_request.asked, quiet → its link's mail ten minutes later, while it still waits.
@@ -378,7 +375,7 @@ const W2B_393_HANDLERS: readonly EventHandler[] = [...suggestionHandlers(), bank
 // B-W2b-394: a sorted mail → the capture address's match and its team inbox; a mail to an inquiry address → its inquiry; a bounce → the sender's task.
 const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), notSentTaskHandler(), /* a mail about a payment to a supplier that found nobody goes once they have a contact */ remittanceAgainHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
 // B-W2b-398
-const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler(), fullBoxHandler()]
+const W2B_398_HANDLERS: readonly EventHandler[] = [takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler(), fullBoxHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
 const CALL_RING_HANDLERS: readonly EventHandler[] = [callRingHandler(), callerRingHandler()]
@@ -493,7 +490,7 @@ if (mode === 'worker') {
   await moveLiftsAll({ database, log }).catch((error) => log.error({ err: error }, 'the unblocked addresses could not be moved at start'))
   await writeStepsAll({ database, log }).catch((error) => log.error({ err: error }, 'the first-load steps could not be written at start'))
   const relay = startRelay({ database, publish: queuePublisher(kit), log })
-  const workers = startEventWorkers({ kit, handlers: [...HANDLERS, ...W2A_20_HANDLERS, ...W2A_32_HANDLERS, ...W2A_33_HANDLERS, ...W2A_55_HANDLERS, ...MONEY_PRESS_HANDLERS, ...W2A_61_HANDLERS, ...W2A_62_HANDLERS, ...W2B_15_HANDLERS, ...W2B_40_HANDLERS, ...W2B_37_HANDLERS, ...W2B_42_HANDLERS, ...W2B_43_HANDLERS, ...W2B_101_HANDLERS, ...W2B_118_HANDLERS, ...W2B_125_HANDLERS, ...W2B_135_HANDLERS, ...W2B_160_HANDLERS, ...W2B_167_HANDLERS, ...W2B_185_HANDLERS, ...W2B_170_HANDLERS, ...W2B_200_HANDLERS, ...W2B_184_HANDLERS, ...W2B_225_HANDLERS, ...W2B_251_HANDLERS, ...W2B_260_HANDLERS, ...W2B_256_HANDLERS, ...W2B_263_HANDLERS, ...W2B_313_HANDLERS, ...W2B_292_HANDLERS, ...W2B_305_HANDLERS, ...W2B_304_HANDLERS, ...W2B_317_HANDLERS, ...W2B_294_HANDLERS, ...W2B_340_HANDLERS, ...W2B_377_HANDLERS, ...W2B_386_HANDLERS, ...W2B_393_HANDLERS, ...W2B_394_HANDLERS, ...W2B_398_HANDLERS, ...W2B_407_HANDLERS, ...W2B_428_HANDLERS, ...W2B_401_HANDLERS, ...W2B_402_HANDLERS, ...W2B_405_HANDLERS, ...W2B_395_HANDLERS, ...W2B_GB02_HANDLERS, ...W2B_PR17_HANDLERS, ...W2B_PR42B_HANDLERS, ...W2B_PR43B_HANDLERS, ...W2B_SA52_HANDLERS, ...W2B_OP30_HANDLERS, ...PACKAGE_HANDLERS, ...CALL_RING_HANDLERS], database, live: redis, log })
+  const workers = startEventWorkers({ kit, handlers: [...HANDLERS, ...W2A_20_HANDLERS, ...W2A_32_HANDLERS, ...W2A_33_HANDLERS, ...W2A_55_HANDLERS, ...MONEY_PRESS_HANDLERS, ...W2A_61_HANDLERS, ...W2A_62_HANDLERS, ...W2B_15_HANDLERS, ...W2B_40_HANDLERS, ...W2B_37_HANDLERS, ...W2B_42_HANDLERS, ...W2B_43_HANDLERS, ...W2B_101_HANDLERS, ...W2B_118_HANDLERS, ...W2B_125_HANDLERS, ...W2B_135_HANDLERS, ...W2B_160_HANDLERS, ...W2B_167_HANDLERS, ...W2B_185_HANDLERS, ...W2B_200_HANDLERS, ...W2B_184_HANDLERS, ...W2B_225_HANDLERS, ...W2B_251_HANDLERS, ...W2B_260_HANDLERS, ...W2B_256_HANDLERS, ...W2B_263_HANDLERS, ...W2B_313_HANDLERS, ...W2B_292_HANDLERS, ...W2B_305_HANDLERS, ...W2B_304_HANDLERS, ...W2B_317_HANDLERS, ...W2B_294_HANDLERS, ...W2B_340_HANDLERS, ...W2B_377_HANDLERS, ...W2B_386_HANDLERS, ...W2B_393_HANDLERS, ...W2B_394_HANDLERS, ...W2B_398_HANDLERS, ...W2B_407_HANDLERS, ...W2B_428_HANDLERS, ...W2B_401_HANDLERS, ...W2B_402_HANDLERS, ...W2B_405_HANDLERS, ...W2B_395_HANDLERS, ...W2B_GB02_HANDLERS, ...W2B_PR17_HANDLERS, ...W2B_PR42B_HANDLERS, ...W2B_PR43B_HANDLERS, ...W2B_SA52_HANDLERS, ...W2B_OP30_HANDLERS, ...PACKAGE_HANDLERS, ...CALL_RING_HANDLERS], database, live: redis, log })
   // The jobs are watched from here too: a scheduler that stands still cannot say so itself.
   const watch = startCrons([jobsWatchClock({ database, log })], { redis, prefix, log })
   stops.push(() => watch.stop(), () => relay.stop(), () => workers.close())
@@ -524,6 +521,8 @@ if (mode === 'worker') {
   crons.push(moneySweepCron({ database, log }))
   // Every five minutes: a goods receipt that has its yes and could not be posted is asked again.
   crons.push(releasedReceiptsCron({ database, log }))
+  // Every quarter of an hour: an order that is complete by now (a tolerance changed after its goods came) is received.
+  crons.push(completeOrdersCron({ database, log }))
   // B-W2a-66: the certificate renewal stages (the 180- and 90-day CERTIFICATE_EXPIRING rules, made once per tenant).
   crons.push(renewalStagesCron({ database, log }))
   // B-W2b-15: the nightly reservation clean-up (SCM-211): reservations whose demand is done, released by the system.

@@ -16,6 +16,7 @@ import { applyQueued } from '../../../platform/floor-sync/kinds'
 import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
 import { firstPieceRefusalAt } from '../../production/terminal/first-piece'
 import { decideCheck } from './checks'
+import { companyOfOne, keptStyle, saidToProtect } from '../../../platform/approvals/testing/alone'
 
 /**
  * In-process checks (B-W2b-99; QHS-039 first piece, QHS-040 cutting, QHS-041 roving, QHS-042 end of line and DHU, MES-127)
@@ -286,6 +287,31 @@ describe("the floor's queue", () => {
     expect(applied).toMatchObject({ status: 'accepted', result: { type: 'InProcessCheck' } })
     const first = await applyQueued(caller, { clientEventId: `q-${newId()}`, kind: 'quality.inprocess.record', payload: { kind: 'FIRST_PIECE', workOrderId: A.wo1, bundleId: A.bn1 } }, { key: `${A.device}.q-${newId()}` })
     expect(first.status).toBe('refused')
+  })
+})
+
+describe('one person alone', () => {
+  it('decides the first piece of what they made only while they are alone and it does not protect; the check says so', async () => {
+    const [{ styleId, companyId }] = (await admin<{ styleId: string; companyId: string }>('SELECT "styleId", "companyId" FROM "WorkOrder" WHERE id = $1', [A.wo1])) as [{ styleId: string; companyId: string }]
+    const style = await keptStyle(admin, styleId)
+    const opened = (await ok('quality', 'POST', '/quality/inprocess/checks', { kind: 'FIRST_PIECE', workOrderId: A.wo1, bundleId: A.bn1, workOrderOperationId: ops.pack, planVersionId: null }, 201)).check
+    const decide = () => decideCheck(callerAs('makerBench'), opened.id, { version: opened.version, outcome: 'REJECTED', pieces: 1, defectivePieces: 1, defects: 1, defectCodeId: stitchSkip }, { sign: () => undefined, idempotencyKey: idem() })
+    const maker = { issues: [expect.objectContaining({ path: 'refusal/MAKER' }), expect.objectContaining({ path: 'fix' })] }
+    const world = await companyOfOne(admin, { tenantId: A.tenant, companyId, personId: A.operator })
+    try {
+      await saidToProtect(admin, styleId, false)
+      await expect(decide()).rejects.toMatchObject(maker)
+      await world.switched(true)
+      await saidToProtect(admin, styleId, true)
+      await expect(decide()).rejects.toMatchObject(maker)
+      await saidToProtect(admin, styleId, false)
+      expect((await decide()).check).toMatchObject({ status: 'DECIDED', outcome: 'REJECTED' })
+      expect(await admin('SELECT "saidAlone" FROM "InProcessCheck" WHERE id = $1', [opened.id])).toEqual([{ saidAlone: true }])
+      expect(await world.lastSaidBy()).toBe(A.operator)
+    } finally {
+      await world.back()
+      await style.back()
+    }
   })
 })
 

@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 
 /**
  * The production asks a customer may make of an order (production plan, lead picks L7, L18; review fix R-50), pure. B-PR-12
@@ -55,15 +55,15 @@ export const openAskKinds = (limits: AskLimits): ProductionRequestKind[] => PROD
  */
 export function askKindsProblems(kinds: readonly string[], at = 'body/productionAskKinds'): Issue[] {
   const issues: Issue[] = []
-  if (new Set(kinds).size !== kinds.length) issues.push({ path: at, message: 'An ask is listed twice.' })
+  if (new Set(kinds).size !== kinds.length) issues.push({ path: at, ...inWords('An ask is listed twice.', 'La stessa richiesta c’è due volte.') })
   kinds.forEach((kind, index) => {
     if ((LIMITS_ASK_KINDS as readonly string[]).includes(kind)) return
     const message =
       kind === URGENT_ASK_KIND
-        ? '"Urgent – asked" follows the urgency switch, not this list.'
+        ? said('"Urgent – asked" follows the urgency switch, not this list.', '«Urgente – chiesto» segue l’interruttore delle urgenze, non questa lista.')
         : kind === 'CHANGE' || kind === 'CANCEL'
-          ? "Change and cancel follow the company's cut-offs, not this list."
-          : `Expected one of ${LIMITS_ASK_KINDS.join(', ')}.`
+          ? said("Change and cancel follow the company's cut-offs, not this list.", 'Modifica e annullamento seguono i termini della società, non questa lista.')
+          : said(`Expected one of ${LIMITS_ASK_KINDS.join(', ')}.`, 'Scegli una delle richieste della lista.')
     issues.push({ path: `${at}/${index}`, message })
   })
   return issues

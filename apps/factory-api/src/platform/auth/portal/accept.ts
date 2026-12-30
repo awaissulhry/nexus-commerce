@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -11,7 +11,7 @@ import { portalTermsInForce } from './terms'
  * terms in force.
  */
 
-export const INVITATION_GONE = 'Your invitation is no longer valid. Ask for a new one.'
+export const INVITATION_GONE = saidAlways('Your invitation is no longer valid. Ask for a new one.', 'Il vostro invito non vale più. Chiedetene uno nuovo.')
 
 export interface AcceptedInvitation {
   readonly invitationId: string
@@ -60,10 +60,10 @@ export interface TermsShown {
 /** The company's portal terms in force are the ones the person read (this version, this text), else a 409 in words. */
 export async function termsAsShown(tx: CommandTx, companyId: string, shown: TermsShown): Promise<{ readonly id: string; readonly label: string }> {
   const inForce = await portalTermsInForce(tx, companyId)
-  if (!inForce) throw new ConflictError('No portal terms are in force to acknowledge.')
-  if (inForce.id !== shown.noticeId) throw new ConflictError(`A newer version (${inForce.label}) of the portal terms is in force: read it first.`)
+  if (!inForce) throw new ConflictError('No portal terms are in force to acknowledge.', 'Ora non ci sono regole del portale da accettare.')
+  if (inForce.id !== shown.noticeId) throw new ConflictError(`A newer version (${inForce.label}) of the portal terms is in force: read it first.`, `C’è una versione più nuova delle regole del portale (${inForce.label}): prima leggetela.`)
   const text = await tx.privacyNoticeText.findFirst({ where: { noticeId: inForce.id, locale: shown.noticeLocale }, select: { sha256: true } })
-  if (!text || text.sha256 !== shown.sha256) throw new ConflictError(`The text shown is not version ${inForce.label} in that language: reload it and read it again.`)
+  if (!text || text.sha256 !== shown.sha256) throw new ConflictError(`The text shown is not version ${inForce.label} in that language: reload it and read it again.`, `Il testo che vedete non è la versione ${inForce.label} in quella lingua: ricaricate la pagina e rileggetelo.`)
   return { id: inForce.id, label: inForce.label }
 }
 

@@ -422,7 +422,7 @@ describe('coverage (PRD-281, PRD-288)', () => {
     expect((await call('manager', 'POST', at, { styleId: styleA, colourwayIds: [bareColourway] })).json().error.issues.map((issue: Json) => issue.path)).toEqual(['body/colourwayIds/0'])
     expect((await call('manager', 'POST', at, { itemId: protector, sizes: ['50'] })).json().error.issues.map((issue: Json) => issue.path)).toEqual(['body/sizes'])
     expect((await call('manager', 'POST', at, { styleId: styleA, itemId: protector })).statusCode).toBe(400)
-    expect((await call('manager', 'POST', at, { styleId: styleB })).json().error.issues).toEqual([{ path: 'body/styleId', message: 'Not a style of the tenant.' }])
+    expect((await call('manager', 'POST', at, { styleId: styleB })).json().error.issues).toMatchObject([{ path: 'body/styleId', message: 'Not a style of the tenant.' }])
     expect((await call('viewer', 'POST', at, { styleId: styleA })).statusCode).toBe(403)
     // A protector's certificate covers the item.
     const { coverage } = await cover(certificate, { itemId: protector })
@@ -656,7 +656,7 @@ describe('the tenant wall', () => {
     expect((await call('manager-b', 'PATCH', `/compliance/certificates/${certificate.id}`, { version: certificate.version, note: 'x' })).statusCode).toBe(404)
     expect((await call('manager-b', 'POST', `/compliance/certificates/${certificate.id}/withdraw`, { version: certificate.version, reason: 'x' })).statusCode).toBe(404)
     expect((await call('manager-b', 'POST', `/compliance/certificates/${certificate.id}/coverage`, { styleId: styleB })).statusCode).toBe(404)
-    expect((await call('manager-b', 'POST', `/compliance/certificates/${own.id}/coverage`, { styleId: styleA })).json().error.issues).toEqual([{ path: 'body/styleId', message: 'Not a style of the tenant.' }])
+    expect((await call('manager-b', 'POST', `/compliance/certificates/${own.id}/coverage`, { styleId: styleA })).json().error.issues).toMatchObject([{ path: 'body/styleId', message: 'Not a style of the tenant.' }])
     expect((await gate({ styleId: styleA, colourwayId: black, size: '50' }, 'manager-b')).statusCode).toBe(404)
     expect(await statusOf(certificate.id)).toBe('VALID')
   })

@@ -1,3 +1,4 @@
+import { SAYS_OTHER } from '@nexus/factory-domain/payables/from-file/same'
 import { keptBackRow } from './to-pay/contract'
 import { z } from 'zod'
 import { NOT_GOOD } from './not-good'
@@ -36,6 +37,8 @@ const summary = {
   company: named,
   supplier: output({ id: id(), code: z.string(), name: z.string(), country: z.string() }),
   source: z.enum(INVOICE_SOURCES),
+  /** A person brought the supplier's own XML: what it says is read, never typed (./from-file). */
+  fromFile: z.boolean(),
   kind: z.enum(INVOICE_KINDS),
   docType: z.string().nullable(),
   number: z.string(),
@@ -143,7 +146,7 @@ export const invoiceDetail = output({
   matches: z.array(matchView),
   /** The match's settings as they apply (B-W2b-21: the company's payables settings; none set: the W2a rule, not decided). */
   tolerance: output({ basis: z.enum(MATCH_BASES), quantityTolerancePct: z.string(), priceTolerancePct: notMoney(z.string()), differenceToleranceAmount: money.cost(z.number().int()), decided: z.boolean(), words }),
-  approval: output({ approvedAt: instant().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal), whose: z.array(z.string()).nullable() }),
+  approval: output({ approvedAt: instant().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal), /** Their own work, and they are alone: the yes is theirs (MAY), or would be with the company's switch (SWITCH). */ alone: z.enum(['MAY', 'SWITCH']).nullable(), saidAlone: z.boolean(), whose: z.array(z.string()).nullable() }),
   dispute: output({ at: instant(), by: person.nullable(), reason: z.string() }).nullable(),
   payment: output({ dueDate: businessDate().nullable(), paidOn: businessDate().nullable(), paymentRef: z.string().nullable() }),
   voided: output({ at: instant(), reason: z.string() }).nullable(),
@@ -509,6 +512,8 @@ const inboxItem = output({
   receivedAt: instant(),
   problem: z.enum(SDI_INBOX_PROBLEMS),
   problemText: z.string(),
+  /** The same number and day are here from a file and say something else: which invoice it is, and both sums. */
+  beside: output({ why: z.enum(SAYS_OTHER), invoiceId: id(), number: z.string(), hereAmount: money.cost(z.number().int()), hereCurrency: z.string(), nowAmount: money.cost(z.number().int()), nowCurrency: z.string() }).nullable(),
   attempts: z.number().int(),
   firstSeenAt: instant(),
   lastTriedAt: instant(),

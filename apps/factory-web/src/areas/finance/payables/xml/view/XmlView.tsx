@@ -102,7 +102,7 @@ function Xml({ model, actions }: { model: XmlViewModel; actions?: XmlViewActions
             </span>
           }
         />
-        <p className="fw-fpy-muted">{invoice.source === 'SDI' ? t('xml.fromSdi', { file: invoice.sdiFileName ?? '—', id: invoice.sdiIdentifier ?? '—' }) : t('xml.typed')}</p>
+        <p className="fw-fpy-muted">{invoice.source === 'SDI' ? t('xml.fromSdi', { file: invoice.sdiFileName ?? '—', id: invoice.sdiIdentifier ?? '—' }) : invoice.files.xml ? t('xml.fromFile', { file: invoice.sdiFileName ?? invoice.files.xml.originalName }) : t('xml.typed')}</p>
       </div>
       <div className="fw-fpy-pair">
         <Card padded>

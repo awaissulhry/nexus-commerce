@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import type { AddAlternateBody, BomDepthView, OrderAlternatesBody, UpdateAlternateBody } from '@nexus/factory-domain/product/bom-lines/contracts'
@@ -28,7 +28,7 @@ const createdByOf = (tools: CommandTools): string | null => (tools.context.audie
 
 function alternateOf(alternates: readonly AlternateRecord[], alternateId: string): AlternateRecord {
   const found = isUuid(alternateId) ? alternates.find((alternate) => alternate.id === alternateId) : undefined
-  if (!found) throw new NotFoundError('Alternate not found on this line.')
+  if (!found) throw new NotFoundError('Alternate not found on this line.', 'Questa alternativa non è in questa riga.')
   return found
 }
 
@@ -67,7 +67,7 @@ export async function addAlternate(caller: CommandCaller, styleId: string, revis
       const draft = await lockDraft(tools, styleId, revisionId, body.version)
       const line = await lineFor(tx, revisionId, lineId)
       const others = await readAlternates(tx, revisionId, line.id)
-      if (others.length >= MAX_ALTERNATES) throw invalid([{ path: 'body', message: `Line ${line.seq} has ${MAX_ALTERNATES} alternates already: remove one first.` }], 'alternate')
+      if (others.length >= MAX_ALTERNATES) throw invalid([{ path: 'body', ...inWords(`Line ${line.seq} has ${MAX_ALTERNATES} alternates already: remove one first.`, `La riga ${line.seq} ha già ${MAX_ALTERNATES} alternative: prima togline una.`) }], 'alternate')
       const next = await plan(
         tools,
         draft,
@@ -155,7 +155,7 @@ export async function removeAlternate(caller: CommandCaller, styleId: string, re
       const alternates = await readAlternates(tx, revisionId, line.id)
       const current = alternateOf(alternates, alternateId)
       const { count } = await tx.bomLineAlternate.deleteMany({ where: { id: current.id } })
-      if (count !== 1) throw new NotFoundError('Alternate not found on this line.')
+      if (count !== 1) throw new NotFoundError('Alternate not found on this line.', 'Questa alternativa non è in questa riga.')
       // Close up, first to last: each moves into the place just freed (no two at one priority at any moment).
       const moved: { id: string; from: number; to: number }[] = []
       for (const alternate of alternates.filter((entry) => entry.priority > current.priority)) {

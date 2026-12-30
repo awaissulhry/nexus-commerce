@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -98,28 +98,28 @@ export function contextOf(caller: CommandCaller): RequestContext {
 /** The style as the caller may see it with `permission` (its company); another company's or tenant's is not found. */
 export async function readStyleFor(caller: CommandCaller, styleId: string, permission: Permission): Promise<StyleRow> {
   const context = contextOf(caller)
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const row = await caller.withClient((client) => client.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS }))
-  if (!row || !can(actorOf(context), permission, styleScope(row))) throw new NotFoundError('Style not found.') // B-PR-10: its brand too
+  if (!row || !can(actorOf(context), permission, styleScope(row))) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10: its brand too
   return row
 }
 
 export function assertMayWrite(caller: CommandCaller, permission: Permission, companyId: string | null): void {
   if (!mayWrite(actorOf(contextOf(caller)), permission, companyId)) {
-    throw new ForbiddenError(companyId === null ? "The pictures and pattern files of a style for every company are changed only by a role over every company." : undefined)
+    throw new ForbiddenError(companyId === null ? "The pictures and pattern files of a style for every company are changed only by a role over every company." : undefined, companyId === null ? 'Le immagini e i cartamodelli di un modello di tutte le società li cambia solo chi lavora per tutte.' : undefined)
   }
 }
 
 /** A revision of this style (another style's is not found). */
 export async function findRevision(client: Client, styleId: string, revisionId: string): Promise<RevisionRow> {
   const row = isUuid(revisionId) ? await client.styleRevision.findUnique({ where: { id: revisionId }, select: REVISION_COLUMNS }) : null
-  if (!row || row.styleId !== styleId) throw new NotFoundError('Version not found.')
+  if (!row || row.styleId !== styleId) throw new NotFoundError('Version not found.', 'La versione non si trova.')
   return row
 }
 
 /** Why the style's pictures or pattern files do not change now: an archived style, then its edit rule for `kind`; or null. */
 export async function writeRefusal(client: Client, style: Pick<StyleRow, 'id' | 'code' | 'status'>, kind: 'DETAILS' | 'DRAFT'): Promise<string | null> {
-  if (style.status === 'ARCHIVED') return `Style ${style.code} is archived: reactivate it before changing its pictures or pattern files.`
+  if (style.status === 'ARCHIVED') return said(`Style ${style.code} is archived: reactivate it before changing its pictures or pattern files.`, `Il modello ${style.code} è archiviato: prima riattivalo, poi cambia le sue immagini o i cartamodelli.`)
   const { rule, facts } = await editRuleOf(client, style.id)
   return editRefusal(rule, kind, facts)?.message ?? null
 }
@@ -154,15 +154,15 @@ export async function readFiles(client: Client, ids: readonly string[]): Promise
 
 /** Whether a stored file may be one of this style's pictures (the database's StyleImage_guard, in words first), or why not. */
 export async function pictureFileProblem(client: Client, styleId: string, file: FileRow | undefined): Promise<string | null> {
-  if (!file || file.status === 'DELETED') return 'The file was not found among the style’s files: upload it to the style first.'
-  if (file.status !== 'AVAILABLE') return `The file ${file.originalName} is not available yet (${file.status === 'PENDING_UPLOAD' ? 'still uploading' : 'waiting for its check'}): add it once it is.`
-  if (!['PHOTO', 'DOCUMENT', 'ATTACHMENT'].includes(file.kind)) return `The file ${file.originalName} is not a picture or a drawing.`
-  if (!isPictureType(file.contentType)) return `The file ${file.originalName} is a ${file.contentType}: a picture is a JPEG, a PNG or a WebP.`
+  if (!file || file.status === 'DELETED') return said('The file was not found among the style’s files: upload it to the style first.', 'Il file non è tra quelli del modello: prima caricalo nel modello.')
+  if (file.status !== 'AVAILABLE') return said(`The file ${file.originalName} is not available yet (${file.status === 'PENDING_UPLOAD' ? 'still uploading' : 'waiting for its check'}): add it once it is.`, `Il file ${file.originalName} non è ancora pronto (${file.status === 'PENDING_UPLOAD' ? 'si sta caricando' : 'aspetta il controllo'}): aggiungilo dopo.`)
+  if (!['PHOTO', 'DOCUMENT', 'ATTACHMENT'].includes(file.kind)) return said(`The file ${file.originalName} is not a picture or a drawing.`, `Il file ${file.originalName} non è un’immagine né un disegno.`)
+  if (!isPictureType(file.contentType)) return said(`The file ${file.originalName} is a ${file.contentType}: a picture is a JPEG, a PNG or a WebP.`, `Il file ${file.originalName} non è un’immagine che si può usare: serve un JPEG, un PNG o un WebP.`)
   const ofStyle =
     (file.recordType === 'Style' && file.recordId === styleId) ||
     (file.recordType === 'Colourway' && (await client.colourway.count({ where: { id: file.recordId, styleId } })) > 0) ||
     (file.recordType === 'StyleRevision' && (await client.styleRevision.count({ where: { id: file.recordId, styleId } })) > 0)
-  return ofStyle ? null : 'The file belongs to another record: upload it to this style first.'
+  return ofStyle ? null : said('The file belongs to another record: upload it to this style first.', 'Il file è di un’altra scheda: prima caricalo in questo modello.')
 }
 
 function pictureViewOf(row: PictureRow, file: FileRow | undefined, revisions: Map<string, RevisionRow>, colourways: Map<string, { id: string; code: string; name: string }>, look: PictureView['look']): PictureView {
@@ -248,11 +248,11 @@ export async function seriesOf(client: Client, files: readonly FileRow[]): Promi
 
 /** Whether a stored file may be a pattern file of this revision (StyleRevisionFile_guard, in words first), or why not. */
 export function patternFileProblem(styleId: string, revisionId: string, file: FileRow | undefined): string | null {
-  if (!file || file.status === 'DELETED') return 'The file was not found: send it to the version first.'
-  if (file.status !== 'AVAILABLE') return `The file ${file.originalName} is not available yet (${file.status === 'PENDING_UPLOAD' ? 'still uploading' : 'waiting for its check'}): name it once it is.`
-  if (!['DOCUMENT', 'ATTACHMENT', 'PHOTO'].includes(file.kind)) return `The file ${file.originalName} is not a document or a drawing.`
+  if (!file || file.status === 'DELETED') return said('The file was not found: send it to the version first.', 'Il file non si trova: prima caricalo nella versione.')
+  if (file.status !== 'AVAILABLE') return said(`The file ${file.originalName} is not available yet (${file.status === 'PENDING_UPLOAD' ? 'still uploading' : 'waiting for its check'}): name it once it is.`, `Il file ${file.originalName} non è ancora pronto (${file.status === 'PENDING_UPLOAD' ? 'si sta caricando' : 'aspetta il controllo'}): sceglilo dopo.`)
+  if (!['DOCUMENT', 'ATTACHMENT', 'PHOTO'].includes(file.kind)) return said(`The file ${file.originalName} is not a document or a drawing.`, `Il file ${file.originalName} non è un documento né un disegno.`)
   const ofRevision = (file.recordType === 'StyleRevision' && file.recordId === revisionId) || (file.recordType === 'Style' && file.recordId === styleId)
-  return ofRevision ? null : 'The file belongs to another record: send it to this version first.'
+  return ofRevision ? null : said('The file belongs to another record: send it to this version first.', 'Il file è di un’altra scheda: prima caricalo in questa versione.')
 }
 
 /** Files & patterns › Pattern files of one revision. */

@@ -83,6 +83,8 @@ export const orderMarginRowView = output({
   final: z.boolean(),
   /** A cost entry is posted on one of its work orders. */
   started: z.boolean(),
+  /** Some lines had no cost when they were sold: they count at what their product costs today, until their work says it. Never on an order that is over. */
+  fromProduct: z.boolean(),
   workOrders: z.number().int(),
   /** B-W2b-416: below the margin floor it is held to (null: its margin is not known yet); the margin grain. */
   belowFloor: money.margin(z.boolean().nullable()),

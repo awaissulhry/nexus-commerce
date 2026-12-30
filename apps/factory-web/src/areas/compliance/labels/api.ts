@@ -1,3 +1,4 @@
+import { bothWords, readersOwn, readersOwnWords } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import { SOURCE_KINDS } from '@nexus/factory-domain/compliance/labels/render'
 import { LABEL_FIELDS, LABEL_KINDS, LABEL_QR_TARGETS, LABEL_TEMPLATE_STATUSES, LAYOUT_PRESET_KEYS, MANUFACTURE_DATE_FORMATS } from '@nexus/factory-domain/compliance/labels/rules'
@@ -12,7 +13,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
  * styles a label is for. Every write sends the version it was made on (COL-078) and an idempotency key.
  */
 
-const issue = z.object({ path: z.string(), message: z.string() })
+const issue = z.object({ path: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)
 const status = z.enum(LABEL_TEMPLATE_STATUSES)
 
 export const layoutSchema = z.object({
@@ -91,7 +92,7 @@ export const renderedSchema = z.object({
       lines: z.array(z.object({ text: z.string(), language: z.string().nullable() })),
       graphic,
       placeholder: z.boolean(),
-      source: z.object({ kind: z.enum(SOURCE_KINDS), words: z.string(), recordType: z.string().nullable(), recordId: z.string().nullable() }),
+      source: z.object({ kind: z.enum(SOURCE_KINDS), words: z.string(), wordsIt: z.string().optional(), recordType: z.string().nullable(), recordId: z.string().nullable() }).transform(readersOwnWords),
       height: z.number().int(),
     }),
   ),

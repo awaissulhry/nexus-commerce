@@ -569,7 +569,7 @@ describe('owr-s2-ov3 (BLOCKS A18): the delivery address to follow — the shipme
     const words = "The order's delivery address is still to follow: choose one of the customer's addresses."
     const error = await refused('warehouse', 'POST', '/shipping/shipments', { salesOrderId: follow, siteId: A.siteA1 }, 400)
     expect(error.message).toBe(words)
-    expect(error.issues).toMatchObject([{ path: 'body/shipToAddressId', message: words }])
+    expect(error.issues).toMatchObject([{ path: 'body/shipToAddressId', message: words, words: { en: words, it: expect.stringContaining('indirizzo di consegna') } }])
     expect(await admin(`SELECT id FROM "Shipment" WHERE "salesOrderId" = $1`, [follow])).toEqual([])
     const address = newId()
     await admin(
@@ -579,7 +579,21 @@ describe('owr-s2-ov3 (BLOCKS A18): the delivery address to follow — the shipme
     const made = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: follow, siteId: A.siteA1, shipToAddressId: address }, 201)).shipment
     expect(made).toMatchObject({ salesOrderId: follow, shipToAddressId: address })
     expect(made.shipTo).toMatchObject({ city: 'Followtown', line1: 'Via Esempio 41' })
+    // The order did not know where it goes: it does now, and says who told it.
+    const goes = (await ok('warehouse', 'GET', `/sales/orders/${follow}`)).order
+    expect(goes.shipTo).toMatchObject({ city: 'Followtown', line1: 'Via Esempio 41' })
+    expect(await admin(`SELECT after->>'addressId' AS address, before->'shipTo' AS before FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'orders.changeShipTo'`, [follow])).toEqual([{ address, before: null }])
     await ok('warehouse', 'POST', `/shipping/shipments/${made.id}/cancel`, { version: made.version, reason: 'Test: the address given' })
+    // An order that has its address keeps it, whatever one shipment names.
+    const other = newId()
+    await admin(
+      `INSERT INTO "PartyAddress" (id, "tenantId", "partyId", kinds, status, name, line1, "postalCode", city, country) VALUES ($1, $2, $3, '{SHIP_TO}', 'ACTIVE', 'Brand Alpha fair', 'Via Esempio 42', '00000', 'Fairtown', 'IT')`,
+      [other, A.tenant, A.alpha],
+    )
+    const fair = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: follow, siteId: A.siteA1, shipToAddressId: other }, 201)).shipment
+    expect(fair.shipTo).toMatchObject({ city: 'Fairtown' })
+    expect((await ok('warehouse', 'GET', `/sales/orders/${follow}`)).order.shipTo).toMatchObject({ city: 'Followtown' })
+    await ok('warehouse', 'POST', `/shipping/shipments/${fair.id}/cancel`, { version: fair.version, reason: 'Test: one box elsewhere' })
   })
 })
 // ---- end owr-s2-ov3

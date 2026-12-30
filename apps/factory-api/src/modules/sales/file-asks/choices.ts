@@ -66,7 +66,7 @@ export interface AskChoices {
 /** GET /sales/orders/:orderId/file-asks/choices */
 export async function askChoices(caller: CommandCaller, orderId: string): Promise<AskChoices> {
   const { context, actor, order } = await reachOrder(caller, orderId)
-  if (!mayKeepAsks(actor, order, true)) throw new ForbiddenError(NOT_YOURS)
+  if (!mayKeepAsks(actor, order, true)) throw new ForbiddenError(NOT_YOURS.en, NOT_YOURS.it)
   const now = serverClock.now()
   const record = { type: 'SalesOrder', id: order.id, label: order.number, companyId: order.companyId, siteId: null, partyId: order.partyId }
   return caller.withClient(async (db): Promise<AskChoices> => {

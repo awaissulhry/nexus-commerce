@@ -63,7 +63,8 @@ export function ToBuyPage() {
   const [counted, setCounted] = useState<RequestPage['counted']>([])
   const [failed, setFailed] = useState(false)
   const [q, setQ] = useState('')
-  const [ticked, setTicked] = useState<readonly string[]>([])
+  /** Every tick that was set, also of a row that went into an order: taken back, it comes again ticked as it was. */
+  const [ticks, setTicked] = useState<readonly string[]>([])
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({})
   const [notice, setNotice] = useState<ToBuyModel['notice']>(null)
   const [runTime, setRunTime] = useState<string | null | undefined>(undefined)
@@ -89,12 +90,12 @@ export function ToBuyPage() {
       setFailed(false)
       const fresh = usualTicks(all).filter((id) => !seen.current.has(id))
       for (const row of all) seen.current.add(row.id)
-      const there = new Set(all.map((row) => row.id))
-      setTicked((current) => [...current.filter((id) => there.has(id)), ...fresh])
+      setTicked((current) => [...new Set([...current, ...fresh])])
     } catch {
       setFailed(true)
     }
   }, [api, rights.ask])
+  const ticked = useMemo(() => ticks.filter((id) => (rows ?? []).some((row) => row.id === id)), [ticks, rows])
   useEffect(() => void load(), [load])
 
   // What the page does not ask for: said once, quietly; without it the page works all the same.

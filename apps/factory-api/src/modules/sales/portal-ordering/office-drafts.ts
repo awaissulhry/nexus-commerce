@@ -61,7 +61,7 @@ export async function officeStartDraft(app: FastifyInstance, request: FastifyReq
   const context = officeContextOf(request)
   const { companyId, partyId, ...header } = body
   const company = isUuid(companyId) ? await request.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } })) : null
-  if (!company) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (!company) throw new NotFoundError('Company not found.')
   const party = isUuid(partyId) ? await request.withClient((client) => client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true, roles: true } })) : null
   if (!party || (party.companyId !== null && party.companyId !== companyId)) throw new NotFoundError('Customer not found.', 'Il cliente non si trova.')
   // can() first: a customer out of reach is not found (the brand wall), as a wrong id; in reach without orders.manage: 403.

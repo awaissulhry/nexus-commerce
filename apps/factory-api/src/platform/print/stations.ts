@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_MANAGE, PRINT_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -51,9 +51,9 @@ export async function setStationPrinter(caller: CommandCaller, stationId: string
   if (input.printerId !== null) {
     const printer = await readPrinter(caller, input.printerId)
     if (printer.siteId !== station.siteId || printer.kind !== 'LABEL_ZPL') {
-      throw new ValidationError('A station prints its tickets on a label printer of its own site.', [{ path: 'body/printerId', message: "Pick a label printer of the station's site, or null for none." }])
+      throw new ValidationError('A station prints its tickets on a label printer of its own site.', [{ path: 'body/printerId', ...inWords("Pick a label printer of the station's site, or null for none.", 'Scegli una stampante di etichette dello stabilimento della postazione, o nessuna.') }], 'Una postazione stampa i suoi cartellini su una stampante di etichette del suo stabilimento.')
     }
-    if (printer.status === 'ARCHIVED') throw new ValidationError(`Printer ${printer.code} is archived: pick a printer in use.`, [{ path: 'body/printerId', message: 'Pick a printer that is not archived.' }])
+    if (printer.status === 'ARCHIVED') throw new ValidationError(`Printer ${printer.code} is archived: pick a printer in use.`, [{ path: 'body/printerId', ...inWords('Pick a printer that is not archived.', 'Scegli una stampante che non è archiviata.') }], `La stampante ${printer.code} è archiviata: scegli una stampante in uso.`)
   }
   if (station.labelPrinterId === input.printerId) return { station: stationPrinterView(station), changed: false }
   const { result } = await command(

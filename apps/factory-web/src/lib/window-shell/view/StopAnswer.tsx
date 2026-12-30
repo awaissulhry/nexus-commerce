@@ -35,7 +35,7 @@ export function StopAnswer({ done, title, words, tick, aside, children }: StopAn
       </span>
     ) : undefined
   return (
-    <Banner tone={done ? 'success' : 'warning'} title={title ? <span id={words ? undefined : id}>{title}</span> : undefined} action={action} className="fw-stop">
+    <Banner tone={done ? 'success' : 'warning'} title={title ? <span id={words ? undefined : id}>{title}</span> : undefined} action={action} className={done ? 'fw-stop' : 'fw-stop is-open'}>
       {words || children ? (
         <>
           {words ? <div id={id}>{words}</div> : null}

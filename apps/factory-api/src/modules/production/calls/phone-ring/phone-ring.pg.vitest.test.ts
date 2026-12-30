@@ -1423,7 +1423,7 @@ describe('the office, and a server without keys', () => {
     expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ ready: false, publicKey: null, own: true })
     const refused = await call('red', 'POST', '/production/calls/phone/on', { ...newPhone('red'), test: true })
     expect(refused.statusCode).toBe(409)
-    expect(refused.json().error.issues[0]).toEqual({ path: 'push/UNAVAILABLE', message: 'Alarms on sleeping phones are not switched on yet.' })
+    expect(refused.json().error.issues[0]).toMatchObject({ path: 'push/UNAVAILABLE', message: 'Alarms on sleeping phones are not switched on yet.' })
     const sent = await send('caller', SAFETY_CODE)
     await work({ bell: true })
     await ringAgain({ database: h.database, log: silent, runtime: none })

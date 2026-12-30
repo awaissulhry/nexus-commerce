@@ -151,7 +151,8 @@
     "wordsFix": "Cambia le parole…",
     "words": "Aggiungi parole…",
     "wrong": "C’è qualcosa di sbagliato?",
-    "writtenOff": "Abbuonato: nessuno lo chiede"
+    "writtenOff": "Abbuonato: nessuno lo chiede",
+    "ownPaper": "L’Agenzia delle Entrate riceve questo documento come file. Il fornitore non lo vede mai."
   },
   "go": {
     "credit": "Fai e invia",
@@ -179,7 +180,8 @@
     "unsent": "Ha il numero, l’e-mail non è partita · {count}",
     "notSent": "Non ancora all’Agenzia · {count}",
     "vat": "L’IVA di un acconto non è chiara · {count}",
-    "deposit": "Acconto pagato, la fattura aspetta · {count}"
+    "deposit": "Acconto pagato, la fattura aspetta · {count}",
+    "free": "Pagato troppo su un acconto · {count}"
   },
   "held": {
     "answer": "Il tuo ruolo non registra pagamenti. Chiedi ad Amministrazione.",
@@ -242,7 +244,8 @@
       "NO_PAPER": "Non inviata: il PDF non è ancora pronto.",
       "NO_PRICES": "Non inviata: l’accesso di questa persona non mostra i prezzi.",
       "NO_RIGHT": "Il tuo ruolo non invia e-mail.",
-      "REFUSED": "Non inviata: l’e-mail non è stata accettata."
+      "REFUSED": "Non inviata: l’e-mail non è stata accettata.",
+      "OUR_OWN": "È un documento nostro sulla fattura di questo fornitore: va all’Agenzia delle Entrate, mai a loro."
     },
     "withPdf": "con il PDF"
   },
@@ -459,5 +462,25 @@
     "notMade": "nessuno ha ancora fatto la fattura",
     "closed": "il mese è chiuso",
     "order": "Apri i soldi dell’ordine"
+  },
+  "free": {
+    "line": "Pagato, e nessuna fattura ne ha bisogno",
+    "why": "Sull’acconto di questo ordine ci sono {amount}, e nessuna fattura ne ha più bisogno: tutta la merce è fatturata e pagata.",
+    "whyPlain": "Sull’acconto di questo ordine c’è denaro, e nessuna fattura ne ha più bisogno: tutta la merce è fatturata e pagata.",
+    "after": "Libera questo denaro: puoi ridarlo o metterlo su un altro conto dello stesso cliente. Lo trovi in Pagamenti.",
+    "noBack": "Non torna su questo acconto. Al cliente non si chiede di nuovo, e non riceve nessun messaggio.",
+    "ask": "Lo può liberare chi registra i pagamenti.",
+    "go": "Libera questo denaro",
+    "done": "Il denaro di {customer} è libero. Ridallo o mettilo su un altro conto: è in Pagamenti.",
+    "stop": {
+      "NOT_OPEN": "Questo acconto non è più aperto: sopra non c’è denaro.",
+      "DRAFT": "La sua fattura d’acconto è una bozza. Emettila o eliminala prima.",
+      "REFUSED": "Il fisco ha rifiutato una fattura di questa merce. Quando sarà giusta, prenderà questo denaro.",
+      "GOODS_LEFT": "Non tutta la merce di questo ordine è fatturata. La prossima fattura può prendere questo denaro.",
+      "PLACE_FIRST": "Una fattura di questa merce è ancora aperta. Questo denaro va prima lì.",
+      "OWN_INVOICE": "A questo denaro manca ancora la fattura d’acconto. Prima quella.",
+      "NOTHING": "Qui non c’è più denaro libero: qualcuno è stato più veloce, o è già su una fattura.",
+      "ASKED_BEFORE_SHIPPING": "Era chiesto prima della spedizione, e c’è ancora merce qui. Sarà libero quando sarà partita."
+    }
   }
 }

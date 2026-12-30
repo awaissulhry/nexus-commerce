@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandTools } from '../../../core/command'
 import { withdrawPending } from '../../../platform/approvals/engine'
@@ -26,7 +26,7 @@ export const goodsHereOf = (db: Reader, orderId: string) => db.goodsReceipt.find
 export async function refuseAsNewOrder(db: Reader, order: Pick<OrderRow, 'id' | 'number'>): Promise<void> {
   const here = await goodsHereOf(db, order.id)
   if (here.length === 0) return
-  const words = `The goods of order ${order.number} are here already (${here.map((receipt) => receipt.number).join(', ')}): it is not sent to the supplier. Write their price again, or take the order back.`
+  const words = said(`The goods of order ${order.number} are here already (${here.map((receipt) => receipt.number).join(', ')}): it is not sent to the supplier. Write their price again, or take the order back.`, `La merce dell’ordine ${order.number} è già qui (${here.map((receipt) => receipt.number).join(', ')}): l’ordine non si manda più. Scrivi di nuovo il suo prezzo, o riprendi l’ordine.`)
   throw new DomainError('conflict', words, [{ path: 'refusal/GOODS_ARE_HERE', message: words }])
 }
 
@@ -34,7 +34,7 @@ export async function refuseAsNewOrder(db: Reader, order: Pick<OrderRow, 'id' | 
 export async function tieGoods(tools: CommandTools, receipt: { readonly id: string; readonly companyId: string; readonly siteId: string; readonly number: string }, order: { readonly id: string; readonly number: string }, pairs: readonly { readonly receiptLineId: string; readonly orderLineId: string }[]): Promise<void> {
   const { tx } = tools
   const { count } = await tx.goodsReceipt.updateMany({ where: { id: receipt.id, status: 'POSTED', purchaseOrderId: null }, data: { purchaseOrderId: order.id, version: { increment: 1 } } })
-  if (count !== 1) throw new InvalidStateError(`Receipt ${receipt.number} has its order already: read it again.`)
+  if (count !== 1) throw new InvalidStateError(`Receipt ${receipt.number} has its order already: read it again.`, `Il ricevimento ${receipt.number} ha già il suo ordine: rileggilo.`)
   for (const pair of pairs) await tx.goodsReceiptLine.update({ where: { id: pair.receiptLineId }, data: { purchaseOrderLineId: pair.orderLineId, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: ORDER_NAMED, recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, before: { purchaseOrderId: null }, after: { purchaseOrderId: order.id, number: order.number, lines: pairs.length } })
 }

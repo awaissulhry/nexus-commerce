@@ -96,5 +96,5 @@ async function opensToItsEnd(bytes: Buffer): Promise<boolean> {
 /** The no, in words: for the page, and for whoever reads the answer. */
 export function doesNotOpen(contentType: string): ValidationError {
   const words = doesNotOpenWords(contentType)!
-  return new ValidationError(words.en, [{ path: DOES_NOT_OPEN_PATH, message: words.en, words }])
+  return new ValidationError(words.en, [{ path: DOES_NOT_OPEN_PATH, message: words.en, words }], words.it)
 }

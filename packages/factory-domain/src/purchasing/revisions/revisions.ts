@@ -1,3 +1,4 @@
+import { saidAlways, said } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import type { BusinessDate } from '../../core/time'
 import { formatDate, formatDecimal, formatQuantity } from '../../documents/format'
@@ -112,25 +113,25 @@ export function changeProblem(status: PurchaseOrderStatus): string | null {
     case 'CONFIRMED':
       return null
     case 'DRAFT':
-      return 'The order is a draft: change it and send it.'
+      return said('The order is a draft: change it and send it.', 'L’ordine è una bozza: cambialo e mandalo.')
     // W2b-5 (B-W2b-285): its terms are frozen while the yes is awaited.
     case 'PENDING_APPROVAL':
-      return 'The order waits for a yes before it is sent: withdraw the request to change it.'
+      return said('The order waits for a yes before it is sent: withdraw the request to change it.', 'L’ordine aspetta un sì prima di partire: per cambiarlo ritira la richiesta.')
     case 'CHANGES_PROPOSED':
-      return "The supplier proposed changes: accept them, refuse them, or counter-propose (a new version from what you asked)."
+      return said("The supplier proposed changes: accept them, refuse them, or counter-propose (a new version from what you asked).", 'Il fornitore ha proposto delle modifiche: accettale, rifiutale, o fai una controproposta.')
     case 'PARTLY_RECEIVED':
     case 'RECEIVED':
       return GOODS_CAME
     case 'CLOSED':
     case 'CANCELLED':
-      return `The order is ${STATUS_WORDS[status]} already.`
+      return said(`The order is ${STATUS_WORDS[status]} already.`, `L’ordine è già ${status === 'CANCELLED' ? 'annullato' : 'chiuso'}.`)
   }
 }
 
 /** owr-ov-fmig (BLOCKS F12): the code of a change once goods came (the override kit; the owr_ov_f_overrides_guards trigger reads it). */
 export const CHANGE_AFTER_GOODS = 'CHANGE_AFTER_GOODS'
 const GOODS_CAME_IT = 'Su questo ordine è già arrivata merce: non si cambia più. Annulla una riga, oppure chiudila prima della fine.'
-const GOODS_CAME = 'Goods were received against this order: it is not changed any more. Cancel a line, or close it short.'
+const GOODS_CAME = saidAlways('Goods were received against this order: it is not changed any more. Cancel a line, or close it short.', 'Per questo ordine è già arrivata merce: non cambia più. Annulla una riga, o chiudi il resto.')
 
 /**
  * owr-ov-fmig (BLOCKS F12; the Owner 2026-12-04): Change as a check. Once goods came (the order PARTLY_RECEIVED or RECEIVED, or a
@@ -146,8 +147,8 @@ export function changeCheck(status: PurchaseOrderStatus, goodsCame: boolean): Ch
 /** A counter-proposal answers the supplier's proposal: only while it waits for the buyer. */
 export function counterProblem(status: PurchaseOrderStatus): string | null {
   if (status === 'CHANGES_PROPOSED') return null
-  if (status === 'SENT' || status === 'DECLINED' || status === 'CONFIRMED') return 'The order has no proposal waiting for your decision: change it instead.'
-  return 'The order has no proposal waiting for a decision.'
+  if (status === 'SENT' || status === 'DECLINED' || status === 'CONFIRMED') return said('The order has no proposal waiting for your decision: change it instead.', 'L’ordine non ha una proposta che aspetta la tua decisione: cambialo.')
+  return said('The order has no proposal waiting for a decision.', 'L’ordine non ha una proposta che aspetta una decisione.')
 }
 
 /** The supplier's answer to a revision, in a word, from the state it was left in. */

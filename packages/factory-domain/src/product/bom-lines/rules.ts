@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { SUB_ASSEMBLY_UOMS, type MaterialApproval } from '../bom-structure/rules'
 import type { MaterialStatus } from '../materials/rules'
 import { baseFactor, type ItemUnits, type Uom } from '../units/units'
@@ -107,34 +107,34 @@ export function alternateProblems(
   others: readonly OtherAlternate[],
   context: { readonly companyId: string | null; readonly fresh: { readonly material: boolean; readonly colour: boolean } },
 ): Issue[] {
-  if (!material) return [{ path: 'itemId', message: 'No such material.' }]
+  if (!material) return [{ path: 'itemId', ...inWords('No such material.', 'Questo materiale non c’è.') }]
   const issues: Issue[] = []
   const { code } = material
   if (context.fresh.material) {
-    if (material.kind === 'FINISHED') issues.push({ path: 'itemId', message: `${code} is a finished garment, not a material: it is no alternate.` })
-    if (material.id === line.itemId) issues.push({ path: 'itemId', message: `${code} is line ${line.seq}'s own material: an alternate is another one.` })
+    if (material.kind === 'FINISHED') issues.push({ path: 'itemId', ...inWords(`${code} is a finished garment, not a material: it is no alternate.`, `${code} è un capo finito, non un materiale: non può essere un’alternativa.`) })
+    if (material.id === line.itemId) issues.push({ path: 'itemId', ...inWords(`${code} is line ${line.seq}'s own material: an alternate is another one.`, `${code} è già il materiale della riga ${line.seq}: un’alternativa è un altro materiale.`) })
     const twice = others.find((other) => other.itemId === material.id)
-    if (twice) issues.push({ path: 'itemId', message: `${code} is already alternate ${twice.priority} of line ${line.seq}.` })
-    if (material.status === 'ARCHIVED') issues.push({ path: 'itemId', message: `${code} is archived: it is no alternate.` })
-    if (material.approval === 'BLOCKED') issues.push({ path: 'itemId', message: `${code} is blocked (refused for use): it is no alternate.${material.approvalNote ? ` Why: ${material.approvalNote}` : ''}` })
-    if (!fits(material.companyId, context.companyId)) issues.push({ path: 'itemId', message: `${code} belongs to another company than the style's.` })
+    if (twice) issues.push({ path: 'itemId', ...inWords(`${code} is already alternate ${twice.priority} of line ${line.seq}.`, `${code} è già l’alternativa ${twice.priority} della riga ${line.seq}.`) })
+    if (material.status === 'ARCHIVED') issues.push({ path: 'itemId', ...inWords(`${code} is archived: it is no alternate.`, `${code} è archiviato: non può essere un’alternativa.`) })
+    if (material.approval === 'BLOCKED') issues.push({ path: 'itemId', ...inWords(`${code} is blocked (refused for use): it is no alternate.${material.approvalNote ? ` Why: ${material.approvalNote}` : ''}`, `${code} è bloccato (non si usa): non può essere un’alternativa.${material.approvalNote ? ` Perché: ${material.approvalNote}` : ''}`) })
+    if (!fits(material.companyId, context.companyId)) issues.push({ path: 'itemId', ...inWords(`${code} belongs to another company than the style's.`, `${code} è di un’altra società rispetto al modello.`) })
     if (baseFactor(line.uom, material.units) === null) {
       issues.push({
         path: 'itemId',
-        message: `${code} does not convert ${unitShort(line.uom, 'en')} (line ${line.seq}'s unit) to its base unit ${unitShort(material.units.baseUom, 'en')}: an alternate is counted in the line's unit. Give ${code} that conversion, or choose another material.`,
+        ...inWords(`${code} does not convert ${unitShort(line.uom, 'en')} (line ${line.seq}'s unit) to its base unit ${unitShort(material.units.baseUom, 'en')}: an alternate is counted in the line's unit. Give ${code} that conversion, or choose another material.`, `${code} non si converte da ${unitShort(line.uom, 'it')} (l’unità della riga ${line.seq}) a ${unitShort(material.units.baseUom, 'it')}, la sua unità di base: un’alternativa si conta nell’unità della riga. Da’ a ${code} questa conversione, o scegli un altro materiale.`),
       })
     }
   }
   if (draft.itemColourId !== null && (context.fresh.material || context.fresh.colour)) {
     const colour = material.colours.find((entry) => entry.id === draft.itemColourId)
-    if (!colour) issues.push({ path: 'itemColourId', message: `Not a colour of ${code}.` })
-    else if (colour.status === 'ARCHIVED') issues.push({ path: 'itemColourId', message: `Colour ${colour.code} of ${code} is archived.` })
+    if (!colour) issues.push({ path: 'itemColourId', ...inWords(`Not a colour of ${code}.`, `${code} non ha questo colore.`) })
+    else if (colour.status === 'ARCHIVED') issues.push({ path: 'itemColourId', ...inWords(`Colour ${colour.code} of ${code} is archived.`, `Il colore ${colour.code} di ${code} è archiviato.`) })
   }
-  if (draft.qty !== null && !/[1-9]/.test(draft.qty)) issues.push({ path: 'qty', message: "An alternate's quantity is above 0 (or none: the line's quantity)." })
-  if (draft.note !== null && [...draft.note].length > ALTERNATE_NOTE_MAX) issues.push({ path: 'note', message: `A note is at most ${ALTERNATE_NOTE_MAX} characters.` })
+  if (draft.qty !== null && !/[1-9]/.test(draft.qty)) issues.push({ path: 'qty', ...inWords("An alternate's quantity is above 0 (or none: the line's quantity).", 'La quantità di un’alternativa è sopra 0 (oppure vuota: quella della riga).') })
+  if (draft.note !== null && [...draft.note].length > ALTERNATE_NOTE_MAX) issues.push({ path: 'note', ...inWords(`A note is at most ${ALTERNATE_NOTE_MAX} characters.`, `Una nota ha al massimo ${ALTERNATE_NOTE_MAX} caratteri.`) })
   if (!draft.certificateCheck && certificateCheckRequired(line, material)) {
     const which = line.material.isPpeComponent ? `line ${line.seq}'s ${line.material.code} is a PPE component` : `${code} is a PPE component`
-    issues.push({ path: 'certificateCheck', message: `${which}, so the alternate needs a certificate check before it is used (the notified body may have to agree).` })
+    issues.push({ path: 'certificateCheck', ...inWords(`${which}, so the alternate needs a certificate check before it is used (the notified body may have to agree).`, 'È un componente di un DPI: prima di usare l’alternativa serve il controllo del certificato (forse deve dire di sì l’organismo notificato).') })
   }
   return issues
 }
@@ -148,12 +148,12 @@ export function orderProblems(current: readonly Pick<OtherAlternate, 'id'>[], as
   const issues: Issue[] = []
   const seen = new Set<string>()
   asked.forEach((id, index) => {
-    if (!known.has(id)) issues.push({ path: `alternateIds/${index}`, message: 'Not an alternate of this line.' })
-    else if (seen.has(id)) issues.push({ path: `alternateIds/${index}`, message: 'Each alternate once.' })
+    if (!known.has(id)) issues.push({ path: `alternateIds/${index}`, ...inWords('Not an alternate of this line.', 'Questa non è un’alternativa di questa riga.') })
+    else if (seen.has(id)) issues.push({ path: `alternateIds/${index}`, ...inWords('Each alternate once.', 'Ogni alternativa una volta sola.') })
     seen.add(id)
   })
   const missing = current.filter((alternate) => !seen.has(alternate.id)).length
-  if (missing > 0) issues.push({ path: 'alternateIds', message: `Name every alternate of the line in its new order (${missing} left out).` })
+  if (missing > 0) issues.push({ path: 'alternateIds', ...inWords(`Name every alternate of the line in its new order (${missing} left out).`, `Metti nel nuovo ordine tutte le alternative della riga (ne mancano ${missing}).`) })
   return issues
 }
 
@@ -182,7 +182,7 @@ export interface AlternateUseFacts {
  * short; WITH_APPROVAL only with a person's decision; a certificate check first when the alternate needs one. The use itself
  * is logged on the work order by the caller (W2b-5's substitution; no column here).
  */
-export function alternateUse(facts: AlternateUseFacts): { readonly may: boolean; readonly held: AlternateHeld[]; readonly message: string } {
+export function alternateUse(facts: AlternateUseFacts): { readonly may: boolean; readonly held: AlternateHeld[]; readonly message: string; readonly words?: BothWords | undefined } {
   const held: AlternateHeld[] = []
   const words: string[] = []
   if (facts.allowedWhen === 'WHEN_SHORT' && !facts.ownShort) {
@@ -198,7 +198,7 @@ export function alternateUse(facts: AlternateUseFacts): { readonly may: boolean;
     words.push('the certificate check comes first (the notified body may have to agree)')
   }
   const name = `Alternate ${facts.priority} (${facts.code})`
-  return held.length === 0 ? { may: true, held, message: `${name} may be used.` } : { may: false, held, message: `${name} is not used now: ${words.join('; ')}.` }
+  return held.length === 0 ? { may: true, held, message: said(`${name} may be used.`, `${name.replace('Alternate', 'L’alternativa')} si può usare.`) } : { may: false, held, message: `${name} is not used now: ${words.join('; ')}.` }
 }
 
 // ---- customer-supplied material ----------------------------------------------------------------------------------------
@@ -222,17 +222,17 @@ export interface SupplyLine {
 /** Why `party` cannot send the material of `line` (path `customerSuppliedByPartyId`); `fresh`: the party is newly named. */
 export function customerProblems(line: SupplyLine, party: SupplyParty | undefined, context: { readonly companyId: string | null; readonly fresh: boolean }): Issue[] {
   const at = 'customerSuppliedByPartyId'
-  if (!party) return [{ path: at, message: 'No such party.' }]
+  if (!party) return [{ path: at, ...inWords('No such party.', 'Questo cliente o fornitore non c’è.') }]
   const issues: Issue[] = []
   if (context.fresh) {
     if (!party.roles.some((role) => (CUSTOMER_ROLES as readonly string[]).includes(role))) {
-      issues.push({ path: at, message: `${party.code} is neither a customer nor a brand: the material is sent by a party with the CUSTOMER or BRAND role.` })
+      issues.push({ path: at, ...inWords(`${party.code} is neither a customer nor a brand: the material is sent by a party with the CUSTOMER or BRAND role.`, `${party.code} non è né un cliente né un marchio: il materiale lo manda chi ha uno di questi ruoli.`) })
     }
-    if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') issues.push({ path: at, message: `${party.code} is ${party.status.toLowerCase()}.` })
-    if (!fits(party.companyId, context.companyId)) issues.push({ path: at, message: `${party.code} belongs to another company than the style's.` })
+    if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') issues.push({ path: at, ...inWords(`${party.code} is ${party.status.toLowerCase()}.`, `${party.code} è ${party.status === 'BLOCKED' ? 'bloccato' : party.status === 'ARCHIVED' ? 'archiviato' : 'non attivo'}.`) })
+    if (!fits(party.companyId, context.companyId)) issues.push({ path: at, ...inWords(`${party.code} belongs to another company than the style's.`, `${party.code} è di un’altra società rispetto al modello.`) })
   }
-  if (line.supplier) issues.push({ path: at, message: `Line ${line.seq} is bought from ${line.supplier.code}: clear its supplier first (a material the customer sends is not bought).` })
-  if (line.subAssembly) issues.push({ path: at, message: `Line ${line.seq} is a sub-assembly we make: the customer does not send it. Clear the sub-assembly first.` })
+  if (line.supplier) issues.push({ path: at, ...inWords(`Line ${line.seq} is bought from ${line.supplier.code}: clear its supplier first (a material the customer sends is not bought).`, `La riga ${line.seq} si compra da ${line.supplier.code}: prima togli il fornitore (un materiale che manda il cliente non si compra).`) })
+  if (line.subAssembly) issues.push({ path: at, ...inWords(`Line ${line.seq} is a sub-assembly we make: the customer does not send it. Clear the sub-assembly first.`, `La riga ${line.seq} è un sottoassieme che facciamo noi: il cliente non lo manda. Prima togli il sottoassieme.`) })
   return issues
 }
 
@@ -241,13 +241,13 @@ export function customerProblems(line: SupplyLine, party: SupplyParty | undefine
 /** Why a BOM cannot make `quantity` units of `uom` (paths relative to the body). */
 export function outputProblems(quantity: number, uom: Uom): Issue[] {
   const issues: Issue[] = []
-  if (!(OUTPUT_UOMS as readonly Uom[]).includes(uom)) issues.push({ path: 'outputUom', message: 'A BOM makes pieces, pairs or sets.' })
+  if (!(OUTPUT_UOMS as readonly Uom[]).includes(uom)) issues.push({ path: 'outputUom', ...inWords('A BOM makes pieces, pairs or sets.', 'Una distinta fa pezzi, paia o set.') })
   if (!Number.isInteger(quantity) || quantity < OUTPUT_LIMITS.min || quantity > OUTPUT_LIMITS.max) {
-    issues.push({ path: 'outputQuantity', message: `A BOM makes ${OUTPUT_LIMITS.min} to ${OUTPUT_LIMITS.max} units.` })
+    issues.push({ path: 'outputQuantity', ...inWords(`A BOM makes ${OUTPUT_LIMITS.min} to ${OUTPUT_LIMITS.max} units.`, `Una distinta fa da ${OUTPUT_LIMITS.min} a ${OUTPUT_LIMITS.max} unità.`) })
   } else if (quantity !== OUTPUT_QUANTITY_COUNTED) {
     issues.push({
       path: 'outputQuantity',
-      message: `A BOM for more than one unit (here ${withUnit(quantity, uom, 'en')}) is not counted by work orders, costing and planning yet: write its lines for 1 ${unitShort(uom, 'en', '1')}.`,
+      ...inWords(`A BOM for more than one unit (here ${withUnit(quantity, uom, 'en')}) is not counted by work orders, costing and planning yet: write its lines for 1 ${unitShort(uom, 'en', '1')}.`, `Una distinta per più di un’unità (qui ${withUnit(quantity, uom, 'it')}) non si conta ancora negli ordini di lavoro, nei costi e nella pianificazione: scrivi le righe per 1 ${unitShort(uom, 'it', '1')}.`),
     })
   }
   return issues

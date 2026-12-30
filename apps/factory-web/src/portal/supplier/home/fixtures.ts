@@ -72,7 +72,9 @@ export const designScreen = defineDesignScreen<SupplierCaseBuilder>({
       note: 'Every open line with its quantity and date (no prices), your order number (optional), who confirms; Enter confirms, Esc cancels.',
     },
     { id: 'confirm-reading', label: 'Pop-up: the order still being read', model: homeCase((locale) => ({ home: { dialog: confirmDialog({ orders: [{ id: PO_ID, documentNumber: '…', lines: null, lineCount: 0 }], loading: true, heldReason: words(locale)('held.reading') }) } })) },
-    { id: 'confirm-refused', label: 'Pop-up: the order changed meanwhile', model: homeCase(() => ({ home: { dialog: confirmDialog({ problem: 'changed' }) } })) },
+    { id: 'confirm-refused', label: 'Pop-up: the order changed meanwhile and could not be read again', model: homeCase(() => ({ home: { dialog: confirmDialog({ problem: 'changed' }) } })) },
+    { id: 'confirm-again', label: 'Pop-up: the order changed meanwhile, its lines as they are now', model: homeCase(() => ({ home: { dialog: confirmDialog({ again: true }) } })) },
+    { id: 'confirm-over', label: 'Pop-up: we cancelled the order meanwhile', model: homeCase(() => ({ home: { dialog: confirmDialog({ over: 'over.cancelled' }) } })) },
     {
       id: 'confirmed',
       label: 'Just confirmed from To do',

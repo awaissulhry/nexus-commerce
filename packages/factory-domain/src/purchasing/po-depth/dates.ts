@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isBusinessDate } from '../../core/time'
 import { STATUS_WORDS, type PurchaseOrderStatus } from '../orders'
 
@@ -29,15 +29,15 @@ const ANSWERED: readonly PurchaseOrderStatus[] = ['SENT', 'CHANGES_PROPOSED', 'C
 /** Why a confirmed day of this order cannot be moved now, or null. */
 export function moveDateProblem(status: PurchaseOrderStatus): string | null {
   if (OPEN.includes(status)) return null
-  if (status === 'DRAFT' || status === 'PENDING_APPROVAL') return `The order is ${STATUS_WORDS[status]}: the supplier has confirmed nothing yet. Change the days asked instead.`
-  return `The order is ${STATUS_WORDS[status]}: its confirmed days move no more.`
+  if (status === 'DRAFT' || status === 'PENDING_APPROVAL') return said(`The order is ${STATUS_WORDS[status]}: the supplier has confirmed nothing yet. Change the days asked instead.`, 'Il fornitore non ha ancora confermato niente: cambia i giorni chiesti.')
+  return said(`The order is ${STATUS_WORDS[status]}: its confirmed days move no more.`, 'L’ordine è chiuso: i giorni confermati non cambiano più.')
 }
 
 /** Why the supplier's first day for a delivery cannot be recorded now, or null. */
 export function firstDateProblem(status: PurchaseOrderStatus): string | null {
   if (ANSWERED.includes(status)) return null
-  if (status === 'DRAFT' || status === 'PENDING_APPROVAL') return `The order is ${STATUS_WORDS[status]}: the supplier answers it once it is sent.`
-  return `The order is ${STATUS_WORDS[status]}: a delivery's first confirmed day is recorded while the supplier answers it (sent, changes proposed or confirmed).`
+  if (status === 'DRAFT' || status === 'PENDING_APPROVAL') return said(`The order is ${STATUS_WORDS[status]}: the supplier answers it once it is sent.`, 'L’ordine non è ancora partito: il fornitore risponde dopo.')
+  return said(`The order is ${STATUS_WORDS[status]}: a delivery's first confirmed day is recorded while the supplier answers it (sent, changes proposed or confirmed).`, 'Il primo giorno confermato si scrive solo mentre il fornitore risponde all’ordine.')
 }
 
 export interface DateChangeInput {
@@ -53,15 +53,15 @@ const blank = (value: string | null | undefined): string | null => (value === un
 /** What is wrong with a move of a confirmed day from `fromDate`, said `changedAt` (not after `now`); none: it can go. */
 export function dateChangeProblems(fromDate: string, input: DateChangeInput, now: Date): Issue[] {
   const problems: Issue[] = []
-  if (!isBusinessDate(input.toDate)) problems.push({ path: 'body/date', message: 'A day (YYYY-MM-DD).' })
-  else if (input.toDate === fromDate) problems.push({ path: 'body/date', message: `The confirmed day is already ${fromDate}.` })
+  if (!isBusinessDate(input.toDate)) problems.push({ path: 'body/date', ...inWords('A day (YYYY-MM-DD).', 'Qui va un giorno.') })
+  else if (input.toDate === fromDate) problems.push({ path: 'body/date', ...inWords(`The confirmed day is already ${fromDate}.`, `Il giorno confermato è già il ${String(fromDate).split('-').reverse().join('/')}.`) })
   const reason = blank(input.reason)
-  if (reason === null) problems.push({ path: 'body/reason', message: 'Say why the day moves (the supplier’s reason or yours).' })
-  else if (reason.length > MAX_DATE_REASON || reason.includes('\u0000')) problems.push({ path: 'body/reason', message: `At most ${MAX_DATE_REASON} characters.` })
+  if (reason === null) problems.push({ path: 'body/reason', ...inWords('Say why the day moves (the supplier’s reason or yours).', 'Scrivi perché il giorno cambia (il motivo del fornitore o il tuo).') })
+  else if (reason.length > MAX_DATE_REASON || reason.includes('\u0000')) problems.push({ path: 'body/reason', ...inWords(`At most ${MAX_DATE_REASON} characters.`, `Al massimo ${MAX_DATE_REASON} caratteri.`) })
   const contact = blank(input.supplierContactName)
-  if (contact !== null && input.source !== 'SUPPLIER') problems.push({ path: 'body/supplierContactName', message: 'Only the supplier’s word names its person.' })
-  else if (contact !== null && (contact.length > MAX_CONTACT_NAME || /[\r\n]/.test(contact))) problems.push({ path: 'body/supplierContactName', message: `One line, at most ${MAX_CONTACT_NAME} characters.` })
-  if (Number.isNaN(input.changedAt.getTime()) || input.changedAt.getTime() > now.getTime()) problems.push({ path: 'body/changedAt', message: 'When it was said or agreed: now or earlier.' })
+  if (contact !== null && input.source !== 'SUPPLIER') problems.push({ path: 'body/supplierContactName', ...inWords('Only the supplier’s word names its person.', 'Il nome della persona si scrive solo se l’ha detto il fornitore.') })
+  else if (contact !== null && (contact.length > MAX_CONTACT_NAME || /[\r\n]/.test(contact))) problems.push({ path: 'body/supplierContactName', ...inWords(`One line, at most ${MAX_CONTACT_NAME} characters.`, `Una riga, al massimo ${MAX_CONTACT_NAME} caratteri.`) })
+  if (Number.isNaN(input.changedAt.getTime()) || input.changedAt.getTime() > now.getTime()) problems.push({ path: 'body/changedAt', ...inWords('When it was said or agreed: now or earlier.', 'Quando è stato detto o deciso: adesso o prima.') })
   return problems
 }
 

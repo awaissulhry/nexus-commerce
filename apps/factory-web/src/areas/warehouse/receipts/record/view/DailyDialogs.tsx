@@ -40,6 +40,7 @@ import {
 import type { DailyDialog, ReceiptDailyActions, ReceiptDailyModel } from '../../daily-state'
 import { lineWords, reasonWords } from './DailyTabs'
 import { pageTimeZone } from '../../../../../lib/i18n/clock'
+import { Doubt } from '../../../../../lib/doubt/Doubt'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
@@ -216,6 +217,7 @@ function DiscrepancyDialog({ receipt, daily, actions, draft }: Props & { draft: 
               ))}
             </Select>
           </span>
+          <Doubt text={draft.quantity} />
         </Field>
       </div>
       <Field label={t('new.note')} hint={t('new.noteHint', { max: DISCREPANCY_LIMITS.note })}>

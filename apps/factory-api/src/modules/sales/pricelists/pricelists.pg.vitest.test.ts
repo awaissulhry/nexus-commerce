@@ -46,7 +46,8 @@ const BLK = seedId('product:colourway:JKT-01:BLK')
 const RED = seedId('product:colourway:JKT-01:RED')
 const TODAY = businessDate(new Date())
 const YESTERDAY = addDays(TODAY, -1)
-const YEAR = TODAY.slice(0, 4)
+// The year its first versions start in: they are in force already today, on 1 January too.
+const YEAR = addDays(TODAY, -2).slice(0, 4)
 
 const grainsOf = (grains: readonly string[]): Permission[] => grains.map((grain) => `money.${grain}` as Permission)
 interface Person {
@@ -287,7 +288,7 @@ describe("the customer's commercial terms (SAL-012)", () => {
   it('refuses what a buyer may not give or see, a list in another currency, a supplier, archived terms', async () => {
     const current = (await ok('sales', 'GET', `/parties/${P1}/commercial-terms`)).terms
     const notHis = await refused('buyer', 'PATCH', `/parties/${P1}/commercial-terms`, { version: current.version, priceListId: lists.BASE.id }, 400)
-    expect(notHis.issues).toEqual([{ path: 'body/priceListId', message: 'Not a price list you may see.' }])
+    expect(notHis.issues).toMatchObject([{ path: 'body/priceListId', message: 'Not a price list you may see.' }])
     // The minimum order is a price: a buyer can neither send nor see it.
     await refused('buyer', 'PATCH', `/parties/${P1}/commercial-terms`, { version: current.version, minimumOrderAmount: 1 }, 403)
     expect(keysOf((await ok('buyer', 'GET', `/parties/${P1}/commercial-terms`)).terms)).not.toContain('minimumOrderAmount')
@@ -346,7 +347,7 @@ describe("the customer's commercial terms (SAL-012)", () => {
     }
     // To give a list to their customer, and in a sheet of prices: it is not there.
     const { version } = (await ok('keeperP4', 'GET', `/parties/${P4}/commercial-terms`)).terms
-    for (const priceListId of [lists.P1.id, newId()]) expect((await refused('keeperP4', 'PATCH', `/parties/${P4}/commercial-terms`, { version, priceListId }, 400)).issues).toEqual([{ path: 'body/priceListId', message: 'Not a price list you may see.' }])
+    for (const priceListId of [lists.P1.id, newId()]) expect((await refused('keeperP4', 'PATCH', `/parties/${P4}/commercial-terms`, { version, priceListId }, 400)).issues).toMatchObject([{ path: 'body/priceListId', message: 'Not a price list you may see.' }])
     const row = (list: string) => ({ key: { list, style: '*', colourway: '*', validFrom: '-' }, values: {} }) as unknown as CheckRow
     const told = (session: string) => database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) => priceListImportAdapter.check!(client as never, [row('PL-P1'), row('PL-NONE')], { companyId: companyA }, actorOf(SESSIONS[session] as never)))
     expect((await told('keeperP4')).map((issues) => issues[0]!.message)).toEqual(['No price list PL-P1.', 'No price list PL-NONE.'])
@@ -465,7 +466,7 @@ describe("the customer's commercial terms (SAL-012)", () => {
     // Nor is another person's list, while nobody has it, theirs to give: by the list, and by their customer's terms.
     expect((await refused('keeperP4', 'POST', `/sales/price-lists/${other.id}/customers`, { partyIds: [P4] }, 403)).message).toBe(NOT_THEIRS)
     const { version: terms } = (await ok('keeperP4', 'GET', `/parties/${P4}/commercial-terms`)).terms
-    expect((await refused('keeperP4', 'PATCH', `/parties/${P4}/commercial-terms`, { version: terms, priceListId: other.id }, 400)).issues).toEqual([{ path: 'body/priceListId', message: NOT_THEIRS }])
+    expect((await refused('keeperP4', 'PATCH', `/parties/${P4}/commercial-terms`, { version: terms, priceListId: other.id }, 400)).issues).toMatchObject([{ path: 'body/priceListId', message: NOT_THEIRS }])
     try {
       await give(P4, own.id)
       await note('keeperP4', own.id)

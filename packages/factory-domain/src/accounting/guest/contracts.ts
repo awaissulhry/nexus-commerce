@@ -175,7 +175,12 @@ export type AccountantsAnswer = z.infer<typeof accountantsAnswer>
 
 export const inviteAccountantBody = input({
   companyId: id(),
-  partyId: id(),
+  /** The firm, when it is here as an adviser. */
+  partyId: id().optional(),
+  /** Else its name: made with the access, as an adviser; one of this name that is here already (a supplier, say) becomes an adviser too. One of the two. */
+  firmName: z.string().trim().min(2).max(160).optional(),
+  /** The person was told that this name is a customer here, and says yes: it becomes the adviser too. */
+  customerToo: z.boolean().optional(),
   email: z.string().trim().min(3).max(254),
   displayName: z.string().trim().min(1).max(120),
   locale: z.enum(['it', 'en']).default('it'),

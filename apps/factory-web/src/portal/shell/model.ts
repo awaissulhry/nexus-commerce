@@ -336,3 +336,16 @@ export function accessAdminsOf(access: Pick<MyAccess, 'admins' | 'kind'> | null,
   const kind = access?.kind
   return { admins, adminOn: all.some((admin) => admin.id === me) && isPortalKind(kind) ? (ADMIN_PAGE[kind] ?? null) : null }
 }
+
+/** Who opens a page the reader has not got: their admins by name, or us. An admin has every page of their company, so nobody there can open one more. */
+export interface ClosedHere {
+  homeHref: string
+  admins: string[]
+  us: boolean
+}
+
+export function closedHere(frame: { readonly prefix: string; readonly access: Pick<MyAccess, 'admins'> | null; readonly me: { readonly user: { readonly id: string } } }): ClosedHere {
+  const all = frame.access?.admins ?? []
+  const us = all.some((admin) => admin.id === frame.me.user.id)
+  return { homeHref: frame.prefix, admins: us ? [] : all.map((admin) => admin.displayName), us }
+}

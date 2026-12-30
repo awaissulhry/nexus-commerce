@@ -7,6 +7,8 @@ export type ReceiptStop = (typeof RECEIPT_STOPS)[number]
 
 /** The path of the refusal when more of a line was posted since the receipt was recorded: its yes was for less (receipts/record.ts). */
 export const MORE_CAME = 'moreCame'
+/** And when the stock was counted since it was recorded: the count may have taken these very goods in. */
+export const COUNTED_SINCE = 'countedSince'
 
 /**
  * `name`, `code`, `paths`: the refusal's (core/errors): its class, its code, the places its issues name. `mayReceive`: who recorded it may still
@@ -16,6 +18,7 @@ export function receiptStopOf(refusal: { readonly name: string; readonly code: s
   const any = (pattern: RegExp): boolean => refusal.paths.some((path) => pattern.test(path))
   if (refusal.name === 'PeriodLockedError' || refusal.name === 'SoftLockedError' || any(/^period\/|(^|\/)moves\/\d+\/occurredAt$|^body\/receivedAt$/)) return 'MONTH'
   if (any(/(^|\/)moreCame$/)) return 'MORE_CAME'
+  if (any(/(^|\/)countedSince$/)) return 'COUNT'
   if (refusal.code === 'forbidden') return refusal.mayReceive === true ? 'OTHER' : 'RIGHT'
   if (any(/locationId$/i) || any(/(^|\/)LOCATION_/)) return refusal.counted === true ? 'COUNT' : 'PLACE'
   if (refusal.code === 'invalid_state' || any(/purchaseOrder|^override\/RECEIVE_ORDER/)) return 'ORDER'

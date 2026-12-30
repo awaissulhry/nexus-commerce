@@ -62,15 +62,15 @@ describe('recut tickets (MES-044): replacement panels that join the original bun
     expect(recutMakeRefusal(make({ lot: lot('b', { dyeBatch: 'D7' }) }))).toBeNull()
     expect(recutMakeRefusal(make({ lot: lot('c', { dyeBatch: 'D8' }) }))?.code).toBe('LOT_NOT_SAME_SHADE')
     expect(recutMakeRefusal(make({ lot: lot('d', { itemId: 'leather' }) }))?.code).toBe('LOT_OTHER_MATERIAL')
-    expect(recutMakeRefusal(make({ lot: null, endBits: false }))).toEqual({ code: 'NO_SOURCE', message: 'Say where the panels are cut from: the same shade lot, or end bits.' })
-    expect(recutMakeRefusal(make({ part: 'Collar' }))).toEqual({ code: 'NOT_A_PART', message: 'Collar is not a part of BLK 52 (Body, Sleeve).' })
+    expect(recutMakeRefusal(make({ lot: null, endBits: false }))).toMatchObject({ code: 'NO_SOURCE', message: 'Say where the panels are cut from: the same shade lot, or end bits.' })
+    expect(recutMakeRefusal(make({ part: 'Collar' }))).toMatchObject({ code: 'NOT_A_PART', message: 'Collar is not a part of BLK 52 (Body, Sleeve).' })
     // A cell whose parts are not known takes the part in words.
     expect(recutMakeRefusal(make({ part: 'Collar', cell: { id: 'cell-52', label: 'BLK 52', parts: [] } }))).toBeNull()
-    expect(recutMakeRefusal(make({ quantity: 7 }))).toEqual({ code: 'MORE_THAN_BUNDLE', message: 'Bundle BN-1 carries 6 garments: recut 1 to 6 sets; 7 asked.' })
+    expect(recutMakeRefusal(make({ quantity: 7 }))).toMatchObject({ code: 'MORE_THAN_BUNDLE', message: 'Bundle BN-1 carries 6 garments: recut 1 to 6 sets; 7 asked.' })
     expect(recutMakeRefusal(make({ bundle: { code: 'BN-1', status: 'VOID', workOrderSizeId: 'cell-52', live: 6 } }))?.code).toBe('BUNDLE_NOT_ACTIVE')
     expect(recutMakeRefusal(make({ bundle: { code: 'BN-1', status: 'ACTIVE', workOrderSizeId: 'cell-50', live: 6 } }))?.code).toBe('NOT_OF_CELL')
     expect(recutMakeRefusal(make({ bundle: null }))?.code).toBe('BUNDLE_NEEDED')
-    expect(recutMakeRefusal(make({ workOrder: { number: 'WO-0007', status: 'ON_HOLD', holdReason: 'Shade claim' } }))).toEqual({
+    expect(recutMakeRefusal(make({ workOrder: { number: 'WO-0007', status: 'ON_HOLD', holdReason: 'Shade claim' } }))).toMatchObject({
       code: 'WORK_ORDER_ON_HOLD',
       message: 'Work order WO-0007 is on hold (Shade claim): no panel is recut for it until the hold is lifted.',
     })
@@ -92,7 +92,7 @@ describe('recut tickets (MES-044): replacement panels that join the original bun
 
   it('warns when the bundle’s shade lot is not known (a lot of the material is then taken, to check by eye)', () => {
     expect(sameShade(lot('z'), [])).toBe(true)
-    expect(recutWarnings({ lot: lot('z'), shadeLots: [] })).toEqual([{ code: 'SHADE_UNKNOWN', message: "The bundle's shade lot is not known: check by eye that lot L-z matches its shade." }])
+    expect(recutWarnings({ lot: lot('z'), shadeLots: [] })).toMatchObject([{ code: 'SHADE_UNKNOWN', message: "The bundle's shade lot is not known: check by eye that lot L-z matches its shade." }])
     expect(recutWarnings({ lot: lot('a'), shadeLots: [lot('a')] })).toEqual([])
     expect(recutWarnings({ lot: null, shadeLots: [] })).toEqual([])
   })
@@ -161,13 +161,13 @@ describe('secondary processes after cutting (MES-047): a route step before sewin
     expect(addRefusal(add({ place: 'OUTSIDE' }))?.code).toBe('WORK_CENTRE_OUTSIDE')
     expect(addRefusal(add({ workCentre: { code: 'OLD', ok: false } }))?.code).toBe('NOT_A_WORK_CENTRE')
     expect(addRefusal(add({ bundle: { code: 'BN-1', status: 'VOID', live: 6 } }))?.code).toBe('BUNDLE_NOT_ACTIVE')
-    expect(addRefusal(add({ workOrder: { number: 'WO-0007', status: 'ON_HOLD', holdReason: null } }))).toEqual({ code: 'WORK_ORDER_ON_HOLD', message: 'Work order WO-0007 is on hold: its bundles take no process until the hold is lifted.' })
+    expect(addRefusal(add({ workOrder: { number: 'WO-0007', status: 'ON_HOLD', holdReason: null } }))).toMatchObject({ code: 'WORK_ORDER_ON_HOLD', message: 'Work order WO-0007 is on hold: its bundles take no process until the hold is lifted.' })
   })
 
   it('moves WAITING → IN_PROGRESS → DONE; an outside process is sent from the office under an issued order of its work order', () => {
     const move = (extra: Partial<MoveFacts> = {}): MoveFacts => ({ workOrder: released, process: { kind: 'FUSING', place: 'IN_HOUSE', status: 'WAITING', bundleCode: 'BN-1' }, floor: true, workCentre: null, subcontract: null, ...extra })
     expect(moveRefusal('start', move())).toBeNull()
-    expect(moveRefusal('done', move())).toEqual({ code: 'WRONG_STATE', message: 'The fusing of bundle BN-1 waits: start it first.' })
+    expect(moveRefusal('done', move())).toMatchObject({ code: 'WRONG_STATE', message: 'The fusing of bundle BN-1 waits: start it first.' })
     expect(moveRefusal('done', move({ process: { kind: 'FUSING', place: 'IN_HOUSE', status: 'IN_PROGRESS', bundleCode: 'BN-1' } }))).toBeNull()
     expect(moveRefusal('cancel', move({ process: { kind: 'FUSING', place: 'IN_HOUSE', status: 'DONE', bundleCode: 'BN-1' } }))?.code).toBe('WRONG_STATE')
     expect(moveRefusal('cancel', move({ workOrder: { number: 'WO-0007', status: 'ON_HOLD', holdReason: null } }))).toBeNull()
@@ -205,7 +205,7 @@ describe('cut issue to sewing (MES-048): bundles onto a trolley, to a line, conf
   it('loads a live bundle past its processes onto one open trolley; the line is the one named or the planned one', () => {
     const facts = { trolleyCode: 'T-3', workOrder: released, bundle: { code: 'BN-1', status: 'ACTIVE' }, pending: [], onTrolley: null }
     expect(bundleLoadRefusal(facts)).toBeNull()
-    expect(bundleLoadRefusal({ ...facts, pending: [{ kind: 'FUSING' as const }] })).toEqual({ code: 'PROCESS_PENDING', message: 'Bundle BN-1 waits for fusing: it goes to sewing after it.' })
+    expect(bundleLoadRefusal({ ...facts, pending: [{ kind: 'FUSING' as const }] })).toMatchObject({ code: 'PROCESS_PENDING', message: 'Bundle BN-1 waits for fusing: it goes to sewing after it.' })
     expect(bundleLoadRefusal({ ...facts, onTrolley: 'T-3' })?.code).toBe('ON_THIS_TROLLEY')
     expect(bundleLoadRefusal({ ...facts, onTrolley: 'T-9' })?.message).toBe('Bundle BN-1 is on trolley T-9: take it off there first.')
     expect(bundleLoadRefusal({ ...facts, bundle: { code: 'BN-1', status: 'VOID' } })?.code).toBe('BUNDLE_NOT_ACTIVE')
@@ -219,7 +219,7 @@ describe('cut issue to sewing (MES-048): bundles onto a trolley, to a line, conf
     expect(lineRefusal(null)?.code).toBe('LINE_NEEDED')
     expect(lineRefusal({ code: 'L9', status: 'INACTIVE', sameSite: true })?.code).toBe('LINE_NOT_ACTIVE')
     expect(lineRefusal({ code: 'L1', status: 'ACTIVE', sameSite: true })).toBeNull()
-    expect(lineWarnings({ id: 'l2', code: 'L2' }, { code: 'BN-1' }, { id: 'l1', code: 'L1' })).toEqual([{ code: 'PLANNED_ON_OTHER_LINE', message: "Bundle BN-1's work order is planned on line L1, not L2." }])
+    expect(lineWarnings({ id: 'l2', code: 'L2' }, { code: 'BN-1' }, { id: 'l1', code: 'L1' })).toMatchObject([{ code: 'PLANNED_ON_OTHER_LINE', message: "Bundle BN-1's work order is planned on line L1, not L2." }])
     expect(lineWarnings({ id: 'l1', code: 'L1' }, { code: 'BN-1' }, null)).toEqual([])
   })
 
@@ -232,7 +232,7 @@ describe('cut issue to sewing (MES-048): bundles onto a trolley, to a line, conf
     const line2 = { id: 'l2', code: 'L2' }
     expect(receiveRefusal({ ...loading, status: 'SENT' }, 'T-3', line2, line2)).toBeNull()
     expect(receiveRefusal({ ...loading, status: 'SENT' }, 'T-3', line2, null)).toBeNull()
-    expect(receiveRefusal({ ...loading, status: 'SENT' }, 'T-3', line2, { id: 'l1', code: 'L1' })).toEqual({ code: 'OTHER_LINE', message: 'Trolley T-3 goes to line L2; this tablet is at line L1.' })
+    expect(receiveRefusal({ ...loading, status: 'SENT' }, 'T-3', line2, { id: 'l1', code: 'L1' })).toMatchObject({ code: 'OTHER_LINE', message: 'Trolley T-3 goes to line L2; this tablet is at line L1.' })
     expect(receiveRefusal(loading, 'T-3', line2, null)?.code).toBe('TROLLEY_NOT_SENT')
     // owr-s5-ov-c3b (C63): a team leader at another line is asked a reason instead ("Receive here": the trolley moves to their line).
     expect(receiveRefusal({ ...loading, status: 'SENT' }, 'T-3', line2, { id: 'l1', code: 'L1' }, { lead: true })).toBeNull()

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -120,7 +120,7 @@ export const mayApprove = (context: OfficeContext, companyId: string): boolean =
 export const viewWhere = (context: OfficeContext) => scopeWhere(actorOf(context), QUALITY_PLANS_VIEW, PLAN_SCOPE)
 
 export function assertManage(context: OfficeContext, companyId: string): void {
-  if (!mayManage(context, companyId)) throw new ForbiddenError("You keep inspection plans only for the companies your role reaches.")
+  if (!mayManage(context, companyId)) throw new ForbiddenError("You keep inspection plans only for the companies your role reaches.", 'Puoi tenere piani di controllo solo per le società del tuo ruolo.')
 }
 
 /** A refusal in words with its code (`refusal/<CODE>`), answered 409. */
@@ -378,7 +378,7 @@ export function versionView(row: VersionDbRow, facts: VersionFacts): VersionView
     checks: checks.map(checkView),
     usedBy: facts.usage.get(row.id) ?? NO_USE,
     submitted: row.status === 'DRAFT' && facts.submitted ? { by: personOf(facts.names, facts.submitted.by), at: toUtcIso(facts.submitted.at), note: facts.submitted.note } : null,
-    problems: row.status === 'DRAFT' ? contentProblems(content).map((problem) => ({ path: problem.path, message: problem.message })) : null,
+    problems: row.status === 'DRAFT' ? contentProblems(content).map((problem) => ({ path: problem.path, ...saidOf(problem) })) : null,
     version: row.version,
     createdAt: toUtcIso(row.createdAt),
     updatedAt: toUtcIso(row.updatedAt),

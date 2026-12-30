@@ -51,14 +51,14 @@ function pictureCaller(request: FastifyRequest, tenantId: string, point: Pick<Po
 async function writable(request: FastifyRequest, pomId: string): Promise<PomRowData> {
   const point = await readPomFor(request, pomId)
   assertMayWrite(contextOf(request), PRODUCT_STYLES_MANAGE, point.companyId, 'point of measure')
-  if (point.status !== 'ACTIVE') throw new InvalidStateError(`Point of measure ${point.code} is archived: restore it before changing its picture.`)
+  if (point.status !== 'ACTIVE') throw new InvalidStateError(`Point of measure ${point.code} is archived: restore it before changing its picture.`, `Il punto di misura ${point.code} è archiviato: prima ripristinalo, poi cambia la sua immagine.`)
   return point
 }
 
 /** POST /product/points-of-measure/:pomId/picture. */
 export async function announcePicture(request: FastifyRequest, pomId: string, body: PomPictureBody, idempotencyKey?: string) {
   const point = await writable(request, pomId)
-  if (point.version !== body.version) throw new InvalidStateError(`Point of measure ${point.code} changed since it was read: load it again.`)
+  if (point.version !== body.version) throw new InvalidStateError(`Point of measure ${point.code} changed since it was read: load it again.`, `Il punto di misura ${point.code} nel frattempo è cambiato: rileggilo.`)
   return requestUpload(
     processFiles(),
     pictureCaller(request, tenantOf(request), point, [FILES_UPLOAD]),
@@ -73,7 +73,7 @@ export async function completePicture(request: FastifyRequest, pomId: string, fi
   const point = await writable(request, pomId)
   const caller = pictureCaller(request, tenantOf(request), point, [FILES_UPLOAD])
   const found = isUuid(fileId) ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: RECORD, recordId: point.id, kind: 'PHOTO' }, select: { id: true } })) : null
-  if (!found) throw new NotFoundError('File not found.')
+  if (!found) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const file = await completeUpload(processFiles(), caller, fileId, idempotencyKey, { viaModule: true })
   const available = file.status === 'AVAILABLE'
   if (available && point.pictureFileId !== fileId) {
@@ -92,7 +92,7 @@ export async function completePicture(request: FastifyRequest, pomId: string, fi
 /** GET /product/points-of-measure/:pomId/picture. */
 export async function lookAtPicture(request: FastifyRequest, pomId: string) {
   const point = await readPomFor(request, pomId)
-  if (!point.pictureFileId) throw new NotFoundError(`Point of measure ${point.code} has no picture.`)
+  if (!point.pictureFileId) throw new NotFoundError(`Point of measure ${point.code} has no picture.`, `Il punto di misura ${point.code} non ha un’immagine.`)
   const caller = pictureCaller(request, tenantOf(request), point, [FILES_READ])
   return { download: await downloadFile(processFiles(), { caller, system: systemCallerOf(request) }, point.pictureFileId, { viaModule: true }) }
 }
@@ -100,7 +100,7 @@ export async function lookAtPicture(request: FastifyRequest, pomId: string) {
 /** DELETE /product/points-of-measure/:pomId/picture?version. */
 export async function clearPicture(request: FastifyRequest, pomId: string, version: number, idempotencyKey?: string): Promise<PomView> {
   const point = await writable(request, pomId)
-  if (!point.pictureFileId) throw new InvalidStateError(`Point of measure ${point.code} has no picture.`)
+  if (!point.pictureFileId) throw new InvalidStateError(`Point of measure ${point.code} has no picture.`, `Il punto di misura ${point.code} non ha un’immagine.`)
   const { result } = await command(request, { name: 'product.measures.clearPicture', idempotencyKey, input: { pomId, version }, record: { type: 'PointOfMeasure', id: pomId, expectedVersion: version } }, async (tools) => {
     await tools.tx.pointOfMeasure.update({ where: { id: pomId }, data: { pictureFileId: null, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ recordType: 'PointOfMeasure', recordId: pomId, companyId: point.companyId, before: { pictureFileId: point.pictureFileId }, after: { pictureFileId: null } })

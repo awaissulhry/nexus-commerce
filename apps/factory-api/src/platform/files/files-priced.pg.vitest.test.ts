@@ -152,7 +152,7 @@ describe('B-CP-014: the tick files a priced document', () => {
   it('refused in words for a floor: a priced document is never shared with a floor', async () => {
     const refused = await announce('owner', pdf('floor'), { originalName: 'Priced for the floor.pdf', recordType: 'SalesOrder', recordId: SO1, visibility: ['FLOOR'], floorSiteId: siteA, priced: true })
     expect(refused.status, refused.raw).toBe(400)
-    expect(refused.body.error.issues).toContainEqual({ path: 'body/priced', message: PRICED_WORDS.floor.en })
+    expect(refused.body.error.issues).toContainEqual(expect.objectContaining({ path: 'body/priced', message: PRICED_WORDS.floor.en }))
   })
 })
 

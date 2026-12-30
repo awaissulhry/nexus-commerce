@@ -11,7 +11,7 @@ import { NS as NEW_BRAND_NS } from '../../../sales/customers/new-brand/model'
 import { useAskToPublish } from '../../../sales/customers/new-brand/use-ask-to-publish'
 import { isStepUpCancelled, useStepUp } from '../../_shared/hooks'
 import { changeAccountant, endAccountant, fetchAccountants, inviteAccountant, type Accountants } from './api'
-import { accountantRows, blankInvite, changeSaveHeld, dayOf, endOfDay, inviteBody, inviteHeld, inviteProblems, mayGive, untilDay, writeProblemKey, type AccountantRow, type InviteDraft } from './model'
+import { accountantRows, blankInvite, CUSTOMER_TOO, changeSaveHeld, dayOf, endOfDay, inviteBody, inviteHeld, inviteProblems, mayGive, untilDay, writeProblemKey, type AccountantRow, type InviteDraft } from './model'
 import { AccountantAccessView, type AccountantAccessActions, type AccountantAccessModel } from './view/AccountantAccessView'
 
 /**
@@ -94,7 +94,7 @@ function Access() {
       key.current = newIdempotencyKey()
       setInvite({ draft: blankInvite(read.value?.firms ?? [], today), problem: null, busy: false })
     },
-    onInvite: (patch) => setInvite((current) => (current ? { ...current, draft: { ...current.draft, ...patch }, problem: null } : current)),
+    onInvite: (patch) => setInvite((current) => (current ? { ...current, draft: { ...current.draft, ...patch, customerToo: false }, problem: null } : current)),
     onSendInvite: () => {
       if (!invite || !companyId || Object.keys(inviteProblems(invite.draft, today)).length > 0) return
       // F-CP-159: never sent by a reader who is not the Owner (the button is held in words).
@@ -112,7 +112,12 @@ function Access() {
           else setNotice({ key: answer.portalSwitchedOn ? 'office.done.invitedOn' : 'office.done.invited', params, tone: 'success' })
           void load()
         })
-        .catch((error: unknown) => setInvite((current) => (current ? { ...current, busy: false, problem: isStepUpCancelled(error) ? null : writeProblemKey(error) } : current)))
+        .catch((error: unknown) => {
+          const problem = isStepUpCancelled(error) ? null : writeProblemKey(error)
+          // Told once that this name is a customer; the next press is the yes, and a new act for the server.
+          if (problem === CUSTOMER_TOO) key.current = newIdempotencyKey()
+          setInvite((current) => (current ? { ...current, busy: false, problem, draft: { ...current.draft, customerToo: problem === CUSTOMER_TOO } } : current))
+        })
     },
     onOpenChange: (row) => {
       key.current = newIdempotencyKey()

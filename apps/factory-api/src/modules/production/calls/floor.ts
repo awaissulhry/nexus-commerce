@@ -144,7 +144,7 @@ export async function completeCallFile(request: FastifyRequest, callId: string, 
   // owr-f1-wall3: the phone completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
   // the record — available or pending — is the same not-found as an unknown id, never confirmed.
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'HelpCall', recordId: call.id, kind: { in: ['PHOTO', 'AUDIO'] }, ...sharedWithFloorAt(call.siteId) }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!file) throw new NotFoundError('File not found.')
   return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
 
