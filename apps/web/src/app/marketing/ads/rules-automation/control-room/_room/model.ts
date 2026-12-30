@@ -69,7 +69,7 @@ export function closedWords(c: AdsRoomClosed | null, h: Pick<AdsRoomHelper, 'kin
 /** What holds it now, under its switch. Null: it does what you set. */
 export function heldWords(now: AdsRoomNow, shop: 'amazon' | 'ebay', set: AdsRoomStep): string | null {
   const say: Record<AdsRoomHeld, string> = {
-    stopped: 'Now stopped', dial_off: `Now off: ${SHOP[shop]} is Off`, dial_ask: `Now it asks: ${SHOP[shop]} is on Ask me`, dial_watch: `Now it only watches: ${SHOP[shop]} is on Ask me`, server: `Now ${WORD[now.step]}: all of Nexus holds it there`,
+    stopped: 'Now stopped', month_limit: 'Now stopped: its market reached the month limit', dial_off: `Now off: ${SHOP[shop]} is Off`, dial_ask: `Now it asks: ${SHOP[shop]} is on Ask me`, dial_watch: `Now it only watches: ${SHOP[shop]} is on Ask me`, server: `Now ${WORD[now.step]}: all of Nexus holds it there`,
   }
   return now.held && now.step !== set ? say[now.held] : null
 }

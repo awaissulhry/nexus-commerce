@@ -9,7 +9,9 @@ import { logger } from '../../../utils/logger.js'
 import { adsMode } from '../ads-api-client.js'
 import { cached } from '../ads-cache.js'
 import { questionsWaiting } from '../today/asks.js'
+import { marketsHeld } from '../../marketing/ebay-month-limit.js'
 import { checkMarketingWriteGate } from '../../marketing/marketing-write-gate.js'
+import { ebayMarketCode } from '../places/ebay.js'
 import { AD_SYNC_TYPES } from '../../ads-core/ad-mutation-state.js'
 
 const DAY = 86_400_000
@@ -63,10 +65,11 @@ async function amazonNow(today: Date, since: { gte: Date }, now: Date, money: bo
 }
 
 async function ebayNow(since: { gte: Date }, money: boolean): Promise<AdsTopBarChannel> {
-  const [row, today] = await Promise.all([
+  const [row, held, today] = await Promise.all([
     prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { globalMode: true, halted: true, haltedBy: true, haltReason: true, updatedAt: true } }),
-    // eBay gets a change at once: nothing waits, and what it refused stands in the log of the day.
-    prisma.campaignAction.groupBy({ by: ['channelResponseStatus'], where: { channel: 'EBAY', createdAt: since }, _count: true }),
+    marketsHeld(),
+    // eBay gets a change at once: nothing waits, and what it refused stands in the log of the day. What moves only a switch of Nexus is no change there.
+    prisma.campaignAction.groupBy({ by: ['channelResponseStatus'], where: { channel: 'EBAY', createdAt: since, entityType: { not: 'AUTOMATION' } }, _count: true }),
   ])
   const n = (status: string) => today.find((t) => t.channelResponseStatus === status)?._count ?? 0
   const gate = checkMarketingWriteGate({ channel: 'EBAY', marketplace: 'EBAY_IT', payloadValueCents: 0 })
@@ -74,5 +77,6 @@ async function ebayNow(since: { gte: Date }, money: boolean): Promise<AdsTopBarC
     channel: 'ebay', testMode: gate.allowed && gate.mode === 'sandbox', changesToday: n('SUCCESS') + n('PENDING'), onTheirWay: n('PENDING'), notArrived: n('FAILED'),
     nexus: row?.halted ? 'stopped' : row?.globalMode === 'AUTO' ? 'auto' : row?.globalMode === 'SUGGEST' ? 'asks' : 'off',
     why: row?.halted ? { cause: causeOf(row.haltedBy), since: row.updatedAt.toISOString(), words: money ? row.haltReason : null } : null,
+    ...(held.size ? { marketsStopped: [...held.keys()].map(ebayMarketCode).sort() } : {}),
   }
 }

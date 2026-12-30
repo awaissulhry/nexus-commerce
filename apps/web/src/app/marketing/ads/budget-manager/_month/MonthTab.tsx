@@ -17,6 +17,7 @@ import { EditModeBar, type ReviewChange } from '@/design-system/patterns'
 import { ModeCell, modeColumn, switchColumn, type ColDef } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
 import { AdsLink, ChannelMark, useWhere } from '../../_frame'
+import { heldSays, heldTitle } from '../../_shared/ebayMonth'
 import { Card } from '../../_parts/Card'
 import { ListCard } from '../../_parts/ListCard'
 import { Tiles } from '../../_parts/money/Fit'
@@ -29,7 +30,7 @@ import { useRead, type Read } from '../../rules-automation/dayparting/_data/api'
 import { BarNum, Curve, LowTag, Unsaved } from '../_parts'
 import { sendSaves } from '../_data/save'
 import { guardWords,
-  campaignWords, curveOf, dayWords, endAt, firstFault, goesOnWords, lineOf, listWords, monthFault, monthLong, monthName, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, troubleWords, withChange, withoutPlan,
+  campaignWords, curveOf, dayWords, endAt, firstFault, goesOnWords, lineOf, listWords, monthFault, monthLong, monthName, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, notFitting, troubleWords, withChange, withoutPlan,
   type MonthDraft, type MonthField, type MonthLine, type MonthSave,
 } from '../_model/month'
 import { EngineLine } from './Engine'
@@ -59,7 +60,7 @@ export function modeCol(held: string | null, pending: (l: MonthLine) => boolean)
 }
 export function stopCol(held: string | null, pending: (l: MonthLine) => boolean): ColDef<MonthLine> {
   const sw = switchColumn<MonthLine>('stop', { header: 'Stop at limit', label: (l) => `Stop at the limit, ${placeWords(l.row)}`, disabledReason: (l) => l.held ?? (l.row.tag ? TAG_HELD : held) }), Cell = sw.cellRenderer as ComponentType<Record<string, unknown>>
-  return { ...sw, width: 116, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.row.standing ? <span className="ads-muted" title="At the limit only Nexus stops: it changes nothing more on eBay. The ads go on.">{p.data.cap ? 'Only Nexus' : 'No limit'}</span>
+  return { ...sw, width: 116, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.row.standing ? <span className="ads-muted" title={`${p.data.row.heldSince ? `Stopped since ${dayShort(p.data.row.heldSince)}. ` : ''}At the limit only Nexus stops: it changes nothing more in this market until the next month. The ads go on.`}>{!p.data.cap ? 'No limit' : p.data.row.heldSince ? 'Stopped' : 'Only Nexus'}</span>
     : <span className="ads-m-sw"><Cell {...(sw.cellRendererParams as object)} {...(p as object)} />{pending(p.data) ? <Unsaved /> : p.data.row.settingsLimitCents != null && !p.data.stop && <em title={`This switch is Off, but your month limit of ${euro0(p.data.row.settingsLimitCents, p.data.row.currency)} in Ads settings stops the market too`}>{euro0(p.data.row.settingsLimitCents, p.data.row.currency)} stops</em>}</span>) }
 }
 export const whereCol = (minWidth = 192): ColDef<MonthLine> => ({ colId: 'name', headerName: 'Where', flex: 1, minWidth, cellClass: CELL, valueGetter: (p) => p.data && placeWords(p.data.row), cellRenderer: (p: { data: MonthLine }) => <span className="ads-m-rn"><ChannelMark channel={p.data.row.channel.toLowerCase()} size={18} /><span className="ads-two-line"><b>{shopOf(p.data.row.channel)} {p.data.row.name}</b><em>{p.data.row.tag ? `“${p.data.row.tag}”, only counted` : campaignWords(p.data.row)}</em></span></span> })
@@ -112,7 +113,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
   const users = useRead<AdsManagerAnswer<AdsManagerCampaignLine>>(m.done > 0 ? `manager/lines?${new URLSearchParams({ ...where.query, level: 'campaigns', from, to, sort: 'spend', size: '25', status: 'on,sleeping,paused,archived,ended' })}` : null)
 
   // ── the words on top ──
-  const bad = whole.filter((l) => !l.fits && !l.row.stopped), stopped = whole.filter((l) => l.row.stopped), begun = withoutPlan(whole, (l) => l.budget).filter((l) => l.row.last.budgetCents != null), names = (ls: MonthLine[]) => listWords(ls.map((l) => placeWords(l.row)))
+  const bad = notFitting(whole), stopped = whole.filter((l) => l.row.stopped), begun = withoutPlan(whole, (l) => l.budget).filter((l) => l.row.last.budgetCents != null), names = (ls: MonthLine[]) => listWords(ls.map((l) => placeWords(l.row)))
   const sum = (f: (l: MonthLine) => number | null | undefined) => sums(whole, f), spent = sum((l) => l.row.spendCents), caps = sum((l) => (l.budget != null && l.budget > 0 ? l.budget : null)), ends = sum((l) => l.look.endsCents), free = sum((l) => l.look.lineCents), one = caps.length === 1 && spent.length <= 1 ? { cap: caps[0]!.cents, spent: spent[0]?.cents ?? 0, end: ends[0]?.cents ?? null, currency: caps[0]!.currency } : null
   const withCap = sum((l) => (l.cap ? l.look.leftPerDayCents : null)), rate = sum((l) => l.look.perDayCents), days = whole[0] ? whole.reduce<number[]>((a, l) => (l.row.dailySpendCents ?? []).map((v, i) => (a[i] ?? 0) + (v ?? 0)), []) : []
   /** Counted in "Left for each day", and no budget of this month. */
@@ -125,6 +126,8 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
     { label: 'Ads cost of all shop sales', value: tacos?.length ? (tacos.every((t) => t.tacos === undefined) ? '–' : tacos.map((t) => pct(t.tacos, 1)).join(' · ')) : money.error ? '–' : tacos ? '–' : '…', accent: 'var(--nds-viz-cat-6)', hint: money.error ? 'Not read' : tacos?.length === 0 ? 'The shop sales are not known here' : tacos?.every((t) => t.tacos === undefined) ? 'You need the permission to see the sales of the shop' : 'Here, 30 days (TACoS)', href: '/marketing/ads' },
   ]
   const looks = where.places.filter((p) => !['AMAZON', 'EBAY'].includes(p.channel.toUpperCase()) && p.numbers.cost?.length)
+  /** eBay at its month limit: Nexus stands still there, the ads go on. */
+  const waits = whole.filter((l) => l.row.heldSince)
 
   // ── the cards under the list ──
   const kinds = [...new Set(whole.map((l) => l.row.currency).filter((c): c is string => !!c))], choice = who.startsWith('all:') || whole.some((l) => l.id === who) ? who : kinds.length > 1 ? `all:${sums(whole, (l) => l.cap ?? l.row.spendCents)[0]?.currency ?? kinds[0]}` : 'all'
@@ -140,6 +143,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
   return (<>
     {begun.length > 0 && <Banner tone="warning" title={`${name} has begun: ${names(begun)} ${begun.length === 1 ? 'has' : 'have'} no budget`} action={<Button size="sm" heldReason={held} onClick={() => setDraft((d) => begun.reduce((x, l) => withChange(x, l.row, 'budget', l.row.last.budgetCents ?? null), d))}>Copy {monthName(adsMonthPlus(m.month, -1), m.month)}…</Button>}>{guardWords(begun)} The numbers of last month come into the boxes. Set the helpers beside them, then look and save.</Banner>}
     {banner}
+    {waits.length > 0 && <Banner tone="warning" title={heldTitle(listWords(waits.map((l) => l.row.name)), waits.length)} action={<Button size="sm" onClick={() => openRow(waits[0]!.id)}>Raise the limit…</Button>}>{heldSays(waits.length, waits.some((l) => l.row.shopStopped))}</Banner>}
     <EngineLine m={m} where={where} held={held} open={q.get('win') === 'next'} market={q.get('market')} onLook={(on) => put({ win: on ? 'next' : null, market: null })} />
     <Tiles metrics={tiles} linkAs={AdsLink} />
     {looks.length > 0 && <p className="ads-small ads-sub">Not in these budgets: {looks.map((p) => `${p.name} ${sideBySide((p.numbers.cost ?? []).map((c) => euro0(c.spendCents, c.currency)))}`).join(', ')} in 30 days. They keep their own budgets, Nexus only reads them.</p>}

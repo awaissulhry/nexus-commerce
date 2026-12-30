@@ -1,4 +1,4 @@
-import { ebayMarketStoppedWords, ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
+import { ebayLimitStoppedWords, ebayMarketStoppedWords, ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -83,6 +83,8 @@ describe('a refusal', () => {
   it('the server says a stopped eBay in these words already: they stay as they are', () => {
     for (const why of ['spend ceiling breached for EBAY_DE', 'Stopped with Stop all', 'eBay stopped in the Control room', 'Prices are wrong today (see the list)', null]) expect(serverWords(ebayStoppedWords(why))).toBe(ebayStoppedWords(why))
     expect(serverWords(ebayMarketStoppedWords('EBAY_GB'))).toBe('All ads of eBay United Kingdom are stopped by the switch of this market')
+    for (const words of [ebayLimitStoppedWords('EBAY_IT'), ebayLimitStoppedWords('EBAY_GB', true)]) expect(serverWords(words)).toBe(words)
+    expect(serverWords('month limit is reached for EBAY/EBAY_IT — ad writes in this market are halted until the 1st or a higher limit')).toBe(ebayLimitStoppedWords('EBAY_IT'))
     expect(serverWords('kill switch is ON for EBAY/EBAY_IT — all ad writes are halted')).toBe('All ads of eBay Italy are stopped by the switch of this market')
   })
   it('the stop of eBay says why, and where it starts again', () => {

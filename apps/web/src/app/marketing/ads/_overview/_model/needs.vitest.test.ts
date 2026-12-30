@@ -36,6 +36,10 @@ describe('the things to do', () => {
     const p = { month: month(row(), row({ id: 'ebay-IT', channel: 'EBAY', standing: true, plan: plan({ pace: null, stop: true }) })), gaps: gaps({ rates: { over: 2, worst: null, highest: null } as never }), empty: 1 }
     expect(ids(needsOf({ ...p, alerts: true }, all))).toEqual(['month-ebay-IT', 'cost', 'no_ad']); expect(ids(needsOf(p, all))).toEqual(['month-amazon-IT', 'month-ebay-IT', 'rates', 'empty', 'cost', 'no_ad'])
   })
+  it('🔴 an eBay market that its month limit holds is no "goes over" any more: its own banner says it, once', () => {
+    const r = (x: Partial<AdsMonthRow>) => row({ id: 'ebay-IT', channel: 'EBAY', standing: true, plan: plan({ pace: null, stop: true }), ...x })
+    expect([{}, { heldSince: '2026-03-20T09:00:00Z' }].map((x) => ids(needsOf({ month: month(r(x)) }, all)))).toEqual([['month-ebay-IT'], []])
+  })
   it('a limit of the settings under the budget is said here: the alerts look at the month budget only', () => {
     const r = row({ settingsLimitCents: 85_000, plan: plan({ budgetCents: 900_000 }) }); expect(ids(needsOf({ month: month(r), alerts: true }, all))).toEqual(['month-amazon-IT'])
   })

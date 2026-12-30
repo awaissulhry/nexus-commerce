@@ -1,6 +1,6 @@
 /** The sentences and the names of an answer to a save, for a person who may not see the money of the ads. Every address: routes/ads-money-rights-saves.vitest.test.ts. */
 import { describe, expect, it } from 'vitest'
-import { ebayMarketStoppedWords, ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
+import { ebayLimitStoppedWords, ebayMarketStoppedWords, ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
 import { NO_WORDS, safelyFor, savedFor, sentenceFor } from './saves-for-reader.js'
 
 const NONE = { spend: false, left: false }, EBAY = { ...NONE, rates: true }, SPEND = { spend: true, left: false }
@@ -59,6 +59,7 @@ describe('a fault in the guard', () => {
 describe('a stopped eBay is told whole: why, in which market, and where it starts again', () => {
   const told = (error: string) => ({ error, code: 'ebay_stopped', source: 'nexus', kind: 'STOPPED', terminal: true })
   it.each(['spend ceiling breached for EBAY_DE', 'spend ceiling breached for EBAY_IT (€1,012.40 ≥ €1,000.00)', 'Stopped with Stop all', 'eBay stopped in the Control room', 'operator halt', null])('%s', (why) => expect(savedFor(told(ebayStoppedWords(why)), EBAY)).toEqual(told(ebayStoppedWords(why))))
+  it('one market that its month limit holds: which, and that it starts again by itself', () => { for (const words of [ebayLimitStoppedWords('EBAY_IT'), ebayLimitStoppedWords('EBAY_GB', true)]) expect(savedFor(told(words), EBAY)).toEqual(told(words)) })
   it('the switch of one market, and a reason that a person typed: only its amounts go', () => {
     expect(savedFor(told(ebayMarketStoppedWords('EBAY_DE')), EBAY)).toEqual(told(ebayMarketStoppedWords('EBAY_DE')))
     expect(savedFor(told(ebayStoppedWords('More than €40.00 a day since 3 days')), EBAY)).toEqual(told(ebayStoppedWords('More than … a day since 3 days')))

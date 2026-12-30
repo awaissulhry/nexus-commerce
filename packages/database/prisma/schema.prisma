@@ -18344,6 +18344,8 @@ model MarketingSpendCeiling {
   monthlyCapCents Int
   currency        String  @default("EUR")
   killSwitch      Boolean @default(false)
+  // Since when the limit of the month holds this market: Nexus changes nothing there. It counts only in the month (UTC) it lies in.
+  spentAt         DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

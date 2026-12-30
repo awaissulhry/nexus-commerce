@@ -6,7 +6,7 @@
 import { adsMonthPlus, type AdsMonthAnswer } from '@nexus/shared/ads-month'
 import type { AdsOverviewGaps } from '@nexus/shared/ads-overview'
 import type { AdsTodayAlert } from '@nexus/shared/ads-today'
-import { lineOf, dayWords, goesOnWords, guardWords, listWords, monthName, placeWords, withoutPlan, type MonthLine } from '../../budget-manager/_model/month'
+import { lineOf, dayWords, goesOnWords, guardWords, listWords, monthName, notFitting, placeWords, withoutPlan, type MonthLine } from '../../budget-manager/_model/month'
 import { euro0, many, pct } from '../../_parts/money/format'
 import { leavesWords, limitsFrom } from '../../_shared/leaves'
 
@@ -37,7 +37,7 @@ export function needsOf(p: NeedParts, near: (channel: string, market: string | n
     const begun = withoutPlan(lines, (l) => l.budget).filter((l) => l.row.last.budgetCents != null)
     if (begun.length) out.push({ id: 'month-none', tone: 'danger', icon: 'money', title: `${name} has begun: ${listWords(begun.map((l) => placeWords(l.row)))} ${begun.length === 1 ? 'has' : 'have'} no budget`, text: guardWords(begun), money: null, under: null, yes: { label: 'Set the budget…', href: BM } })
     for (const l of lines.filter((x) => x.row.stopped)) out.push({ id: `stopped-${l.id}`, tone: 'danger', icon: 'low', title: `The money of ${placeWords(l.row)} is spent`, text: `${many(l.row.stopped!.campaigns, 'campaign')} ${l.row.stopped!.campaigns === 1 ? 'has' : 'have'} very low bids until ${first}. Nothing is paused. ${goesOnWords([l.row], true)}`.trim(), money: euro0(l.cap, l.row.currency), under: 'spent', yes: { label: 'Raise the budget…', href: `${BM}?open=${encodeURIComponent(l.id)}` }, look: `${BM}?tab=campaigns&f=low` })
-    for (const l of lines.filter((x) => !x.row.stopped && !x.fits && !(p.alerts && x.row.channel === 'AMAZON' && x.cap === x.budget)).sort((a, b) => (b.look.overCents ?? 0) - (a.look.overCents ?? 0))) out.push(monthNeed(l, m.month, first))
+    for (const l of notFitting(lines).filter((x) => !(p.alerts && x.row.channel === 'AMAZON' && x.cap === x.budget)).sort((a, b) => (b.look.overCents ?? 0) - (a.look.overCents ?? 0))) out.push(monthNeed(l, m.month, first))
   }
   const over = p.gaps?.rates?.over ?? 0, worst = p.gaps?.rates?.worst
   if (over && !p.alerts) out.push({ id: 'rates', tone: 'danger', icon: 'rate', title: `${over === 1 ? '1 eBay rate is' : `${over} eBay rates are`} over what the listing leaves for ads`, text: worst && (worst.ratePct === undefined || worst.earnsPct === undefined) ? `Like “${short(worst.name)}”. Each sale with an ad loses money.` : worst ? `Like “${short(worst.name)}”: the rate is ${pct(worst.ratePct, 1)}. ${leavesWords(limitsFrom(worst.earnsPct, worst.earnsTax)!)} Each sale with an ad loses money.` : 'Each sale with an ad loses money.', money: String(over), under: over === 1 ? 'rate' : 'rates', yes: { label: 'Look at the rates…', href: '/marketing/ads/campaigns?chs=ebay&level=ads' } })
