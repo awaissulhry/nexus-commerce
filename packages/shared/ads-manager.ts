@@ -92,6 +92,8 @@ export interface AdsManagerLow {
   floorCents?: number | null
   /** The stop is over, the old bids are on their way back. */
   goingBack?: true
+  /** A keyword or target that no stop holds any more: Amazon refused the old bid twice in the last day, for this reason. A person sets another one. */
+  refused?: string
 }
 
 /**

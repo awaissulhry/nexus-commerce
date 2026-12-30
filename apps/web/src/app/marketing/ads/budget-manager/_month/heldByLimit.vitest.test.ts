@@ -6,7 +6,7 @@ import type { AdsMonthAnswer, AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ad
 
 vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), usePathname: () => '/w/business_a/marketing/ads/budget-manager', useSearchParams: () => new URLSearchParams(), useParams: () => ({}), useRouter: () => ({ push: () => {}, replace: () => {} }) }))
 vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest }: { href: string; children?: unknown; prefetch?: boolean }) => createElement('a', { href, ...rest }, children as never) }))
-vi.mock('@/design-system/patterns', async (original) => ({ ...(await original<object>()), DetailModal: (p: { title?: unknown; children?: unknown }) => createElement('section', null, p.title as never, p.children as never) }))
+vi.mock('@/design-system/patterns', async (original) => ({ ...(await original<object>()), DetailModal: (p: { title?: unknown; meta?: unknown; children?: unknown }) => createElement('section', null, p.title as never, p.meta as never, p.children as never) }))
 const { MonthWindow } = await import('./MonthWindow'), { PostureBand } = await import('../../ebay/automation/PostureBand')
 
 const { lineOf, notFitting } = await import('../_model/month')
@@ -37,4 +37,9 @@ it('without the money right the eBay rules say who is stopped and how full the m
 })
 it('🔴 the Budget Manager does not say "does not fit" about a market that is stopped already', () => {
   const lines = [row(null), row('2031-12-27T10:00:00.000Z', { id: 'ebay-DE' })].map((r) => lineOf(r, {}, month(r))); expect(lines.map((l) => l.fits)).toEqual([false, false]); expect(notFitting(lines).map((l) => l.id)).toEqual(['ebay-IT'])
+})
+it('🔴 the window of a market that is stopped already says what stopped it, not "does not fit"', () => {
+  const since = '2031-12-27T10:00:00.000Z', amazon = { id: 'amazon-IT', place: 'amazon-IT', channel: 'AMAZON', standing: false, plan: { ...plan, pace: false } } as const
+  expect(window_(null)).toContain('Does not fit')
+  for (const [html, word] of [[window_(since), 'Nexus stopped, the ads go on'], [window_(null, { ...amazon, stopped: { since, campaigns: 3 } }), 'Stopped: very low bids'], [window_(null, { ...amazon, brands: { on: true, campaigns: 0, paused: { since, backOn: '2032-01-01', campaigns: [{ id: 'a', name: 'Lamp', since, arrived: true, coming: false, late: false }] } } }), 'Stopped: paused']] as const) { expect(html).toContain(word); expect(html).not.toContain('Does not fit') }
 })

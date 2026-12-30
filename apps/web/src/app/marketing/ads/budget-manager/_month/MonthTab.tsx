@@ -30,7 +30,7 @@ import { useRead, type Read } from '../../rules-automation/dayparting/_data/api'
 import { BarNum, Curve, LowTag, Unsaved } from '../_parts'
 import { sendSaves } from '../_data/save'
 import { guardWords,
-  campaignWords, curveOf, dayWords, endAt, firstFault, goesOnWords, haltOf, haltWords, backWords, lineOf, listWords, monthFault, monthLong, monthName, pausedWhy, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, notFitting, troubleWords, withChange, withoutPlan,
+  campaignWords, curveOf, dayWords, endAt, firstFault, goesOnWords, haltOf, haltWords, backWords, lineOf, listWords, monthFault, monthLong, monthName, pausedWhy, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, notFitting, troubleWords, willGoOver, withChange, withoutPlan,
   type MonthDraft, type MonthField, type MonthLine, type MonthSave,
 } from '../_model/month'
 import { EngineLine } from './Engine'
@@ -82,7 +82,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
 
   // ── the list ──
   const flags = { pace: q.get('f.pace')?.split(',').filter(Boolean) ?? [], stop: q.get('f.stop')?.split(',').filter(Boolean) ?? [], bad: q.get('f') === 'bad' }
-  const paceOf = (l: MonthLine) => l.pace, stopOf = (l: MonthLine) => (l.stop ? 'on' : 'off'), fitsFilter = (l: MonthLine, skip?: string) => (skip === 'pace' || !flags.pace.length || flags.pace.includes(paceOf(l))) && (skip === 'stop' || !flags.stop.length || flags.stop.includes(stopOf(l))) && (!flags.bad || !l.fits)
+  const paceOf = (l: MonthLine) => l.pace, stopOf = (l: MonthLine) => (l.stop ? 'on' : 'off'), fitsFilter = (l: MonthLine, skip?: string) => (skip === 'pace' || !flags.pace.length || flags.pace.includes(paceOf(l))) && (skip === 'stop' || !flags.stop.length || flags.stop.includes(stopOf(l))) && (!flags.bad || willGoOver(l))
   const shown = lines.filter((l) => fitsFilter(l)), count = (f: (l: MonthLine) => boolean, skip: string) => lines.filter((l) => fitsFilter(l, skip) && f(l)).length
   const pending = useMemo(() => (f: MonthField) => (l: MonthLine) => `${l.id}:${f}` in draft, [draft])
   const cols = useMemo((): ColDef<MonthLine>[] => { /* as wide as what is saved: a column does not move while somebody types */ const still = m.rows.map((r) => lineOf(r, {}, m)), wide = (min: number, big: (l: MonthLine) => string | null, small: (l: MonthLine) => string | null) => Math.max(fitWidth(still.map(big), { min }), fitWidth(still.map(small), { min: 0, px: 11.5, weight: 400 })), cash = (l: MonthLine, v: number | null | undefined) => (v == null ? null : euro0(v, l.row.currency)); return ([

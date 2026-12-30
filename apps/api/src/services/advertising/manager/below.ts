@@ -1,6 +1,6 @@
 /** What a line under a campaign says beside its numbers: ad groups, keywords, searches and ads. One query a fact, for the page's lines. */
 import { createHash } from 'node:crypto'
-import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine, AdsManagerKind, AdsManagerSearchLine, AdsManagerSet, AdsManagerStatus } from '@nexus/shared/ads-manager'
+import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine, AdsManagerKind, AdsManagerLow, AdsManagerSearchLine, AdsManagerSet, AdsManagerStatus } from '@nexus/shared/ads-manager'
 import prisma from '../../../db.js'
 import { FACE_IMAGE_ORDER_BY, FACE_IMAGE_SELECT, pickFaceImage } from '../../product-read-cache.service.js'
 import { adsMarketCode } from '../ads-markets.service.js'
@@ -8,7 +8,9 @@ import { EBAY_MARKETPLACE_SHORT } from '../../ads-core/ebay-marketplace.js'
 import { ebayListingLinks } from '../../marketing/ebay-ad-listing-links.service.js'
 import { brainOwnedCampaignIds } from '../bid-brain/live.js'
 import { labelFor } from '../bid-grid.service.js'
+import { refusedBids } from '../low-bid-memory.js'
 import { isStopped, type StopMark } from '../normal-bid.js'
+import { amazonSays } from '../refused-bid-words.js'
 import { readProductStock } from '../ads-stock-risk.service.js'
 import { dateOf } from '../places/source.js'
 import { groupBid, keywordBid } from './bid-shown.js'
@@ -44,6 +46,14 @@ async function lowAlone(targets: ReadonlyArray<{ id: string; bidCents: number; u
   const write = by(writes, (w) => w.entityId)
   return targets.map((t) => ({ id: t.id, at: write.get(t.id)?.createdAt ?? t.updatedAt, by: write.get(t.id)?.actor ?? null, floorCents: t.bidCents }))
 }
+
+/** Of these, the ones whose old bid Amazon refused for good, twice: its reason. Asking for the same bid again does not help: a person sets another one. */
+async function refusedAlone(targets: ReadonlyArray<{ id: string; bidCents: number; suppressedFromBidCents: number | null }>): Promise<Map<string, string>> {
+  if (!targets.length) return new Map()
+  const no = await refusedBids(targets.map((t) => ({ entity: 'AD_TARGET', id: t.id, name: '', bidCents: t.bidCents, wantCents: t.suppressedFromBidCents ?? t.bidCents })))
+  return new Map(no.map((r) => [r.id, amazonSays(r.why)]))
+}
+const lowSaid = (low: AdsManagerLow | undefined, refused: string | undefined): AdsManagerLow | null => (!low ? null : refused ? { ...low, refused } : low)
 
 export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<AdsManagerGroupLine[]> {
   const [a, e] = [ids(rows, 'AMAZON'), ids(rows, 'EBAY')]
@@ -85,7 +95,7 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: r
   const target = by(targets, (t) => t.id)
   const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
   const held = targets.filter((t) => isLow.has(t.id)).map((t) => ({ t, marks: stopOf(t.id, t.bidCents, t.adGroup, t.adGroup.campaign) }))
-  const low = await lowOf([...held.flatMap((h) => h.marks), ...(await lowAlone(held.filter((h) => !h.marks.length).map((h) => h.t)))])
+  const alone = held.filter((h) => !h.marks.length).map((h) => h.t), low = await lowOf([...held.flatMap((h) => h.marks), ...(await lowAlone(alone))]), refused = await refusedAlone(alone)
   const now = new Date(), kindOf = new Map(rows.map((r) => [r.id, r.kind])), waits = await stopsAbove(targets.map((t) => ({ id: t.id, campaignId: t.adGroup.campaign.id, marks: [t.adGroup, t.adGroup.campaign], kind: kindOf.get(t.id) ?? null })))
   return rows.map((r) => {
     const t = target.get(r.id)
@@ -93,7 +103,7 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: r
     const held = t?.keptPausedAt && (!t.keptPausedUntil || t.keptPausedUntil > now) ? { since: t.keptPausedAt.toISOString(), until: t.keptPausedUntil?.toISOString() ?? null, why: t.keptPausedReason } : null
     return {
       level: 'keywords', ...lineOf(r, scope), ...below(r), name: t ? labelFor(t.expressionValue, t.kind, t.expressionType).label : r.name ?? r.id, group: { id: r.gid!, name: r.gname ?? r.gid! },
-      setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null, match: r.match ?? 'other', bid: t ? keywordBid(t, waits.get(t.id)) : r.bid == null ? null : { bidCents: r.bid }, ...limitsOf(t?.adGroup.campaign),
+      setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: lowSaid(low.get(r.id), refused.get(r.id)), match: r.match ?? 'other', bid: t ? keywordBid(t, waits.get(t.id)) : r.bid == null ? null : { bidCents: r.bid }, ...limitsOf(t?.adGroup.campaign),
       keptOff: held, targetAcosPct: typeof goal === 'number' ? round2(goal * 100) : null, ...(sets.includes('orders') ? { orders: ordersOf(r) } : {}),
     }
   })
