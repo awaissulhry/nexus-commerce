@@ -157,7 +157,7 @@ export async function sayCustoms(caller: CommandCaller, supplierInvoiceId: strin
   const context = officeContextOf(caller)
   const bill = await caller.withClient(async (db) => (isUuid(supplierInvoiceId) ? await db.supplierInvoice.findUnique({ where: { id: supplierInvoiceId }, select: { id: true, companyId: true, partyId: true, status: true, matchStatus: true, party: { select: { country: true } } } }) : null))
   const scope = bill ? { companyId: bill.companyId, partyId: bill.partyId } : null
-  if (!bill || !scope || !can(actorOf(context), PAYABLES_VIEW, scope)) throw new NotFoundError('Supplier invoice not found.', 'Fattura non trovata.')
+  if (!bill || !scope || !can(actorOf(context), PAYABLES_VIEW, scope)) throw new NotFoundError('Supplier invoice not found.')
   if (!can(actorOf(context), INVOICES_MANAGE, scope)) throw new ForbiddenError()
   const country = bill.party.country.toUpperCase()
   if (customs && (country === 'IT' || isEuMemberState(country))) throw new InvalidStateError('This supplier is in the EU: its goods come without customs.', 'Il fornitore è nell’UE: la sua merce arriva senza dogana.')

@@ -72,7 +72,7 @@ export async function askRemake(caller: CommandCaller, returnId: string, body: {
     const problems: Issue[] = []
     for (const [index, lineId] of body.lineIds.entries()) {
       const line = lines.find((entry) => entry.id === lineId)
-      if (!line) problems.push({ path: `body/lineIds/${index}`, ...inWords('Not a line of this return.', 'Non è una riga di questo reso.') })
+      if (!line) problems.push({ path: `body/lineIds/${index}`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
       else if (body.lineIds.indexOf(lineId) !== index) problems.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
       else if (line.disposition !== null) problems.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} is decided already.`, `La riga ${line.seq} è già decisa.`) })
       else if (line.creditWithoutReturn) problems.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} was credited without the goods: nothing is made again of it.`, `La riga ${line.seq} è stata accreditata senza la merce: non se ne rifà niente.`) })
