@@ -33,6 +33,11 @@
     "dateTime": {
       "chooseDate": "Choose a date"
     },
+    "typedDate": {
+      "wrong": "“{text}” is no date. Write day, month and year.",
+      "year": "The year {year} is not possible. Write it again.",
+      "short": "Write the year with four figures."
+    },
     "mediaStrip": {
       "reorderHint": "Drag to reorder. Enter or F2 opens all media and position controls."
     },

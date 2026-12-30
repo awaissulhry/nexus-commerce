@@ -33,6 +33,11 @@
     "dateTime": {
       "chooseDate": "Scegliete una data"
     },
+    "typedDate": {
+      "wrong": "“{text}” non è una data. Scrivete giorno, mese e anno.",
+      "year": "L’anno {year} non è possibile. Scrivetelo di nuovo.",
+      "short": "Scrivete l’anno con quattro cifre."
+    },
     "mediaStrip": {
       "reorderHint": "Trascinate per riordinare. Invio o F2 apre tutti i file e i comandi di posizione."
     },
