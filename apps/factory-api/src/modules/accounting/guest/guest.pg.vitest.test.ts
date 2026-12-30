@@ -590,6 +590,31 @@ describe('while no mail can go', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       freshGuard(h)
     }
   })
+
+  it('somebody who never came in gets a new link from their row; told rightly when they are invited twice', async () => {
+    // A code of this minute may be used already.
+    h.clock.advance(5 * 60_000)
+    await admin(`UPDATE "EmailIdentity" SET "isDefault" = false WHERE "tenantId" = $1`, [T])
+    try {
+      // Somebody who never came in and lost the link: a new one from their row, by the Owner alone, and the old one stops.
+      const lost = await ok(asOwner('POST', '/accounting/accountants', { companyId: companyA, partyId: firmId, email: 'lina.prova@studio-prova.example', displayName: 'Lina Prova', locale: 'it', accessUntil: inAYear() }), 201)
+      const twice = await asOwner('POST', '/accounting/accountants', { companyId: companyA, partyId: firmId, email: 'lina.prova@studio-prova.example', displayName: 'Lina Prova', locale: 'it', accessUntil: inAYear() })
+      expect([twice.status, twice.body.error.issues[0].path]).toEqual([409, 'refusal/STILL_INVITED'])
+      expect((await ok(owner.get(`/accounting/accountants?companyId=${companyA}`))).mailReady).toBe(false)
+      const place = `/accounting/accountants/${lost.invitation.userId}/invitation`
+      expect((await asFinance('POST', place, { companyId: companyA })).status).toBe(403)
+      const anew = await ok(asOwner('POST', place, { companyId: companyA }))
+      expect(anew).toMatchObject({ delivery: 'link', invitation: { accessUntil: lost.invitation.accessUntil } })
+      expect(anew.link).not.toBe(lost.link)
+      freshGuard(h)
+      expect((await startByLink(await portalBrowser(h), lost.link.split('#token=')[1]!)).status).toBe(404)
+      freshGuard(h)
+      expect((await startByLink(await portalBrowser(h), anew.link.split('#token=')[1]!)).status).toBe(200)
+    } finally {
+      await admin(`UPDATE "EmailIdentity" SET "isDefault" = true WHERE "tenantId" = $1`, [T])
+      freshGuard(h)
+    }
+  })
 })
 
 describe('an accounting firm that is a customer or a supplier too', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {

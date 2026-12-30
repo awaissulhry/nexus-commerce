@@ -15,7 +15,7 @@ import { CopyLink } from '../../../../admin/users/view/CopyLink' // glitch hunt 
 import { NS as NEW_BRAND_NS, type RulesMissing } from '../../../../sales/customers/new-brand/model'
 import { RulesBanner } from '../../../../sales/customers/new-brand/view/RulesBanner'
 import type { Download, Firm } from '../api'
-import { changeHeld, changeSaveHeld, endHeld, inviteHeld, NS, OTHER_FIRM, rowHeld, STATUS_TONE, type AccountantRow, type InviteDraft } from '../model'
+import { againHeld, changeHeld, changeSaveHeld, endHeld, inviteHeld, NS, OTHER_FIRM, rowHeld, STATUS_TONE, type AccountantRow, type InviteDraft } from '../model'
 import '../accountant-access.css'
 
 /**
@@ -39,6 +39,8 @@ export interface AccountantAccessModel {
   may: boolean
   /** F-CP-159: the reader gives the access and moves its end later (the API's `may.give`, follow-up 13: a live Owner-role holder). */
   owner: boolean
+  /** An invitation can go by mail; else its link is given by hand. */
+  mailReady: boolean
   /** The portal rules an invitation waits for, said first in its window; null: they are there. */
   rules: RulesMissing | null
   selected: readonly string[]
@@ -61,6 +63,7 @@ export interface AccountantAccessActions {
   onOpenInvite?: () => void
   onInvite?: (draft: Partial<InviteDraft>) => void
   onSendInvite?: () => void
+  onAgain?: (row: AccountantRow) => void
   onOpenChange?: (row: AccountantRow) => void
   onChangeUntil?: (until: string) => void
   onSendChange?: () => void
@@ -114,7 +117,9 @@ function AccessSection({ model, actions }: { model: AccountantAccessModel; actio
       const now = latest.current
       const changeHold = changeHeld(data, now.model.may)
       const endHold = endHeld(data, now.model.may)
+      const againHold = againHeld(data, now.model.may, now.model.owner) ?? (now.model.busy ? 'office.held.busy' : null)
       return [
+        ...(data.status === 'INVITED' ? [{ id: 'again', label: t(now.model.mailReady ? 'office.row.again' : 'office.row.newLink'), disabled: againHold !== null, description: againHold ? t(againHold) : undefined, onSelect: () => now.actions?.onAgain?.(data) }] : []),
         { id: 'change', label: t('office.row.change'), disabled: changeHold !== null, description: changeHold ? t(changeHold) : undefined, onSelect: () => now.actions?.onOpenChange?.(data) },
         { id: 'end', label: t('office.row.end'), disabled: endHold !== null, description: endHold ? t(endHold) : undefined, onSelect: () => now.actions?.onOpenEnd?.([data]) },
       ]
@@ -295,7 +300,7 @@ function InviteDialog({ model, actions }: { model: AccountantAccessModel; action
       problem={invite.problem ? { key: `${NS}:${invite.problem}` } : null}
     >
       {model.rules && <RulesBanner rules={model.rules} onAsk={actions?.onAskRules} />}
-      <p className="fw-acca-sub">{t('office.invite.body')}</p>
+      <p className="fw-acca-sub">{t(model.mailReady ? 'office.invite.body' : 'office.invite.bodyByHand')}</p>
       {model.firms.length > 0 && <Field label={t('office.invite.firm')} required>
         <Select size="sm" value={invite.draft.partyId} onChange={(event) => actions?.onInvite?.({ partyId: event.target.value })} aria-label={t('office.invite.firm')}>
           <option value="">{t('office.invite.chooseFirm')}</option>

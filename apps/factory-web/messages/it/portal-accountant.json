@@ -94,10 +94,11 @@
     "download": "Scarica",
     "downloadOf": "Scarica {name}",
     "downloading": "Download in corso…",
-    "fileFacts": "{format} · {size} · {rows} righe",
     "fileSize": "{format} · {size}",
     "xmlOf": "Scarica l'XML di {number}",
-    "pdfOf": "Scarica il PDF di {number}"
+    "pdfOf": "Scarica il PDF di {number}",
+    "fileFacts_one": "{format} · {size} · {count} riga",
+    "fileFacts_other": "{format} · {size} · {count} righe"
   },
   "file": {
     "xml": "XML",
@@ -228,7 +229,9 @@
       "never": "Non ancora",
       "change": "Cambia la fine…",
       "end": "Termina l'accesso…",
-      "menu": "Azioni per {name}"
+      "menu": "Azioni per {name}",
+      "again": "Manda di nuovo l’invito…",
+      "newLink": "Nuovo link…"
     },
     "keys": {
       "change": "Cambia la fine dell'accesso"
@@ -240,7 +243,8 @@
       "expired": "L'invito è scaduto: dai di nuovo l'accesso.",
       "choose": "Scegli prima le persone.",
       "someLeft": "Alcune delle persone scelte non hanno più accesso.",
-      "busy": "Attendi: una modifica è in corso."
+      "busy": "Attendi: una modifica è in corso.",
+      "cameIn": "È già entrata: chiede un codice nella pagina di accesso."
     },
     "invite": {
       "title": "Dai accesso al commercialista",
@@ -268,7 +272,8 @@
         "until": "Scegli l'ultimo giorno di accesso.",
         "past": "L'ultimo giorno di accesso non può essere nel passato.",
         "firmName": "Scrivi il nome dello studio."
-      }
+      },
+      "bodyByHand": "Da qui non parte ancora nessuna e-mail: dopo «Dai accesso» ricevete un link da consegnare a mano. Vale una volta, per 7 giorni."
     },
     "change": {
       "title": "Cambia la fine dell'accesso di {name}",
@@ -303,7 +308,8 @@
       "invalid": "Qualcosa nel modulo non è valido: controlla i campi.",
       "unavailable": "La fabbrica non risponde. Riprova tra poco.",
       "generic": "La modifica non è andata a buon fine. Riprova.",
-      "customerToo": "Questo nome c’è già, come cliente. Premi di nuovo e diventa anche il vostro studio; resta un cliente."
+      "customerToo": "Questo nome c’è già, come cliente. Premi di nuovo e diventa anche il vostro studio; resta un cliente.",
+      "stillInvited": "Questa persona è già stata invitata e il suo link vale ancora. Mandalo di nuovo dalla sua riga (⋯), o termina l’accesso e dallo da capo."
     },
     "downloads": {
       "title": "Download",

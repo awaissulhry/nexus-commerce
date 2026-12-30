@@ -69,6 +69,8 @@ export function inviteHeld(answer: { readonly firms: readonly Firm[]; readonly m
 }
 
 export const changeHeld = (row: AccountantRow, may: boolean): string | null => (!may ? 'office.held.noManage' : row.status === 'DEACTIVATED' ? 'office.held.left' : null)
+/** "New link": for somebody who never came in; it gives the access anew, so it is the Owner's. */
+export const againHeld = (row: AccountantRow, may: boolean, give: boolean): string | null => (!may ? 'office.held.noManage' : !give ? OWNER_GIVES : row.status !== 'INVITED' ? 'office.held.cameIn' : null)
 export const endHeld = (row: AccountantRow, may: boolean): string | null => (!may ? 'office.held.noManage' : row.status === 'DEACTIVATED' ? 'office.held.left' : row.status === 'INVITED' && !row.invitationExpiresAt ? 'office.held.expired' : null)
 
 // ── the invite ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -132,6 +134,8 @@ export function writeProblemKey(error: unknown): string {
   if (paths.includes('partyId')) return 'office.problem.firm'
   if (paths.includes('firmName/CUSTOMER')) return CUSTOMER_TOO
   if (paths.includes('body/firmName')) return 'office.invite.problem.firmName'
+  // Invited already, and the link still works: that is not somebody else's address.
+  if (paths.includes('refusal/STILL_INVITED')) return 'office.problem.stillInvited'
   if (paths.includes('email')) return 'office.problem.email'
   if (paths.includes('accessUntil')) return 'office.problem.until'
   const kind = (error as { kind?: string } | null)?.kind

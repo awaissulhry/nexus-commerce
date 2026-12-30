@@ -32,6 +32,7 @@ export const manifest = defineManifest({
   'GET /accounting/accountants': view,
   'POST /accounting/accountants': { audiences: ['office'], permission: 'accounting.accountants.manage', scope: 'record' },
   'PATCH /accounting/accountants/:userId': { audiences: ['office'], permission: 'accounting.accountants.manage', scope: 'record' },
+  'POST /accounting/accountants/:userId/invitation': { audiences: ['office'], permission: 'accounting.accountants.manage', scope: 'record' },
   'POST /accounting/accountants/:userId/end': { audiences: ['office'], permission: 'accounting.accountants.manage', scope: 'record' },
   // B-W2b-408: the accountant's bridge — the account mapping, the journals switch (a fresh code: the route), the integrity checks.
   'GET /accounting/mapping': view,

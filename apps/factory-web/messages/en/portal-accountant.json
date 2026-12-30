@@ -94,10 +94,11 @@
     "download": "Download",
     "downloadOf": "Download {name}",
     "downloading": "Downloading…",
-    "fileFacts": "{format} · {size} · {rows} rows",
     "fileSize": "{format} · {size}",
     "xmlOf": "Download the XML of {number}",
-    "pdfOf": "Download the PDF of {number}"
+    "pdfOf": "Download the PDF of {number}",
+    "fileFacts_one": "{format} · {size} · {count} row",
+    "fileFacts_other": "{format} · {size} · {count} rows"
   },
   "file": {
     "xml": "XML",
@@ -228,7 +229,9 @@
       "never": "Not yet",
       "change": "Change the end…",
       "end": "End access…",
-      "menu": "Actions for {name}"
+      "menu": "Actions for {name}",
+      "again": "Send the invitation again…",
+      "newLink": "New link…"
     },
     "keys": {
       "change": "Change the end of access"
@@ -240,7 +243,8 @@
       "expired": "The invitation expired: give access again.",
       "choose": "Choose the people first.",
       "someLeft": "Some of the chosen people have no access any more.",
-      "busy": "Wait: a change is on its way."
+      "busy": "Wait: a change is on its way.",
+      "cameIn": "They came in already: they ask for a code on the sign-in page."
     },
     "invite": {
       "title": "Give the accountant access",
@@ -268,7 +272,8 @@
         "until": "Choose the last day of access.",
         "past": "The last day of access cannot be in the past.",
         "firmName": "Write the name of the accounting firm."
-      }
+      },
+      "bodyByHand": "No mail can go from here yet: after \"Give access\" you get a link to give by hand. It works once, for 7 days."
     },
     "change": {
       "title": "Change the end of access of {name}",
@@ -303,7 +308,8 @@
       "invalid": "Something in the form is not valid: check the fields.",
       "unavailable": "The factory is not answering. Try again in a moment.",
       "generic": "The change did not go through. Try again.",
-      "customerToo": "This name is a customer here already. Press again, and it becomes your accounting firm too; it stays a customer."
+      "customerToo": "This name is a customer here already. Press again, and it becomes your accounting firm too; it stays a customer.",
+      "stillInvited": "This person was invited already, and their link still works. Send it again from their row (⋯), or end the access and give it anew."
     },
     "downloads": {
       "title": "Downloads",

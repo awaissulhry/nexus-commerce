@@ -84,7 +84,7 @@ export function ExportsList({ model, actions }: { model: ListsModel; actions?: L
           <span className="fw-gacc-ellipsis fw-gacc-mono" title={data.name}>
             {data.name}
           </span>
-          <span className="fw-gacc-sub">{t('row.fileFacts', { format: data.format, size: sizeWords(data.sizeBytes, locale), rows: data.rowCount })}</span>
+          <span className="fw-gacc-sub">{t('row.fileFacts', { format: data.format, size: sizeWords(data.sizeBytes, locale), count: data.rowCount })}</span>
         </span>
       ) : null
     return [

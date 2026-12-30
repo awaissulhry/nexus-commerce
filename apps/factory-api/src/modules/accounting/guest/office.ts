@@ -25,9 +25,9 @@ import { mailInvitation, settingsEventFields, type HeldToken } from '../../../pl
 import { WELCOME_PATH } from '../../../platform/auth/portal/welcome-link'
 import { holdsOwnerRole } from '../../../platform/auth/roles/assignments'
 import { portalRulesState } from '../../../platform/auth/portal/rules-state'
-import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, STATUS_TARGET } from '../../../platform/auth/partners/people'
+import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, STATUS_TARGET, type InvitedResult } from '../../../platform/auth/partners/people'
 import { lockParty, partyById, peopleOf, personOf, settingsOf, type PartnerParty } from '../../../platform/auth/partners/store'
-import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
+import { officeAuthOf, type OfficeAuth } from '../../../platform/auth/sessions/office-auth'
 import { adminFacts, userStatus } from '../../../platform/auth/users/status'
 import { emailOrThrow } from '../../../platform/auth/users/email'
 import { followInCommand } from '../../../platform/threads/followers'
@@ -104,6 +104,7 @@ export async function accountants(app: FastifyInstance, request: FastifyRequest,
   const context = reachCompany(request, companyId, ACCOUNTING_VIEW)
   const actor = actorOf(context)
   const now = officeAuthOf(app).clock.now()
+  const mailReady = await officeAuthOf(app).mailReady(context.tenantId)
   return request.withClient(async (client) => {
     const company = await client.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true, tradeName: true } })
     if (!company) throw new NotFoundError('Company not found.')
@@ -165,6 +166,7 @@ export async function accountants(app: FastifyInstance, request: FastifyRequest,
       firms,
       downloads,
       may: { manage, give },
+      mailReady,
       rulesMissing: rules.published ? null : { mayPublish: rules.mayPublish, ask: rules.ask },
       asOf: toUtcIso(now),
     }
@@ -255,15 +257,54 @@ export async function inviteAccountant(app: FastifyInstance, request: FastifyReq
       return { ...invited, portalSwitchedOn }
     },
   )
-  const { invitation } = outcome.result
-  const answer = { invitation: { id: invitation.id, userId: invitation.userId, email: invitation.email, expiresAt: invitation.expiresAt, accessUntil: invitation.accessUntil }, portalSwitchedOn: outcome.result.portalSwitchedOn }
-  if (outcome.replayed) return { ...answer, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
-  if (byHand && held.token) return { ...answer, delivery: 'link' as const, link: auth.link(WELCOME_PATH, held.token.value) }
-  const company = await request.withClient((client) => client.company.findUnique({ where: { id: body.companyId }, select: { legalName: true, tradeName: true } }))
+  return handed(auth, request, { companyId: body.companyId, displayName: body.displayName, byHand, held, outcome })
+}
+
+interface SentAccess {
+  readonly companyId: string
+  readonly displayName: string
+  readonly byHand: boolean
+  readonly held: HeldToken
+  readonly outcome: { readonly result: InvitedResult & { readonly portalSwitchedOn: boolean }; readonly replayed: boolean }
+}
+
+/** The answer of an invitation: its mail, or its link once when no mail can go. */
+async function handed(auth: OfficeAuth, request: FastifyRequest, sent: SentAccess) {
+  const context = officeOf(request)
+  const { invitation } = sent.outcome.result
+  const answer = { invitation: { id: invitation.id, userId: invitation.userId, email: invitation.email, expiresAt: invitation.expiresAt, accessUntil: invitation.accessUntil }, portalSwitchedOn: sent.outcome.result.portalSwitchedOn }
+  if (sent.outcome.replayed) return { ...answer, delivery: sent.byHand ? ('link_given' as const) : ('already_sent' as const) }
+  if (sent.byHand && sent.held.token) return { ...answer, delivery: 'link' as const, link: auth.link(WELCOME_PATH, sent.held.token.value) }
+  const company = await request.withClient((client) => client.company.findUnique({ where: { id: sent.companyId }, select: { legalName: true, tradeName: true } }))
   const inviter = await request.withClient((client) => client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } }))
   const companyName = company?.tradeName ?? company?.legalName ?? ''
-  const handed = await mailInvitation(auth, request, { tenantId: context.tenantId, companyId: body.companyId, invitedBy: inviter ? `${inviter.displayName} (${companyName})` : companyName, result: outcome.result, roleKey: ACCOUNTANT_ROLE_KEY, token: held.token })
-  return { ...answer, delivery: handed ? ('sent' as const) : ('not_sent' as const) } // glitch hunt C2: never "sent" when no mail went
+  const went = await mailInvitation(auth, request, { tenantId: context.tenantId, companyId: sent.companyId, invitedBy: inviter ? `${inviter.displayName} (${companyName})` : companyName, result: sent.outcome.result, roleKey: ACCOUNTANT_ROLE_KEY, token: sent.held.token })
+  return { ...answer, delivery: went ? ('sent' as const) : ('not_sent' as const) } // glitch hunt C2: never "sent" when no mail went
+}
+
+/**
+ * POST /accounting/accountants/:userId/invitation — the invitation again, with the same end: for somebody who never came in. The old link stops; the new one goes
+ * by mail, or is answered once when none can go.
+ */
+export async function sendAccountantAgain(app: FastifyInstance, request: FastifyRequest, userId: string, companyId: string, idempotencyKey?: string) {
+  const auth = officeAuthOf(app)
+  const { party, person } = await reachAccountant(app, request, companyId, userId)
+  const context = officeOf(request)
+  requireStepUp(auth, request)
+  const never = person.status === 'INVITED' || (person.status === 'DEACTIVATED' && person.lastSignInAt === null)
+  if (!never) throw new InvalidStateError('Only somebody who never came in gets the invitation again.', 'L’invito si manda di nuovo solo a chi non è mai entrato.')
+  const last = await request.withClient((client) => client.invitation.findFirst({ where: { userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { accessUntil: true } }))
+  if (!last?.accessUntil || last.accessUntil <= auth.clock.now()) throw new InvalidStateError('This access has ended: give it anew, with a new day.', 'Questo accesso è finito: dallo di nuovo, con un altro giorno.')
+  const template = partnerTemplateOf(ACCOUNTANT_ROLE_KEY)!
+  const choice: AccessChoice = { kind: 'GUEST', roleKey: ACCOUNTANT_ROLE_KEY, capabilities: [...template.capabilities.byDefault], accessUntil: last.accessUntil }
+  const byHand = !(await auth.mailReady(context.tenantId, person.email))
+  if (byHand) requireFreshStepUp(auth, request)
+  const held: HeldToken = { token: null }
+  const outcome = await auth.command(context, { name: 'accounting.inviteAccountant', idempotencyKey, input: { userId, companyId, again: true } }, async (tools) => ({
+    ...(await inviteInCommand(tools, { partyId: party.id, companyId, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice, onToken: (token) => (held.token = token), replaces: true }, { actorId: context.actorId, byPartner: false })),
+    portalSwitchedOn: false,
+  }))
+  return handed(auth, request, { companyId, displayName: person.displayName, byHand, held, outcome })
 }
 
 /** The firm's accountant (a GUEST person of the firm), or 404. */

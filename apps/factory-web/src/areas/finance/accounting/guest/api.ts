@@ -26,6 +26,10 @@ export const fetchAccountants = (api: ApiClient, companyId: string, signal?: Abo
 
 export const inviteAccountant = (api: ApiClient, body: InviteAccountantBody, idempotencyKey: string) => api.post('/accounting/accountants', { body, idempotencyKey, schema: invitedAccountantAnswer })
 
+/** The invitation again, for somebody who never came in: by mail, or its link once. */
+export const sendAccountantAgain = (api: ApiClient, userId: string, companyId: string, idempotencyKey: string) =>
+  api.post(`/accounting/accountants/${encodeURIComponent(userId)}/invitation`, { body: { companyId }, idempotencyKey, schema: invitedAccountantAnswer })
+
 export const changeAccountant = (api: ApiClient, userId: string, body: ChangeAccountantBody, idempotencyKey: string) =>
   api.request('PATCH', `/accounting/accountants/${encodeURIComponent(userId)}`, { body, idempotencyKey, schema: changedAccountantAnswer })
 

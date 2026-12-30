@@ -169,6 +169,8 @@ export const accountantsAnswer = output({
   }),
   /** The company's portal terms are not published: nobody can be invited yet; who may publish them, or whom to ask. Null: they are there. */
   rulesMissing: output({ mayPublish: z.boolean(), ask: output({ id: id(), name: z.string() }).nullable() }).nullable(),
+  /** An invitation can go by mail; else its link is shown once, to give by hand. */
+  mailReady: z.boolean(),
   asOf: instant(),
 })
 export type AccountantsAnswer = z.infer<typeof accountantsAnswer>
@@ -192,6 +194,7 @@ export type InviteAccountantBody = z.infer<typeof inviteAccountantBody>
 export const accountantParams = input({ userId: id() })
 export const changeAccountantBody = input({ companyId: id(), version: z.number().int().min(1), accessUntil: instant() })
 export type ChangeAccountantBody = z.infer<typeof changeAccountantBody>
+export const againAccountantBody = input({ companyId: id() })
 export const endAccountantBody = input({ companyId: id(), version: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional() })
 export type EndAccountantBody = z.infer<typeof endAccountantBody>
 
