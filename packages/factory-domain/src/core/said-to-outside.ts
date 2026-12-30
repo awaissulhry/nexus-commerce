@@ -18,6 +18,7 @@ const VOI: Readonly<Record<string, string>> = Object.freeze({
   'Qualcosa è andato storto da parte nostra. L’abbiamo registrato: riprova.': 'Qualcosa è andato storto da parte nostra. L’abbiamo registrato: riprovate.',
   'La fabbrica è occupata. Riprova tra un momento.': 'La fabbrica è occupata. Riprovate tra un momento.',
   // A page and its save.
+  'Qui ci sono degli importi che non puoi vedere: non si salva niente.': 'Qui ci sono degli importi che non potete vedere: non si salva niente.',
   'Il programma ha usato due volte la stessa chiave: ricarica la pagina e riprova.': 'Il programma ha usato due volte la stessa chiave: ricaricate la pagina e riprovate.',
   'Il programma ha mandato una chiave non valida: ricarica la pagina e riprova.': 'Il programma ha mandato una chiave non valida: ricaricate la pagina e riprovate.',
   'Il programma non ha mandato la sua chiave: ricarica la pagina e riprova.': 'Il programma non ha mandato la sua chiave: ricaricate la pagina e riprovate.',
