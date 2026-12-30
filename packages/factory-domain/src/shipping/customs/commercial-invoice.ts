@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../accounting/manifest'
 import { isCurrencyCode, toMinorUnits, type CurrencyCode, type DecimalString } from '../../core/money'
@@ -73,9 +74,9 @@ export function customsLineProblems(lines: readonly CustomsLineInput[]): { reado
 /** What stops the commercial invoice before anything is made (empty when nothing does), in words. */
 export function commercialInvoiceProblems(source: Pick<CommercialInvoiceSource, 'currency' | 'lines'>): string[] {
   const problems: string[] = []
-  if (!isCurrencyCode(source.currency)) problems.push('The order has no currency to value the goods in.')
-  if (source.lines.length === 0) problems.push('The shipment has no garments yet: add its lines first.')
-  for (const line of source.lines) if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) problems.push(`${line.code ?? line.goods}: the quantity must be at least 1.`)
+  if (!isCurrencyCode(source.currency)) problems.push(said('The order has no currency to value the goods in.', 'L’ordine non ha una valuta per dare un valore alla merce.'))
+  if (source.lines.length === 0) problems.push(said('The shipment has no garments yet: add its lines first.', 'La spedizione non ha ancora capi: prima aggiungi le righe.'))
+  for (const line of source.lines) if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) problems.push(said(`${line.code ?? line.goods}: the quantity must be at least 1.`, `${line.code ?? line.goods}: la quantità deve essere almeno 1.`))
   return problems
 }
 

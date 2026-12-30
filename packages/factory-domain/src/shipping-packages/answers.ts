@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import { needsCustomer } from './proposals'
 import { OFFER_ANSWERS, PACKAGE_LIMITS, pieceKey, sendsNow, waitsFor, type LineAnswer, type LineOffer, type OfferAnswer, type PackageCourier, type PackageLineFacts, type PackagePayer, type PieceShare, type WhenNotReady } from './rules'
@@ -32,24 +32,24 @@ export function lineAnswerProblems(line: Pick<PackageLineFacts, 'quantity' | 'pl
   const problems: Issue[] = []
   const push = (field: string, message: string) => problems.push({ path: `${at}/${field}`, message })
   const whole = (value: number) => Number.isSafeInteger(value) && value >= 0
-  if (!whole(answer.keeps) || answer.keeps > line.quantity) push('keeps', `From 0 to ${line.quantity} of the asked pieces go now.`)
-  if (line.place === 'OUR_WAREHOUSE' && answer.answer !== 'KEEP' && answer.answer !== 'LEFT_OUT') push('answer', 'Goods in our warehouse go on as they were asked, or not at all.')
-  if (line.place === 'OUR_WAREHOUSE' && answer.answer === 'LEFT_OUT' && answer.keeps !== 0) push('keeps', 'What was asked from our warehouse goes all together, or not at all.')
+  if (!whole(answer.keeps) || answer.keeps > line.quantity) push('keeps', said(`From 0 to ${line.quantity} of the asked pieces go now.`, `Ora vanno da 0 a ${line.quantity} dei capi chiesti.`))
+  if (line.place === 'OUR_WAREHOUSE' && answer.answer !== 'KEEP' && answer.answer !== 'LEFT_OUT') push('answer', said('Goods in our warehouse go on as they were asked, or not at all.', 'La merce nel nostro magazzino va avanti come è stata chiesta, oppure resta.'))
+  if (line.place === 'OUR_WAREHOUSE' && answer.answer === 'LEFT_OUT' && answer.keeps !== 0) push('keeps', said('What was asked from our warehouse goes all together, or not at all.', 'Quello che è stato chiesto dal nostro magazzino va tutto insieme, oppure resta.'))
   const replaces = answer.answer === 'SAME_PIECE' || answer.answer === 'REPLACED'
-  if (answer.answer === 'KEEP' && answer.keeps !== line.quantity) push('keeps', 'The asked pieces all go: this is no change.')
-  if (answer.answer !== 'KEEP' && answer.keeps >= line.quantity) push('keeps', 'All asked pieces go: nothing is missing.')
-  if (replaces !== (answer.instead !== null)) push('instead', replaces ? 'Say which piece goes instead.' : 'A piece goes instead only of a missing one.')
-  if (answer.instead && (!Number.isSafeInteger(answer.instead.quantity) || answer.instead.quantity < 1 || answer.instead.quantity > line.quantity - answer.keeps)) push('instead/quantity', `From 1 to ${line.quantity - answer.keeps} pieces go instead.`)
-  if (answer.waitUntil !== null && answer.answer !== 'WAIT_UNTIL') push('waitUntil', 'A day to wait for goes with waiting only.')
+  if (answer.answer === 'KEEP' && answer.keeps !== line.quantity) push('keeps', said('The asked pieces all go: this is no change.', 'Vanno tutti i capi chiesti: non è un cambiamento.'))
+  if (answer.answer !== 'KEEP' && answer.keeps >= line.quantity) push('keeps', said('All asked pieces go: nothing is missing.', 'Vanno tutti i capi chiesti: non manca nulla.'))
+  if (replaces !== (answer.instead !== null)) push('instead', replaces ? said('Say which piece goes instead.', 'Indica quale capo va al suo posto.') : said('A piece goes instead only of a missing one.', 'Un capo va al posto di un altro solo se quello manca.'))
+  if (answer.instead && (!Number.isSafeInteger(answer.instead.quantity) || answer.instead.quantity < 1 || answer.instead.quantity > line.quantity - answer.keeps)) push('instead/quantity', said(`From 1 to ${line.quantity - answer.keeps} pieces go instead.`, `Al loro posto vanno da 1 a ${line.quantity - answer.keeps} capi.`))
+  if (answer.waitUntil !== null && answer.answer !== 'WAIT_UNTIL') push('waitUntil', said('A day to wait for goes with waiting only.', 'Un giorno da aspettare c’è solo quando si aspetta.'))
   const offers = answer.offers ?? []
-  if (offers.length > 0 && !(OFFER_ANSWERS as readonly string[]).includes(answer.answer)) push('offers', 'Nothing is asked here: there is nothing to pick.')
-  if (offers.length > PACKAGE_LIMITS.offers) push('offers', `At most ${PACKAGE_LIMITS.offers} other ways.`)
+  if (offers.length > 0 && !(OFFER_ANSWERS as readonly string[]).includes(answer.answer)) push('offers', said('Nothing is asked here: there is nothing to pick.', 'Qui non si chiede nulla: non c’è nulla da scegliere.'))
+  if (offers.length > PACKAGE_LIMITS.offers) push('offers', said(`At most ${PACKAGE_LIMITS.offers} other ways.`, `Al massimo ${PACKAGE_LIMITS.offers} altri modi.`))
   offers.forEach((offer, index) => {
     const lacking = line.quantity - answer.keeps
-    if ((offer.answer === 'REPLACED') !== (offer.instead !== null)) push(`offers/${index}/instead`, offer.answer === 'REPLACED' ? 'Say which piece goes instead.' : 'A piece goes instead only of a missing one.')
-    if (offer.instead && (!Number.isSafeInteger(offer.instead.quantity) || offer.instead.quantity < 1 || offer.instead.quantity > lacking)) push(`offers/${index}/instead/quantity`, `From 1 to ${lacking} pieces go instead.`)
-    if (offer.waitUntil !== null && offer.answer !== 'WAIT_UNTIL') push(`offers/${index}/waitUntil`, 'A day to wait for goes with waiting only.')
-    if (sameWay(offer, answer as OfferInput) || offers.slice(0, index).some((other) => sameWay(other, offer))) push(`offers/${index}`, 'This way is offered already.')
+    if ((offer.answer === 'REPLACED') !== (offer.instead !== null)) push(`offers/${index}/instead`, offer.answer === 'REPLACED' ? said('Say which piece goes instead.', 'Indica quale capo va al suo posto.') : said('A piece goes instead only of a missing one.', 'Un capo va al posto di un altro solo se quello manca.'))
+    if (offer.instead && (!Number.isSafeInteger(offer.instead.quantity) || offer.instead.quantity < 1 || offer.instead.quantity > lacking)) push(`offers/${index}/instead/quantity`, said(`From 1 to ${lacking} pieces go instead.`, `Al loro posto vanno da 1 a ${lacking} capi.`))
+    if (offer.waitUntil !== null && offer.answer !== 'WAIT_UNTIL') push(`offers/${index}/waitUntil`, said('A day to wait for goes with waiting only.', 'Un giorno da aspettare c’è solo quando si aspetta.'))
+    if (sameWay(offer, answer as OfferInput) || offers.slice(0, index).some((other) => sameWay(other, offer))) push(`offers/${index}`, said('This way is offered already.', 'Questo modo è già proposto.'))
   })
   return problems
 }
@@ -152,15 +152,15 @@ export const addressLine = (to: AddressInput): string =>
 export function addressProblems(to: AddressInput, courier: PackageCourier, at = 'body/to'): Issue[] {
   if (courier === 'COLLECTS') return []
   const problems: Issue[] = []
-  if (to.name.trim() === '') problems.push({ path: `${at}/name`, message: 'Who gets it?' })
-  if (to.lines.trim() === '') problems.push({ path: `${at}/lines`, message: 'The street and the number.' })
-  if (to.city.trim() === '') problems.push({ path: `${at}/city`, message: 'The town.' })
+  if (to.name.trim() === '') problems.push({ path: `${at}/name`, ...inWords('Who gets it?', 'Chi lo riceve?') })
+  if (to.lines.trim() === '') problems.push({ path: `${at}/lines`, ...inWords('The street and the number.', 'La via e il numero.') })
+  if (to.city.trim() === '') problems.push({ path: `${at}/city`, ...inWords('The town.', 'La città.') })
   return problems
 }
 
 export function wantedDayProblems(day: BusinessDate | null, today: BusinessDate, at = 'body/wantedOn'): Issue[] {
   if (day === null) return []
-  if (day < today) return [{ path: at, message: 'This day has passed.' }]
+  if (day < today) return [{ path: at, ...inWords('This day has passed.', 'Questo giorno è passato.') }]
   const ahead = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
-  return ahead > PACKAGE_LIMITS.daysAhead ? [{ path: at, message: 'This day is more than a year away.' }] : []
+  return ahead > PACKAGE_LIMITS.daysAhead ? [{ path: at, ...inWords('This day is more than a year away.', 'Questo giorno è tra più di un anno.') }] : []
 }

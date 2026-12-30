@@ -44,6 +44,7 @@ export const LEG_REFUSALS = [
   'SENT_ON_ALREADY',
   'NO_SALE_DDT',
   'NOTE_ELSEWHERE',
+  'SEVERAL_WAYS',
   'LABEL_FILE',
   'LABEL_AFTER_SEND_ON',
   // delivered by hand or by a carrier's tracking before Send on
@@ -103,6 +104,10 @@ export const LEG_WORDS: Readonly<Record<LegRefusalCode, { readonly en: string; r
   SENT_ON_ALREADY: {
     en: 'It was sent on to the customer already.',
     it: 'È già stata inoltrata al cliente.',
+  },
+  SEVERAL_WAYS: {
+    en: 'The customer named a person for one of the orders in this shipment, and not for the others: send the pieces one by one, each to its own address.',
+    it: 'Il cliente ha indicato una persona per uno degli ordini di questa spedizione, e non per gli altri: manda i capi uno per uno, ognuno al suo indirizzo.',
   },
   NOTE_ELSEWHERE: {
     en: 'The delivery note says another address than the one the goods go to now: make the note again, or put the address of the order back.',

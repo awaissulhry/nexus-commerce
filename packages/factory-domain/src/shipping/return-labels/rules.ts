@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { CarrierAddress, CarrierLabelRequest } from '../../ports/carrier'
 import { carrierAddressOf } from '../labels/labels'
 import { parseDecimal } from '../../tax/decimal'
@@ -38,16 +39,16 @@ export type ReturnLabelRefusal = (typeof RETURN_LABEL_REFUSALS)[number]
 export const returnLabelRefusalPath = (code: ReturnLabelRefusal): string => `refusal/${code}`
 
 export const RETURN_LABEL_REFUSAL_WORDS: Readonly<Record<ReturnLabelRefusal, string>> = Object.freeze({
-  RETURN_CLOSED: 'A return label is made only while the goods may come back (the return authorised, or received in part).',
-  NO_SHIPMENT: 'No shipment of the return\'s order left us: the label swaps the addresses of the shipment the goods went out on.',
-  TEST_MODE: "The return's site is in test mode (Shipping settings): a TEST label would reach the customer, who never gets one.",
-  NO_CARRIER_ACCOUNT: 'The company has no usable Sendcloud connection: nothing can be booked.',
-  NO_ADDRESS: "The return's site has no return or sender address in its shipping settings, or the shipment's address is incomplete.",
-  NO_SERVICE: 'Neither the shipment nor the site names a carrier and a service to book.',
-  NO_RECIPIENT: 'The customer has no active orders contact with an e-mail address: pass the link on instead.',
-  FINAL: 'This return label is used or cancelled: it never changes.',
-  NOT_OFFERED: 'This link\'s label was booked or withdrawn already.',
-  CARRIER: 'The carrier did not book the label.',
+  RETURN_CLOSED: saidAlways('A return label is made only while the goods may come back (the return authorised, or received in part).', 'Un’etichetta di reso si fa solo finché la merce può tornare (reso autorizzato, o ricevuto in parte).'),
+  NO_SHIPMENT: saidAlways('No shipment of the return\'s order left us: the label swaps the addresses of the shipment the goods went out on.', 'Nessuna spedizione dell’ordine del reso è partita da noi: l’etichetta scambia gli indirizzi della spedizione con cui la merce è andata.'),
+  TEST_MODE: saidAlways("The return's site is in test mode (Shipping settings): a TEST label would reach the customer, who never gets one.", 'Lo stabilimento del reso è in prova (impostazioni di spedizione): un’etichetta di PROVA arriverebbe al cliente, che non ne riceve mai.'),
+  NO_CARRIER_ACCOUNT: saidAlways('The company has no usable Sendcloud connection: nothing can be booked.', 'La società non ha un collegamento Sendcloud che si può usare: non si può prenotare nulla.'),
+  NO_ADDRESS: saidAlways("The return's site has no return or sender address in its shipping settings, or the shipment's address is incomplete.", 'Lo stabilimento del reso non ha un indirizzo per i resi o del mittente nelle sue impostazioni, oppure l’indirizzo della spedizione non è completo.'),
+  NO_SERVICE: saidAlways('Neither the shipment nor the site names a carrier and a service to book.', 'Né la spedizione né lo stabilimento indicano un corriere e un servizio da prenotare.'),
+  NO_RECIPIENT: saidAlways('The customer has no active orders contact with an e-mail address: pass the link on instead.', 'Il cliente non ha un contatto attivo per gli ordini con un indirizzo e-mail: passa tu il link.'),
+  FINAL: saidAlways('This return label is used or cancelled: it never changes.', 'Questa etichetta di reso è usata o annullata: non cambia più.'),
+  NOT_OFFERED: saidAlways('This link\'s label was booked or withdrawn already.', 'L’etichetta di questo link è già stata prenotata o ritirata.'),
+  CARRIER: saidAlways('The carrier did not book the label.', 'Il corriere non ha prenotato l’etichetta.'),
 })
 
 export interface ReturnLabelHeldFacts {

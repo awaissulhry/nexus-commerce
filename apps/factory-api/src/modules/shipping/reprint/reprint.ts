@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -160,15 +160,15 @@ export interface ReprintBody {
   readonly copies?: number | undefined
 }
 
-const refused = (code: string, message: string) => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+const refused = (code: string, message: string, it?: string) => new DomainError('conflict', it === undefined ? message : said(message, it), [{ path: `refusal/${code}`, message }])
 
 /** The printer a reprint goes to: a label printer of the shipment's site that takes jobs, with the original's print head. */
 function printerProblem(printer: PrinterRow | undefined, shipment: Pick<ShipmentHeader, 'siteId'>, original: PrinterRow | undefined): { code: string; message: string } | null {
-  if (!printer || printer.siteId !== shipment.siteId) return { code: 'PRINTER', message: "Choose a label printer of the shipment's site." }
-  if (printer.kind !== 'LABEL_ZPL') return { code: 'PRINTER', message: 'This printer prints PDFs: choose a label printer (ZPL).' }
-  if (printer.status !== 'ACTIVE') return { code: 'PRINTER', message: `The printer ${printer.code} is ${printer.status.toLowerCase()}; it takes no jobs now.` }
-  if (printer.mode === 'PDF') return { code: 'PRINTER', message: `The printer ${printer.code} prints from the browser as a PDF: print the shipment's one PDF instead.` }
-  if (original && original.dpi !== null && printer.dpi !== original.dpi) return { code: 'PRINTER', message: `This label was made for a ${original.dpi} dpi print head: choose a printer with one (${printer.code} has ${printer.dpi ?? 'none'}).` }
+  if (!printer || printer.siteId !== shipment.siteId) return { code: 'PRINTER', ...inWords("Choose a label printer of the shipment's site.", 'Scegli una stampante per etichette dello stabilimento della spedizione.') }
+  if (printer.kind !== 'LABEL_ZPL') return { code: 'PRINTER', ...inWords('This printer prints PDFs: choose a label printer (ZPL).', 'Questa stampante stampa PDF: scegli una stampante per etichette (ZPL).') }
+  if (printer.status !== 'ACTIVE') return { code: 'PRINTER', ...inWords(`The printer ${printer.code} is ${printer.status.toLowerCase()}; it takes no jobs now.`, `La stampante ${printer.code} ora non prende lavori.`) }
+  if (printer.mode === 'PDF') return { code: 'PRINTER', ...inWords(`The printer ${printer.code} prints from the browser as a PDF: print the shipment's one PDF instead.`, `La stampante ${printer.code} stampa dal browser in PDF: stampa invece il PDF unico della spedizione.`) }
+  if (original && original.dpi !== null && printer.dpi !== original.dpi) return { code: 'PRINTER', ...inWords(`This label was made for a ${original.dpi} dpi print head: choose a printer with one (${printer.code} has ${printer.dpi ?? 'none'}).`, `Questa etichetta è fatta per una testina da ${original.dpi} dpi: scegli una stampante che ce l’ha (${printer.code} no).`) }
   return null
 }
 
@@ -197,7 +197,7 @@ export async function reprintLabels(callers: PackCallers, shipmentId: string, bo
     const original = printers.get(job.printerId)
     const own = original && printerProblem(original, shipment, original) === null ? original : undefined
     const chosenId = body.printerId ?? own?.id ?? settings?.labelPrinterId ?? null
-    if (!chosenId) throw refused('PRINTER', "No label printer: choose one, or set the site's label printer (shipping settings).")
+    if (!chosenId) throw refused('PRINTER', "No label printer: choose one, or set the site's label printer (shipping settings).", 'Nessuna stampante per etichette: scegline una, oppure imposta quella dello stabilimento (impostazioni di spedizione).')
     const printer = printers.get(chosenId)
     const problem = printerProblem(printer, shipment, original)
     if (problem) throw refused(problem.code, problem.message)
@@ -219,11 +219,11 @@ export async function reprintLabels(callers: PackCallers, shipmentId: string, bo
     for (const step of plan) {
       const parcel = now_.parcels.find((row) => row.id === step.parcel.id)
       const job = now_.jobs.find((row) => row.id === step.job.id)
-      if (!parcel || !job) throw new ConflictError('The shipment changed while the labels were being printed again: look again.')
+      if (!parcel || !job) throw new ConflictError('The shipment changed while the labels were being printed again: look again.', 'La spedizione è cambiata mentre si ristampavano le etichette: guarda di nuovo.')
       const { refusal, test } = refusalOf(current, parcel, now_.parcels.length, job)
       if (refusal) throw refused(refusal.code, refusal.message)
       const printer = await tx.printer.findUnique({ where: { id: step.printer.id }, select: { status: true } })
-      if (printer?.status !== 'ACTIVE') throw refused('PRINTER', `The printer ${step.printer.code} takes no jobs now.`)
+      if (printer?.status !== 'ACTIVE') throw refused('PRINTER', `The printer ${step.printer.code} takes no jobs now.`, `La stampante ${step.printer.code} ora non prende lavori.`)
       const zpl = await tx.printJob.findUniqueOrThrow({ where: { id: job.id }, select: { zpl: true } })
       const id = newId()
       const copies = body.copies ?? job.copies

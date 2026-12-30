@@ -56,7 +56,7 @@ async function act(
   const reader = portalReader(app, request)
   const { session } = reader
   const locale: 'en' | 'it' = session.person.locale === 'it' ? 'it' : 'en'
-  if (session.preview) throw new ForbiddenError(locale === 'it' ? "Un'anteprima del portale non segna nulla." : 'A preview of the portal marks nothing.')
+  if (session.preview) throw new ForbiddenError(locale === 'it' ? "Un'anteprima del portale non segna nulla." : 'A preview of the portal marks nothing.', 'Un’anteprima del portale non segna nulla.')
   const shipment = isUuid(shipmentId)
     ? await request.withClient((client) => client.shipment.findFirst({ where: { id: shipmentId, partyId: session.partyId, companyId: session.company.id, status: { in: [...SHOWN_SHIPMENT_STATUSES] } }, select: SHIPMENT }))
     : null

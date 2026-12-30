@@ -1,4 +1,4 @@
-import type { BothWords, Issue } from '../core/errors'
+import { said, saidAlways, inWords, type BothWords, type Issue } from '../core/errors'
 import { fitsDecimal } from '../core/money'
 import { inItaly } from '../documents/legal'
 import { hasPostalCodes } from '../parties/postal-codes'
@@ -56,9 +56,9 @@ export const DDT_START_MAX_DAYS = 7
 export const SHIPMENT_DDT_REASONS: readonly DdtReason[] = Object.freeze(['SALE', 'RETURN_FROM_WORK', 'ON_APPROVAL', 'REPAIR', 'SAMPLE', 'OTHER'])
 
 const NOT_FOR_A_SHIPMENT: Readonly<Partial<Record<DdtReason, string>>> = {
-  TRANSFER: "A transfer between sites travels with the transfer's own DDT, not a shipment to a customer.",
-  WORK_ON_ACCOUNT: "Goods sent out to be worked on travel with the subcontracting delivery's DDT, not a shipment to a customer.",
-  RETURN: "Goods sent back to a supplier travel with the return's DDT, not a shipment to a customer.",
+  TRANSFER: saidAlways("A transfer between sites travels with the transfer's own DDT, not a shipment to a customer.", 'Un trasferimento tra stabilimenti viaggia con il suo DDT, non con una spedizione a un cliente.'),
+  WORK_ON_ACCOUNT: saidAlways("Goods sent out to be worked on travel with the subcontracting delivery's DDT, not a shipment to a customer.", 'La merce mandata in lavorazione viaggia con il DDT del terzista, non con una spedizione a un cliente.'),
+  RETURN: saidAlways("Goods sent back to a supplier travel with the return's DDT, not a shipment to a customer.", 'La merce rimandata a un fornitore viaggia con il DDT del reso, non con una spedizione a un cliente.'),
 }
 
 // ── owb- (order workflow, S3 ss1 step 1.3; settle L5, PL-review § 5, law F-42): a shipment through OUR warehouse first ────────────
@@ -79,8 +79,8 @@ export interface DdtLegFacts {
 }
 
 const LEG_DDT_WORDS = Object.freeze({
-  transferFirst: 'Goods going to our own warehouse travel with a transfer DDT (TRANSFER): the sale DDT follows when they are sent on to the customer.',
-  transferAfterArrival: 'The goods are at our warehouse: they are sent on to the customer with a sale DDT (SALE).',
+  transferFirst: saidAlways('Goods going to our own warehouse travel with a transfer DDT (TRANSFER): the sale DDT follows when they are sent on to the customer.', 'La merce che va al nostro magazzino viaggia con un DDT di trasferimento: quello di vendita segue quando va avanti dal cliente.'),
+  transferAfterArrival: saidAlways('The goods are at our warehouse: they are sent on to the customer with a sale DDT (SALE).', 'La merce è nel nostro magazzino: va avanti dal cliente con un DDT di vendita.'),
 })
 
 /** The DDT's reason: the one asked, else TRANSFER while the goods go to our warehouse (not arrived yet), else SALE. */
@@ -272,28 +272,28 @@ export type DdtRequiredRefusalCode = (typeof DDT_REQUIRED_REFUSALS)[number]
 export const DDT_REQUIRED_REASON = Object.freeze({ min: 3, max: 500 })
 
 export function ddtRequiredRefusal(facts: { readonly status: ShipmentStatus; readonly origin: string; readonly ddtRequired: boolean; readonly liveDdtNumber: string | null }, required: boolean): { readonly code: DdtRequiredRefusalCode; readonly message: string } | null {
-  if (facts.origin !== 'NEXUS') return { code: 'ELSEWHERE', message: 'A shipment made elsewhere says whether its DDT travelled when it is recorded.' }
-  if (facts.status === 'CANCELLED') return { code: 'CANCELLED', message: 'The shipment is cancelled.' }
-  if (facts.status !== 'DRAFT' && facts.status !== 'PACKED') return { code: 'LEFT', message: 'The goods left: whether a DDT travelled with them no longer changes.' }
-  if (facts.ddtRequired === required) return { code: 'SAME', message: required ? 'A DDT travels with this shipment already.' : 'This shipment travels without a DDT already.' }
-  if (!required && facts.liveDdtNumber !== null) return { code: 'DDT_LIVE', message: `DDT ${facts.liveDdtNumber} is live for this shipment: cancel the DDT first.` }
+  if (facts.origin !== 'NEXUS') return { code: 'ELSEWHERE', ...inWords('A shipment made elsewhere says whether its DDT travelled when it is recorded.', 'Per una spedizione fatta altrove, se il DDT ha viaggiato si dice quando la si registra.') }
+  if (facts.status === 'CANCELLED') return { code: 'CANCELLED', ...inWords('The shipment is cancelled.', 'La spedizione è annullata.') }
+  if (facts.status !== 'DRAFT' && facts.status !== 'PACKED') return { code: 'LEFT', ...inWords('The goods left: whether a DDT travelled with them no longer changes.', 'La merce è partita: se un DDT ha viaggiato con lei non si cambia più.') }
+  if (facts.ddtRequired === required) return { code: 'SAME', ...inWords(required ? 'A DDT travels with this shipment already.' : 'This shipment travels without a DDT already.', required ? 'Con questa spedizione viaggia già un DDT.' : 'Questa spedizione viaggia già senza DDT.') }
+  if (!required && facts.liveDdtNumber !== null) return { code: 'DDT_LIVE', ...inWords(`DDT ${facts.liveDdtNumber} is live for this shipment: cancel the DDT first.`, `Il DDT ${facts.liveDdtNumber} vale per questa spedizione: prima annullalo.`) }
   return null
 }
 
 /** Issuing a DDT for a shipment set to travel without one (null: it may be issued; byte-identical while a DDT is required). */
 export const ddtNotNeededWords = (ddtRequired: boolean): string | null =>
-  ddtRequired ? null : 'This shipment travels without a DDT: put the DDT back on it first (Put back the DDT), then issue it.'
+  ddtRequired ? null : said('This shipment travels without a DDT: put the DDT back on it first (Put back the DDT), then issue it.', 'Questa spedizione viaggia senza DDT: prima rimetti il DDT («Rimetti il DDT»), poi emettilo.')
 // ── end B-OS-017 ──
 
 // owb- (S3 ss1 step 1.3): `sendOn` — a shipment through our warehouse takes the sale DDT of Send on as a SECOND live DDT, only while
 // it left (SHIPPED), the goods arrived, the live one (the newest) is the TRANSFER and the one asked is a SALE. Without it, as before.
 export function issueStateProblems(status: ShipmentStatus, liveDdtNumber: string | null, ship: boolean, sendOn: SendOnState | null = null): string[] {
-  if (status === 'DRAFT') return ['The shipment is a DRAFT: pack it first (a DDT is issued for packed goods).']
-  if (status !== 'PACKED' && status !== 'SHIPPED') return [`The shipment is ${status}: no DDT is issued for it.`]
+  if (status === 'DRAFT') return [said('The shipment is a DRAFT: pack it first (a DDT is issued for packed goods).', 'La spedizione è una bozza: prima imballala (un DDT si emette per merce imballata).')]
+  if (status !== 'PACKED' && status !== 'SHIPPED') return [said(`The shipment is ${status}: no DDT is issued for it.`, 'Per questa spedizione non si emette un DDT.')]
   const problems: string[] = []
   const saleAfterTransfer = status === 'SHIPPED' && sendOn !== null && sendOn.legArrived && sendOn.liveDdtReason === 'TRANSFER' && sendOn.reason === 'SALE'
-  if (liveDdtNumber !== null && !saleAfterTransfer) problems.push(`DDT ${liveDdtNumber} is live for this shipment: cancel it first (a shipment has one live DDT).`)
-  if (status === 'SHIPPED' && ship) problems.push('The goods left already: a replacement DDT does not ship them again.')
+  if (liveDdtNumber !== null && !saleAfterTransfer) problems.push(said(`DDT ${liveDdtNumber} is live for this shipment: cancel it first (a shipment has one live DDT).`, `Il DDT ${liveDdtNumber} vale per questa spedizione: prima annullalo (una spedizione ha un solo DDT valido).`))
+  if (status === 'SHIPPED' && ship) problems.push(said('The goods left already: a replacement DDT does not ship them again.', 'La merce è già partita: un DDT nuovo non la spedisce un’altra volta.'))
   return problems
 }
 
@@ -319,7 +319,7 @@ export function invoicesOfDdt(invoices: readonly InvoiceOfDdt[]): { readonly iss
 
 /** The warning a cancellation answers with when DRAFT invoices name the DDT (null: none does). */
 export const draftInvoicesWarning = (drafts: readonly string[]): string | null =>
-  drafts.length === 0 ? null : `${drafts.length} draft invoice(s) name this DDT: they cannot be issued until their lines name the DDT that replaces it.`
+  drafts.length === 0 ? null : said(`${drafts.length} draft invoice(s) name this DDT: they cannot be issued until their lines name the DDT that replaces it.`, `Bozze di fattura con questo DDT: ${drafts.length}. Si possono emettere solo quando le loro righe indicano il DDT che lo sostituisce.`)
 
 /**
  * Why a DDT cannot be cancelled (empty: it can): once; while the goods are packed or travelling (a replacement can
@@ -327,13 +327,13 @@ export const draftInvoicesWarning = (drafts: readonly string[]): string | null =
  * or later; B-W1-51's deferred invoice, TD24, refers to its DDTs) bills its goods: `invoiceNumbers`.
  */
 export function cancelDdtProblems(facts: { readonly cancelled: boolean; readonly shipmentStatus: ShipmentStatus; readonly invoiceNumbers: readonly string[] }): string[] {
-  if (facts.cancelled) return ['This DDT is cancelled already.']
+  if (facts.cancelled) return [said('This DDT is cancelled already.', 'Questo DDT è già annullato.')]
   const problems: string[] = []
   if (facts.shipmentStatus !== 'PACKED' && facts.shipmentStatus !== 'SHIPPED') {
-    problems.push(`The shipment is ${facts.shipmentStatus}: its transport is over, so its DDT stays as issued.`)
+    problems.push(said(`The shipment is ${facts.shipmentStatus}: its transport is over, so its DDT stays as issued.`, 'Il trasporto di questa spedizione è finito: il suo DDT resta com’è.'))
   }
   if (facts.invoiceNumbers.length > 0) {
-    problems.push(`Invoice ${facts.invoiceNumbers.join(', ')} bills the goods of this DDT: an invoiced DDT stays as issued (a credit note corrects the invoice).`)
+    problems.push(said(`Invoice ${facts.invoiceNumbers.join(', ')} bills the goods of this DDT: an invoiced DDT stays as issued (a credit note corrects the invoice).`, `La fattura ${facts.invoiceNumbers.join(', ')} riguarda la merce di questo DDT: un DDT fatturato resta com’è (la fattura si corregge con una nota di credito).`))
   }
   return problems
 }
@@ -357,7 +357,7 @@ export function postalAddressOf(value: unknown): PostalAddress | null {
   return { line1, line2: string(record.line2), postalCode: postalCode ?? '', city, province: string(record.province), country }
 }
 
-const inWords = (path: string, words: BothWords): Issue => ({ path, message: words.en, words })
+const problemOf = (path: string, words: BothWords): Issue => ({ path, message: words.en, words })
 
 /** The customer has no address yet: where the document gets it from, once it is there. */
 const buyerWithoutAddress = (law: string): BothWords => ({
@@ -439,7 +439,7 @@ function startOf(facts: DdtFacts, request: DdtRequest, now: Date, problems: Issu
   const at = 'body/startAt'
   const given = request.startAt === undefined || request.startAt === null ? null : parseInstant(request.startAt)
   if (request.startAt !== undefined && request.startAt !== null && given === null) {
-    problems.push({ path: at, message: 'Give the date and time the transport starts, ISO 8601 with a zone.' })
+    problems.push({ path: at, ...inWords('Give the date and time the transport starts, ISO 8601 with a zone.', 'Indica il giorno e l’ora di inizio del trasporto.') })
     return now
   }
   const grace = DDT_START_GRACE_MINUTES * 60_000
@@ -450,23 +450,23 @@ function startOf(facts: DdtFacts, request: DdtRequest, now: Date, problems: Issu
   if (facts.shipment.status === 'SHIPPED' && !(sendOn && leg.forwardedAt === null)) {
     // A replacement: the transport started when the goods left (owb-: or, for the sale DDT of Send on, when they were sent on).
     const start = given ?? (sendOn ? leg.forwardedAt : null) ?? facts.shipment.shippedAt ?? now
-    if (start.getTime() > now.getTime() + grace) problems.push({ path: at, message: 'The goods left already: the transport started before now.' })
+    if (start.getTime() > now.getTime() + grace) problems.push({ path: at, ...inWords('The goods left already: the transport started before now.', 'La merce è già partita: il trasporto è iniziato prima di adesso.') })
     return start
   }
   const start = given ?? now
   if (request.ship === true) {
-    if (Math.abs(start.getTime() - now.getTime()) > grace) problems.push({ path: at, message: `The goods leave now: leave the start out, or give a time within ${DDT_START_GRACE_MINUTES} minutes of now.` })
+    if (Math.abs(start.getTime() - now.getTime()) > grace) problems.push({ path: at, ...inWords(`The goods leave now: leave the start out, or give a time within ${DDT_START_GRACE_MINUTES} minutes of now.`, `La merce parte adesso: lascia vuoto l’inizio, oppure indica un’ora entro ${DDT_START_GRACE_MINUTES} minuti da adesso.`) })
     return start
   }
-  if (start.getTime() < now.getTime() - grace) problems.push({ path: at, message: `The transport starts once the DDT is issued${byLaw(facts, ' (DPR 472/1996: the DDT travels with the goods)')}, not before.` })
-  if (start.getTime() > now.getTime() + DDT_START_MAX_DAYS * 86_400_000) problems.push({ path: at, message: `Give a start at most ${DDT_START_MAX_DAYS} days ahead: a DDT is issued for goods about to leave.` })
+  if (start.getTime() < now.getTime() - grace) problems.push({ path: at, ...inWords(`The transport starts once the DDT is issued${byLaw(facts, ' (DPR 472/1996: the DDT travels with the goods)')}, not before.`, 'Il trasporto inizia dopo che il DDT è emesso, non prima.') })
+  if (start.getTime() > now.getTime() + DDT_START_MAX_DAYS * 86_400_000) problems.push({ path: at, ...inWords(`Give a start at most ${DDT_START_MAX_DAYS} days ahead: a DDT is issued for goods about to leave.`, `Indica un inizio al massimo tra ${DDT_START_MAX_DAYS} giorni: un DDT si emette per merce che sta per partire.`) })
   return start
 }
 
 function carrierProblems(facts: DdtFacts, carrier: DdtCarrier, problems: Issue[]): void {
-  if (!filled(carrier.name)) problems.push({ path: 'body/carrier/name', message: `Name the carrier${byLaw(facts, ' (DPR 472/1996: the identity of whoever carries the goods)')}.` })
+  if (!filled(carrier.name)) problems.push({ path: 'body/carrier/name', ...inWords(`Name the carrier${byLaw(facts, ' (DPR 472/1996: the identity of whoever carries the goods)')}.`, 'Indica il vettore: chi trasporta la merce.') })
   if (carrier.address !== null && carrier.address !== undefined && postalAddressOf(carrier.address) === null) {
-    problems.push({ path: 'body/carrier/address', message: "The carrier's address needs its street, postal code, city and country." })
+    problems.push({ path: 'body/carrier/address', ...inWords("The carrier's address needs its street, postal code, city and country.", 'L’indirizzo del vettore ha bisogno di via, CAP, città e paese.') })
   }
 }
 
@@ -482,47 +482,47 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
   // owb- (S3 ss1): TRANSFER by default while the goods go to our warehouse (ddtReasonOf); before, SALE always.
   const reason = ddtReasonOf(facts, request)
   const leg = facts.warehouseLeg ?? null
-  if (!(DDT_REASONS as readonly string[]).includes(reason)) problems.push({ path: 'body/reason', message: 'Give the reason for the transport (causale).' })
+  if (!(DDT_REASONS as readonly string[]).includes(reason)) problems.push({ path: 'body/reason', ...inWords('Give the reason for the transport (causale).', 'Indica la causale del trasporto.') })
   // ── owb- (S3 ss1 step 1.3): TRANSFER only for a shipment to our warehouse, until it arrived; until then no other reason ──
   else if (reason === 'TRANSFER' && leg !== null) {
     if (leg.arrived) problems.push({ path: 'body/reason', message: LEG_DDT_WORDS.transferAfterArrival })
   } else if (leg !== null && !leg.arrived && SHIPMENT_DDT_REASONS.includes(reason)) problems.push({ path: 'body/reason', message: LEG_DDT_WORDS.transferFirst })
   // ── end owb- ──
-  else if (!SHIPMENT_DDT_REASONS.includes(reason)) problems.push({ path: 'body/reason', message: NOT_FOR_A_SHIPMENT[reason] ?? 'Not a reason a shipment to a customer travels for.' })
+  else if (!SHIPMENT_DDT_REASONS.includes(reason)) problems.push({ path: 'body/reason', message: NOT_FOR_A_SHIPMENT[reason] ?? said('Not a reason a shipment to a customer travels for.', 'Una spedizione a un cliente non viaggia con questa causale.') })
   const reasonText = trimmed(request.reasonText)
-  if (reason === 'OTHER' && reasonText === null) problems.push({ path: 'body/reasonText', message: 'Say the reason for the transport in words.' })
+  if (reason === 'OTHER' && reasonText === null) problems.push({ path: 'body/reasonText', ...inWords('Say the reason for the transport in words.', 'Scrivi la causale del trasporto.') })
 
   // Who carries the goods is the shipment's (its delivery details): the DDT declares it, never another.
   const transportBy = facts.shipment.transportBy
-  if (!(TRANSPORT_BY as readonly string[]).includes(transportBy)) problems.push({ path: 'shipment/transportBy', message: 'Say who carries the goods on the shipment: SENDER, RECIPIENT or CARRIER.' })
+  if (!(TRANSPORT_BY as readonly string[]).includes(transportBy)) problems.push({ path: 'shipment/transportBy', ...inWords('Say who carries the goods on the shipment: SENDER, RECIPIENT or CARRIER.', 'Indica sulla spedizione chi trasporta la merce: il mittente, il destinatario o un vettore.') })
   let carrier: DdtCarrier | null = null
   if (transportBy === 'CARRIER') {
     const given = request.carrier ?? (filled(facts.shipment.carrierName) ? { name: facts.shipment.carrierName } : null)
-    if (given === null) problems.push({ path: 'body/carrier', message: `Name the carrier${byLaw(facts, ' (DPR 472/1996: the identity of whoever carries the goods)')}.` })
+    if (given === null) problems.push({ path: 'body/carrier', ...inWords(`Name the carrier${byLaw(facts, ' (DPR 472/1996: the identity of whoever carries the goods)')}.`, 'Indica il vettore: chi trasporta la merce.') })
     else {
       carrierProblems(facts, given, problems)
       carrier = { name: given.name.trim(), address: given.address ? postalAddressOf(given.address) : null, vatNumber: trimmed(given.vatNumber) }
     }
   } else if (request.carrier !== undefined && request.carrier !== null) {
-    problems.push({ path: 'body/carrier', message: 'A carrier is named only when a carrier carries the goods (the shipment says who: transportBy).' })
+    problems.push({ path: 'body/carrier', ...inWords('A carrier is named only when a carrier carries the goods (the shipment says who: transportBy).', 'Il vettore si indica solo quando è un vettore a trasportare la merce: lo dice la spedizione.') })
   }
 
   const startAt = startOf(facts, request, now, problems)
   const appearance = trimmed(request.appearance) ?? trimmed(facts.defaultAppearance)
-  if (appearance === null) problems.push({ path: 'body/appearance', message: inItaly(facts.company) ? "Describe the goods' external appearance, e.g. 'scatole di cartone' (aspetto esteriore dei beni, DPR 472/1996)." : "Say what the goods look like from outside, e.g. 'cardboard boxes'." })
+  if (appearance === null) problems.push({ path: 'body/appearance', ...inWords(inItaly(facts.company) ? "Describe the goods' external appearance, e.g. 'scatole di cartone' (aspetto esteriore dei beni, DPR 472/1996)." : "Say what the goods look like from outside, e.g. 'cardboard boxes'.", inItaly(facts.company) ? 'Descrivi l’aspetto esteriore dei beni, ad esempio «scatole di cartone» (DPR 472/1996).' : 'Descrivi come si presenta la merce da fuori, ad esempio «scatole di cartone».') })
 
   const parcels = [...facts.parcels].sort((a, b) => a.seq - b.seq)
-  if (parcels.length === 0) problems.push({ path: 'shipment/parcels', message: 'The shipment has no parcels: the DDT states the number of packages.' })
+  if (parcels.length === 0) problems.push({ path: 'shipment/parcels', ...inWords('The shipment has no parcels: the DDT states the number of packages.', 'La spedizione non ha colli: il DDT ne indica il numero.') })
   const unweighed = parcels.filter((parcel) => parcel.grossWeightKg === null || !positiveKg(parcel.grossWeightKg)).map((parcel) => parcel.seq)
-  if (unweighed.length > 0) problems.push({ path: 'shipment/parcels', message: `Weigh parcel ${unweighed.join(', ')}: the DDT states the gross weight.` })
+  if (unweighed.length > 0) problems.push({ path: 'shipment/parcels', ...inWords(`Weigh parcel ${unweighed.join(', ')}: the DDT states the gross weight.`, `Pesa il collo ${unweighed.join(', ')}: il DDT indica il peso lordo.`) })
   const gross = unweighed.length === 0 && parcels.length > 0 ? sum(parcels.map((parcel) => new Dec(parcel.grossWeightKg!))) : null
   const netWeightKg = trimmed(request.netWeightKg)
   if (netWeightKg !== null) {
-    if (!positiveKg(netWeightKg)) problems.push({ path: 'body/netWeightKg', message: 'Expected a net weight in kilograms above 0, with at most 4 decimals.' })
-    else if (gross !== null && new Dec(netWeightKg).greaterThan(gross)) problems.push({ path: 'body/netWeightKg', message: `The net weight is at most the gross weight (${gross.toFixed(4)} kg).` })
+    if (!positiveKg(netWeightKg)) problems.push({ path: 'body/netWeightKg', ...inWords('Expected a net weight in kilograms above 0, with at most 4 decimals.', 'Serve un peso netto in chilogrammi sopra 0, con al massimo 4 decimali.') })
+    else if (gross !== null && new Dec(netWeightKg).greaterThan(gross)) problems.push({ path: 'body/netWeightKg', ...inWords(`The net weight is at most the gross weight (${gross.toFixed(4)} kg).`, `Il peso netto è al massimo il peso lordo (${gross.toFixed(4)} kg).`) })
   }
   const freight = request.freight ?? null
-  if (freight !== null && !(DDT_FREIGHT as readonly string[]).includes(freight)) problems.push({ path: 'body/freight', message: 'Expected FREE or FORWARD.' })
+  if (freight !== null && !(DDT_FREIGHT as readonly string[]).includes(freight)) problems.push({ path: 'body/freight', ...inWords('Expected FREE or FORWARD.', 'Scegli porto franco o porto assegnato.') })
 
   problems.push(...legalProblems(facts.company))
   const sender: DdtPartySnapshot = { name: facts.company.legalName, address: facts.company.address, vatNumber: facts.company.vatNumber, fiscalCode: facts.company.fiscalCode }
@@ -534,10 +534,10 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
   const recipient: DdtPartySnapshot = transfer
     ? { name: facts.company.legalName, address: postalAddressOf(facts.shipment.shipTo) ?? facts.company.address, vatNumber: facts.company.vatNumber, fiscalCode: facts.company.fiscalCode }
     : { name: string(buyer.legalName) ?? '', address: postalAddressOf(buyer.address), vatNumber: string(buyer.vatNumber), fiscalCode: string(buyer.fiscalCode) }
-  if (recipient.name === '') problems.push({ path: 'shipment/recipient', message: `The order's buyer has no name: the DDT names the recipient${byLaw(facts, ' (DPR 472/1996)')}.` })
-  if (recipient.address === null) problems.push(inWords('shipment/recipient/address', buyerWithoutAddress(byLaw(facts, ' (DPR 472/1996)'))))
+  if (recipient.name === '') problems.push({ path: 'shipment/recipient', ...inWords(`The order's buyer has no name: the DDT names the recipient${byLaw(facts, ' (DPR 472/1996)')}.`, 'Il cliente dell’ordine non ha un nome: il DDT indica il destinatario.') })
+  if (recipient.address === null) problems.push(problemOf('shipment/recipient/address', buyerWithoutAddress(byLaw(facts, ' (DPR 472/1996)'))))
   const shipTo = postalAddressOf(deliverTo)
-  if (shipTo === null) problems.push(inWords('shipment/shipTo', DELIVERY_NOT_COMPLETE))
+  if (shipTo === null) problems.push(problemOf('shipment/shipTo', DELIVERY_NOT_COMPLETE))
   const destinationName = string((deliverTo as Record<string, unknown> | null)?.name)
   const destination: DdtDestination | null = shipTo && !(recipient.address && sameAddress(shipTo, recipient.address)) ? { ...(destinationName ? { name: destinationName } : {}), ...shipTo } : null
 
@@ -546,10 +546,10 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
   const orders: readonly DdtOrder[] = facts.orders && facts.orders.length > 0 ? facts.orders : [facts.order]
   const vatOf = (billTo: unknown): string => (string((billTo as Record<string, unknown> | null)?.vatNumber) ?? '').replace(/[\s.-]/g, '').toUpperCase()
   for (const other of orders.slice(1)) {
-    if (other.billTo !== undefined && vatOf(other.billTo) !== vatOf(facts.billTo)) problems.push({ path: 'shipment/recipient', message: `${other.number} bills another VAT number than ${orders[0]!.number}: one DDT names one recipient.` })
+    if (other.billTo !== undefined && vatOf(other.billTo) !== vatOf(facts.billTo)) problems.push({ path: 'shipment/recipient', ...inWords(`${other.number} bills another VAT number than ${orders[0]!.number}: one DDT names one recipient.`, `${other.number} si fattura a un’altra partita IVA rispetto a ${orders[0]!.number}: un DDT ha un solo destinatario.`) })
   }
   const lines = ddtLines(facts.goods, facts.language, orders)
-  if (lines.length === 0) problems.push({ path: 'shipment/lines', message: 'The shipment has no goods: a DDT lists at least one line.' })
+  if (lines.length === 0) problems.push({ path: 'shipment/lines', ...inWords('The shipment has no goods: a DDT lists at least one line.', 'La spedizione non ha merce: un DDT ha almeno una riga.') })
   // One CUSTOMER_ORDER reference per order (no schema change: documentRefs is a list), as the customer names it; never the office's number.
   const documentRefs: DocumentReference[] = orders.flatMap((order): DocumentReference[] => {
     const ref = customerOrderRefOf(order)

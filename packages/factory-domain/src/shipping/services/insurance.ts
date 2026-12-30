@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fromMinorUnits, minorPlaces } from '../../core/money'
 
 /**
@@ -91,16 +91,16 @@ export function insuredAfterRule(declared: number | null, present: number | null
 export function parcelValueProblems(declared: number | null, insured: number | null, at = 'body'): Issue[] {
   const problems: Issue[] = []
   const bad = (value: number | null) => value !== null && (!Number.isSafeInteger(value) || value > MAX_PARCEL_VALUE)
-  if (bad(declared) || (declared !== null && declared < 0)) problems.push({ path: `${at}/declaredValue`, message: 'The declared value is a whole amount in minor units, 0 or more (at most 10 000 000.00).' })
-  if (bad(insured) || (insured !== null && insured <= 0)) problems.push({ path: `${at}/insuredValue`, message: 'The insured value is a whole amount in minor units above 0 (at most 10 000 000.00); leave it empty for no insurance.' })
-  if (problems.length === 0 && insured !== null && declared !== null && insured > declared) problems.push({ path: `${at}/insuredValue`, message: 'A parcel is insured for at most its declared value.' })
+  if (bad(declared) || (declared !== null && declared < 0)) problems.push({ path: `${at}/declaredValue`, ...inWords('The declared value is a whole amount in minor units, 0 or more (at most 10 000 000.00).', 'Il valore dichiarato è un importo di 0 o più (al massimo 10 000 000.00).') })
+  if (bad(insured) || (insured !== null && insured <= 0)) problems.push({ path: `${at}/insuredValue`, ...inWords('The insured value is a whole amount in minor units above 0 (at most 10 000 000.00); leave it empty for no insurance.', 'Il valore assicurato è un importo sopra 0 (al massimo 10 000 000.00); lascialo vuoto per non assicurare.') })
+  if (problems.length === 0 && insured !== null && declared !== null && insured > declared) problems.push({ path: `${at}/insuredValue`, ...inWords('A parcel is insured for at most its declared value.', 'Un collo si assicura al massimo per il suo valore dichiarato.') })
   return problems
 }
 
 /** The field problem of a site's rule value (400): 0 or more, or null (no rule). */
 export function insureAboveProblem(value: number | null): string | null {
   if (value === null) return null
-  return Number.isSafeInteger(value) && value >= 0 && value <= MAX_PARCEL_VALUE ? null : 'The value above which parcels are insured is a whole amount in minor units, 0 or more (at most 10 000 000.00); empty: no rule.'
+  return Number.isSafeInteger(value) && value >= 0 && value <= MAX_PARCEL_VALUE ? null : said('The value above which parcels are insured is a whole amount in minor units, 0 or more (at most 10 000 000.00); empty: no rule.', 'Il valore oltre il quale i colli si assicurano è un importo di 0 o più (al massimo 10 000 000.00); vuoto: nessuna regola.')
 }
 
 /** A minor-unit value as the decimal a carrier takes ("520.00"). */

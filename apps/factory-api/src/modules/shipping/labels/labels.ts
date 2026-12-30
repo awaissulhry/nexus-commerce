@@ -1,5 +1,5 @@
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, said, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -319,9 +319,9 @@ export async function voidLabel(carrier: CarrierRuntime, caller: CommandCaller, 
   // owr-ov-d (BLOCKS D42): after the goods left, a label the carrier never scanned is voided as a warning with a reason.
   const afterLeaving = voidableAfterLeaving(shipment.status, latest.get(parcel.id) ?? null)
   const problems = voidProblems(shipment.status, { seq: parcel.seq, trackingNumber: parcel.trackingNumber, providerId: parcel.carrierParcelId }, { afterLeaving })
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   const collected = collectedProblems({ seq: parcel.seq, latest: latest.get(parcel.id) ?? null })
-  if (collected.length > 0) throw new InvalidStateError(collected.join(' '))
+  if (collected.length > 0) throw new InvalidStateError(saidInOne(collected))
   const warnings = afterLeaving ? [voidAfterLeavingCheck(parcel.seq)] : []
   // Asked before the carrier is called: a refused override changes nothing there.
   const unpassed = overrideOutcome(warnings, body.override).refused
@@ -388,7 +388,7 @@ export async function voidAllLabels(carrier: CarrierRuntime, caller: CommandCall
   })
   const parcels = facts.rows.map((row) => ({ parcelId: row.id, seq: row.seq, labelled: isLabelled({ trackingNumber: row.trackingNumber, providerId: row.carrierParcelId }), latest: facts.latest.get(row.id) ?? null }))
   const problems = voidAllProblems(shipment.status, parcels)
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   if (body.version !== undefined && body.version !== shipment.version) throw new StaleVersionError('Shipment', shipment.id, shipment.version, body.version)
   const plan = voidAllPlan(parcels)
   const rowOf = new Map(facts.rows.map((row) => [row.id, row]))
@@ -400,7 +400,7 @@ export async function voidAllLabels(carrier: CarrierRuntime, caller: CommandCall
     // B-W2b-390 (LOG-035): a TEST label was never sent to a carrier: cleared here (NOT_SENT).
     if (row.carrierParcelId !== null && !isTestLabel(row.carrierParcelId)) {
       if (!shipment.integrationAccountId) {
-        outcomes.push({ parcelId: row.id, seq: row.seq, ok: false, carrier: null, problem: 'The shipment names no Sendcloud connection: its label cannot be voided from here.' })
+        outcomes.push({ parcelId: row.id, seq: row.seq, ok: false, carrier: null, problem: said('The shipment names no Sendcloud connection: its label cannot be voided from here.', 'La spedizione non indica un collegamento Sendcloud: da qui la sua etichetta non si può annullare.') })
         continue
       }
       try {
@@ -448,7 +448,7 @@ export async function voidAllLabels(carrier: CarrierRuntime, caller: CommandCall
   return {
     ...view,
     outcomes: outcomes.sort((a, b) => a.seq - b.seq).map((outcome) => ({ ...outcome, words: outcome.carrier ? voidOutcomeWords(outcome.carrier) : null })),
-    problem: outcomes.some((outcome) => !outcome.ok) ? `${cancelled.length} of ${outcomes.length} labels were voided; see each parcel.` : null,
+    problem: outcomes.some((outcome) => !outcome.ok) ? said(`${cancelled.length} of ${outcomes.length} labels were voided; see each parcel.`, `Etichette annullate: ${cancelled.length} di ${outcomes.length}; guarda ogni collo.`) : null,
   }
 }
 

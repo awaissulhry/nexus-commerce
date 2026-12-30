@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { productNamesIn } from '../../../platform/portal/product-name'
 import { zoneOf } from './store'
 import type { Prisma } from '@nexus/factory-db'
@@ -200,7 +201,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
       const order = await db.subcontractOrder.findUnique({ where: { id: header.id }, select: { number: true, orderDate: true } })
       const lines = await db.subcontractKitLine.findMany({ where: { subcontractOrderId: header.id }, select: { ...MATERIAL, status: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
       const held = (status: string, seq: number): string | null =>
-        status === 'SENT' ? null : status === 'PLANNED' ? `Kit line ${seq} is not sent yet: its transfer to the workshop comes first.` : `Kit line ${seq} is ${status}.`
+        status === 'SENT' ? null : status === 'PLANNED' ? said(`Kit line ${seq} is not sent yet: its transfer to the workshop comes first.`, `La riga ${seq} del kit non è ancora mandata: prima viene il suo trasferimento al laboratorio.`) : said(`Kit line ${seq} is ${status}.`, `La riga ${seq} del kit ora non può viaggiare.`)
       return {
         source: base,
         goods: lines.map((line) => materialGoods(line, language, held(line.status, line.seq))),
@@ -328,10 +329,10 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
       const hidden = await hiddenLinksOf(db, { partyId: header.partyId }, lines)
       const lotOf = (line: (typeof lines)[number]): string | null => (line.batchNumber && hidden.batches.has(line.batchNumber) ? null : line.batchNumber)
       const held = (line: (typeof lines)[number]): string | null => {
-        if (line.receivedQuantity === 0) return `Line ${line.seq}: nothing of it arrived.`
+        if (line.receivedQuantity === 0) return said(`Line ${line.seq}: nothing of it arrived.`, `Riga ${line.seq}: non è arrivato nulla.`)
         if (line.goodsOutcome === 'BACK_TO_CUSTOMER' || line.disposition === 'RETURN_UNCHANGED') return null
-        if (line.disposition === null && line.goodsOutcome === null) return `Line ${line.seq} has no decision yet: decide to send it back unchanged first.`
-        return `Line ${line.seq} is not sent back as it came (${line.disposition ?? line.goodsOutcome}).`
+        if (line.disposition === null && line.goodsOutcome === null) return said(`Line ${line.seq} has no decision yet: decide to send it back unchanged first.`, `La riga ${line.seq} non ha ancora una decisione: prima decidi di rimandarla com’è.`)
+        return said(`Line ${line.seq} is not sent back as it came (${line.disposition ?? line.goodsOutcome}).`, `La riga ${line.seq} non torna indietro com’è arrivata.`)
       }
       const customerDdts = new Map<string, DocumentReference>()
       for (const receipt of receipts) {

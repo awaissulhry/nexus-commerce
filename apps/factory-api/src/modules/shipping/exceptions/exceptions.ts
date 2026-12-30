@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -96,7 +96,7 @@ export async function resolveProblem(caller: CommandCaller, shipmentId: string, 
   await command(caller, { name: 'shipping.resolveTrackingProblem', idempotencyKey, input: { shipmentId, exceptionId, note } }, async (tools) => {
     const done = await resolveInCommand(tools, exceptionId, false, note)
     if (!done) {
-      const message = 'This tracking problem was resolved already: it never changes. If the parcel has a new problem, the next carrier news or the daily check raises it again.'
+      const message = said('This tracking problem was resolved already: it never changes. If the parcel has a new problem, the next carrier news or the daily check raises it again.', 'Questo problema è già stato risolto: non cambia più. Se il collo ha un problema nuovo, lo segnala la prossima notizia del corriere o il controllo del giorno.')
       throw new DomainError('conflict', message, [{ path: exceptionRefusalPath('RESOLVED'), message }])
     }
     return { exceptionId }

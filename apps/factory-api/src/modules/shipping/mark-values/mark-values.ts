@@ -74,7 +74,7 @@ export async function saveMarkValues(caller: CommandCaller, shipmentId: string, 
     { name: 'shipping.saveMarkValues', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
     async (tools) => {
       const current = (await readShipment(tools.tx, shipment.id))!
-      if (!editable(current)) throw new InvalidStateError(`The shipment is ${current.status}: its box labels change only while the goods are here (DRAFT or PACKED).`)
+      if (!editable(current)) throw new InvalidStateError(`The shipment is ${current.status}: its box labels change only while the goods are here (DRAFT or PACKED).`, 'Le etichette delle scatole si cambiano solo finché la merce è qui.')
       const template = await shipmentMarkTemplate(tools.tx, current)
       const problems = markValueProblems(template?.rows ?? [], body.values)
       if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)

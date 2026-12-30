@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { CarrierAddress, CarrierLabel, CarrierLabelRequest } from '../../ports/carrier'
 
 /**
@@ -48,16 +48,16 @@ export const inTestMode = (settings: TestModeSettings | null): boolean => settin
 
 /** Why the site cannot switch to live labels now (null: it can). `account` = the buy's own account problems. */
 export function goLiveRefusal(settings: TestModeSettings | null, account: readonly Issue[]): { readonly code: TestModeRefusalCode; readonly message: string } | null {
-  if (!settings) return { code: 'NO_SETTINGS', message: 'This site has no shipping settings yet: save its sender address first; it starts in test mode.' }
-  if (!settings.testMode) return { code: 'ALREADY_LIVE', message: 'This site buys live labels already.' }
-  if (account.length > 0) return { code: 'NO_CARRIER_ACCOUNT', message: `Live labels need the company's own Sendcloud connection: ${account.map((issue) => issue.message).join(' ')}` }
+  if (!settings) return { code: 'NO_SETTINGS', ...inWords('This site has no shipping settings yet: save its sender address first; it starts in test mode.', 'Questo stabilimento non ha ancora le impostazioni di spedizione: salva prima l’indirizzo del mittente; si comincia in prova.') }
+  if (!settings.testMode) return { code: 'ALREADY_LIVE', ...inWords('This site buys live labels already.', 'Questo stabilimento compra già etichette vere.') }
+  if (account.length > 0) return { code: 'NO_CARRIER_ACCOUNT', ...inWords(`Live labels need the company's own Sendcloud connection: ${account.map((issue) => issue.message).join(' ')}`, 'Per le etichette vere serve il collegamento Sendcloud della società: controllalo nelle impostazioni.') }
   return null
 }
 
 /** Why the site cannot go back to test mode (null: it can). */
 export function backToTestRefusal(settings: TestModeSettings | null): { readonly code: TestModeRefusalCode; readonly message: string } | null {
-  if (!settings) return { code: 'NO_SETTINGS', message: 'This site has no shipping settings yet: it is in test mode as soon as they are saved.' }
-  if (settings.testMode) return { code: 'ALREADY_TEST', message: 'This site is in test mode already.' }
+  if (!settings) return { code: 'NO_SETTINGS', ...inWords('This site has no shipping settings yet: it is in test mode as soon as they are saved.', 'Questo stabilimento non ha ancora le impostazioni di spedizione: appena le salvi è in prova.') }
+  if (settings.testMode) return { code: 'ALREADY_TEST', ...inWords('This site is in test mode already.', 'Questo stabilimento è già in prova.') }
   return null
 }
 

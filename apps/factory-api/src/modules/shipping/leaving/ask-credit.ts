@@ -21,7 +21,7 @@ export async function askCredit(caller: CommandCaller, shipmentId: string, body:
     // Two presses at once ask once.
     await tools.tx.$queryRaw`SELECT 1 FROM "Shipment" WHERE id = ${id}::uuid FOR UPDATE`
     const shipment = (await readShipment(tools.tx, id))!
-    if (shipment.status !== 'PACKED' && shipment.status !== 'DRAFT') throw new InvalidStateError(`Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: only goods that have not left wait for a yes.`)
+    if (shipment.status !== 'PACKED' && shipment.status !== 'DRAFT') throw new InvalidStateError(`Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: only goods that have not left wait for a yes.`, `La spedizione ${shipment.number} non aspetta un sì: lo aspetta solo la merce che non è ancora partita.`)
     if (shipment.status === 'PACKED') await goodsMayGoInCommand(tools, shipment)
     const answer = await askCreditAgainInCommand(tools, creditOf(shipment), note)
     if (answer === 'FREE') await creditHoldGoesInCommand(tools, shipment)

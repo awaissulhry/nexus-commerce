@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { PackLine, ShipmentStatus } from '../shipments'
 
 /**
@@ -87,7 +87,7 @@ export function planBoxes(all: readonly FinishPiece[], boxes: readonly FinishBox
     planned[empty[0]!] = rest
   }
   planned.forEach((contents, index) => {
-    if (contents.size === 0) problems.push(problem('EMPTY_BOX', `Box ${index + 1} is empty: put something in it, or take it away.`))
+    if (contents.size === 0) problems.push(problem('EMPTY_BOX', said(`Box ${index + 1} is empty: put something in it, or take it away.`, `La scatola ${index + 1} è vuota: mettici qualcosa, oppure toglila.`)))
   })
   return problems.length > 0 ? { ok: false, problems } : { ok: true, boxes: planned }
 }
@@ -137,10 +137,10 @@ export function serialPlan(needs: readonly SerialNeed[], said: readonly string[]
 
 /** The sentence for the numbers a person still has to say. */
 export const serialsNeededWords = (open: readonly SerialNeed[]): string =>
-  `Say which numbers go: ${open.map((need) => `${need.missing} × ${need.label}`).join(', ')}. Each of these garments has a number of its own.`
+  said(`Say which numbers go: ${open.map((need) => `${need.missing} × ${need.label}`).join(', ')}. Each of these garments has a number of its own.`, `Indica quali numeri vanno: ${open.map((need) => `${need.missing} × ${need.label}`).join(', ')}. Ognuno di questi capi ha un numero suo.`)
 
 /** Boxes without a weight: a courier's box and a delivery note both need it. */
-export const weightsNeededWords = (seqs: readonly number[]): string => `Type the weight of box ${[...seqs].sort((a, b) => a - b).join(', ')}: the delivery note says it.`
+export const weightsNeededWords = (seqs: readonly number[]): string => said(`Type the weight of box ${[...seqs].sort((a, b) => a - b).join(', ')}: the delivery note says it.`, `Scrivi il peso della scatola ${[...seqs].sort((a, b) => a - b).join(', ')}: lo dice il documento di trasporto.`)
 
 /** What of the packing the way back undoes, and why it may not (null: it goes). */
 export interface TakeBackFacts {
@@ -154,10 +154,10 @@ export interface TakeBackFacts {
 }
 
 export function takeBackRefusal(facts: TakeBackFacts): { readonly code: FinishRefusalCode; readonly message: string } | null {
-  if (facts.status === 'DRAFT') return { code: 'NOTHING_TO_TAKE_BACK', message: `Shipment ${facts.number} is open already: nothing of it is packed.` }
-  if (facts.status !== 'PACKED') return { code: 'LEFT', message: `Shipment ${facts.number} left already: take that back first.` }
-  if (facts.liveNote !== null && !facts.mayCancelNote) return { code: 'NOTE_RIGHT', message: `The delivery note ${facts.liveNote} is made: the office takes it back.` }
-  if (facts.labelled > 0 && !facts.mayVoidLabels) return { code: 'LABEL_RIGHT', message: 'A courier label is made: the office takes it back.' }
+  if (facts.status === 'DRAFT') return { code: 'NOTHING_TO_TAKE_BACK', ...inWords(`Shipment ${facts.number} is open already: nothing of it is packed.`, `La spedizione ${facts.number} è già aperta: non c’è nulla di imballato.`) }
+  if (facts.status !== 'PACKED') return { code: 'LEFT', ...inWords(`Shipment ${facts.number} left already: take that back first.`, `La spedizione ${facts.number} è già partita: prima annulla la partenza.`) }
+  if (facts.liveNote !== null && !facts.mayCancelNote) return { code: 'NOTE_RIGHT', ...inWords(`The delivery note ${facts.liveNote} is made: the office takes it back.`, `Il documento di trasporto ${facts.liveNote} è fatto: lo riprende l’ufficio.`) }
+  if (facts.labelled > 0 && !facts.mayVoidLabels) return { code: 'LABEL_RIGHT', ...inWords('A courier label is made: the office takes it back.', 'C’è già un’etichetta del corriere: la riprende l’ufficio.') }
   return null
 }
 

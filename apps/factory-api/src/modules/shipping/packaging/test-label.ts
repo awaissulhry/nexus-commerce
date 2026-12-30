@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { cartonMarks, markLanguageOf, type MarkLanguage } from '@nexus/factory-domain/shipping/cartons/marks'
 import { sampleMarkFacts, sampleMarkValues } from '@nexus/factory-domain/shipping/cartons/sample'
@@ -27,7 +27,7 @@ export async function testLabel(caller: CommandCaller, body: LabelInput & { comp
   if (partyId !== null) {
     const party = isUuid(partyId) ? await caller.withClient((client) => client.party.findUnique({ where: { id: partyId }, select: { companyId: true, legalName: true } })) : null
     if (!party || (party.companyId !== null && party.companyId !== body.companyId)) {
-      throw new ValidationError('Not a customer or brand of this company.', [{ path: 'body/partyId', message: 'Choose a customer or brand of the company.' }])
+      throw new ValidationError('Not a customer or brand of this company.', [{ path: 'body/partyId', ...inWords('Choose a customer or brand of the company.', 'Scegli un cliente o un marchio della società.') }], 'Non è un cliente o un marchio di questa società.')
     }
     customer = party.legalName
   }

@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { pdfFileIdOf } from '../ddt/store'
@@ -33,7 +33,7 @@ export async function partPapers(files: FilesRuntime, caller: CommandCaller, par
   const ours: Uint8Array[] = box ? [await partLabelPdf(caller, part)] : []
   if (note) ours.push(...(await fileAsPdf(files, caller, note)))
   for (const file of customs) ours.push(...(await fileAsPdf(files, caller, file)))
-  const words = 'There is no paper of these pieces.'
+  const words = said('There is no paper of these pieces.', 'Non c’è un documento di questi capi.')
   if (theirs.length + ours.length === 0) throw new DomainError('invalid_state', words, [{ path: 'papers', message: words }])
   const papers = joinPapers(`${partNumber(part)} label and note`, theirs, ours)
   if (box) await keepPartLabel(caller, part)

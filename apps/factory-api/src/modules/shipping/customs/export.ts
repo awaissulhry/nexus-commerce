@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
 import { CUSTOMS_REFUSAL_WORDS, EXIT_ALERT_DAYS, exitDaysLeft, exitDueAt, exitOverdue, isEuState, type CustomsRefusal, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
@@ -94,7 +95,7 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
           because: choice?.because ?? [],
           becauseWords: choice?.words ?? [],
           held: postal,
-          heldWords: postal ? (postal === 'CUSTOMS_DATA' ? 'Every style on a CN 22 or CN 23 needs its net weight.' : CUSTOMS_REFUSAL_WORDS[postal]) : null,
+          heldWords: postal ? (postal === 'CUSTOMS_DATA' ? said('Every style on a CN 22 or CN 23 needs its net weight.', 'Ogni modello su un CN 22 o CN 23 ha bisogno del suo peso netto.') : CUSTOMS_REFUSAL_WORDS[postal]) : null,
           versions: ofKinds(['CN22', 'CN23']).map((document, index) => documentView(document, index === 0 && ofThisWay(document.createdAt))),
         },
       },

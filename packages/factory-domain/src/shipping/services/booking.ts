@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { CarrierBookingExtras } from '../../ports/carrier'
 import { carrierNameFor } from '../labels/labels'
 import type { ShipmentStatus, TransportBy } from '../shipments'
@@ -120,10 +121,10 @@ export function bookingCheck(facts: BookingFacts, parcelIds: readonly string[] =
   const use = (service: CarrierService, words: string = SERVICE_WORDS[service].words) => {
     const state = stateOf(service)
     extras.push({ service, state, words, stateWords: SERVICE_STATE_WORDS[state], costWords: SERVICE_WORDS[service].cost })
-    if (state === 'NOT_CHOSEN') problems.push({ code: 'SERVICE_NOT_CHOSEN', message: `${words} It is not chosen for live use on the Sendcloud connection: it stays on the fake until the Owner chooses it. ${SERVICE_WORDS[service].cost}` })
+    if (state === 'NOT_CHOSEN') problems.push({ code: 'SERVICE_NOT_CHOSEN', ...inWords(`${words} It is not chosen for live use on the Sendcloud connection: it stays on the fake until the Owner chooses it. ${SERVICE_WORDS[service].cost}`, 'Questo servizio non è ancora scelto per l’uso vero con Sendcloud: resta di prova finché il titolare non lo sceglie.') })
   }
   const notOffered = (service: CarrierService, code: ServiceRefusalCode, what: string) => {
-    if (known && !offers(offer, service)) problems.push({ code, message: `${carrier} offers no ${what} here: choose another carrier, or take it off.` })
+    if (known && !offers(offer, service)) problems.push({ code, ...inWords(`${carrier} offers no ${what} here: choose another carrier, or take it off.`, `${carrier} qui non offre questo servizio: scegli un altro corriere, oppure toglilo.`) })
   }
 
   // Who the carrier bills.
@@ -149,22 +150,21 @@ export function bookingCheck(facts: BookingFacts, parcelIds: readonly string[] =
       billedToWords = `Labels for ${carrier} are bought only on our own contract ("use only our rates"), which cannot be used live yet.`
       problems.push({
         code: 'OWN_CONTRACT_NOT_READY',
-        message:
-          state === 'CHOSEN'
+        ...inWords(state === 'CHOSEN'
             ? `Labels for ${carrier} are bought only on our own contract, and the Sendcloud connection does not know that contract yet: register it in Sendcloud and give its contract id in the carrier services, or switch "use only our rates" off.`
-            : `Labels for ${carrier} are bought only on our own contract, and own contracts are not chosen for live use on the Sendcloud connection: they stay on the fake until the Owner chooses them. ${SERVICE_WORDS.OWN_CONTRACT.cost}`,
+            : `Labels for ${carrier} are bought only on our own contract, and own contracts are not chosen for live use on the Sendcloud connection: they stay on the fake until the Owner chooses them. ${SERVICE_WORDS.OWN_CONTRACT.cost}`, state === 'CHOSEN' ? `Le etichette per ${carrier} si comprano solo con il nostro contratto, e il collegamento Sendcloud non lo conosce ancora: registralo in Sendcloud e indica il suo codice nei servizi del corriere, oppure spegni «Usa solo le nostre tariffe».` : `Le etichette per ${carrier} si comprano solo con il nostro contratto, e i contratti nostri non sono ancora scelti per l’uso vero: spegni «Usa solo le nostre tariffe», oppure scegli un altro corriere.`),
       })
     } else {
       billedTo = 'AGGREGATOR'
       billedToWords = `The label is bought at Sendcloud's rates for ${carrier}: our own contract cannot be used live yet.`
-      warnings.push({ code: 'CONTRACT_NOT_USED', message: `Our own contract with ${carrier} is not used: ${state === 'CHOSEN' ? 'the Sendcloud connection does not know it yet (its contract id)' : 'own contracts are not chosen for live use'}. The label is bought at Sendcloud's rates.` })
+      warnings.push({ code: 'CONTRACT_NOT_USED', ...inWords(`Our own contract with ${carrier} is not used: ${state === 'CHOSEN' ? 'the Sendcloud connection does not know it yet (its contract id)' : 'own contracts are not chosen for live use'}. The label is bought at Sendcloud's rates.`, `Il nostro contratto con ${carrier} non si usa ancora: l’etichetta si compra alle tariffe di Sendcloud.`) })
     }
   } else {
     billedToWords = `The label is bought at Sendcloud's rates for ${carrier} (no own contract with it).`
   }
   const customer = facts.customer
   if (customer && customer.freightBilling !== 'SENDER' && !bill.customerBills && customer.carrierCode && customer.carrierCode !== shipment.carrierCode) {
-    warnings.push({ code: 'CUSTOMER_PAYS_OTHER_CARRIER', message: `${customer.name} pays its freight on its own account with ${name(customer.carrierCode)}; this shipment goes with ${carrier} and is billed to us.` })
+    warnings.push({ code: 'CUSTOMER_PAYS_OTHER_CARRIER', ...inWords(`${customer.name} pays its freight on its own account with ${name(customer.carrierCode)}; this shipment goes with ${carrier} and is billed to us.`, `${customer.name} paga il trasporto sul proprio conto presso ${name(customer.carrierCode)}; questa spedizione va con ${carrier} e si addebita a noi.`) })
   }
 
   // The services of the label.
@@ -174,9 +174,9 @@ export function bookingCheck(facts: BookingFacts, parcelIds: readonly string[] =
   }
   const exporting = facts.destination === 'EXPORT'
   if (!exporting && (shipment.dutyPayer !== null || shipment.paperless)) {
-    problems.push({ code: 'NOT_EXPORT', message: 'Who pays the duties and paperless trade are said only for an export (out of the European Union): this shipment is not one. Take them off.' })
+    problems.push({ code: 'NOT_EXPORT', ...inWords('Who pays the duties and paperless trade are said only for an export (out of the European Union): this shipment is not one. Take them off.', 'Chi paga i dazi e i documenti elettronici si indicano solo per un’esportazione (fuori dall’Unione europea): questa non lo è. Toglili.') })
   }
-  if (exporting && shipment.dutyPayer === null) problems.push({ code: 'DUTY_PAYER_NEEDED', message: 'This is an export: say who pays the duties and taxes (we pay them: DDP; the receiver pays on delivery: DAP) before booking.' })
+  if (exporting && shipment.dutyPayer === null) problems.push({ code: 'DUTY_PAYER_NEEDED', ...inWords('This is an export: say who pays the duties and taxes (we pay them: DDP; the receiver pays on delivery: DAP) before booking.', 'Questa è un’esportazione: prima di prenotare indica chi paga dazi e tasse (li paghiamo noi: DDP; li paga chi riceve: DAP).') })
   if (exporting && shipment.dutyPayer === 'SENDER') {
     notOffered('DUTIES_PAID', 'DUTIES_PAID_NOT_OFFERED', 'duties paid by the sender (DDP)')
     use('DUTIES_PAID')
@@ -192,7 +192,7 @@ export function bookingCheck(facts: BookingFacts, parcelIds: readonly string[] =
     use('INSURANCE', `${insured.length === 1 ? `Parcel ${insured[0]!.seq} is` : `Parcels ${insured.map((parcel) => parcel.seq).join(', ')} are`} insured for ${insured.length === 1 ? 'its' : 'their'} insured value (above the carrier's standard liability).`)
   }
   for (const parcel of booked) {
-    if (parcel.rule.insure === true && parcel.insuredValue === null) warnings.push({ code: 'NOT_INSURED_BY_RULE', message: `Parcel ${parcel.seq}: ${parcel.rule.words} Apply the rule, or book it uninsured.` })
+    if (parcel.rule.insure === true && parcel.insuredValue === null) warnings.push({ code: 'NOT_INSURED_BY_RULE', ...inWords(`Parcel ${parcel.seq}: ${parcel.rule.words} Apply the rule, or book it uninsured.`, `Collo ${parcel.seq}: la regola dice di assicurarlo. Applica la regola, oppure prenotalo senza assicurazione.`) })
   }
   return { billedTo, billedToWords, contract, extras, problems, warnings }
 }
@@ -217,9 +217,9 @@ export function bookingExtrasOf(facts: BookingFacts, check: BookingCheck, parcel
 
 /** Why a shipment's services cannot change now (null: they can): until a label is bought and while it has not left. */
 export function servicesChangeRefusal(status: ShipmentStatus, labelled: number): BookingProblem | null {
-  if (status === 'CANCELLED') return { code: 'CANCELLED', message: 'The shipment is cancelled.' }
-  if (status !== 'DRAFT' && status !== 'PACKED') return { code: 'LEFT', message: `The shipment is ${status}: the goods left, its booking stays as it was.` }
-  if (labelled > 0) return { code: 'LABELLED', message: `${labelled === 1 ? 'A parcel has its' : `${labelled} parcels have their`} carrier label already, booked as it stands: void the labels first, then change the booking.` }
+  if (status === 'CANCELLED') return { code: 'CANCELLED', ...inWords('The shipment is cancelled.', 'La spedizione è annullata.') }
+  if (status !== 'DRAFT' && status !== 'PACKED') return { code: 'LEFT', ...inWords(`The shipment is ${status}: the goods left, its booking stays as it was.`, 'La merce è partita: la prenotazione resta com’era.') }
+  if (labelled > 0) return { code: 'LABELLED', ...inWords(`${labelled === 1 ? 'A parcel has its' : `${labelled} parcels have their`} carrier label already, booked as it stands: void the labels first, then change the booking.`, 'Qualche collo ha già la sua etichetta del corriere: prima annulla le etichette, poi cambia la prenotazione.') }
   return null
 }
 
@@ -227,15 +227,15 @@ export function servicesChangeRefusal(status: ShipmentStatus, labelled: number):
 export function servicesProblems(input: { readonly carrierCode: string | null; readonly transportBy: TransportBy; readonly destination: Destination | null; readonly express: boolean; readonly dutyPayer: 'SENDER' | 'RECEIVER' | null; readonly paperless: boolean }): BookingProblem[] {
   const problems: BookingProblem[] = []
   if (input.transportBy !== 'CARRIER' && (input.express || input.dutyPayer !== null || input.paperless)) {
-    return [{ code: 'NOT_CARRIER', message: 'The goods do not travel with a carrier (our own van or the customer collects): no carrier service applies.' }]
+    return [{ code: 'NOT_CARRIER', ...inWords('The goods do not travel with a carrier (our own van or the customer collects): no carrier service applies.', 'La merce non viaggia con un corriere (va con il nostro furgone o la ritira il cliente): non serve nessun servizio.') }]
   }
   const carrier = name(input.carrierCode)
   const { offer, known } = carrierOfferOf(input.carrierCode)
-  if (input.express && known && !offer.express) problems.push({ code: 'EXPRESS_NOT_OFFERED', message: `${carrier} offers no express service here: choose another carrier, or take express off.` })
+  if (input.express && known && !offer.express) problems.push({ code: 'EXPRESS_NOT_OFFERED', ...inWords(`${carrier} offers no express service here: choose another carrier, or take express off.`, `${carrier} qui non offre l’espresso: scegli un altro corriere, oppure togli l’espresso.`) })
   if ((input.dutyPayer !== null || input.paperless) && input.destination !== 'EXPORT') {
-    problems.push({ code: 'NOT_EXPORT', message: 'Who pays the duties and paperless trade are said only for an export (out of the European Union): this shipment is not one.' })
+    problems.push({ code: 'NOT_EXPORT', ...inWords('Who pays the duties and paperless trade are said only for an export (out of the European Union): this shipment is not one.', 'Chi paga i dazi e i documenti elettronici si indicano solo per un’esportazione (fuori dall’Unione europea): questa non lo è.') })
   }
-  if (input.destination === 'EXPORT' && input.dutyPayer === 'SENDER' && known && !offer.dutiesPaid) problems.push({ code: 'DUTIES_PAID_NOT_OFFERED', message: `${carrier} does not bill the sender for duties (DDP) here: the receiver pays them (DAP), or choose another carrier.` })
-  if (input.destination === 'EXPORT' && input.paperless && known && !offer.paperless) problems.push({ code: 'PAPERLESS_NOT_OFFERED', message: `${carrier} takes no paperless papers here: the commercial invoice travels with the parcel.` })
+  if (input.destination === 'EXPORT' && input.dutyPayer === 'SENDER' && known && !offer.dutiesPaid) problems.push({ code: 'DUTIES_PAID_NOT_OFFERED', ...inWords(`${carrier} does not bill the sender for duties (DDP) here: the receiver pays them (DAP), or choose another carrier.`, `${carrier} qui non addebita i dazi al mittente (DDP): li paga chi riceve (DAP), oppure scegli un altro corriere.`) })
+  if (input.destination === 'EXPORT' && input.paperless && known && !offer.paperless) problems.push({ code: 'PAPERLESS_NOT_OFFERED', ...inWords(`${carrier} takes no paperless papers here: the commercial invoice travels with the parcel.`, `${carrier} qui non accetta documenti elettronici: la fattura commerciale viaggia con il collo.`) })
   return problems
 }

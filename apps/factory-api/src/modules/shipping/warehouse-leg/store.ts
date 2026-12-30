@@ -47,7 +47,7 @@ export async function legsOf(db: Reader, shipmentIds: readonly string[]): Promis
 /** A refusal of the leg: 409 `refusal/<CODE>` in the words of `locale` (the office answers in English). */
 export function refusedLeg(code: LegRefusalCode, locale: 'en' | 'it' = 'en'): never {
   const message = LEG_WORDS[code][locale]
-  throw new DomainError('conflict', message, [{ path: legRefusalPath(code), message }])
+  throw new DomainError('conflict', message, [{ path: legRefusalPath(code), message, words: LEG_WORDS[code] }], LEG_WORDS[code])
 }
 
 /** The first refusal of a list, if any. */

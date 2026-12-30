@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { TrackingStatus } from '../labels/tracking'
 import type { ShipmentStatus } from '../shipments'
 
@@ -29,13 +30,13 @@ export interface VoidParcel {
 /** Why this parcel's label cannot be voided because the carrier has it (empty: it can). */
 export function collectedProblems(parcel: Pick<VoidParcel, 'seq' | 'latest'>): string[] {
   if (parcel.latest === null || !COLLECTED_STATUSES.includes(parcel.latest)) return []
-  return [`The carrier has parcel ${parcel.seq} already (tracking says ${parcel.latest.toLowerCase().replace(/_/g, ' ')}): its label is no longer voided; ask the carrier to stop or return it.`]
+  return [said(`The carrier has parcel ${parcel.seq} already (tracking says ${parcel.latest.toLowerCase().replace(/_/g, ' ')}): its label is no longer voided; ask the carrier to stop or return it.`, `Il corriere ha già il collo ${parcel.seq}: la sua etichetta non si annulla più; chiedi al corriere di fermarlo o di riportarlo.`)]
 }
 
 /** What voiding every label of a shipment needs: a shipment that has not left, with at least one labelled parcel. */
 export function voidAllProblems(status: ShipmentStatus, parcels: readonly VoidParcel[]): string[] {
-  if (status !== 'DRAFT' && status !== 'PACKED') return [`The shipment is ${status}; labels are voided only before the goods leave.`]
-  if (!parcels.some((parcel) => parcel.labelled)) return ['No parcel of this shipment has a carrier label.']
+  if (status !== 'DRAFT' && status !== 'PACKED') return [said(`The shipment is ${status}; labels are voided only before the goods leave.`, 'Le etichette si annullano solo prima che la merce parta.')]
+  if (!parcels.some((parcel) => parcel.labelled)) return [said('No parcel of this shipment has a carrier label.', 'Nessun collo di questa spedizione ha un’etichetta del corriere.')]
   return []
 }
 
@@ -49,7 +50,7 @@ export function voidAllPlan(parcels: readonly VoidParcel[]): { readonly toVoid: 
 
 /** The carrier's answer in words (no promise about the fee: that is the carrier's window). */
 export function voidOutcomeWords(outcome: 'CANCELLED' | 'QUEUED' | 'NOT_SENT'): string {
-  if (outcome === 'CANCELLED') return "Cancelled at the carrier: the label fee comes back if the carrier's window for it is still open."
-  if (outcome === 'QUEUED') return "The carrier queued the cancellation and confirms it later; the fee comes back if it does within the carrier's window."
-  return 'The label was never sent to the carrier: cleared here.'
+  if (outcome === 'CANCELLED') return said("Cancelled at the carrier: the label fee comes back if the carrier's window for it is still open.", 'Annullata presso il corriere: il costo dell’etichetta torna se siamo ancora in tempo per lui.')
+  if (outcome === 'QUEUED') return said("The carrier queued the cancellation and confirms it later; the fee comes back if it does within the carrier's window.", 'Il corriere ha messo in coda l’annullamento e lo conferma più tardi; il costo torna se lo fa in tempo.')
+  return said('The label was never sent to the carrier: cleared here.', 'L’etichetta non era mai andata al corriere: tolta qui.')
 }

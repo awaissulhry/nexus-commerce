@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -66,7 +66,7 @@ function matchWhere(term: string): Prisma.ShipmentWhereInput {
 export async function searchShipments(caller: CommandCaller, query: SearchQuery) {
   const context = officeContextOf(caller)
   const term = query.q === undefined || query.q.trim() === '' ? null : searchTerm(query.q)
-  if (query.q !== undefined && query.q.trim() !== '' && term === null) throw new ValidationError('Type at least 2 characters to search.', [{ path: 'query/q', message: 'At least 2 characters.' }])
+  if (query.q !== undefined && query.q.trim() !== '' && term === null) throw new ValidationError('Type at least 2 characters to search.', [{ path: 'query/q', ...inWords('At least 2 characters.', 'Almeno 2 caratteri.') }], 'Scrivi almeno 2 caratteri per cercare.')
   // The days they left, each on the clock of its plant.
   const shipped: Prisma.ShipmentWhereInput | null =
     query.shippedFrom || query.shippedTo

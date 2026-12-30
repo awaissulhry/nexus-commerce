@@ -101,7 +101,7 @@ export async function openBox(caller: CommandCaller, shipmentId: string, takeOve
     const has = (await packersOf(tools.tx, [row], me, tools.now)).get(row)
     if (has?.mine) throw new NothingChanged()
     if (has && !takeOver) {
-      const message = has.name ? `${has.name} packs this box now.` : said(PACKAGE_REFUSALS.PACKED_BY_OTHER.en, PACKAGE_REFUSALS.PACKED_BY_OTHER.it)
+      const message = has.name ? said(`${has.name} packs this box now.`, `Adesso questa scatola la imballa ${has.name}.`) : said(PACKAGE_REFUSALS.PACKED_BY_OTHER.en, PACKAGE_REFUSALS.PACKED_BY_OTHER.it)
       throw new DomainError('conflict', message, [{ path: packageRefusalPath('PACKED_BY_OTHER'), message }])
     }
     await tools.tx.shipment.update({ where: { id: shipment.id }, data: { packerUserId: me.userId, packerWorkerId: me.workerId, packerSince: tools.now }, select: { id: true } })

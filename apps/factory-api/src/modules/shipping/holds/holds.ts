@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -175,14 +175,14 @@ export interface PlaceManyBody extends PlaceBody {
 export async function placeHolds(caller: CommandCaller, body: PlaceManyBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const ids = [...new Set(body.shipmentIds)]
-  if (ids.length === 0 || ids.length > HOLD_LIMITS.bulk) throw new ValidationError(`Choose 1 to ${HOLD_LIMITS.bulk} shipments.`, [{ path: 'body/shipmentIds', message: `1 to ${HOLD_LIMITS.bulk} shipments.` }])
+  if (ids.length === 0 || ids.length > HOLD_LIMITS.bulk) throw new ValidationError(`Choose 1 to ${HOLD_LIMITS.bulk} shipments.`, [{ path: 'body/shipmentIds', ...inWords(`1 to ${HOLD_LIMITS.bulk} shipments.`, `Da 1 a ${HOLD_LIMITS.bulk} spedizioni.`) }], `Scegli da 1 a ${HOLD_LIMITS.bulk} spedizioni.`)
   const problems = placeProblems(body)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, bodyProblems(problems))
   const found = await caller.withClient((client) => client.shipment.findMany({ where: { id: { in: ids.filter(isUuid) } }, select: { id: true, companyId: true, siteId: true, partyId: true } }))
   const byId = new Map(found.map((row) => [row.id, row]))
   ids.forEach((id, index) => {
     const row = byId.get(id) ?? null
-    if (!row || !mayOn(context, SHIPPING_VIEW, row)) throw new ValidationError('A chosen shipment is not one you may see.', [{ path: `body/shipmentIds/${index}`, message: 'Not a shipment you may see.' }])
+    if (!row || !mayOn(context, SHIPPING_VIEW, row)) throw new ValidationError('A chosen shipment is not one you may see.', [{ path: `body/shipmentIds/${index}`, ...inWords('Not a shipment you may see.', 'Non è una spedizione che puoi vedere.') }], 'Una delle spedizioni scelte non è tra quelle che puoi vedere.')
   })
   for (const row of found) assertMay(context, SHIPPING_VIEW, SHIPPING_HOLDS_MANAGE, row)
   const { result } = await command(caller, { name: 'shipping.placeHolds', idempotencyKey, input: body }, async (tools) => {

@@ -140,5 +140,5 @@ export function doorRefusal(asked: { readonly stops: readonly CheckResult[]; rea
   if (open.length === 0) return refused.length === 0 ? null : new OverrideNeededError(refused)
   const issues: Issue[] = open.map((kind) => ({ path: `${WARNING_ISSUE}${kind}`, ...inWords(ORDER_WARNING_WORDS[kind].en, ORDER_WARNING_WORDS[kind].it) }))
   const list = [...refused.map((stop) => stop.words), ...issues.map((issue) => issue.message)].join(' ')
-  return new DomainError('conflict', `Check before you go on: ${list} Go on only if you mean it.`, [...overrideIssues(refused), ...issues])
+  return new DomainError('conflict', `Check before you go on: ${list} Go on only if you mean it.`, [...overrideIssues(refused), ...issues], { en: `Check before you go on: ${list} Go on only if you mean it.`, it: `Controlla prima di andare avanti: ${list} Vai avanti solo se lo vuoi davvero.` })
 }

@@ -264,7 +264,7 @@ describe('the preview (no number used)', () => {
     // The customer has none: the document says so, and where it goes.
     await admin(`UPDATE "PartyAddress" SET status = 'ARCHIVED', "isDefaultBillTo" = false, "isDefaultShipTo" = false WHERE "partyId" = $1`, [order!.partyId])
     const none = await recipientNow()
-    expect(none.problems).toEqual([{ path: 'shipment/recipient/address', message: expect.stringContaining('Add it to the customer') }])
+    expect(none.problems).toMatchObject([{ path: 'shipment/recipient/address', message: expect.stringContaining('Add it to the customer') }])
     // Nothing of the order changed, and the order that has its address keeps it, whatever the customer has today.
     await admin('UPDATE "SalesOrder" SET "billTo" = $2 WHERE id = $1', [order!.id, JSON.stringify(order!.billTo)])
     expect((await recipientNow()).draft.recipient.address).toMatchObject({ line1: 'Via Esempio 10' })

@@ -1,5 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { ConflictError, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, ConflictError, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -254,7 +254,7 @@ export async function undoShipped(caller: CommandCaller, shipmentId: string, bod
  */
 async function undoFetched(caller: CommandCaller, shipment: ShipmentHeader, body: UndoBody, idempotencyKey?: string) {
   if (!mayOn(officeContextOf(caller), SHIPPING_SHIP_UNDO, shipment)) throw new ForbiddenError()
-  if (shipment.status !== 'DELIVERED' || shipment.transportBy !== 'RECIPIENT') throw new ConflictError(`Shipment ${shipment.number} was not fetched by the customer: undo its delivery first, then its leaving.`)
+  if (shipment.status !== 'DELIVERED' || shipment.transportBy !== 'RECIPIENT') throw new ConflictError(`Shipment ${shipment.number} was not fetched by the customer: undo its delivery first, then its leaving.`, `Il cliente non ha ritirato la spedizione ${shipment.number}: annulla prima la consegna, poi la partenza.`)
   await command(caller, { name: 'shipping.undoFetched', idempotencyKey, input: { shipmentId: shipment.id, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     await undoDeliveredInCommand(tools, shipment.id, body)
     return undoShippedInCommand(tools, shipment.id, body)
@@ -266,7 +266,7 @@ async function undoFetched(caller: CommandCaller, shipment: ShipmentHeader, body
 async function undoDeliveredInCommand(tools: CommandTools, shipmentId: string, body: UndoBody) {
   const current = (await readShipment(tools.tx, shipmentId))!
   const stops = deliveryUndoStops(await deliveryUndoFactsOf(tools.tx, current))
-  if (stops.length > 0) throw new ConflictError(stops.join(' '))
+  if (stops.length > 0) throw new ConflictError(saidInOne(stops))
   await passChecks(tools, [deliveryUndoCheck(current.number, current.status)], body.override)
   const reason = body.override!.reason.trim()
   const what = current.status as 'DELIVERED' | 'RETURNED'

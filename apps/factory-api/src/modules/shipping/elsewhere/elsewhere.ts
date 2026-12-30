@@ -137,12 +137,12 @@ async function planOf(caller: CommandCaller, body: ElsewhereBody, permission: Pe
     const cellSites = await client.workOrderSize.findMany({ where: { id: { in: [...byCell.keys()] } }, select: { siteId: true } })
     const sites = new Set(cellSites.map((cell) => cell.siteId))
     const siteId = body.siteId ?? (sites.size === 1 ? [...sites][0]! : null)
-    if (!siteId) throw new ValidationError('Name the site the goods leave from.', [{ path: 'body/siteId', message: 'Required when the lines do not name one site.' }])
+    if (!siteId) throw new ValidationError('Name the site the goods leave from.', [{ path: 'body/siteId', ...inWords('Required when the lines do not name one site.', 'Serve quando le righe non indicano un solo stabilimento.') }], 'Indica lo stabilimento da cui parte la merce.')
     const site = await client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } })
-    if (!site || site.companyId !== order.companyId) throw new ValidationError("Not a site of the order's company.", [{ path: 'body/siteId', message: "Expected a site of the order's company." }])
+    if (!site || site.companyId !== order.companyId) throw new ValidationError("Not a site of the order's company.", [{ path: 'body/siteId', ...inWords("Expected a site of the order's company.", 'Scegli uno stabilimento della società dell’ordine.') }], 'Non è uno stabilimento della società dell’ordine.')
     assertMay(context, SHIPPING_VIEW, permission, { companyId: order.companyId, siteId, partyId: order.partyId }, 'Sales order')
-    if (order.status === 'CANCELLED' || order.status === 'CLOSED') throw new InvalidStateError(`The sales order is ${order.status}; nothing more ships for it.`)
-    if (order.status === 'PENDING_APPROVAL') throw new InvalidStateError('The sales order waits for a yes; nothing ships for it until it is confirmed.')
+    if (order.status === 'CANCELLED' || order.status === 'CLOSED') throw new InvalidStateError(`The sales order is ${order.status}; nothing more ships for it.`, 'L’ordine è chiuso o annullato: non si spedisce più nulla.')
+    if (order.status === 'PENDING_APPROVAL') throw new InvalidStateError('The sales order waits for a yes; nothing ships for it until it is confirmed.', 'L’ordine aspetta un sì: non si spedisce nulla finché non è confermato.')
     // owr-s2-ov3 (BLOCKS A18): an order made with its delivery address to follow (shipTo JSON null) ships only to an address chosen here.
     if (order.shipTo === null && !body.shipToAddressId) throw new ValidationError(ORDER_STOP_WORDS.shipToFollows, [{ path: 'body/shipToAddressId', ...inWords(ORDER_STOP_WORDS.shipToFollows, ORDER_STOP_WORDS.shipToFollowsIt) }])
     const shipTo = body.shipToAddressId ? await shipToOf(client, order.partyId, body.shipToAddressId, 'body/shipToAddressId') : (order.shipTo as Prisma.InputJsonValue)
@@ -245,9 +245,9 @@ async function placeSerials(tools: CommandTools, shipment: { readonly id: string
     for (const serial of asked) {
       const row = rows.find((entry) => entry.serial === serial)
       const path = `body/lines/${index}/serials`
-      if (!row) throw new ValidationError(`Serial ${serial} is not a garment of ${plan.lines.find((entry) => entry.workOrderSizeId === line.workOrderSizeId)?.label ?? 'this line'}.`, [{ path, message: `Serial ${serial} is not of this cell.` }])
-      if (row.status !== 'RELEASED') throw new ConflictError(`Serial ${row.serial} is ${row.status}: only garments quality released ship (QHS-073).`)
-      if (row.shipmentLineId !== null) throw new ConflictError(`Serial ${row.serial} is on another shipment.`)
+      if (!row) throw new ValidationError(`Serial ${serial} is not a garment of ${plan.lines.find((entry) => entry.workOrderSizeId === line.workOrderSizeId)?.label ?? 'this line'}.`, [{ path, ...inWords(`Serial ${serial} is not of this cell.`, `Il numero ${serial} non è di questa riga.`) }], `Il numero ${serial} non è un capo di questa riga.`)
+      if (row.status !== 'RELEASED') throw new ConflictError(`Serial ${row.serial} is ${row.status}: only garments quality released ship (QHS-073).`, `Il numero ${row.serial} non è libero: si spediscono solo i capi che la qualità ha rilasciato.`)
+      if (row.shipmentLineId !== null) throw new ConflictError(`Serial ${row.serial} is on another shipment.`, `Il numero ${row.serial} è su un’altra spedizione.`)
       await tools.tx.garmentSerial.update({ where: { id: row.id }, data: { shipmentLineId: line.lineId, version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'shipping.packSerial', recordType: 'GarmentSerial', recordId: row.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { shipmentLineId: null }, after: { shipmentLineId: line.lineId, shipmentId: shipment.id } })
       ids.push(row.id)
@@ -275,12 +275,12 @@ export async function recordElsewhere(caller: CommandCaller, body: ElsewhereBody
   const context = officeContextOf(caller)
   const plan = await planOf(caller, body, SHIPPING_MANAGE)
   const scope = { companyId: plan.order.companyId, siteId: plan.siteId, partyId: plan.order.partyId }
-  if (!mayOn(context, SHIPPING_DDT_ISSUE, scope)) throw new ForbiddenError("Recording the goods' paper DDT needs the right to issue DDTs too.")
+  if (!mayOn(context, SHIPPING_DDT_ISSUE, scope)) throw new ForbiddenError("Recording the goods' paper DDT needs the right to issue DDTs too.", 'Per registrare il DDT di carta della merce serve anche il diritto di emettere DDT.')
   // The refusals of the whole first (that paper DDT is recorded already; the customer is held), then every field problem.
   if (plan.ddtUsed) refused('DDT_NUMBER_USED', ELSEWHERE_WORDS.DDT_NUMBER_USED)
   const hold = holdRefusal(plan.holds, { mayRelease: plan.holds.mayRelease, reason: body.holdReason })
   if (hold) refused(hold.code, hold.message)
-  if (plan.problems.length > 0) throw new ValidationError(plan.problems.length === 1 ? plan.problems[0]!.message : 'This shipment cannot be recorded as it is.', plan.problems.map((problem) => ({ path: problem.path, message: problem.message })))
+  if (plan.problems.length > 0) throw new ValidationError(plan.problems.length === 1 ? plan.problems[0]!.message : 'This shipment cannot be recorded as it is.', plan.problems.map((problem) => ({ path: problem.path, message: problem.message })), plan.problems.length === 1 ? undefined : 'Questa spedizione non si può registrare così com’è.')
   // owr-ov-d (BLOCKS D45): one window — every warning of the recording passed with one reason, else 409 override/<CODE> (check/…).
   const unpassed = overrideOutcome(plan.warnings, body.override).refused
   if (unpassed.length > 0) throw new OverrideNeededError(unpassed)

@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -84,14 +85,14 @@ export type BrokerPackRefusal = (typeof BROKER_PACK_REFUSALS)[number]
 export const brokerPackRefusalPath = (code: BrokerPackRefusal): string => `refusal/${code}`
 
 export const BROKER_PACK_REFUSAL_WORDS: Readonly<Record<BrokerPackRefusal, string>> = Object.freeze({
-  SWITCH_OFF: "Sending the broker's pack by link is switched off for this site (shipping settings): download the pack and hand it over yourself.",
-  NO_BROKER: 'The carrier files this declaration: there is no broker to send a link to. Download the pack for the carrier.',
-  NO_RECIPIENT: 'The broker has no active contact with an e-mail address: pass the link on instead.',
-  NOT_WAITING: 'The declaration is filed already: its pack is no longer sent by link.',
-  NO_COMMERCIAL_INVOICE: 'Make the commercial invoice first: the broker values the goods from it.',
-  ORIGIN_FILE: 'A paper of origin is an available file of this shipment (a PDF or a picture) of its company.',
-  PRICE_GRAIN: "The pack carries the commercial invoice's values: it needs the price grain.",
-  FILES_GONE: "A paper of the pack is missing from the file store: make it again, then send the pack.",
+  SWITCH_OFF: saidAlways("Sending the broker's pack by link is switched off for this site (shipping settings): download the pack and hand it over yourself.", 'Per questo stabilimento l’invio dei documenti allo spedizioniere con un link è spento (impostazioni di spedizione): scarica i documenti e daglieli tu.'),
+  NO_BROKER: saidAlways('The carrier files this declaration: there is no broker to send a link to. Download the pack for the carrier.', 'Questa dichiarazione la fa il corriere: non c’è uno spedizioniere a cui mandare un link. Scarica i documenti per il corriere.'),
+  NO_RECIPIENT: saidAlways('The broker has no active contact with an e-mail address: pass the link on instead.', 'Lo spedizioniere non ha un contatto attivo con un indirizzo e-mail: passa tu il link.'),
+  NOT_WAITING: saidAlways('The declaration is filed already: its pack is no longer sent by link.', 'La dichiarazione è già presentata: i suoi documenti non si mandano più con un link.'),
+  NO_COMMERCIAL_INVOICE: saidAlways('Make the commercial invoice first: the broker values the goods from it.', 'Prima fai la fattura commerciale: lo spedizioniere prende da lì il valore della merce.'),
+  ORIGIN_FILE: saidAlways('A paper of origin is an available file of this shipment (a PDF or a picture) of its company.', 'Un documento di origine è un file di questa spedizione (un PDF o un’immagine) della sua società.'),
+  PRICE_GRAIN: saidAlways("The pack carries the commercial invoice's values: it needs the price grain.", 'I documenti contengono i valori della fattura commerciale: serve il diritto di vedere i prezzi.'),
+  FILES_GONE: saidAlways("A paper of the pack is missing from the file store: make it again, then send the pack.", 'Un documento manca dall’archivio dei file: fallo di nuovo, poi manda tutto.'),
 })
 
 /** What the broker's page refuses (the link's own words). */
@@ -99,6 +100,6 @@ export const BROKER_LINK_REFUSALS = ['MRN_FORMAT', 'FILED'] as const
 export type BrokerLinkRefusal = (typeof BROKER_LINK_REFUSALS)[number]
 
 export const BROKER_LINK_REFUSAL_WORDS: Readonly<Record<BrokerLinkRefusal, string>> = Object.freeze({
-  MRN_FORMAT: 'An MRN has 18 characters: two digits of the year, the country (two letters), then 14 letters or digits.',
-  FILED: 'The declaration has its MRN already.',
+  MRN_FORMAT: saidAlways('An MRN has 18 characters: two digits of the year, the country (two letters), then 14 letters or digits.', 'Un MRN ha 18 caratteri: due cifre dell’anno, il paese (due lettere), poi 14 lettere o cifre.'),
+  FILED: saidAlways('The declaration has its MRN already.', 'La dichiarazione ha già il suo MRN.'),
 })
