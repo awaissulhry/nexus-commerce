@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CHECK_ISSUE, OVERRIDE_ISSUE, tickPasses } from '@nexus/factory-domain/core/overrides'
 import { addressesNow, addressOfIssue, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import type { SizePick } from '@nexus/factory-domain/sales/other-products/planned-sizes'
+import type { OptionPick } from '@nexus/factory-domain/sales/portal-ordering/option-picks'
 import type { ApiClient } from '../../../../lib/api/client'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { Locale } from '../../../../lib/i18n/locales'
@@ -14,9 +15,9 @@ import { useConfirmLines, type ConfirmLinesActions } from '../confirm-row/use-li
 import { confirmWhyOf, type LineWhy, type SentLines } from '../confirm-row/why'
 import { readOtherRows, type ConfirmAnswer, type ConfirmBody, type OtherRows } from './api'
 import { confirmBodyOf, confirmHeldOf, linesAskedOf, promiseProblemOf, promiseStartOf } from './confirm-model'
-import { lookAtConfirm, type Ahead, type ConfirmLook, type Question, type SizeAsked } from './look-api'
+import { lookAtConfirm, type Ahead, type ChoiceAsked, type ConfirmLook, type Question, type SizeAsked } from './look-api'
 import { addressesNamed, unreadAddressesOf } from './new-addresses'
-import { answersBody, NO_ANSWERS, offerAnswers, openCount, questionsShown, sizeKey, sizesShown, withLate, type ConfirmAnswers, type Pick as SizePicked } from './questions'
+import { answersBody, choiceKey, choicesShown, NO_ANSWERS, offerAnswers, openCount, pressedChoice, questionsShown, sizeKey, sizesShown, withLate, type ConfirmAnswers, type Pick as SizePicked } from './questions'
 
 /** A Confirm as it went: its body, and which line stands at each place of it (a refusal names the place). */
 interface SentConfirm {
@@ -44,6 +45,8 @@ export interface ConfirmState {
   reading: boolean
   /** Every size question asked so far: an answered one stays with its pick. */
   sizes: readonly SizeAsked[]
+  /** The same for a choice that a product wants first. */
+  choices?: readonly ChoiceAsked[]
   answers: ConfirmAnswers
   /** The new delivery addresses as they stand above the button: the press names these, and no other. */
   addresses: readonly AddressShown[]
@@ -64,6 +67,8 @@ export interface ConfirmActions {
   onNoDate?: (on: boolean) => void
   /** The size picked for the customer's words, at its line. */
   onPick?: (asked: SizeAsked, pick: SizePicked) => void
+  /** A value pressed where a product wants a choice first. */
+  onChoose?: (asked: ChoiceAsked, valueId: string) => void
   onTick?: (code: string, on: boolean) => void
   /** The words for the stops that need some; the customer's own order number. */
   onWords?: (words: string) => void
@@ -166,7 +171,8 @@ export function useConfirmOrder(input: {
   const built = useMemo(() => (open && record && ready && held === null ? confirmBodyOf(asks, entries, facts, record.seesPrices) : null), [open, record, ready, held === null, asks, entries, facts])
   const bodyKey = built ? JSON.stringify(built.body) : null
   const picks = state?.answers.picks
-  const picksKey = picks ? JSON.stringify(picks) : ''
+  const chosen = state?.answers.chosen
+  const picksKey = picks ? JSON.stringify([picks, chosen]) : ''
   // Another product or colour on a line: its size is asked anew.
   const lastBody = useRef<string | null>(null)
   useEffect(() => {
@@ -176,13 +182,13 @@ export function useConfirmOrder(input: {
     }
     const fresh = lastBody.current !== bodyKey
     lastBody.current = bodyKey
-    setState((now) => (now ? { ...now, reading: true, ...(fresh ? { sizes: [] } : {}) } : now))
+    setState((now) => (now ? { ...now, reading: true, ...(fresh ? { sizes: [], choices: [] } : {}) } : now))
     const abort = new AbortController()
-    const asked = latest.current.state?.sizes ?? []
-    const sent = answersBody(null, fresh ? [] : asked, latest.current.state?.answers ?? NO_ANSWERS).sizePicks ?? []
+    const before = latest.current.state
+    const { sizePicks: sent = [], optionPicks: taken = [] } = answersBody(null, fresh ? [] : (before?.sizes ?? []), before?.answers ?? NO_ANSWERS, fresh ? [] : before?.choices)
     const timer = setTimeout(() => {
-      lookAtConfirm(api, requestId, { version, ...built.body, as: openedFor, ...(sent.length > 0 ? { sizePicks: sent } : {}) }, abort.signal).then(
-        (look) => setState((now) => (now ? seen(now, look, sent, latest.current.record?.request.requestedDate, today) : now)),
+      lookAtConfirm(api, requestId, { version, ...built.body, as: openedFor, ...(sent.length > 0 ? { sizePicks: sent } : {}), ...(taken.length > 0 && openedFor === 'ORDER' ? { optionPicks: taken } : {}) }, abort.signal).then(
+        (look) => setState((now) => (now ? seen(now, look, sent, latest.current.record?.request.requestedDate, today, taken) : now)),
         (error: unknown) => {
           if (abort.signal.aborted) return
           if (isApiError(error) && error.kind === 'conflict') latest.current.onReread?.()
@@ -234,10 +240,10 @@ export function useConfirmOrder(input: {
       // PR-3 (B8): a press shows the promised day's problem at its field (nothing is sent while it stands).
       if (!now.touched) setState((then) => (then ? { ...then, touched: true } : then))
       if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return
-      // A question still open, or not read yet: the window says it, nothing goes.
-      if (now.look === null || now.reading || now.look.held !== null || openCount(now.sizes, questionsShown(now.look, now.answers, now.sizes), now.answers) > 0) return
+      // A question still open, or not read yet: the window says it, nothing goes. An offer does not wait for a choice of its product: it is made on the offer.
+      if (now.look === null || now.reading || now.look.held !== null || openCount(now.sizes, questionsShown(now.look, now.answers, now.sizes), now.answers, as === 'QUOTE' ? [] : now.choices) > 0) return
       const { body, sent } = confirmBodyOf(asked, typed, known, current.seesPrices)
-      const answers = answersBody(now.look, now.sizes, now.answers)
+      const answers = answersBody(now.look, now.sizes, now.answers, now.choices)
       run({ body: { ...body, ...addressesNamed(now.addresses), as, ...(as === 'QUOTE' ? offerAnswers(answers) : answers), promiseDate: now.noDate ? null : now.promise.trim() }, sent })
     },
     [today, run],
@@ -255,6 +261,7 @@ export function useConfirmOrder(input: {
       onPromise: (value) => setState((now) => (now ? { ...now, promise: value, touched: true } : now)),
       onNoDate: (on) => setState((now) => (now ? { ...now, noDate: on } : now)),
       onPick: (asked, pick) => answer((answers) => ({ picks: { ...answers.picks, [sizeKey(asked)]: pick } })),
+      onChoose: (asked, valueId) => answer((answers) => ({ chosen: { ...answers.chosen, [choiceKey(asked)]: pressedChoice(asked, answers, valueId) } })),
       onTick: (code, on) => answer((answers) => ({ ticks: { ...answers.ticks, [code]: on } })),
       onWords: (words) => answer(() => ({ words })),
       onNumber: (number) => answer(() => ({ number })),
@@ -273,11 +280,13 @@ export function useConfirmOrder(input: {
 export const aheadShown = (ahead: readonly Ahead[]): readonly Ahead[] => ahead.filter((entry) => entry.code !== 'HELD')
 
 /** A look that arrived: its questions, and the day while nobody typed one. A pick the server still asks about (a size this colour does not have) is taken off. */
-export function seen(now: ConfirmState, look: ConfirmLook, sent: readonly SizePick[], requested: string | null | undefined, today: string): ConfirmState {
+export function seen(now: ConfirmState, look: ConfirmLook, sent: readonly SizePick[], requested: string | null | undefined, today: string, taken: readonly OptionPick[] = []): ConfirmState {
   const refused = new Set(look.sizes.map(sizeKey).filter((key) => sent.some((pick) => sizeKey(pick) === key)))
   const picks = Object.fromEntries(Object.entries(now.answers.picks).filter(([key]) => !refused.has(key)))
+  const again = new Set((look.choices ?? []).map(choiceKey).filter((key) => taken.some((pick) => choiceKey(pick) === key)))
+  const chosen = Object.fromEntries(Object.entries(now.answers.chosen ?? {}).filter(([key]) => !again.has(key)))
   const promise = now.touched || now.noDate ? now.promise : (look.usualDay?.day ?? promiseStartOf(requested, today))
-  return { ...now, look, reading: false, sizes: sizesShown(now.sizes, look), answers: { ...now.answers, picks }, promise, addresses: look.newAddresses }
+  return { ...now, look, reading: false, sizes: sizesShown(now.sizes, look), choices: choicesShown(now.choices ?? [], look), answers: { ...now.answers, picks, ...(Object.keys(chosen).length > 0 || now.answers.chosen ? { chosen } : {}) }, promise, addresses: look.newAddresses }
 }
 
 /** The window after a refusal: its questions beside the others, and an address nobody had read, or that changed since, above the button. */

@@ -11,8 +11,8 @@ import { UsualSizes } from '../../../../../lib/usual-sizes/UsualSizes'
 import { StopAnswer } from '../../../../../lib/window-shell/view/StopAnswer'
 import { useFlowWords } from '../../record/flow-words'
 import { promiseHintOf } from '../confirm-model'
-import type { ConfirmLook, Question, SizeAsked } from '../look-api'
-import { answered, linesElsewhereOf, openCount, PO_NUMBER, priceSaidOf, questionSaid, saidOnly, sizeKey, whoSaid, type ConfirmAnswers, type Pick } from '../questions'
+import type { ChoiceAsked, ConfirmLook, Question, SizeAsked } from '../look-api'
+import { answered, choiceKey, choiceMade, linesElsewhereOf, openCount, PO_NUMBER, priceSaidOf, questionSaid, saidOnly, sizeKey, whoSaid, type ConfirmAnswers, type Pick } from '../questions'
 import './confirm-questions.css'
 
 const dayWords = (day: string, locale: 'it' | 'en'): string => formatDate(`${day.slice(0, 10)}T12:00:00Z`, { locale })
@@ -42,6 +42,8 @@ export interface QuestionsModel {
   /** null: being read. */
   readonly look: ConfirmLook | null
   readonly sizes: readonly SizeAsked[]
+  /** A product wants a choice before it is made. */
+  readonly choices?: readonly ChoiceAsked[] | undefined
   readonly questions: readonly Question[]
   readonly answers: ConfirmAnswers
   readonly customer: string | null
@@ -54,6 +56,7 @@ export interface QuestionsModel {
 }
 export interface QuestionsActions {
   readonly onPick?: (asked: SizeAsked, pick: Pick) => void
+  readonly onChoose?: (asked: ChoiceAsked, valueId: string) => void
   readonly onTick?: (code: string, on: boolean) => void
   readonly onWords?: (words: string) => void
   readonly onNumber?: (number: string) => void
@@ -68,9 +71,10 @@ export interface QuestionsActions {
 export function ConfirmQuestions({ model, actions }: { readonly model: QuestionsModel; readonly actions?: QuestionsActions }) {
   const f = useFlowWords()
   const locale = useLocale()
-  const { look, sizes, questions, answers } = model
-  const asked = sizes.length + questions.length
-  const open = openCount(sizes, questions, answers)
+  const wordsIn = locale === 'it' ? 'it' : 'en'
+  const { look, sizes, choices = [], questions, answers } = model
+  const asked = sizes.length + choices.length + questions.length
+  const open = openCount(sizes, questions, answers, choices)
   const priceLater = look?.notes.find((note) => note.code === 'PRICE_LATER') ?? null
   const who = priceLater ? whoSaid(priceLater.who, f) : null
   const yesLater = look?.notes.find((note) => note.code === 'YES_WHEN_PRICED') ?? null
@@ -101,6 +105,18 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
           </StopAnswer>
         )
       })}
+      {choices.map((choice) => (
+        <StopAnswer key={choiceKey(choice)} done={choiceMade(choice, answers)} title={f('cf.choice.title', { line: choice.seq, name: choice.group[wordsIn] })} words={f('cf.choice.words', { count: choice.atLeast })}>
+          {choice.values.map((value) => {
+            const on = (answers.chosen?.[choiceKey(choice)] ?? []).includes(value.id)
+            return (
+              <Button key={value.id} size="sm" variant={on ? 'primary' : 'secondary'} aria-pressed={on} onClick={() => actions?.onChoose?.(choice, value.id)}>
+                {value.name[wordsIn]}
+              </Button>
+            )
+          })}
+        </StopAnswer>
+      ))}
       {questions.map((question) => {
         const said = questionSaid(question, answers, f, locale, model.customer)
         const done = answered(question, answers)

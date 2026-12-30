@@ -1,9 +1,10 @@
 import { OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { SizePick } from '@nexus/factory-domain/sales/other-products/planned-sizes'
+import type { OptionPick } from '@nexus/factory-domain/sales/portal-ordering/option-picks'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { warningWordsIn } from '../../../../lib/window-shell/override'
-import type { ConfirmLook, Question, SizeAsked } from './look-api'
+import type { ChoiceAsked, ConfirmLook, Question, SizeAsked } from './look-api'
 
 /**
  * What the Confirm window asks before the press, pure. The server's look says the questions; here: which are answered, what the press sends for
@@ -14,6 +15,8 @@ export type Pick = SizePick['pick']
 export interface ConfirmAnswers {
   /** By `sizeKey`. */
   readonly picks: Readonly<Record<string, Pick>>
+  /** The values picked where a product wants a choice first, by `choiceKey`. */
+  readonly chosen?: Readonly<Record<string, readonly string[]>>
   readonly ticks: Readonly<Record<string, boolean>>
   /** The words for the stops that need some. */
   readonly words: string
@@ -75,6 +78,23 @@ export function sizesShown(before: readonly SizeAsked[], look: ConfirmLook | nul
   return [...all.values()].sort((a, b) => a.seq - b.seq || a.words.localeCompare(b.words))
 }
 
+export const choiceKey = (asked: { readonly lineId: string; readonly groupId: string }): string => `${asked.lineId}|${asked.groupId}`
+
+/** The choices the window draws, as the sizes: every one asked of this order so far stays, with what was picked. */
+export function choicesShown(before: readonly ChoiceAsked[], look: ConfirmLook | null): ChoiceAsked[] {
+  const all = new Map(before.map((asked) => [choiceKey(asked), asked]))
+  for (const asked of look?.choices ?? []) all.set(choiceKey(asked), asked)
+  return [...all.values()].sort((a, b) => a.seq - b.seq)
+}
+const chosenOf = (asked: ChoiceAsked, answers: ConfirmAnswers): readonly string[] => answers.chosen?.[choiceKey(asked)] ?? []
+export const choiceMade = (asked: ChoiceAsked, answers: ConfirmAnswers): boolean => chosenOf(asked, answers).length >= asked.atLeast
+/** One is wanted: another press takes its place. More: each press puts one in or takes it out. */
+export function pressedChoice(asked: ChoiceAsked, answers: ConfirmAnswers, valueId: string): readonly string[] {
+  const now = chosenOf(asked, answers)
+  if (asked.atLeast === 1) return [valueId]
+  return now.includes(valueId) ? now.filter((id) => id !== valueId) : [...now, valueId]
+}
+
 const wordsReady = (words: string): boolean => words.trim().length >= OVERRIDE_REASON.min
 
 /** The questions of the look that are the person's to answer. What a pick answered ("Comes later") is not asked a second time. */
@@ -93,15 +113,18 @@ export function answered(question: Question, answers: ConfirmAnswers): boolean {
 }
 
 /** How many things are still open; 0: the press may go. */
-export const openCount = (sizes: readonly SizeAsked[], questions: readonly Question[], answers: ConfirmAnswers): number =>
-  sizes.filter((asked) => answers.picks[sizeKey(asked)] === undefined).length + questions.filter((question) => !answered(question, answers)).length
+export const openCount = (sizes: readonly SizeAsked[], questions: readonly Question[], answers: ConfirmAnswers, choices: readonly ChoiceAsked[] = []): number =>
+  sizes.filter((asked) => answers.picks[sizeKey(asked)] === undefined).length +
+  choices.filter((asked) => !choiceMade(asked, answers)).length +
+  questions.filter((question) => !answered(question, answers)).length
 
 /** What the body says of the answers: the picks, the ticks and the words, the number, "the price comes later". */
-export function answersBody(look: ConfirmLook | null, sizes: readonly SizeAsked[], answers: ConfirmAnswers): { sizePicks?: SizePick[]; override?: OverrideInput; priceLater?: true; customerRef?: string } {
+export function answersBody(look: ConfirmLook | null, sizes: readonly SizeAsked[], answers: ConfirmAnswers, choices: readonly ChoiceAsked[] = []): { sizePicks?: SizePick[]; optionPicks?: OptionPick[]; override?: OverrideInput; priceLater?: true; customerRef?: string } {
   const sizePicks = sizes.flatMap((asked): SizePick[] => {
     const pick = answers.picks[sizeKey(asked)]
     return pick === undefined ? [] : [{ lineId: asked.lineId, words: asked.words, pick }]
   })
+  const optionPicks = choices.filter((asked) => choiceMade(asked, answers)).map((asked): OptionPick => ({ lineId: asked.lineId, groupId: asked.groupId, valueIds: chosenOf(asked, answers) }))
   const number = answers.number.trim()
   const typedNumber = number !== '' && (look?.questions ?? []).some((question) => question.code === PO_NUMBER)
   const passed = (look?.questions ?? []).filter((question) => answered(question, answers) && !(question.code === PO_NUMBER && typedNumber))
@@ -111,6 +134,7 @@ export function answersBody(look: ConfirmLook | null, sizes: readonly SizeAsked[
   const codes = [...worded, ...ticked]
   return {
     ...(sizePicks.length > 0 ? { sizePicks } : {}),
+    ...(optionPicks.length > 0 ? { optionPicks } : {}),
     ...(codes.length > 0 ? { override: { reason: worded.length > 0 ? answers.words.trim() : '', codes, ...(ticked.length > 0 ? { ticked } : {}) } } : {}),
     ...(look?.notes.some((note) => note.code === 'PRICE_LATER') ? { priceLater: true as const } : {}),
     ...(typedNumber ? { customerRef: number } : {}),

@@ -289,16 +289,137 @@ describe('owr-b-78: a catalogue line\'s leather follows its material choice, to 
   const offeredLine = (requestId: string) =>
     one<{ leather: string | null; note: string | null }>(`SELECT o."valueId"::text AS leather, l.note FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" JOIN "PortalOrderRequest" r ON r."quoteId" = v."quoteId" LEFT JOIN "QuoteLineOption" o ON o."lineId" = l.id AND o."valueId" = ANY($2::uuid[]) WHERE r.id = $1`, [requestId, [seeded.leather.cow]])
 
-  it('made an offer: a suit to measure keeps its leather, as the option of its line', async () => {
-    const made = await ok('buyer', 'POST', '/portal/order-requests', { subject: 'Made-up suit to measure in cowhide', customerRef: `PO-B78-${++refs}` }, 201)
+  /** A suit to measure of this product in cowhide, for one rider in a known size, sent by the Buyer. */
+  async function sentSuit(subject: string): Promise<{ id: string; lineId: string; version: number }> {
+    const made = await ok('buyer', 'POST', '/portal/order-requests', { subject, customerRef: `PO-B78-${++refs}` }, 201)
     const row = await ok('buyer', 'POST', `${base(made.request.id)}/custom-lines`, { version: made.request.version, line: { kind: 'MADE_TO_MEASURE', garmentType: 'JACKET', description: 'Made-up race suit', styleId: S.jkt01, colourwayId: S.blk01, choices: leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']) } })
     const lineId = row.request.customLines[0].id as string
     const roster = await ok('buyer', 'POST', `${base(made.request.id)}/lines/${lineId}/people`, { version: row.request.version, people: [{ name: 'Made-up Rider', measureBy: 'SIZE', size: S.size01 }] })
     const sent = await ok('buyer', 'POST', `${base(made.request.id)}/send`, { version: roster.request.version })
-    await ok('owner', 'POST', `${door(made.request.id)}/accept`, { version: sent.request.version, as: 'QUOTE', map: [{ lineId, into: [{ styleId: S.jkt01, colourwayId: S.blk01, sizes: [{ size: S.size01, quantity: 1 }] }] }] })
-    const line = await offeredLine(made.request.id)
+    return { id: made.request.id as string, lineId, version: sent.request.version as number }
+  }
+
+  it('made an offer: a suit to measure keeps its leather, as the option of its line', async () => {
+    const suit = await sentSuit('Made-up suit to measure in cowhide')
+    await ok('owner', 'POST', `${door(suit.id)}/accept`, { version: suit.version, as: 'QUOTE', map: [{ lineId: suit.lineId, into: [{ styleId: S.jkt01, colourwayId: S.blk01, sizes: [{ size: S.size01, quantity: 1 }] }] }] })
+    const line = await offeredLine(suit.id)
     expect(line.leather).toBe(seeded.leather.cow)
     expect(line.note ?? '').not.toContain('Cowhide')
+  })
+
+  it('made an order: the same suit has the same leather and the price agreed for it', async () => {
+    const suit = await sentSuit('Made-up suit to measure, an order at once')
+    await ok('owner', 'POST', `${door(suit.id)}/accept`, { version: suit.version, as: 'ORDER', map: [{ lineId: suit.lineId, into: [{ styleId: S.jkt01, colourwayId: S.blk01 }] }], override: { reason: 'Made-up: they race next week', codes: ['MTM_AS_ORDER'] } })
+    expect((await orderLinesOf(suit.id)).map((row) => [Number(row.unitPrice), row.priceSource, row.leathers])).toEqual([[AGREED, 'AGREED', [seeded.leather.cow]]])
+  })
+
+  /** The one line an order, or an offer, was made with: what it costs, and what its options add. */
+  const madeLine = (as: 'ORDER' | 'QUOTE', requestId: string) =>
+    one<{ unit: string; options: string[] | null; adds: string | null }>(
+      as === 'ORDER'
+        ? `SELECT l."unitPrice"::text AS unit, array_agg(o."valueId"::text ORDER BY o."valueId") AS options, sum(o."surchargeAmount")::text AS adds FROM "SalesOrderLine" l JOIN "PortalOrderRequest" r ON r."salesOrderId" = l."orderId" JOIN "SalesOrderLineOption" o ON o."lineId" = l.id WHERE r.id = $1 GROUP BY l.id`
+        : `SELECT l."unitPrice"::text AS unit, array_agg(o."valueId"::text ORDER BY o."valueId") AS options, sum(o."surchargeAmount")::text AS adds FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" JOIN "PortalOrderRequest" r ON r."quoteId" = v."quoteId" JOIN "QuoteLineOption" o ON o."lineId" = l.id WHERE r.id = $1 GROUP BY l.id`,
+      [requestId],
+    )
+  /** SEED-JKT-01 takes one more group for the time of `work`: a lining, with one that comes by itself when `byItself`. Leathers and that lining cost more. */
+  const LINING = { group: sid('option-group:LINING'), mesh: sid('option-value:LINING:MESH'), warm: sid('option-value:LINING:WARM'), offer: sid('style-option:JKT-01:LINING') }
+  const [LEATHER_ADDS, MESH_ADDS] = [40, 25]
+  async function withLining(byItself: boolean, work: () => Promise<void>): Promise<void> {
+    await h.database.withScope({ audience: 'office', tenantId: T, actorId: ownerId }, async (client) => {
+      if ((await client.optionGroup.count({ where: { id: LINING.group } })) > 0) return
+      await client.optionGroup.create({ data: { id: LINING.group, code: 'OWR-B78-LINING', name: 'Made-up lining', nameI18n: { it: 'Fodera inventata', en: 'Made-up lining' }, kind: 'SINGLE', minPicks: 0, maxPicks: 1, createdById: ownerId }, select: { id: true } })
+      await client.optionValue.create({ data: { id: LINING.mesh, groupId: LINING.group, code: 'B78-MESH', name: 'Mesh', nameI18n: { it: 'Rete', en: 'Mesh' }, seq: 1, createdById: ownerId }, select: { id: true } })
+      await client.optionValue.create({ data: { id: LINING.warm, groupId: LINING.group, code: 'B78-WARM', name: 'Warm', nameI18n: { it: 'Calda', en: 'Warm' }, seq: 2, createdById: ownerId }, select: { id: true } })
+      await client.styleOptionGroup.create({ data: { id: LINING.offer, styleId: S.jkt01, groupId: LINING.group, seq: 92, status: 'ACTIVE', createdById: ownerId }, select: { id: true } })
+    })
+    const added = [newId(), newId(), newId()]
+    for (const [place, [valueId, adds]] of ([[seeded.leather.cow, LEATHER_ADDS], [seeded.leather.kangaroo, LEATHER_ADDS], [LINING.mesh, MESH_ADDS]] as const).entries())
+      await admin(`INSERT INTO "OptionEffect" (id, "tenantId", "valueId", kind, "priceDelta", currency, version) VALUES ($1, $2, $3, 'PRICE', $4, 'EUR', 1)`, [added[place], T, valueId, adds])
+    await admin('UPDATE "StyleOptionGroup" SET status = \'ACTIVE\', "defaultValueId" = $2, "minPicks" = $3 WHERE id = $1', [LINING.offer, byItself ? LINING.mesh : null, byItself ? null : 1])
+    try {
+      await work()
+    } finally {
+      await admin('DELETE FROM "OptionEffect" WHERE id = ANY($1::uuid[])', [added])
+      await admin('UPDATE "StyleOptionGroup" SET status = \'ARCHIVED\', "defaultValueId" = NULL, "minPicks" = NULL WHERE id = $1', [LINING.offer])
+    }
+  }
+
+  it('a price that was typed or agreed is the price: the leather and what the product brings by itself add nothing, on an order as on an offer; at the list price they add', async () => {
+    await withLining(true, async () => {
+      const met: Json = {}
+      let listed = 0
+      for (const as of ['ORDER', 'QUOTE'] as const)
+        for (const [name, leather, typed] of [['agreed', 'Cowhide', null], ['typed', 'Cowhide', '890'], ['typed, no price agreed', 'Kangaroo', '890'], ['list', 'Kangaroo', null]] as const) {
+          const draft = await draftWith('buyer', `Made-up jacket, ${name}, ${as}`, [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+          listed = Number(draft.shown[0])
+          const picked = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${draft.lineIds[0]!}`, { version: draft.version, choices: leatherChoice(leather, ['Cowhide', 'Kangaroo']) })
+          const version = await sendAsBuyer(draft.id, picked.request.version)
+          await ok('owner', 'POST', `${door(draft.id)}/accept`, { version, as, ...(typed === null ? {} : { lines: [{ lineId: draft.lineIds[0]!, unitPrice: typed }] }) })
+          const line = await madeLine(as, draft.id)
+          expect(line.options, `${name}, ${as}`).toEqual([leather === 'Cowhide' ? seeded.leather.cow : seeded.leather.kangaroo, LINING.mesh].sort())
+          met[`${name}, ${as}`] = [Number(line.unit), Number(line.adds ?? 0)]
+        }
+      const adds = LEATHER_ADDS + MESH_ADDS
+      const each = (as: string) => ({ [`agreed, ${as}`]: [AGREED, 0], [`typed, ${as}`]: [890, 0], [`typed, no price agreed, ${as}`]: [890, 0], [`list, ${as}`]: [listed + adds, adds] })
+      expect(met).toEqual({ ...each('ORDER'), ...each('QUOTE') })
+      // A suit to measure is no other case: a price typed for it stays as it was typed.
+      for (const as of ['ORDER', 'QUOTE'] as const) {
+        const suit = await sentSuit(`Made-up suit at our own price, ${as}`)
+        await ok('owner', 'POST', `${door(suit.id)}/accept`, { version: suit.version, as, map: [{ lineId: suit.lineId, into: [{ styleId: S.jkt01, colourwayId: S.blk01, unitPrice: '890', ...(as === 'QUOTE' ? { sizes: [{ size: S.size01, quantity: 1 }] } : {}) }] }], ...(as === 'ORDER' ? { override: { reason: 'Made-up: they race next week', codes: ['MTM_AS_ORDER'] } } : {}) })
+        expect([as, Number((await madeLine(as, suit.id)).unit)]).toEqual([as, 890])
+      }
+    })
+  })
+
+  it('an order that waits for a second person keeps its leather: made at once, and the same after the yes', async () => {
+    const second = await addUser(h, TENANT, { email: 'sam.second@choice-leather.example.com', role: 'owner' })
+    const reader = new Browser(h.app)
+    expect((await reader.signIn(NS, second.email, second.password)).status).toBe(200)
+    await enrolTotp(h, reader)
+    h.clock.set(new Date(Date.now() - 2_000)) // the sign-in moved it ahead: a decision is never in the future
+    const rule = newId()
+    await admin(
+      `INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") VALUES ($1, $2, $3, 'SALES_ORDER', 'Made-up: every order', $4, $5, true, now() - interval '30 days', now())`,
+      [rule, T, companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'orderValue', operator: 'gt', value: '1' }] }), second.id],
+    )
+    try {
+      const suit = await sentSuit('Made-up suit that a second person reads')
+      await ok('owner', 'POST', `${door(suit.id)}/accept`, { version: suit.version, as: 'ORDER', map: [{ lineId: suit.lineId, into: [{ styleId: S.jkt01, colourwayId: S.blk01 }] }], override: { reason: 'Made-up: they race next week', codes: ['MTM_AS_ORDER'] } })
+      const order = () => one<{ id: string; status: string }>(`SELECT o.id, o.status::text AS status FROM "SalesOrder" o JOIN "PortalOrderRequest" r ON r."salesOrderId" = o.id WHERE r.id = $1`, [suit.id])
+      const lines = async () => (await orderLinesOf(suit.id)).map((row) => [Number(row.unitPrice), row.priceSource, row.leathers])
+      const { id, status } = await order()
+      expect([status, await lines()]).toEqual(['PENDING_APPROVAL', [[AGREED, 'AGREED', [seeded.leather.cow]]]])
+      const task = await one<{ id: string; version: number }>(`SELECT id, version FROM "ApprovalTask" WHERE "recordId" = $1 AND status = 'PENDING'`, [id])
+      const yes = await reader.send('POST', `/approvals/tasks/${task.id}/approve`, { version: task.version }, { headers: { 'idempotency-key': `owr-b78-yes-${id}` } })
+      expect(yes.status, JSON.stringify(yes.body)).toBe(200)
+      expect([(await order()).status, await lines()]).toEqual(['CONFIRMED', [[AGREED, 'AGREED', [seeded.leather.cow]]]])
+    } finally {
+      await admin('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [rule])
+    }
+  })
+
+  it('a product that wants another choice first asks it in the window at its line; nobody passes it, and what was picked is on the order', async () => {
+    await withLining(false, async () => {
+      const draft = await draftWith('buyer', 'Made-up jacket whose lining nobody chose', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+      const picked = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${draft.lineIds[0]!}`, { version: draft.version, choices: leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']) })
+      const version = await sendAsBuyer(draft.id, picked.request.version)
+      const look = await ok('owner', 'POST', `${door(draft.id)}/confirm/look`, { version, as: 'ORDER' })
+      expect(look.choices).toEqual([
+        { lineId: draft.lineIds[0]!, seq: 1, groupId: LINING.group, group: { en: 'Made-up lining', it: 'Fodera inventata' }, atLeast: 1, values: [{ id: LINING.mesh, name: { en: 'Mesh', it: 'Rete' } }, { id: LINING.warm, name: { en: 'Warm', it: 'Calda' } }] },
+      ])
+      // Asked once, at its line: it is no stop without a place to answer it.
+      expect([look.held, look.questions, look.ahead.filter((entry: Json) => entry.stops === 'CONFIRM')]).toEqual([null, [], []])
+      // The press without it: said with its line, in both languages; no order.
+      const refused = await call('owner', 'POST', `${door(draft.id)}/accept`, { version, as: 'ORDER' })
+      expect(refused.status).toBe(400)
+      expect((refused.body.error.issues as Json[]).map((issue) => issue.words)).toEqual([{ en: expect.stringMatching(/^Line 1: Made-up lining/), it: expect.stringMatching(/^Riga 1: Fodera inventata/) }])
+      const optionPicks = [{ lineId: draft.lineIds[0]!, groupId: LINING.group, valueIds: [LINING.warm] }]
+      const answered = await ok('owner', 'POST', `${door(draft.id)}/confirm/look`, { version, as: 'ORDER', optionPicks })
+      expect([answered.choices, answered.held, Number(answered.prices.lines[0].price)]).toEqual([[], null, AGREED])
+      await ok('owner', 'POST', `${door(draft.id)}/accept`, { version, as: 'ORDER', optionPicks })
+      const line = await madeLine('ORDER', draft.id)
+      expect([Number(line.unit), line.options]).toEqual([AGREED, [seeded.leather.cow, LINING.warm].sort()])
+    })
   })
 
   it('made an offer: only the leather that is the option leaves the words; a second material stays in them', async () => {

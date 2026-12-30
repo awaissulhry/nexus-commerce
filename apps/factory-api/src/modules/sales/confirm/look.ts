@@ -3,6 +3,7 @@ import { DomainError, ForbiddenError, NotFoundError, ValidationError, wordsOfRef
 import type { PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { SIZE_NOT_NAMED } from '@nexus/factory-domain/sales/other-products/size-not-named'
+import { OPTION_NOT_PICKED, type OptionQuestion } from '@nexus/factory-domain/sales/portal-ordering/option-picks'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -38,6 +39,7 @@ class LookAnswer extends Error {
     readonly lineAddresses: readonly { readonly seq: number; readonly addressId: string | null; readonly words: string }[] = [],
     readonly measured: readonly number[] = [],
     readonly heldIt: string | null = null,
+    readonly choices: readonly OptionQuestion[] = [],
   ) {
     super('A look at the Confirm, rolled back.')
   }
@@ -49,7 +51,7 @@ export const becomesMeasured = (planned: readonly PlannedLine[]): number[] => [.
 /** The stops as the window asks them: a size at its line, each other stop by its tick or its words; the price is said, never asked. */
 export function questionsOf(checks: readonly CheckResult[]): { readonly questions: { code: string; words: string; said?: { en: string; it: string }; answer: 'TICK' | 'WORDS' | 'STOP' }[]; readonly priceLater: boolean } {
   return {
-    questions: checks.filter((check) => check.code !== SIZE_NOT_NAMED && !(check.code === PRICE_TO_FOLLOW && check.overridable)).map((check) => ({ code: check.code, words: check.words, ...(check.said ? { said: { ...check.said } } : {}), answer: check.overridable ? (tickPasses(check.code) ? 'TICK' : 'WORDS') : 'STOP' })),
+    questions: checks.filter((check) => check.code !== SIZE_NOT_NAMED && check.code !== OPTION_NOT_PICKED && !(check.code === PRICE_TO_FOLLOW && check.overridable)).map((check) => ({ code: check.code, words: check.words, ...(check.said ? { said: { ...check.said } } : {}), answer: check.overridable ? (tickPasses(check.code) ? 'TICK' : 'WORDS') : 'STOP' })),
     priceLater: checks.some((check) => check.code === PRICE_TO_FOLLOW && check.overridable),
   }
 }
@@ -78,6 +80,7 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
     return {
       usualDay: await usualDayFor(client, scope, now),
       sizes: met.sizes.map((size) => ({ ...size, sizes: [...size.sizes] })),
+      choices: met.choices.map((choice) => ({ ...choice, group: { ...choice.group }, values: choice.values.map((value) => ({ id: value.id, name: { ...value.name } })) })),
       questions: questions.map((question) => (deciders[question.code] ? { ...question, who: deciders[question.code]!.slice(0, NAMES_MAX).map((person) => person.name) } : question)),
       notes: [
         ...(priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : []),
@@ -105,7 +108,7 @@ async function meetConfirm(caller: CommandCaller, context: OfficeContext, reques
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
       // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
       const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
-      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now)), ...(await leatherAhead(tools.tx, met.current, met.planned))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses, becomesMeasured(met.planned), stops[0]?.words === met.held ? met.heldIt : (met.problems.find((problem) => problem.message === stops[0]?.words)?.words?.it ?? null))
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now)), ...(await leatherAhead(tools.tx, met.current, met.planned))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses, becomesMeasured(met.planned), stops[0]?.words === met.held ? met.heldIt : (met.problems.find((problem) => problem.message === stops[0]?.words)?.words?.it ?? null), met.choices)
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error

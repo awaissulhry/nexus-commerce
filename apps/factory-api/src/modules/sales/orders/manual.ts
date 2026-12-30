@@ -59,7 +59,7 @@ import { assertOpenSeason } from '../seasons/store'
 // B-W2b-360 (SAL-353): a remake order's made-to-measure units wait for the factory review like any unit.
 import { mtmOrderPlan } from '../mtm/order-gate'
 // B-W2b-374 (XF3:02): a typed line's options.
-import { assertMayTakeOptions, entryOptionsAudit, planEntryOptions, writeEntryOptions, type EntryOptions } from './lines/options-entry'
+import { entryOptionsAudit, planEntryOptions, writeEntryOptions, type EntryOptions } from './lines/options-entry'
 // owr-s4-1 (step 1.3): the ONE price function (the agreed price of each line's product + leather before the list).
 import { agreedOrListPrices, leathersOfPicks } from '../../pricing/agreed-or-list'
 import { companyDay } from '../../../core/zones'
@@ -443,9 +443,7 @@ export async function makeManualOrderInCommand(tools: CommandTools, sent: Manual
     ? await planOrderApproval(tools, { ...(options.requesterId !== undefined ? { requesterId: options.requesterId } : {}), companyId: body.companyId, shape: shapeOfPlan(plan, priority.priorityLevel) })
     : null
   if (approval?.waits) status = 'PENDING_APPROVAL'
-  // B-W2b-374 (XF3:02): options only on an order made CONFIRMED (the database's states), else refused in words.
   const lineOptions = plan.options ?? new Map<number, EntryOptions>()
-  assertMayTakeOptions(status, lineOptions.size)
   // B-W2b-360 (SAL-353): a line named in `options.units` is a made-to-measure unit on its revision (one piece of its base size, no
   // size row); its order waits (PENDING_APPROVAL) while a unit's measures wait for the factory review (B-W2b-358's rule).
   const unitOf = (index: number): ManualUnit | null => options.units?.[index] ?? null

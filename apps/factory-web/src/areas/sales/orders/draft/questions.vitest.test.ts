@@ -4,8 +4,8 @@ import { CONFIRM_TICK_CODES } from '@nexus/factory-domain/core/overrides'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../record/flow-words'
-import type { ConfirmLook, Question, SizeAsked } from './look-api'
-import { answered, answersBody, linesElsewhereOf, NO_ANSWERS, offerAnswers, openCount, PO_NUMBER, priceSaidOf, questionSaid, questionsShown, saidOnly, sizeKey, sizesShown, whoSaid, withLate } from './questions'
+import type { ChoiceAsked, ConfirmLook, Question, SizeAsked } from './look-api'
+import { answered, answersBody, choiceKey, choiceMade, choicesShown, linesElsewhereOf, NO_ANSWERS, offerAnswers, openCount, PO_NUMBER, pressedChoice, priceSaidOf, questionSaid, questionsShown, saidOnly, sizeKey, sizesShown, whoSaid, withLate } from './questions'
 
 const size: SizeAsked = { lineId: 'line-1', seq: 1, words: 'large boy', sizes: ['48', '50'] }
 const ask = (code: string, answer: Question['answer'], words = 'Line 1: made-up words.'): Question => ({ code, answer, words })
@@ -26,6 +26,24 @@ describe('the questions of the Confirm window', () => {
     expect(answersBody(look(), sizes, picked)).toEqual({ sizePicks: [{ lineId: 'line-1', words: 'large boy', pick: { size: '50' } }] })
     // The answered question stays drawn, with its pick, also when the server no longer asks it.
     expect(sizesShown(sizes, look())).toEqual([size])
+  })
+  it('a product that wants a choice first asks it at its line; the pick goes with the order, and with no offer', () => {
+    const lining: ChoiceAsked = { lineId: 'line-1', seq: 1, groupId: 'group-1', group: { en: 'Lining', it: 'Fodera' }, atLeast: 1, values: [{ id: 'mesh', name: { en: 'Mesh', it: 'Rete' } }, { id: 'warm', name: { en: 'Warm', it: 'Calda' } }] }
+    const shown = choicesShown([], look({ choices: [lining] }))
+    expect(openCount([], [], NO_ANSWERS, shown)).toBe(1)
+    expect(answersBody(look(), [], NO_ANSWERS, shown)).toEqual({})
+    const picked = { ...NO_ANSWERS, chosen: { [choiceKey(lining)]: pressedChoice(lining, NO_ANSWERS, 'warm') } }
+    expect(openCount([], [], picked, shown)).toBe(0)
+    expect(answersBody(look(), [], picked, shown)).toEqual({ optionPicks: [{ lineId: 'line-1', groupId: 'group-1', valueIds: ['warm'] }] })
+    expect(offerAnswers(answersBody(look(), [], picked, shown))).toEqual({})
+    // One is wanted: another press takes its place. The answered question stays drawn.
+    expect(pressedChoice(lining, picked, 'mesh')).toEqual(['mesh'])
+    expect(choicesShown(shown, look())).toEqual([lining])
+    // Two are wanted: a press puts one in, the next takes it out.
+    const two = { ...lining, atLeast: 2 }
+    expect(choiceMade(two, picked)).toBe(false)
+    expect(pressedChoice(two, picked, 'mesh')).toEqual(['warm', 'mesh'])
+    expect(pressedChoice(two, picked, 'warm')).toEqual([])
   })
   it('"Comes later" also says that the sizes follow, and that is not asked twice', () => {
     const later = { ...NO_ANSWERS, picks: { [sizeKey(size)]: 'LATER' as const } }
