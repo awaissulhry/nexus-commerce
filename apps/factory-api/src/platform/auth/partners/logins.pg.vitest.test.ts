@@ -109,6 +109,7 @@ describe('GET /partners/logins', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('while the portal terms are not published: says so before anybody types, with who may publish them; nothing once they are', async () => {
     expect((await read()).body).toMatchObject({ rulesMissing: [] })
     expect((await brandOf(empty)).rulesMissingAt).toBeNull()
+    expect((await sales.get(`/partners/${alpha.partyId}`)).body).toMatchObject({ termsInForce: true, rulesMissing: null })
     const early = await addTenant(h, 'logins-early')
     const companyId = early.companies[0]!.id
     const owner = await addUser(h, early, { email: 'owner@logins-early.example.com', role: 'owner' })
@@ -127,7 +128,12 @@ describe('GET /partners/logins', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(made.status, JSON.stringify(made.body)).toBe(201)
     const [brand] = (await read(sam, made.body.party.id)).body.brands
     expect(brand).toMatchObject({ rulesMissingAt: companyId, may: { invite: true } })
-    expect((await read(await as(owner))).body.rulesMissing).toEqual([{ company: { id: companyId, name: expect.any(String) }, mayPublish: true, ask: null }])
+    const publisher = await as(owner)
+    expect((await read(publisher)).body.rulesMissing).toEqual([{ company: { id: companyId, name: expect.any(String) }, mayPublish: true, ask: null }])
+    // The organisation's own page ("Invite a person") says the same, also of an organisation of every company: before the names are typed and a code is asked.
+    const tab = `/partners/${made.body.party.id}`
+    expect((await sam.get(tab)).body).toMatchObject({ termsInForce: false, rulesMissing: { company: { id: companyId }, mayPublish: false, ask: { id: owner.id } } })
+    expect((await publisher.get(tab)).body).toMatchObject({ termsInForce: false, rulesMissing: { company: { id: companyId }, mayPublish: true, ask: null } })
     // Who gives no logins hears nothing of it.
     expect((await read(await as(viewer))).body).toMatchObject({ rulesMissing: [], brands: [{ rulesMissingAt: null }] })
   })

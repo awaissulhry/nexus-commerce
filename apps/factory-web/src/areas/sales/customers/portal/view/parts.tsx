@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -8,7 +9,9 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import type { StepUpModel } from '../../../../admin/shared/model'
 import { NS } from '../../../../admin/users/partners/model'
 import { CopyLink } from '../../../../admin/users/view/CopyLink' // glitch hunt C1
-import type { PortalNotice } from '../model'
+import { NS as NEW_BRAND_NS } from '../../new-brand/model'
+import { RulesBanner } from '../../new-brand/view/RulesBanner'
+import type { PortalAccessActions, PortalAccessModel, PortalNotice } from '../model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../../lib/undo/stays'
 import '../portal.css'
@@ -16,9 +19,9 @@ import '../portal.css'
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
 const STAYS = ['done.invited', 'done.invitedLink', 'done.invitedNotSent', 'done.invitedSentLink', 'done.linkGiven', 'done.signInLink', 'done.resendLinks', 'done.passwordLink', 'done.removed', 'done.revoke', 'done.deactivate', 'done.resend']
 
-/** The partner screens' own catalogue (and the DS words through ds-parts). */
+/** The partner screens' own catalogue (and the DS words through ds-parts), and the words of the missing portal rules. */
 export function PortalAccessMessages({ children }: { children?: ReactNode }) {
-  return <WithMessages namespaces={[NS]}>{children}</WithMessages>
+  return <WithMessages namespaces={[NS, NEW_BRAND_NS]}>{children}</WithMessages>
 }
 
 export const usePortalT = () => useT(NS)
@@ -27,6 +30,14 @@ export const usePortalT = () => useT(NS)
 export function heldWords(t: (key: string, params?: Record<string, string | number>) => string, reason: string | null | undefined): string | null {
   if (!reason) return null
   return reason.startsWith('right.') ? t('held.needs', { right: t(reason) }) : t(reason)
+}
+
+/** The portal rules are not published: nobody can be invited yet, with the way there (or whom to ask). */
+export function RulesLine({ model, actions }: { model: Pick<PortalAccessModel, 'access' | 'rules'>; actions?: PortalAccessActions | undefined }) {
+  const t = usePortalT()
+  const taskWords = useT(NEW_BRAND_NS)
+  if (model.rules) return <RulesBanner rules={model.rules} onAsk={() => actions?.onAskRules?.(taskWords)} />
+  return model.access?.termsInForce === false ? <Banner tone="warning" title={t('terms.missing')} /> : null
 }
 
 /** One notice (a receipt or a refusal); a run over many people names each refused one with its problem. */

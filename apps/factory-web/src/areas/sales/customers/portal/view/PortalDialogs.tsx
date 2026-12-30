@@ -30,7 +30,7 @@ import {
 } from '../../../../admin/users/partners/model'
 import { personOf, showsPrices, type PortalAccessActions, type PortalAccessModel } from '../model'
 import { ConfirmBox } from './ConfirmBox'
-import { usePortalT } from './parts'
+import { RulesLine, usePortalT } from './parts'
 
 /** ⌘Enter sends a dialog's form (00 §3.17); Esc closes it (the DS Modal). */
 const sendOnMetaEnter = (go: () => void) => (event: KeyboardEvent) => {
@@ -128,9 +128,10 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
   const roles = roleChoices(access.roles, draft.kind)
   const role = roles.find((entry) => entry.key === draft.roleKey)
   const opens = opensPortal(access)
+  const noTerms = access.termsInForce === false
   const go = () => {
     setTried(true)
-    if (Object.keys(problems).length > 0 || model.busy) return
+    if (Object.keys(problems).length > 0 || model.busy || noTerms) return
     sent.current = draft
     void actions?.onInvite?.(draft)
   }
@@ -147,7 +148,7 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
           <span className="fw-pa-hint">{t('invite.valid')}</span>
           <span className="fw-pa-actions">
             <Button onClick={() => actions?.onDialog?.(null)}>{t('common.cancel')}</Button>
-            <Button variant="primary" heldReason={model.busy ? t('common.sending') : null} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
+            <Button variant="primary" heldReason={model.busy ? t('common.sending') : noTerms ? t('held.noTerms') : null} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
               {t('invite.go')}
             </Button>
           </span>
@@ -155,6 +156,7 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
       }
     >
       <div className="fw-pa-form" onKeyDown={sendOnMetaEnter(go)}>
+        <RulesLine model={model} actions={actions} />
         <DialogProblem problem={model.dialogProblem} />
         {opens && <Banner tone={opens.back > 0 ? 'warning' : 'info'} title={opens.back > 0 ? t('invite.opensBack', { count: opens.back, name: access.party.name }) : t('invite.opens', { name: access.party.name })} />}
         <div className="fw-pa-two">
