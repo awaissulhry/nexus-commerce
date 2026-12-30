@@ -202,7 +202,7 @@ export const orderClosedRefusal = (facts: Pick<GateFacts, 'number' | 'orderStatu
 
 /** A new or changed gate's own shape: OTHER says what it is; a round only on a sample gate; PP_SAMPLE a pre-production round. */
 export function shapeRefusal(kind: GateKind, label: string | null, round: GateFacts['round']): GateRefusal | null {
-  if (kind === 'OTHER' && (label === null || label.trim() === '')) return refusal('LABEL_NEEDED', said('Say what the gate is: a gate of kind Other needs its words.', 'Scrivi che cos’è il gate: un gate di tipo «altro» ha bisogno delle sue parole.'))
+  if (kind === 'OTHER' && (label === null || label.trim() === '')) return refusal('LABEL_NEEDED', 'Say what the gate is: a gate of kind Other needs its words.', 'Scrivi che cos’è il gate: un gate di tipo «altro» ha bisogno delle sue parole.')
   if (round !== null && !isSampleGate(kind)) return refusal('ROUND_ONLY_SAMPLE', 'Only a sample gate (sample approved, pre-production sample, size set) names a sample round.', 'Solo un gate di campioni (campione approvato, campione di preproduzione, serie taglie) ha un giro di campioni.')
   // B-PR-29 (plan Appendix C "TOP gates nothing; a refusal tells the office"): a top-of-production round holds no gate.
   if (round !== null && round.kind === 'TOP_OF_PRODUCTION') return refusal('ROUND_KIND', `${round.number} is a top-of-production round: it gates nothing (the customer's answer is told to the office; quality decides what follows).`, `${round.number} è un giro di primi capi: non ferma niente (la risposta del cliente arriva all’ufficio; che cosa segue lo decide la qualità).`)
@@ -267,7 +267,7 @@ export function startBeforeRefusal(facts: GateFacts, actorId: string): GateRefus
   if (facts.passedAt != null) return refusal('PASSED', `The gate of order ${facts.number} is passed: nothing to start before.`, `Il gate dell’ordine ${facts.number} è superato: non c’è niente da far partire prima.`)
   if (facts.overriddenAt != null) return refusal('STARTED_BEFORE', `Order ${facts.number} started before this gate already.`, `L’ordine ${facts.number} è già partito prima di questo gate.`)
   if (actorId === facts.ownerId || actorId === facts.createdById) {
-    return refusal('OWN_GATE', said("Starting before the gate needs someone who is neither the gate's planner nor the person who added it: ask a colleague who may.", 'Per partire prima del gate serve una persona che non è il suo pianificatore e non l’ha aggiunto: chiedi a un collega che può farlo.'))
+    return refusal('OWN_GATE', "Starting before the gate needs someone who is neither the gate's planner nor the person who added it: ask a colleague who may.", 'Per partire prima del gate serve una persona che non è il suo pianificatore e non l’ha aggiunto: chiedi a un collega che può farlo.')
   }
   return null
 }
