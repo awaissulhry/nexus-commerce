@@ -63,6 +63,9 @@ interface Row extends Pick<ShipToSource, 'shippingAddress' | 'shippingAddressOve
 
 /** An amount as a channel writes it. */
 const AMOUNT = '^[0-9]+([.][0-9]+)?$'
+/** What a discount code of our own shop took off this one line (orders/line-money.ts reads the same): a code for one product makes that product cheaper, not the whole order. */
+const SHOP_DISCOUNT = Prisma.sql`(SELECT ROUND(SUM((d->>'amount')::numeric) * 100)::float8 FROM jsonb_path_query(o."shopifyMetadata", '$.line_items[*]') l, jsonb_path_query(l, '$.discount_allocations[*]') d
+  WHERE l->>'id' = i."externalLineItemId" AND d->>'amount' ~ ${AMOUNT})`
 
 async function orderRows(where: Prisma.Sql, timeZone: string): Promise<OrderInput[]> {
   const local = Prisma.sql`(COALESCE(o."purchaseDate", o."createdAt") AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})`
@@ -74,7 +77,8 @@ async function orderRows(where: Prisma.Sql, timeZone: string): Promise<OrderInpu
            i.id AS "lineId", i.sku, i."productId", i.quantity AS pieces, ROUND(i.price * 100)::float8 AS price, i."itVatRatePct"::float8 AS "typedVat",
            CASE WHEN o.channel = 'AMAZON' AND i."amazonMetadata"->'ItemPrice'->>'Amount' ~ ${AMOUNT} THEN ROUND((i."amazonMetadata"->'ItemPrice'->>'Amount')::numeric * 100)::float8 END AS "lineCents",
            CASE WHEN o.channel = 'AMAZON' AND i."amazonMetadata"->'PromotionDiscount'->>'Amount' ~ ${AMOUNT} THEN ROUND((i."amazonMetadata"->'PromotionDiscount'->>'Amount')::numeric * 100)::float8
-                WHEN o.channel = 'EBAY' AND i."ebayMetadata"->>'discountAmount' ~ ${AMOUNT} THEN ROUND((i."ebayMetadata"->>'discountAmount')::numeric * 100)::float8 END AS discount
+                WHEN o.channel = 'EBAY' AND i."ebayMetadata"->>'discountAmount' ~ ${AMOUNT} THEN ROUND((i."ebayMetadata"->>'discountAmount')::numeric * 100)::float8
+                WHEN o.channel = 'SHOPIFY' THEN ${SHOP_DISCOUNT} END AS discount
       FROM "Order" o
       LEFT JOIN "OrderItem" i ON i."orderId" = o.id
       LEFT JOIN LATERAL (

@@ -247,10 +247,10 @@ const setPricingRule: AgentTool = {
 
 const PROMOTION_ACTIONS = ['end', 'create'] as const
 const NO_SALE: Record<string, string> = {
-  EBAY: 'eBay listings carry no sale price',
-  ETSY: 'Etsy listings carry no sale price',
-  SHOPIFY: "Shopify's price sender does not send a sale price",
-  WOOCOMMERCE: "WooCommerce's price sender does not send a sale price",
+  EBAY: 'a promotion is not for eBay: set-price-sale makes a sale there',
+  ETSY: 'Etsy lets no app make a sale: a person does it by hand',
+  SHOPIFY: 'a promotion is not for Shopify: set-price-sale makes a sale there, Nexus puts the price in and takes it back',
+  WOOCOMMERCE: 'WooCommerce gets no sale from Nexus: a person does it by hand',
 }
 
 export const PROMOTION_LIMITS = z.object({
@@ -374,8 +374,8 @@ const setPromotion: AgentTool = {
   description:
     'Create a promotion (a percent or a fixed sale price on every listing in scope — a channel, a market, a product '
     + 'type — between two days) or end one (every sale it set ends through the price door). The pricing cron applies a '
-    + 'promotion: while it is off, nothing reaches a channel, and the preview says so. eBay, Etsy and Shopify listings '
-    + 'carry no sale from a promotion. Always waits for a person to approve it in Nexus.',
+    + 'promotion: while it is off, nothing reaches a channel, and the preview says so. Only Amazon listings get a sale from it: '
+    + 'for Shopify, eBay, or chosen products anywhere use set-price-sale. Always waits for a person to approve it in Nexus.',
   async handler(args): Promise<ToolResult> {
     const plan = await planPromotion(args)
     if (refused(plan)) return { ok: false, error: plan.error }
@@ -707,16 +707,16 @@ const setEbayPricePromotion: AgentTool = {
   afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
-  // A person ends it in Pricing › Sales and offers (on eBay too, 24 December 2026). Claude has no tool that ends it, so there
-  // is no undo here and Claude never goes beyond asking.
+  // Ended with set-price-sale (action end) or by a person in Pricing › Sales and offers. No undo here: Claude never goes beyond asking.
   reversibility: 'none',
   maxClaudeTrust: 'ask',
   description:
     'Start an eBay price promotion: a markdown (a price cut on chosen eBay listings, as a percentage or a new price) or '
     + 'volume pricing (2-4 quantity tiers on products of one eBay market). Sent with the business\'s primary eBay account '
     + 'through the eBay marketing publisher; while that publisher is in dry run (the preview says so) the promotion is '
-    + 'recorded and logged, not sent. A person ends it in Pricing, Sales and offers. Always waits '
-    + 'for a person to approve it in Nexus.',
+    + 'recorded and logged, not sent. For a price cut use set-price-sale: it looks at the floor, the costs and the 30 days '
+    + 'before, and works for whole products. This one is for volume pricing, or for single listings by id. price-sales lists both, '
+    + 'and set-price-sale (action end) ends them. Always waits for a person to approve it in Nexus.',
   async handler(args): Promise<ToolResult> {
     const plan = await planEbayPromotion(args)
     if (refused(plan)) return { ok: false, error: plan.error }
@@ -730,7 +730,7 @@ const setEbayPricePromotion: AgentTool = {
         ...(plan.listings.length ? { listings: plan.listings.slice(0, PREVIEW_LINES).map((l) => ({ sku: l.sku, marketplace: l.marketplace, price: l.price, markdownPrice: l.markdownPrice })), ...(plan.listings.length > PREVIEW_LINES ? { moreListings: plan.listings.length - PREVIEW_LINES } : {}) } : {}),
         ...(plan.volume ? { products: plan.volume.skus.slice(0, PREVIEW_LINES), tiers: plan.volume.tiers, marketplace: plan.volume.marketplace, name: plan.volume.name } : {}),
         totals: { listings: plan.listings.length, products: plan.volume?.skus.length ?? 0 },
-        note: `${NOT_YET} ${plan.live ? 'It is sent to eBay with the primary eBay account. A person ends it in Pricing, Sales and offers.' : 'The eBay publisher is in dry run here: the promotion is recorded and logged, NOT sent to eBay.'}`,
+        note: `${NOT_YET} ${plan.live ? 'It is sent to eBay with the primary eBay account. set-price-sale (action end) ends it, or a person in Pricing, Sales and offers.' : 'The eBay publisher is in dry run here: the promotion is recorded and logged, NOT sent to eBay.'}`,
       },
     }
   },

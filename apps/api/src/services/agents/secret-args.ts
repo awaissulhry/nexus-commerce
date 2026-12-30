@@ -25,6 +25,7 @@
 import { decryptCredentials, encryptCredentials } from '../../lib/crypto.js'
 import { LEGACY_WORKSPACE_ID, workspaceContext } from '../../lib/workspace-context.js'
 import { ToolAccessError, type ToolPrincipal } from './call-tool.js'
+import { argsWithoutAddress, titleWithoutAddress } from './address-records.js'
 import { BUYER_TEXT_ARGS, NOT_KEPT } from './buyer-text.js'
 import { getTool } from './tool-registry.js'
 import { PLAN_TOOL, type AgentTool } from './tool-types.js'
@@ -150,18 +151,20 @@ export function maskRunSteps(steps: unknown): unknown {
 
 /**
  * Round 36 — what the RUN of a call keeps of its arguments: no secret (maskSecretArgs), no words to a buyer (buyer-text.ts
- * BUYER_TEXT_ARGS: the request has them), and nothing somebody typed to find a person (AgentTool.personalArgs). A plan's steps
- * each by their own tool.
+ * BUYER_TEXT_ARGS: the request has them), no address (address-records.ts), and nothing somebody typed to find a person
+ * (AgentTool.personalArgs). A plan's steps each by their own tool, and its title without the address of a step.
  */
 export function keptArgs(tool: Pick<AgentTool, 'name' | 'secretArgs' | 'personalArgs'>, args: unknown): unknown {
-  const masked = maskSecretArgs(tool, args)
+  const masked = argsWithoutAddress(tool.name, maskSecretArgs(tool, args), NOT_KEPT)
   if (!isRecord(masked)) return masked
   const out = { ...masked }
   for (const key of [...(tool.personalArgs ?? []), ...(BUYER_TEXT_ARGS[tool.name] ?? [])]) if (out[key] !== undefined && out[key] !== null) out[key] = NOT_KEPT
   if (tool.name === PLAN_TOOL && Array.isArray(out.steps)) {
+    if (typeof out.title === 'string') out.title = titleWithoutAddress(out.title, out.steps.flatMap((step: unknown) => (isRecord(step) && typeof step.tool === 'string' ? [{ toolName: step.tool, args: step.args }] : [])))
     out.steps = out.steps.map((step: unknown) => {
       const known = isRecord(step) && typeof step.tool === 'string' ? getTool(step.tool) : undefined
-      return known && isRecord(step) ? { ...step, args: keptArgs(known, step.args) } : step
+      // A tool that does not exist (a wrong name: the plan is refused): nobody can say what in it may be kept.
+      return !isRecord(step) || step.args === undefined ? step : { ...step, args: known ? keptArgs(known, step.args) : NOT_KEPT }
     })
   }
   return out

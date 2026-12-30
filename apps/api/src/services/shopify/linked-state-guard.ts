@@ -1,7 +1,7 @@
 import { definitionAddress, type ShopifyLinkedDraft } from '@nexus/shared/shopify-linked-products'
 
 /** Only the reviewed Shopify workspace may write its intent, authority and checkpoints. */
-export const isManagedShopifyAttribute = (key: string) => ['_nexusLinkedProducts', '_nexusLinkedProductsOperation', '_nexusLinkedAutomation', '_nexusSheetMediaSync'].includes(key)
+export const isManagedShopifyAttribute = (key: string) => ['_nexusLinkedProducts', '_nexusLinkedProductsOperation', '_nexusLinkedAutomation', '_nexusSheetMediaSync', '_nexusOwnTextSent'].includes(key)
 
 export function shopifyInformationPublicationIssue(attributes: unknown): string | null {
   const pa = attributes && typeof attributes === 'object' ? attributes as Record<string, any> : {}

@@ -32,7 +32,8 @@ import type { StrategyNarrowing } from '../advertising/ads-strategy/claude.js'
 import { logger } from '../../utils/logger.js'
 import { linkUndoRequest, partlyReason, ranPartly, recordExecutedChangeSafely } from './change-record.service.js'
 import { queuePlan } from './change-plan.service.js'
-import { callBusinessId, maskSecretArgs, sealSecretArgs } from './secret-args.js'
+import { callBusinessId, keptArgs, maskSecretArgs, sealSecretArgs } from './secret-args.js'
+import { argsWithoutAddress, mayHoldAddress, previewWithoutAddress, takeAddressesOut } from './address-records.js'
 import {
   callTool,
   doorOf,
@@ -350,13 +351,14 @@ export async function requestApproval(
   args: Record<string, unknown>,
   principal: UserPrincipal,
 ): Promise<GateOutcome> {
+  const tool = getTool(name)
   const run = await prisma.agentRun.create({
     data: {
       agentKey: 'manual-action',
       trigger: 'manual',
       status: 'done',
       ok: true,
-      input: { tool: name, args: maskSecretArgs(name, args) } as Prisma.InputJsonValue,
+      input: { tool: name, args: tool ? keptArgs(tool, args) : args } as Prisma.InputJsonValue,
       userId: principal.userId,
       ...runOrigin(principal),
       endedAt: new Date(),
@@ -422,6 +424,7 @@ export async function decideApproval(
         reason: reason ?? null,
       },
     })
+    if (mayHoldAddress(ap.toolName)) await takeAddressesOut(id)
     return { ok: true, status: 'rejected' }
   }
 
@@ -487,6 +490,8 @@ export async function decideApproval(
         executedByUserId: decider.kind === 'user' ? decider.userId : null,
         decisionVia: ap.decisionVia ?? null,
       })
+      // Round 37 — the person who approved read where it goes; from here on the record does not need it.
+      if (mayHoldAddress(ap.toolName)) await takeAddressesOut(id)
     }
     return {
       ok: ran,
@@ -512,6 +517,7 @@ export async function listApprovals(status?: string) {
     orderBy: { requestedAt: 'desc' },
     take: 50,
   })
-  // Item 7 — a view: each secret argument as the mask, sealed or (a request stored before item 7) plain.
-  return rows.map((row) => ({ ...row, args: maskSecretArgs(row.toolName, row.args) as Prisma.JsonValue }))
+  // Item 7 — a view: each secret argument as the mask, sealed or (a request stored before item 7) plain. Round 37 — and no address: this
+  // list asks for no right to see buyers. Who may see them reads it on the Approvals page.
+  return rows.map((row) => ({ ...row, args: argsWithoutAddress(row.toolName, maskSecretArgs(row.toolName, row.args)) as Prisma.JsonValue, preview: previewWithoutAddress(row.toolName, row.preview) as Prisma.JsonValue }))
 }

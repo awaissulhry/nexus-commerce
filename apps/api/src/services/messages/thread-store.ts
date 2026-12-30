@@ -670,9 +670,11 @@ export async function buyerWrote(order: { id: string; channel: string; customerI
 
 /** A buyer asked to be forgotten (Shopify customers/redact, or a person in Settings › Data and privacy): their chats are cleaned at once. */
 export async function eraseBuyer(who: { email: string | null | undefined }): Promise<{ purged: number }> {
-  const ids = await chatsOfBuyer({ emails: [who.email ?? ''] })
-  // Also our own words to them, in the requests that carried them (Claude's, a person's in Approvals).
-  await forgetWordsOf(ids)
+  const email = (who.email ?? '').trim().toLowerCase()
+  const ids = await chatsOfBuyer({ emails: [email] })
+  // Also our own words to them, and where they live, in the requests that carried them (Claude's, a person's in Approvals).
+  const theirs = email ? await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Order" WHERE "workspaceId" = ${workspaceIdForQuery()} AND lower("customerEmail") = ${email}` : []
+  await forgetWordsOf(ids, theirs.map((order) => order.id))
   for (const id of ids) await purgeThread(id)
   return { purged: ids.length }
 }

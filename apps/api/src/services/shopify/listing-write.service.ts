@@ -56,9 +56,16 @@ export const struckThrough = (from: unknown): { compareAtPrice?: string | null }
   return value !== undefined && Number.isFinite(Number(value)) ? { compareAtPrice: Number(value).toFixed(2) } : {}
 }
 
+/**
+ * The words when the store does not show the struck-through price that was sent, else null. A sale price without the old one beside it is not what
+ * was asked for, and after a sale a struck-through price that stays would tell buyers of a discount that is over.
+ */
+export const struckDiffers = (sent: { compareAtPrice?: string | null }, shown: unknown): string | null =>
+  sent.compareAtPrice === undefined || Number(shown ?? 0) === Number(sent.compareAtPrice ?? 0) ? null : `it shows ${shown == null ? 'no crossed-out price' : `${String(shown)} crossed out`}, not ${sent.compareAtPrice ?? 'none'}`
+
 const VARIANT_QUERY = `query NexusVariant($id: ID!, $location: ID!) { productVariant(id: $id) { id sku price product { id } inventoryItem { id inventoryLevel(locationId: $location) { quantities(names: ["available"]) { name quantity } } } } }`
 const VARIANT_BY_SKU = `query NexusVariantBySku($q: String!) { productVariants(first: 2, query: $q) { nodes { id sku product { id } inventoryItem { id } } } }`
-const VARIANT_PRICE_QUERY = `query NexusVariantPrice($id: ID!) { productVariant(id: $id) { id sku price product { id } inventoryItem { id } } }`
+const VARIANT_PRICE_QUERY = `query NexusVariantPrice($id: ID!) { productVariant(id: $id) { id sku price compareAtPrice product { id } inventoryItem { id } } }`
 const SHOP_LOCATIONS = `query NexusShopLocations { locations(first: 3, includeInactive: false, includeLegacy: false) { nodes { id name isActive } } }`
 const isLocationId = (value: unknown) => /^gid:\/\/shopify\/Location\/\d+$/.test(String(value ?? ''))
 
@@ -227,12 +234,14 @@ async function syncShopifyLinkedListingInner(row: LinkedListingRow, accountId: s
   if (row.syncType === 'PRICE_UPDATE' || work.price != null) {
     const price = work.price
     if (price == null || !Number.isFinite(Number(price)) || Number(price) < 0) throw new Error(`A valid price is required for ${sku}.`)
-    const priceStr = Number(price).toFixed(2)
+    const priceStr = Number(price).toFixed(2), struck = struckThrough(work)
     checked((await gql(`mutation NexusVariantPriceSet($productId: ID!, $variants: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $productId, variants: $variants) { productVariants { id price } userErrors { field message } } }`, {
-      productId: ids.productId, variants: [{ id: ids.variantId, price: priceStr, ...struckThrough(work) }],
+      productId: ids.productId, variants: [{ id: ids.variantId, price: priceStr, ...struck }],
     })).productVariantsBulkUpdate, 'Update variant price')
     const after = (await gql(VARIANT_PRICE_QUERY, { id: ids.variantId })).productVariant
     if (Number(after?.price) !== Number(priceStr)) throw new Error(`Shopify price read-back for ${sku} differs from ${priceStr}.`)
+    const wrong = struckDiffers(struck, after?.compareAtPrice)
+    if (wrong) throw new Error(`Shopify took the price of ${sku}, but ${wrong}.`)
     return `Shopify price updated and read back: ${sku} → ${priceStr}.`
   }
 

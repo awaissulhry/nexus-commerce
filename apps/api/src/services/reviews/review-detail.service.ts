@@ -9,7 +9,7 @@ import { channelLabel } from '@nexus/shared/channel-label'
 import { REVIEW_APP_NAME, REVIEW_APP_REPLIES, channelSiteDomain, reviewAppOf, revisionWords, reviewReplyRules, type ReplyRules, type ReviewApp } from '@nexus/shared/review-reply-rules'
 import prisma from '../../db.js'
 import { isImportedSource, TRIAGE_STATUS_WORDS, variantWords } from './review-inbox-query.js'
-import { repliedOnChannel, shopDomainOf } from './review-reply-send.service.js'
+import { appReplyUnclear, repliedOnChannel, shopDomainOf } from './review-reply-send.service.js'
 import { noReplyReason, reviewKindOf, visibleReviewWhere, type NoReplyReason, type ReviewKind } from './review-visibility.js'
 import { guessLanguage } from './review-language.js'
 import { REVIEW_CATEGORIES, SENTIMENT_LABELS, translateReviewText } from './sentiment-extraction.service.js'
@@ -56,8 +56,7 @@ function appReplyWords(code: string | null | undefined): string | null {
     case 'NOT_CONNECTED': return `${name} is not connected to Nexus. Nothing was sent.`
     case '401': case '403': return `${name} refused the ${key}. Paste a new one in Reviews settings. Nothing was sent.`
     case '400': case '404': case '422': return `${name} refused the reply. Nothing was sent.`
-    case 'NO_ANSWER': return `${name} did not answer. Check in ${name} whether the reply is there before sending again.`
-    default: return null
+    default: return appReplyUnclear(code) ? `${name} did not answer. Check in ${name} whether the reply is there before sending again.` : null
   }
 }
 

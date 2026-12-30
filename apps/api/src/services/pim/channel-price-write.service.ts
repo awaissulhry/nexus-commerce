@@ -784,9 +784,10 @@ export async function writeChannelPrices(input: {
         const saleRemovedNow = async () => l.channel === 'AMAZON' && effectiveSale.value == null && (
           (saleChanges && currentSale.value != null && !!currentSale.start && !!currentSale.end)
           || !!(await tx.outboundSyncQueue.findFirst({ where: { ...replaceable, payload: { path: ['saleRemoved'], equals: true } }, select: { id: true } })))
-        // A struck-through price that still waits in the 30 seconds goes with the row that replaces its own.
+        // A struck-through price that still waits in the 30 seconds, or that was kept while the listing was paused, goes with the row that
+        // replaces its own: after a sale that ended during a pause the store would keep the crossed-out price of the sale.
         const struck = shopSale ? nextCompare! : l.channel !== 'SHOPIFY' ? undefined
-          : ((await tx.outboundSyncQueue.findFirst({ where: { ...replaceable, payload: { path: ['source'], equals: 'CHANNEL_PRICE_WRITE' } }, orderBy: { createdAt: 'desc' }, select: { payload: true } }))?.payload as { compareAtPrice?: number | null } | null)?.compareAtPrice
+          : ((await tx.outboundSyncQueue.findFirst({ where: { ...replaceable, AND: [{ OR: ['CHANNEL_PRICE_WRITE', 'HELD_PRICE'].map((source) => ({ payload: { path: ['source'], equals: source } })) }] }, orderBy: { createdAt: 'desc' }, select: { payload: true } }))?.payload as { compareAtPrice?: number | null } | null)?.compareAtPrice
         const rowPayload = (saleRemoved: boolean) => {
           const sale = {
             salePrice: effectiveSale.value, salePriceStart: effectiveSale.start, salePriceEnd: effectiveSale.end,

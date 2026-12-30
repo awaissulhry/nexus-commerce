@@ -54,14 +54,15 @@ interface PromotionTickResult {
 }
 
 /**
- * Channels whose price sender sends no sale price: a promotion set on them would sit in Nexus and never reach the
- * channel, so it is not set (2026-10-01). eBay's and Etsy's listings have no sale at all (`channelShape(...).absent`,
+ * Channels that take no sale price with days: a promotion set on them would sit in Nexus and never reach the
+ * channel, so it is not set (2026-10-01). A sale for Shopify is made in Pricing (`pricing/sales`): Nexus puts its price in and takes it back.
+ * eBay's and Etsy's listings have no sale at all (`channelShape(...).absent`,
  * the Studio matrix's own sentences); Shopify and WooCommerce send the regular price only
  * (`syncToShopify` → `work.price = payload.price`, `syncNativeShopifyOffer` writes `price`; the WooCommerce payload
  * carries `regular_price` only).
  */
 const SALE_NOT_SENT: Readonly<Record<string, string>> = {
-  SHOPIFY: "Shopify's price sender does not send a sale price, so a promotion is not set on Shopify listings.",
+  SHOPIFY: 'A promotion is not set on Shopify listings: Shopify has no sale dates. Make a sale in Pricing, Sales and offers: Nexus puts that price in and takes it back.',
   WOOCOMMERCE: "WooCommerce's price sender does not send a sale price, so a promotion is not set on WooCommerce listings.",
 }
 
@@ -155,7 +156,7 @@ export async function runPromotionScheduler(
       if (await promotionEntered(prisma, action.eventId, l)) continue
       // A channel whose listings have no sale, or whose sender never sends one: skipped by name, before any pricing.
       const absent = channelShape(l.channel).absent.find((a) => a.cell === 'salePrice')
-      const notSent = absent?.reason ?? SALE_NOT_SENT[l.channel.toUpperCase()]
+      const notSent = SALE_NOT_SENT[l.channel.toUpperCase()] ?? absent?.reason
       if (notSent) { skipPromotion(l, action.eventId, notSent); continue }
       // A listing holds one sale. One that is there already (by hand, or of another promotion) and is not over stays: a
       // promotion used to write over it, and the hand-made sale was gone without a word.

@@ -161,6 +161,11 @@ import { BUYER_ANSWER_TOOLS } from './tools/buyer-answer.tools.js'
 import { CHAT_WORK_TOOLS } from './tools/chat-work.tools.js'
 import { AUTOMATIC_MESSAGE_TOOLS } from './tools/automatic-message.tools.js'
 import { REVIEW_REQUEST_TOOLS } from './tools/review-request.tools.js'
+import { SHOP_SEND_TOOLS } from './tools/shop-send.tools.js'
+import { PRICE_SALE_TOOLS } from './tools/price-sale.tools.js'
+import { SHOP_DISCOUNT_TOOLS } from './tools/shop-discount.tools.js'
+import { SHOP_COLLECTION_TOOLS } from './tools/shop-collection.tools.js'
+import { ORDER_ADDRESS_TOOLS } from './tools/order-address.tools.js'
 import { APPROVAL_TOOLS } from './tools/approval.tools.js'
 import { CHANNEL_TOOLS } from './tools/channel.tools.js'
 import { BULK_TOOLS } from './tools/bulk.tools.js'
@@ -479,6 +484,12 @@ const ALL: AgentTool[] = [
   ...CHAT_WORK_TOOLS,
   ...AUTOMATIC_MESSAGE_TOOLS,
   ...REVIEW_REQUEST_TOOLS,
+  // Round 37 — the Shopify store: what waits is sent, sales, discount codes, collections, the address of an order.
+  ...SHOP_SEND_TOOLS,
+  ...PRICE_SALE_TOOLS,
+  ...SHOP_DISCOUNT_TOOLS,
+  ...SHOP_COLLECTION_TOOLS,
+  ...ORDER_ADDRESS_TOOLS,
   // MCP.7 — what became of a queued change (Claude follows up; only a person decides).
   ...APPROVAL_TOOLS,
   // MCP full control C8 — what Claude did in the business (read only).

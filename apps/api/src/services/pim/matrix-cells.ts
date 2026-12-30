@@ -83,6 +83,8 @@ export function channelShape(channel: string): { cells: MatrixCellKind[]; absent
   if (ch === 'EBAY') { cells = cells.filter((k) => k !== 'salePrice'); absent.push({ cell: 'salePrice', reason: MATRIX_COPY.absentSaleEbay }) }
   // 2026-09-30 — Etsy's listing API has no sale price (Etsy sales are shop promotions), so the cell is absent, not offered.
   if (ch === 'ETSY') { cells = cells.filter((k) => k !== 'salePrice'); absent.push({ cell: 'salePrice', reason: MATRIX_COPY.absentSaleEtsy }) }
+  // 2026-12-30 — a sale price typed here stood in Nexus only: the senders of Shopify and WooCommerce send the regular price, so no buyer ever saw it.
+  if (ch === 'SHOPIFY' || ch === 'WOOCOMMERCE') { cells = cells.filter((k) => k !== 'salePrice'); absent.push({ cell: 'salePrice', reason: ch === 'SHOPIFY' ? MATRIX_COPY.absentSaleShopify : MATRIX_COPY.absentSaleWoo }) }
   if (ch !== 'AMAZON' && ch !== 'EBAY') { cells = cells.filter((k) => k !== 'fulfilment'); absent.push({ cell: 'fulfilment', reason: MATRIX_COPY.absentFulfilment(channelLabel(ch)) }) }
   const fulfilment: FulfilmentMethod[] | null = ch === 'AMAZON' ? ['FBA', 'FBM'] : ch === 'EBAY' ? ['FBM', 'MCF'] : null
   return { cells, absent, fulfilment }

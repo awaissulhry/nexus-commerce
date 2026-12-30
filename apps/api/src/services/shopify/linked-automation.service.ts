@@ -47,7 +47,7 @@ export async function runLinkedAutomation(productId: string, scope: ContentScope
       if (current.operation.origin !== 'AUTOMATIC') return report({ status: 'NEEDS_REVIEW', message: 'A manual synchronization is pending. Resume its saved progress first.' })
       if (current.workspace.automation?.mode !== 'AUTOMATIC') return report({ status: 'NEEDS_REVIEW', message: 'An automatic synchronization is incomplete. Review its progress before resuming automation.' })
     } else {
-      const { workspace, plan } = await previewLinkedWorkspace(productId, scope)
+      const { workspace, plan } = await previewLinkedWorkspace(productId, scope, { ownText: false })
       if (plan.nativeEdits?.length || plan.mediaEdits?.length || plan.sheetGalleries?.length) return report({ status: 'NEEDS_REVIEW', changes: plan.changes.length + (plan.nativeEdits?.length ?? 0) + (plan.mediaEdits?.length ?? 0) + (plan.sheetGalleries?.length ?? 0), message: 'Saved cell and gallery changes require manual review and synchronization.' })
       if (!plan.changes.length) return report({ status: 'VERIFIED', changes: 0, lastVerifiedAt: new Date().toISOString(), message: 'Family links and shared content match the saved rules.' })
       if (workspace.automation?.mode !== 'AUTOMATIC') return report({ status: 'NEEDS_REVIEW', changes: plan.changes.length, message: `${plan.changes.length} changes are ready for review.` })

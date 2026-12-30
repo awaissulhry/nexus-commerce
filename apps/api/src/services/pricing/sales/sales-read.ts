@@ -70,14 +70,30 @@ export interface SaleRow {
 export interface SalesList { rows: SaleRow[]; counts: { RUNNING: number; PLANNED: number; ENDED: number }; channels: Array<{ channel: string; way: string; words: string; held: string | null }>; /** Ended here, and never on eBay: they wait for a person. */ leftovers: Leftovers | null; money: boolean; at: string }
 
 interface Spot { row: PriceRow; size: PriceSize; key: string; column: PriceColumn; cell: PriceCell }
-interface Part { spot: Spot | null; productId: string | null; sku: string; column: string; saleCents: number | null; state: string; words: string | null }
+/** Shopify: what the store gets back after the sale, as it was noted on the first day. */
+export interface PutBack { follow?: boolean; priceCents?: number | null; compareAt?: number | null }
+/** `was`, `old`, `currency`, `back`: only of a line of a `PriceSale`. */
+interface Part { spot: Spot | null; productId: string | null; sku: string; column: string; saleCents: number | null; state: string; words: string | null; listingId?: string | null; wasCents?: number | null; oldCents?: number | null; currency?: string; back?: PutBack | null }
 interface Draft extends Omit<SaleRow, 'products' | 'productCount' | 'sizes' | 'whereNames' | 'day' | 'days' | 'sold' | 'lowest' | 'state' | 'stock' | 'overlaps' | 'problems'> { parts: Part[]; /** A price change: its products, also when no market follows them. */ own?: PriceRow[]; createdAt: Date; code?: { code: SaleStateCode; words: string } }
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
 /** Ended sales stand here for so long, until a person wants the older ones too. */
 const ENDED_DAYS = 180
 
-export async function salesList(money: boolean, now = new Date(), older = false): Promise<SalesList> {
+/** One price of a sale, with all that is known of it. */
+export interface SaleLineNow {
+  listingId: string | null; productId: string | null; sku: string; name: string; colour: string | null; size: string | null; where: string; column: string; currency: string | null
+  /** The price without the sale, the sale price, and the lowest price of the 30 days before (the old price a buyer may read). */
+  wasCents: number | null; saleCents: number | null; oldCents: number | null
+  /** What Nexus holds there now: with the sale, and without it. */
+  nowCents: number | null; normalCents: number | null
+  state: string; words: string | null; back: PutBack | null
+  /** Pieces that can be sold now; null for a sale that is over. */
+  pieces: number | null
+}
+export const salesList = async (money: boolean, now = new Date(), older = false): Promise<SalesList> => (await salesWithLines(money, now, older)).list
+/** The list, and the prices of each of its rows (by the id of the row). */
+export async function salesWithLines(money: boolean, now = new Date(), older = false): Promise<{ list: SalesList; lines: Map<string, SaleLineNow[]> }> {
   await adoptMarkdowns()
   const since = new Date(older ? 0 : now.getTime() - ENDED_DAYS * 86_400_000), most = older ? 3_000 : 300
   const [table, book, sales, volumes, changes, actions] = await Promise.all([
@@ -109,9 +125,9 @@ export async function salesList(money: boolean, now = new Date(), older = false)
     const whens = s.lines.map((l) => saleWhen({ start: first, end: last ?? '9999-12-31' }, todayIn(l.marketplace, now)))
     const when = s.endedAt ? 'ENDED' : whens.every((w) => w === 'PLANNED') ? 'PLANNED' : whens.every((w) => w === 'ENDED') ? 'ENDED' : 'RUNNING'
     // Taken back before its first day: no buyer ever saw it.
-    if ((s.endedAt && dayOf(s.endedAt, book.ctx.place.timeZone) < first && s.source === 'PERSON') || (last !== null && last < first)) continue
+    if ((s.endedAt && dayOf(s.endedAt, book.ctx.place.timeZone) < first && ['PERSON', 'CLAUDE'].includes(s.source)) || (last !== null && last < first)) continue
     const where = inOrder(s.lines.map((l) => (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`))
-    const parts = s.lines.map((l): Part => ({ spot: spots.get(l.channelListingId ?? '') ?? null, productId: l.productId, sku: l.sku, column: (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`, saleCents: cents(l.salePrice), ...(no.has(l.id) ? { state: 'REFUSED', words: no.get(l.id)! } : { state: l.state, words: l.words }) }))
+    const parts = s.lines.map((l): Part => ({ spot: spots.get(l.channelListingId ?? '') ?? null, productId: l.productId, sku: l.sku, column: (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`, saleCents: cents(l.salePrice), listingId: l.channelListingId, wasCents: cents(l.wasPrice), oldCents: cents(l.lowestBefore), currency: l.currency, back: l.putBack as PutBack | null, ...(no.has(l.id) ? { state: 'REFUSED', words: no.get(l.id)! } : { state: waitsBack(l, spots.get(l.channelListingId ?? '')) ? 'WAITS_BACK' : l.state, words: l.words }) }))
     drafts.push({
       id: s.id, kind: 'SALE', when, name: s.name, how: { type: s.how as 'PERCENT', value: Number(s.value), currency: s.currency }, where, firstDay: first, lastDay: when === 'ENDED' && s.endedAt ? minDay(last, dayOf(s.endedAt, book.ctx.place.timeZone)) : last, parts, createdAt: s.createdAt,
       seen: s.updatedAt.toISOString(), ask: { name: s.name, how: s.how as SaleAsk['how'], value: s.how === 'PERCENT' ? Number(s.value) : cents(s.value)!, currency: s.currency, endsIn90: s.endsIn90, firstDay: first, lastDay: last ?? first, productIds: [...new Set(s.lines.flatMap((l) => l.productId ?? []))], where, own: when === 'PLANNED' ? typedPrices(s) : {} },
@@ -137,8 +153,14 @@ export async function salesList(money: boolean, now = new Date(), older = false)
   const rank = { RUNNING: 0, PLANNED: 1, ENDED: 2 }
   rows.sort((a, b) => rank[a.when] - rank[b.when] || (a.when === 'PLANNED' ? (a.firstDay ?? '').localeCompare(b.firstDay ?? '') : (b.lastDay ?? '9999').localeCompare(a.lastDay ?? '9999') * (a.when === 'RUNNING' ? -1 : 1)) || a.name.localeCompare(b.name))
   const count = (when: SaleRow['when']) => rows.filter((r) => r.when === when).length
-  return { rows, counts: { RUNNING: count('RUNNING'), PLANNED: count('PLANNED'), ENDED: count('ENDED') }, channels: channelWords(table), leftovers: await findLeftovers(now), money, at: now.toISOString() }
+  const lines = new Map(drafts.map((d) => [d.id, d.parts.map((p): SaleLineNow => ({
+    listingId: p.listingId ?? p.spot?.cell.listingId ?? null, productId: p.productId, sku: p.sku, name: p.spot?.row.name ?? p.sku, colour: p.spot?.row.colour ?? null, size: p.spot?.size.size ?? null, where: placeWords(column, p.column), column: p.column,
+    currency: p.currency ?? column.get(p.column)?.currency ?? null, wasCents: p.wasCents ?? p.spot?.cell.normalCents ?? null, saleCents: p.saleCents, oldCents: p.oldCents ?? null, nowCents: p.spot?.cell.priceCents ?? null, normalCents: p.spot?.cell.normalCents ?? null, state: p.state, words: p.words, back: p.back ?? null, pieces: (p.productId && stock.get(p.productId)) ?? null,
+  }))]))
+  return { lines, list: { rows, counts: { RUNNING: count('RUNNING'), PLANNED: count('PLANNED'), ENDED: count('ENDED') }, channels: channelWords(table), leftovers: await findLeftovers(now), money, at: now.toISOString() } }
 }
+/** A place in words: "Amazon IT", "Shopify". */
+const placeWords = (columns: ReadonlyMap<string, PriceColumn>, key: string) => { const c = columns.get(key); return c ? [c.channelName, c.market === 'GLOBAL' ? '' : c.market].filter(Boolean).join(' ') : key.replace(':', ' ') }
 const minDay = (a: string | null, b: string) => (a === null || b < a ? b : a)
 
 /**
@@ -157,6 +179,13 @@ function channelWords(table: PriceTable): SalesList['channels'] {
   const words: Record<string, string> = { AMAZON: 'starts and ends it by itself', EBAY: 'starts and ends it by itself', SHOPIFY: 'has no sale dates: we put the price in and take it back', ETSY: 'lets no app make a sale: we remind you, you do it by hand', WOOCOMMERCE: 'gets no sale from Nexus: we remind you, you do it by hand' }
   return [...new Set(table.columns.map((c) => c.channel))].map((channel) => ({ channel, way: wayOf(channel), words: words[channel] ?? '', held: channel === 'EBAY' && process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1' ? 'Nexus may not send discounts to eBay yet' : null }))
 }
+
+/**
+ * The sale is over, and its listing was paused at that moment: the old price is kept in Nexus until the pause ends, and buyers still get the sale
+ * price. The words are the ones the price door gave when it kept the price back.
+ */
+const waitsBack = (l: { way: string; state: string; words: string | null }, spot: Spot | undefined): boolean =>
+  (l.way === 'SHOPIFY' || l.way === 'AMAZON') && l.state === 'ENDED' && !!l.words && spot?.cell.send?.state === 'HELD'
 
 /** Sales typed on listings: one row for a product in its colour with the same days. */
 function typedSales(spots: ReadonlyMap<string, Spot>, today: string): Draft[] {
@@ -260,7 +289,7 @@ function finish(d: Draft, at: { table: PriceTable; today: string; soldLines: Map
   const ids = [...new Set(d.productIds ?? parts.flatMap((p) => p.productId ?? []))]
   const end = minDay(d.lastDay, at.today)
   const length = d.firstDay && d.lastDay ? daysBetween(d.firstDay, d.lastDay) + 1 : null
-  const place = (key: string) => { const c = at.column.get(key); return c ? [c.channelName, c.market === 'GLOBAL' ? '' : c.market].filter(Boolean).join(' ') : key.replace(':', ' ') }
+  const place = (key: string) => placeWords(at.column, key)
 
   let sold: SaleRow['sold'] = null
   if (d.when !== 'PLANNED' && d.firstDay && d.kind !== 'PRICE_CHANGE') {
@@ -290,7 +319,7 @@ function finish(d: Draft, at: { table: PriceTable; today: string; soldLines: Map
     ...row, whereNames: d.where.map(place), products: [...families.values()].slice(0, 3).map((r) => ({ key: r.key, name: r.name, colour: r.colour, photo: r.photo })), productCount: families.size, sizes: ids.length,
     day: d.when === 'RUNNING' ? (d.firstDay ? daysBetween(d.firstDay, at.today) + 1 : null) : d.when === 'PLANNED' ? (d.firstDay ? daysBetween(at.today, d.firstDay) : null) : d.lastDay ? daysBetween(d.lastDay, at.today) : null, days: length,
     sold, stock, overlaps: [...new Set(others.map((o) => o.name))], lowest: at.money && low ? { margin: low.margin, name: low.name, where: low.where } : null,
-    problems: parts.filter((p) => p.words && ['REFUSED', 'NOT_BACK', 'SENT', 'ON'].includes(p.state)).slice(0, 50).map((p) => ({ sku: p.sku, where: place(p.column), words: p.words! })),
+    problems: parts.filter((p) => p.words && ['REFUSED', 'NOT_BACK', 'WAITS_BACK', 'SENT', 'ON'].includes(p.state)).slice(0, 50).map((p) => ({ sku: p.sku, where: place(p.column), words: p.words! })),
     state: code ?? stateOf(d, parts, stock, at.money && margins.some((m) => m.under)),
   }
 }
@@ -301,6 +330,8 @@ export function stateOf(d: Pick<Draft, 'when' | 'kind' | 'createdAt'>, parts: Re
   const live = new Set(parts.filter((p) => p.state === 'SENT' || p.state === 'ON').map((p) => p.column)).size
   const refused = n('REFUSED')
   if (n('NOT_BACK')) return { code: 'NOT_BACK', words: `${n('NOT_BACK')} ${n('NOT_BACK') === 1 ? 'price' : 'prices'} not back` }
+  const waitsBack = n('WAITS_BACK')
+  if (waitsBack) return { code: 'NOT_BACK', words: `${waitsBack} ${waitsBack === 1 ? 'price not back: its listing is' : 'prices not back: their listings are'} paused` }
   if (d.when === 'ENDED') return { code: 'ENDED', words: refused === parts.length && parts.length ? 'Nothing was sent' : 'Every price is back' }
   if (parts.length && refused === parts.length) return { code: 'NOT_SENT', words: parts[0].words ?? 'The channel did not take it' }
   if (parts.length && parts.every((p) => wayOf(p.column.split(':')[0]) === 'BY_HAND')) return { code: 'BY_HAND', words: d.when === 'PLANNED' ? 'We remind you on the day' : 'Do it by hand today' }

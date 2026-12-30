@@ -1068,8 +1068,8 @@ const setListingContent: AgentTool = {
   description:
     'Change what one listing (Amazon, eBay or Etsy + market; Etsy: GLOBAL; Shopify: GLOBAL) shows, without touching the shared text or any other listing: '
     + 'pin = text this listing keeps as its own; follow = fields it stops keeping, so they show the shared text again; '
-    + 'a Shopify listing keeps only its own title and description here (its store fields: set-shopify-content), and Shopify receives them '
-    + 'when the listing is synchronized from Nexus; '
+    + 'a Shopify listing keeps only its own title and description here (its store fields: set-shopify-content); for a product that is in the store '
+    + 'they wait until send-shopify-changes sends them; '
     + 'attributes = its own channel attributes (Amazon attributes, eBay item specifics, Etsy attributes such as material), each with its type; '
     + 'dropAttributes = attributes it stops keeping its own value for. The '
     + 'language must be one of the market\'s. Refused when the product has no listing there yet (create it first), or '
@@ -1099,7 +1099,7 @@ const setListingContent: AgentTool = {
         ...(plan.unchanged.length ? { unchanged: plan.unchanged } : {}),
         ...(checked.warnings.length ? { warnings: checked.warnings } : {}),
         ...(hits.length ? { glossaryHits: hits } : {}),
-        note: `${NEXUS_ONLY} Only this listing changes: the shared text and the other listings stay as they are.${plan.coordinate.channel === 'SHOPIFY' ? ' Shopify only: Shopify receives this text when the listing is synchronized from Nexus (Review and synchronize).' : ''} Saved as reviewed text: approving it is its review.`,
+        note: `${NEXUS_ONLY} Only this listing changes: the shared text and the other listings stay as they are.${plan.coordinate.channel === 'SHOPIFY' ? ' Shopify only: for a product that is in the store, the text waits until it is sent: send-shopify-changes (a person says yes), or Review and synchronize on the product sheet.' : ''} Saved as reviewed text: approving it is its review.`,
       },
     }
   },

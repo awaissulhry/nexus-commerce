@@ -61,7 +61,7 @@ describe.skipIf(!concurrentDatabaseUrl())(`Sales, at the same moment (needs ${CO
     forgetPrices()
     return inside(() => makeSale({ name: 'Race', how: 'PERCENT', value: 20, endsIn90: false, firstDay, lastDay: day(9), productIds: [productId], where: [column] } as never, { by: 'person-1' } as never))
   }
-  const lineOf = (saleId: string) => inside(() => db.priceSaleLine.findFirstOrThrow({ where: { saleId } }))
+  const lineOf = (saleId: string) => inside<any>(() => db.priceSaleLine.findFirstOrThrow({ where: { saleId } }))
 
   it('🔴 the first day comes, six clocks at once: the old price is noted as it was, and "End now" puts it back', async () => {
     const { tickSales, endSale } = await import('./sale-write.js')
@@ -88,5 +88,17 @@ describe.skipIf(!concurrentDatabaseUrl())(`Sales, at the same moment (needs ${CO
     expect(ebay.made).toBe(2)
     expect(await lineOf(saleId!)).toMatchObject({ state: 'SENT' })
     expect(await inside(() => db.ebayMarkdown.count({ where: { channelListingId: item.listingId, status: { not: 'ENDED' } } }))).toBe(1)
+  })
+
+  it('🔴 the same sale asked for by six at once (two requests approved together, a page beside them): one sale, one line for the price, one discount at eBay', async () => {
+    const { makeSale } = await import('./sale-write.js')
+    for (const channel of ['SHOPIFY', 'EBAY'] as const) {
+      const one = await sells(`RACE-ONCE-${channel}`, channel), before = ebay.made
+      const answers = await many(6, () => makeSale({ name: 'Once', how: 'PERCENT', value: 20, endsIn90: false, firstDay: day(0), lastDay: day(9), productIds: [one.productId], where: [one.column] } as never, { by: 'person-1', source: 'CLAUDE' }))
+      expect(answers.filter((a) => a.count === 1)).toHaveLength(1)
+      for (const a of answers.filter((x) => x.count === 0)) expect(a).toMatchObject({ saleId: null, left: [expect.objectContaining({ no: 'OTHER_SALE', words: expect.stringContaining('Already in "Once"') })] })
+      expect(await inside(() => db.priceSaleLine.count({ where: { channelListingId: one.listingId } }))).toBe(1)
+      expect(ebay.made - before).toBe(channel === 'EBAY' ? 1 : 0)
+    }
   })
 })

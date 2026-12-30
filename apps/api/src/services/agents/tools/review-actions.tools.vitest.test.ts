@@ -10,13 +10,16 @@
  *                     paused; a return opened after the approval refuses the run and Amazon is not called; needs
  *                     reviews.manage only; never confirm or auto; cannot be undone. A timing test's holdout (PR J) is
  *                     never asked: its not-asked row, and an order a running test holds out, are refused in words.
- *   reply-to-review — eBay only, at most 500 characters, one reply per feedback, refused while eBay replies are off;
- *                     the copy checks shown; a reply posted meanwhile refuses the run.
+ *   reply-to-review — eBay: at most 500 characters, one reply per feedback, refused while eBay replies are off;
+ *                     the copy checks shown; a reply posted meanwhile refuses the run. Round 37 — a review of the shop through
+ *                     Judge.me or Okendo (their HTTP is made up here): one reply, once, also with two at the same moment; an
+ *                     answer that did not come is "not sure"; always a person's yes. Every other channel in its own words.
  *   leave-buyer-feedback (PR G) — positive feedback for the buyer of one eBay sale eBay lists as waiting; at most 500
  *                     characters, within 90 days of the sale, never with an open return; a dry run while eBay posting
  *                     is off; the sale left (or gone) meanwhile refuses the run.
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { randomBytes } from 'node:crypto'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
@@ -58,6 +61,11 @@ vi.mock('../../reviews/adapters/ebay-feedback-rest.adapter.js', async (importOri
 
 import { callTool, executeTool, ToolAccessError, type UserPrincipal } from '../call-tool.js'
 import { getTool } from '../tool-registry.js'
+import { __test as cryptoTest } from '../../../lib/crypto.js'
+import { connectReviewApp, disconnectReviewApp } from '../../reviews/review-app-connection.service.js'
+import { sendReviewReply } from '../../reviews/review-reply-send.service.js'
+import { getInboxReview } from '../../reviews/review-detail.service.js'
+import { alwaysPersonWhy } from '../claude-trust.service.js'
 import { assignArm } from '../../reviews/review-timing-test-math.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
@@ -85,6 +93,7 @@ const requestsOf = (orderId: string) => inside(() => database.client.reviewReque
 beforeAll(async () => {
   database = await formulaDatabase()
   await inside(() => database.client.brandSettings.create({ data: { contactEmail: 'shop@example.test' } }))
+  vi.stubEnv('NEXUS_CREDENTIAL_ENC_KEY', randomBytes(32).toString('base64')); vi.stubEnv('NEXUS_KMS_KEY_ID', ''); cryptoTest.resetKeyCache()
 }, 180_000)
 afterAll(async () => {
   vi.unstubAllEnvs()
@@ -262,12 +271,14 @@ describe('reply-to-review (07 O13)', () => {
 
   it('refused for Amazon, while eBay replies are off, and over 500 characters; the copy checks are shown', async () => {
     vi.stubEnv('NEXUS_EBAY_REAL_API', 'true')
-    expect((await dryRun('reply-to-review', { reviewId: await review({ channel: 'AMAZON' }), body: 'Thanks' })).error).toMatch(/AMAZON has no public reply call/)
+    expect((await dryRun('reply-to-review', { reviewId: await review({ channel: 'AMAZON' }), body: 'Thanks' })).error).toMatch(/^Review \S+ \(Amazon IT\): Amazon lets nobody reply to a product review\. Read it, act on what it says, then resolve it\. Nothing was queued\.$/)
     expect((await dryRun('reply-to-review', { reviewId: await review(), body: 'See www.example.test' })).preview.lint).toEqual([expect.objectContaining({ severity: 'warn', message: expect.stringMatching(/External link/) })])
     vi.unstubAllEnvs()
     expect((await dryRun('reply-to-review', { reviewId: await review(), body: 'Thanks' })).error).toMatch(/replies to eBay are switched off on this server, so eBay would not be called/)
-    expect(getTool('reply-to-review')!.input.safeParse({ reviewId: 'x', body: 'x'.repeat(500) }).success).toBe(true)
-    expect(getTool('reply-to-review')!.input.safeParse({ reviewId: 'x', body: 'x'.repeat(501) }).success).toBe(false)
+    vi.stubEnv('NEXUS_EBAY_REAL_API', 'true')
+    expect((await dryRun('reply-to-review', { reviewId: await review(), body: 'x'.repeat(500) })).ok).toBe(true)
+    expect((await dryRun('reply-to-review', { reviewId: await review(), body: 'x'.repeat(502) })).error).toMatch(/Cut 2 characters to send it \(the limit is 500\)\. Nothing was queued/)
+    vi.unstubAllEnvs()
   })
 
   it('a reply posted after the approval refuses the run; eBay is not called again', async () => {
@@ -279,6 +290,117 @@ describe('reply-to-review (07 O13)', () => {
     expect((await run('reply-to-review', { reviewId: id, body: 'Thanks for the feedback' }, asked.preview)).error).toMatch(/it was answered already/)
     expect(channel.replies).toEqual([])
     vi.unstubAllEnvs()
+  })
+})
+
+describe('reply-to-review for a review of the shop (round 37)', () => {
+  const OKENDO_ID = '3f2c9a8e-5b1d-4c7e-9a6f-1d2e3f4a5b6c'
+  /** What the app answers: a status, or no answer at all; and what it got. */
+  const app = { answers: [] as Array<number | 'none'>, got: [] as Array<{ url: string; body: unknown }>, wait: 0 }
+  const KEY = randomBytes(32).toString('base64')
+  beforeEach(async () => {
+    app.answers = []; app.got = []; app.wait = 0
+    vi.stubEnv('NEXUS_CREDENTIAL_ENC_KEY', KEY); vi.stubEnv('NEXUS_KMS_KEY_ID', ''); cryptoTest.resetKeyCache()
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body: string }) => {
+      app.got.push({ url: String(url), body: JSON.parse(init.body) })
+      if (app.wait) await new Promise((done) => setTimeout(done, app.wait))
+      const answer = app.answers.shift() ?? 200
+      if (answer === 'none') throw new Error('socket hang up')
+      return new Response('{}', { status: answer })
+    }))
+    await inside(async () => {
+      expect((await connectReviewApp('JUDGEME', { shopDomain: 'test-store.myshopify.com', apiToken: 'test-token-0123456789' }, 'test')).ok).toBe(true)
+      expect((await connectReviewApp('OKENDO', { userId: '11111111-1111-4111-8111-111111111111', apiKey: 'test-key-0123456789-0123456789-01' }, 'test')).ok).toBe(true)
+    })
+  })
+  afterAll(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+  const judgeme = (data: Record<string, unknown> = {}) => review({ channel: 'SHOPIFY', marketplace: null, ingestSource: 'JUDGEME_API', externalReviewId: `7700${++seq}`, ...data })
+  const responses = (reviewId: string) => inside(() => database.client.reviewResponse.findMany({ where: { reviewId }, orderBy: { createdAt: 'asc' }, select: { status: true, providerResponseCode: true, body: true } }))
+
+  it('Judge.me and Okendo: the preview says who reads it and that the app mails it; it is posted once; a second one is refused', async () => {
+    for (const [id, name, url] of [[await judgeme(), 'Judge.me', 'https://api.judge.me/api/v1/replies'], [await judgeme({ ingestSource: 'OKENDO_API', externalReviewId: `okendo:${OKENDO_ID}` }), 'Okendo', `https://api.okendo.io/enterprise/reviews/${OKENDO_ID}/reply`]] as const) {
+      app.got.length = 0
+      const args = { reviewId: id, body: 'Grazie, ci dispiace per il ritardo.', english: 'Thank you, we are sorry for the delay.' }
+      const asked = await dryRun('reply-to-review', args)
+      expect(asked.ok, asked.error).toBe(true)
+      expect(asked.preview).toMatchObject({
+        summary: `A public reply under a 2-star review in the shop's own store (${name}).`, reply: args.body, english: args.english, personDecides: 'every visitor of the store can read this reply',
+        mode: `live: ${name} shows it under the review in the store, for everyone to read, and also mails it to the buyer`, note: expect.stringContaining(`a person uses ${name}`),
+      })
+      expect(JSON.stringify(asked.preview)).not.toMatch(/Secret Buyer/)
+      const done = await run('reply-to-review', args, asked.preview)
+      expect(done.ok, done.error).toBe(true)
+      expect(app.got).toHaveLength(1)
+      expect(app.got[0].url).toContain(url)
+      expect(JSON.stringify(app.got[0].body)).toContain(args.body)
+      expect(await responses(id)).toEqual([{ status: 'SENT', providerResponseCode: expect.stringMatching(/_200$/), body: args.body }])
+      expect((await dryRun('reply-to-review', { ...args, body: 'Again' })).error).toMatch(new RegExp(`it was answered already on \\d{4}-\\d\\d-\\d\\d; to change the reply, use ${name}\\. Nothing was queued`))
+      expect(app.got).toHaveLength(1)
+    }
+  })
+
+  it('🔴 the switch "no approval" does not let a reply into the store; one on eBay goes as before', async () => {
+    vi.stubEnv('NEXUS_EBAY_REAL_API', 'true')
+    const [shop, ebay] = [await judgeme(), await review()]
+    const why = async (reviewId: string, plan = false) => { const args = { reviewId, body: 'Thank you' }; return alwaysPersonWhy([{ toolName: 'reply-to-review', args, preview: (await dryRun('reply-to-review', args)).preview }], plan) }
+    expect(await why(shop)).toMatch(/^reply-to-review waits for a person here, also when .* is on: every visitor of the store can read this reply$/)
+    expect(await why(shop, true)).toMatch(/^step 1 \(reply-to-review\) waits for a person here/)
+    expect(await why(ebay)).toBeNull()
+  })
+
+  it('🔴 two at the same moment, the page and Claude: one reply is posted, and the other is told', async () => {
+    const id = await judgeme()
+    const args = { reviewId: id, body: 'Thank you' }
+    const asked = await dryRun('reply-to-review', args)
+    app.wait = 150
+    const [one, two] = await Promise.all([run('reply-to-review', args, asked.preview), inside(() => sendReviewReply(id, { body: 'From the page', actor: 'user:test' }))])
+    expect(app.got).toHaveLength(1)
+    expect([one.ok, two.ok].filter(Boolean)).toHaveLength(1)
+    expect(one.ok ? JSON.stringify(two.body) : one.error).toMatch(/being sent right now|already has a reply/)
+    expect((await responses(id)).filter((row) => row.status === 'SENT')).toHaveLength(1)
+  })
+
+  it('🔴 no clear answer: "not sure", the request is over (a second yes would post it twice), and the next request says it first', async () => {
+    for (const answer of ['none', 502] as const) {
+      const id = await judgeme()
+      const args = { reviewId: id, body: 'Thank you' }
+      const asked = await dryRun('reply-to-review', args)
+      app.answers = [answer]
+      const done = await run('reply-to-review', args, asked.preview) as Out & { change?: unknown }
+      expect(done).toMatchObject({ ok: false, error: expect.stringMatching(/^Not sure: the review app gave no clear answer\. The reply may be in the store/), change: { after: { reviewId: id } } })
+      expect((await inside(() => getInboxReview(id)))!.responses[0].failedWords).toBe('Judge.me did not answer. Check in Judge.me whether the reply is there before sending again.')
+      expect((await dryRun('reply-to-review', args)).preview.warnings).toEqual([expect.stringMatching(/^The last try got no clear answer from Judge\.me: that reply may be in the store already\. Look there before you say yes/)])
+    }
+    // A clear refusal is none of that: nothing is there, and it can be asked for again.
+    const id = await judgeme()
+    const asked = await dryRun('reply-to-review', { reviewId: id, body: 'Thank you' })
+    app.answers = [422]
+    const refused = await run('reply-to-review', { reviewId: id, body: 'Thank you' }, asked.preview) as Out & { change?: unknown }
+    expect(refused.error).toMatch(/refused the reply \(JUDGEME_422\).*Nothing was published/)
+    expect(refused.change).toBeUndefined()
+    expect((await dryRun('reply-to-review', { reviewId: id, body: 'Thank you' })).preview.warnings).toBeUndefined()
+  })
+
+  it('a process that died while it sent: the review says so, and after a minute somebody can go on', async () => {
+    const id = await judgeme()
+    await inside(() => database.client.reviewResponse.create({ data: { reviewId: id, channel: 'SHOPIFY', body: 'Thank you', status: 'FAILED', providerResponseCode: 'JUDGEME_SENDING' } as never }))
+    expect((await inside(() => sendReviewReply(id, { body: 'Thank you' }))).body).toMatchObject({ error: 'already_sending' })
+    await inside(() => database.client.$executeRaw`UPDATE "ReviewResponse" SET "updatedAt" = now() - interval '5 minutes' WHERE "reviewId" = ${id}`)
+    expect((await dryRun('reply-to-review', { reviewId: id, body: 'Thank you' })).preview.warnings).toHaveLength(1)
+    expect((await inside(() => sendReviewReply(id, { body: 'Thank you' }))).ok).toBe(true)
+    expect(app.got).toHaveLength(1)
+  })
+
+  it('every other way in its own words: not connected, Yotpo, Loox, a file, Etsy, Amazon seller feedback', async () => {
+    const said = async (data: Record<string, unknown>) => (await dryRun('reply-to-review', { reviewId: await judgeme(data), body: 'Thank you' })).error
+    expect(await said({ ingestSource: 'YOTPO_API' })).toMatch(/^Review \S+ \(Shopify\): Yotpo gives apps no way to reply: copy the reply, post it in Yotpo, then mark it as responded\. There: https:\/\/reviews\.yotpo\.com\/#\/moderation\/reviews\. Give the person your words to copy\. Nothing was queued\.$/)
+    expect(await said({ ingestSource: 'LOOX_API' })).toMatch(/Loox gives apps no way to reply.*There: https:\/\/admin\.shopify\.com/)
+    expect(await said({ ingestSource: 'IMPORT_CSV' })).toMatch(/came from a file, so Nexus cannot post to it/)
+    expect(await said({ channel: 'ETSY', ingestSource: 'ETSY_API' })).toMatch(/^Review \S+ \(Etsy\): Reply on Etsy\.com.*There: https:\/\/www\.etsy\.com/)
+    expect(await said({ channel: 'AMAZON', marketplace: 'IT', kind: 'SELLER', ingestSource: 'AMAZON_REPORT' })).toMatch(/^Review \S+ \(Amazon IT\): Reply in Seller Central.*There: https:\/\/sellercentral\.amazon\.it\/feedback-manager/)
+    await inside(() => disconnectReviewApp('JUDGEME', 'test'))
+    expect(await said({})).toMatch(/Judge\.me is not connected to Nexus now.*Give the person your words to copy/)
+    expect(app.got).toEqual([])
   })
 })
 

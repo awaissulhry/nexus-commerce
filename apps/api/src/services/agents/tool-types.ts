@@ -247,6 +247,7 @@ export interface ToolContext {
  *   `hourly-plan:<RankScheduleGroup id>`    an hourly bid plan (its week, members, values, on/off)
  *   `automation-rule:<AutomationRule id>`   a rule (any domain: its settings, its level)
  *   `automation:<adapter id>:<row id | engine>`  any automation row a level switch moves
+ *   `shop-collection:<Shopify number>`      a collection of the Shopify store: its words, products, order, sales channels
  */
 export type PlanEntityKey = `${string}:${string}`
 

@@ -25,6 +25,7 @@ import {
   stepChangesOf,
   type TargetContext,
 } from './approval-target.js'
+import { previewWithoutAddress } from '../agents/address-records.js'
 
 const products = new Map<string, { id: string; sku: string; name: string }>()
 for (const p of [
@@ -580,6 +581,106 @@ describe('review requests', () => {
     expect(rule.changes.map((c) => c.to)).toEqual(['on', 'Nexus writes to these buyers by itself.'])
     expect(resolveRequest('set-review-requests', {}, { action: 'go-on' }, ctx).target).toMatchObject({ name: 'Reviews › Requests', href: '/marketing/reviews/requests' })
     expect(resolveRequest('set-review-requests', {}, { action: 'set-days' }, ctx).target).toMatchObject({ href: '/marketing/reviews/requests/timing' })
+  })
+})
+
+describe('a sale', () => {
+  it('what to know stands first, then each price now → in the sale, what stays out and why, and what is kept only when the reader may see money', () => {
+    const preview = {
+      action: 'make', summary: 'Makes the sale “March”: 20 % off, 21 prices of 2 products on Shopify, 3 Mar to 5 Mar.', warnings: ['1 price goes out under a floor or at a loss: T-LOW on Shopify: This price does not cover all costs and 15 %.'],
+      changes: { 'T-JKT-M on Shopify': { from: '€100.00', to: '€80.00 beside €100.00 crossed out (20 % off)' } }, morePrices: 20, staysOut: [{ price: 'T-WALL on Shopify', why: 'It is under the lowest price of this product.' }],
+      lowInDetail: ['T-LOW on Shopify: You lose €3.20 for each piece.'], youKeep: ['T-JKT-M on Shopify: €24.10 (30 %)'],
+    }
+    const read = resolveRequest('set-price-sale', { action: 'make' }, preview, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: preview.summary, changeCount: 21, target: { kind: 'other', id: null, name: 'Pricing › Sales and offers', href: '/pricing/sales' } })
+    expect(read.changes).toEqual([
+      { label: 'Know this', from: null, to: preview.warnings[0] }, { label: 'Low price', from: null, to: preview.lowInDetail[0] }, { label: 'T-JKT-M on Shopify', from: '€100.00', to: '€80.00 beside €100.00 crossed out (20 % off)' },
+      { label: 'And', from: null, to: '20 more prices' }, { label: 'Stays out: T-WALL on Shopify', from: null, to: 'It is under the lowest price of this product.' }, { label: 'You keep', from: null, to: preview.youKeep[0] },
+    ])
+    const { lowInDetail: _low, youKeep: _keep, ...plain } = preview
+    expect(JSON.stringify(resolveRequest('set-price-sale', {}, plain, ctx))).not.toMatch(/You lose|You keep|24\.10/)
+    // Two channels: no single one is named.
+    expect(resolveRequest('set-price-sale', {}, { ...plain, changes: { ...preview.changes, 'T-JKT-M on Amazon Italy': { from: '€100.00', to: '€80.00' } } }, ctx).channel).toBeNull()
+  })
+})
+
+describe('a discount code of the Shopify store', () => {
+  const preview = {
+    action: 'create', store: 'Test store', currency: 'EUR', code: 'ESTATE10', summary: 'Code ESTATE10: 10 % off everything, 1 Jan to 15 Jan, once per buyer.',
+    changes: { 'New discount code': { to: 'ESTATE10' }, 'A buyer gets': { to: '10 % off everything' } },
+    examples: [{ product: 'Test jacket, Black', sku: 'TEST-JACKET-M', price: '€100.00', inTheSale: '€80.00 until 5 Jan', withTheCode: '€72.00' }],
+    leaves: { underFloor: 1, words: ['With this code 1 product of 2 stands under its floor price.'] }, worksTogetherWith: ['Code POSTA: free shipping to every country, from 1 Dec on, with no last day.'], warnings: ['It has no last day: it works until somebody ends it.'],
+  }
+  it('says the code, what a buyer gets, real prices, and what to know; no id and no code word', () => {
+    const read = resolveRequest('set-shop-discount', { action: 'create' }, preview, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: preview.summary, target: { kind: 'other', id: null, name: 'Discount code ESTATE10' } })
+    expect(read.changes).toEqual([
+      { label: 'New discount code', from: null, to: 'ESTATE10' },
+      { label: 'A buyer gets', from: null, to: '10 % off everything' },
+      { label: 'With the code: Test jacket, Black', from: '€100.00, in the sale €80.00 until 5 Jan', to: '€72.00' },
+      { label: 'What it leaves', from: null, to: 'With this code 1 product of 2 stands under its floor price.' },
+      { label: 'A buyer can use it together with', from: null, to: 'Code POSTA: free shipping to every country, from 1 Dec on, with no last day.' },
+      { label: 'Know this', from: null, to: 'It has no last day: it works until somebody ends it.' },
+    ])
+  })
+  it('without the right to see margins the line about them is not there', () => {
+    const { leaves: _hidden, ...seen } = preview
+    expect(resolveRequest('set-shop-discount', {}, seen, ctx).changes.map((c) => c.label)).not.toContain('What it leaves')
+  })
+})
+
+describe('changes that wait for the Shopify store', () => {
+  const line = (sku: string, goes = true) => ({ productId: `id-${sku}`, sku, name: `Test ${sku}`, goes, revision: 'r', lines: [] })
+  it('one product: each line from → to under its own name, the texts in English, what to know; no id and no code word', () => {
+    const read = resolveRequest('send-shopify-changes', { products: ['ONE'] }, {
+      action: 'send', store: 'Test store', accountId: 'acc-1', asked: ['id-ONE'], revision: 'abc', summary: 'Sends 2 changes of ONE to the Shopify store Test store: Title, Sales channels. Buyers see them at once.',
+      changes: { 'Title (Italian)': { from: 'Giacca', to: 'Giacca nuova' }, 'Sales channels': { from: 'Online Store', to: 'Online Store, Shop' } }, inEnglish: 'New jacket', totals: { products: 1, changes: 2 }, warnings: ['ONE: description stays in Nexus.'], products: [line('ONE')],
+    }, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: 'Sends 2 changes of ONE to the Shopify store Test store: Title, Sales channels. Buyers see them at once.', target: { kind: 'product', sku: 'ONE', name: 'Test ONE', count: 1 } })
+    expect(read.changes).toEqual([
+      { label: 'Title (Italian)', from: 'Giacca', to: 'Giacca nuova' }, { label: 'Sales channels', from: 'Online Store', to: 'Online Store, Shop' },
+      { label: 'The texts in English', from: null, to: 'New jacket' }, { label: 'Know this', from: null, to: 'ONE: description stays in Nexus.' },
+    ])
+    expect(JSON.stringify([read.summary, read.changes])).not.toMatch(/acc-1|id-ONE|abc/)
+  })
+  it('several products: how many go, and why one stays out', () => {
+    const read = resolveRequest('send-shopify-changes', {}, { action: 'send', summary: 'x', changes: { 'ONE · Test ONE': { from: null, to: 'Vendor: A → B' }, 'TWO (stays out)': { from: null, to: 'nothing of it waits' } }, totals: { products: 1, changes: 1, staysOut: 1 }, products: [line('ONE'), line('TWO', false)] }, ctx)
+    expect(read).toMatchObject({ target: { kind: 'other', name: '1 product of the Shopify store' }, changes: [{ label: 'ONE · Test ONE', to: 'Vendor: A → B' }, { label: 'TWO (stays out)', to: 'nothing of it waits' }] })
+  })
+})
+
+describe('a collection of the Shopify store', () => {
+  it('says which one, every part from → to, the English and what to know; no number and no code word', () => {
+    const preview = {
+      action: 'change', summary: 'Change the collection “Estate”: title.', collection: { id: '501', title: 'Estate' }, changes: { Title: { from: 'Estate', to: 'Estate calda' }, 'Sales channels': { from: 'none', to: 'Online Store' } },
+      englishMeaning: 'Hot summer', productsNow: 'These rules fit 2 products now: One, Two.', webAddress: 'https://shop.example/collections/estate', warnings: ['Its web address stays the same.'], basis: 'x1',
+    }
+    const read = resolveRequest('set-shop-collection', { action: 'change' }, preview, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: preview.summary, target: { kind: 'other', id: null, name: 'Collection “Estate”' } })
+    expect(read.changes).toEqual([
+      { label: 'Title', from: 'Estate', to: 'Estate calda' }, { label: 'Sales channels', from: 'none', to: 'Online Store' }, { label: 'In English', from: null, to: 'Hot summer' },
+      { label: 'Products now', from: null, to: 'These rules fit 2 products now: One, Two.' }, { label: 'Its page', from: null, to: 'https://shop.example/collections/estate' }, { label: 'Know this', from: null, to: 'Its web address stays the same.' },
+    ])
+  })
+})
+
+describe('another address for an order, and a public reply (round 37)', () => {
+  const order = { id: 'o1', channel: 'SHOPIFY', marketplace: null, channelOrderId: '#1001' }
+  const asked = { does: 'new-address', summary: 'Order #1001: the parcel goes to another address. New: street and town.', order, changes: [{ field: 'Street', to: 'Neuweg 22' }, { field: 'Town', to: 'Newburg' }, { field: 'Company', to: null }], warnings: ['Only Nexus changes: …'], note: 'x', basis: 'abc123' }
+  it('where the parcel goes, whole, in one line (a step of a plan shows three); then what to know; no mark, no code word', () => {
+    const read = resolveRequest('set-order-address', { orderId: 'o1' }, asked, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: asked.summary, target: { kind: 'order', id: 'o1', name: 'Order #1001', href: '/orders/o1' } })
+    expect(read.changes).toEqual([{ label: 'Goes to', from: null, to: 'Street: Neuweg 22 · Town: Newburg · Company: none' }, { label: 'Know this', from: null, to: 'Only Nexus changes: …' }])
+    expect(stepChangesOf('set-order-address', asked, ctx).changes[0].to).toContain('Neuweg 22')
+  })
+  it('when the request is over: which parts, no value; back to the shop: which address, no value', () => {
+    expect(resolveRequest('set-order-address', { orderId: 'o1' }, previewWithoutAddress('set-order-address', asked), ctx).changes[0]).toEqual({ label: 'New', from: null, to: 'Street, Town, Company' })
+    expect(resolveRequest('set-order-address', { orderId: 'o1' }, { ...asked, does: 'shop-address' }, ctx).changes[0]).toEqual({ label: 'Address', from: 'Typed in Nexus', to: 'The one of the shop’s own order' })
+  })
+  it('a public reply: our words, the English, what stands there; it leads to the review', () => {
+    const read = resolveRequest('reply-to-review', { reviewId: 'r1' }, { summary: 'A public reply …', review: { id: 'r1', channel: 'SHOPIFY', marketplace: null, rating: 2, buyerWrote: 'Arrived late' }, reply: 'Grazie', english: 'Thank you', warnings: ['Look there first.'] }, ctx)
+    expect(read.target).toMatchObject({ name: 'A 2-star review in the shop', href: '/marketing/reviews/inbox?period=all&review=r1' })
+    expect(read.changes).toEqual([{ label: 'Public reply', from: null, to: 'Grazie' }, { label: 'In English', from: null, to: 'Thank you' }, { label: 'The review', from: null, to: 'Arrived late' }, { label: 'Know this', from: null, to: 'Look there first.' }])
   })
 })
 

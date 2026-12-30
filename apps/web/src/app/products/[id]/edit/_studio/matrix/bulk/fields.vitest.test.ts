@@ -26,7 +26,7 @@ const coord = (key: string, label: string, cells: MatrixCoordinate['cells'], ext
 const EU = coord('AMAZON:EU', 'Amazon EU · IT DE FR ES', ['fulfilment', 'syncMode', 'syncQty', 'syncBuffer', 'syncState'], { kind: 'region-inventory', vocabulary: { fulfilment: ['FBA', 'FBM'] } })
 const IT = coord('AMAZON:IT', 'Amazon · IT', ['listing', 'price', 'salePrice'], { inventoryOn: 'AMAZON:EU' })
 const EBAY = coord('EBAY:IT', 'eBay · IT', ['listing', 'fulfilment', 'syncMode', 'syncQty', 'syncBuffer', 'syncState', 'price'], { vocabulary: { fulfilment: ['FBM', 'MCF'] } })
-const SHOP = coord('SHOPIFY:GLOBAL', 'Shopify', ['listing', 'syncMode', 'syncQty', 'syncBuffer', 'syncState', 'price', 'salePrice'])
+const SHOP = coord('SHOPIFY:GLOBAL', 'Shopify', ['listing', 'syncMode', 'syncQty', 'syncBuffer', 'syncState', 'price'])
 
 const cells = (over: Partial<MatrixCells> = {}): MatrixCells => ({
   listingId: 'L', version: 1, listing: null, fulfilment: null, sync: null, queue: null, price: null, sale: null, writable: {}, writeBlockedReason: {}, ...over,
@@ -175,7 +175,7 @@ describe('markets', () => {
   })
   it('says once which markets on screen do not take the field at all', () => {
     const c = ctx({ coordinates: [EU, IT, EBAY, SHOP] })
-    expect(bulkMarketsNote(c, 'salePrice')).toBe('Not on eBay IT: no sale price there')
+    expect(bulkMarketsNote(c, 'salePrice')).toBe('Not on eBay IT · Shopify: no sale price there')
     expect(bulkMarketsNote(c, 'fulfilment')).toBe('Not on Shopify: no fulfilment method there')
     // Amazon IT's stock is Amazon EU's (its inventory group), and a region group has no listing columns: neither is named.
     expect(bulkMarketsNote(c, 'quantity')).toBeNull()
@@ -361,12 +361,10 @@ describe('lines the page works out', () => {
   it('Sale: remove; a row with no sale is skipped', () => {
     expect(saleLines(ctx(), 'sale-remove', {}, ['AMAZON:IT']).map((l) => [l.sku, l.next, l.skipped])).toEqual([['A', null, 'No sale to remove'], ['B', '—', null]])
   })
-  it('Sale notices name only the channels chosen: Amazon gets it, Shopify never does', () => {
+  it('Sale notices name only the channels chosen: Amazon gets it; Shopify has no sale cell here (Pricing makes its sales)', () => {
     const c = ctx({ coordinates: [EU, IT, EBAY, SHOP] })
     expect(saleNotices(c, 'sale-set', ['AMAZON:IT'])).toEqual([{ text: BULK_SENT.amazonSale, tone: 'info' }])
-    const shop = saleNotices(c, 'sale-set', ['SHOPIFY:GLOBAL'])
-    expect(shop).toEqual([{ text: 'Nexus does not send a sale price to Shopify: there the sale stays in Nexus only.', tone: 'warning' }])
-    expect(shop.some((n) => n.text.includes('Amazon'))).toBe(false)
+    expect(saleNotices(c, 'sale-set', ['SHOPIFY:GLOBAL'])).toEqual([])
   })
   it('Status: waits for Publish; a target the cell does not offer is skipped with the cell\'s own reason', () => {
     expect(statusLines(ctx(), 'inactive', ['AMAZON:IT']).map((l) => [l.sku, l.now, l.next, l.note])).toEqual([['A', 'Active', 'Inactive', 'Waits for Publish'], ['B', 'Active', 'Inactive', 'Waits for Publish']])

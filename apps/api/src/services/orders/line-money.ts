@@ -8,7 +8,7 @@
  * Where a discount and the shipping come from:
  *   Amazon   on each line: ItemPrice, PromotionDiscount, ShippingPrice, ShippingDiscount (v0 order items, stored as sent)
  *   eBay     on each line: the sum of its discounts. The shipping is not stored: what was paid on top has no name
- *   Shopify  on each line: discount_allocations; on the order: shipping_lines
+ *   Shopify  on each line: discount_allocations; on the order: shipping_lines, less a code for free shipping
  *   Etsy     on the order: the shipping. A discount has no line
  *   others   nothing: the order's total alone
  */
@@ -52,16 +52,29 @@ const readLine = (order: MoneyOrder) => (item: MoneyItem): OrderLineRead => {
   }
 }
 
+/**
+ * What the buyer paid for the parcel at our own shop. A code for free shipping stands in one of three places, and which one is not sure: in
+ * the discounted price, beside it as the code's share of the line, or only in the list of the codes. The lowest answer is the right one, and
+ * nothing is taken off twice. Without this the code was taken off the goods (30 December 2026).
+ */
+function shopifyShipping(shop: Bag): number | null {
+  if (!Array.isArray(shop.shipping_lines)) return null
+  const lines = list(shop.shipping_lines).map((l) => {
+    const price = centsOf(l.price) ?? centsOf(l.discounted_price) ?? 0
+    return { price, paid: Math.max(0, Math.min(price, centsOf(l.discounted_price) ?? price, price - sum(list(l.discount_allocations).map((d) => centsOf(d.amount))))) }
+  })
+  const [full, paid] = [sum(lines.map((l) => l.price)), sum(lines.map((l) => l.paid))]
+  const codes = sum(list(shop.discount_codes).filter((c) => c.type === 'shipping').map((c) => centsOf(c.amount)))
+  return Math.min(paid, Math.max(0, full - codes))
+}
+
 function shippingOf(order: MoneyOrder): number | null {
   if (order.channel === 'AMAZON') {
     const lines = order.items.map((i) => bag(i.amazonMetadata))
     if (!lines.some((l) => amazonCents(l.ItemPrice) !== null)) return null
     return sum(lines.map((l) => (amazonCents(l.ShippingPrice) ?? 0) - (amazonCents(l.ShippingDiscount) ?? 0)))
   }
-  if (order.channel === 'SHOPIFY') {
-    const lines = bag(order.shopifyMetadata).shipping_lines
-    return Array.isArray(lines) ? sum(list(lines).map((l) => centsOf(l.discounted_price) ?? centsOf(l.price))) : null
-  }
+  if (order.channel === 'SHOPIFY') return shopifyShipping(bag(order.shopifyMetadata))
   if (order.channel === 'ETSY') return etsyCents(bag(bag(order.etsyMetadata).money).total_shipping_cost)
   return null
 }

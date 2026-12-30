@@ -172,8 +172,13 @@ describe('kept from the old page (only the three U18 removals go)', () => {
     expect(ebayMessages(order())).toBeNull()
     expect(ebayMessages(order({ channel: 'EBAY', ebayMetadata: { buyerCheckoutNotes: 'Lasciare al portiere', buyer: { username: 'mr_b' } } }))).toMatchObject({ note: 'Lasciare al portiere', buyer: 'mr_b' })
     expect(shopifyPromotions(order({ channel: 'SHOPIFY', shopifyMetadata: {} }))).toBeNull()
-    expect(shopifyPromotions(order({ channel: 'SHOPIFY', shopifyMetadata: { discount_codes: [{ code: 'BF10', amount: '10', type: 'percentage' }], total_discounts: '9.89' } })))
-      .toMatchObject({ codes: [{ code: 'BF10', off: '−10%' }], total: '€9.89' })
+    expect(shopifyPromotions(order({ channel: 'SHOPIFY', shopifyMetadata: { discount_codes: [{ code: 'BF10', amount: '9.89', type: 'percentage' }], total_discounts: '9.89' } })))
+      .toMatchObject({ codes: [{ code: 'BF10', off: '−€9.89' }], total: '€9.89' })
+    // As Shopify sends it: the code stands in both lists, its amount is money, and only the other one came by itself.
+    expect(shopifyPromotions(order({ channel: 'SHOPIFY', shopifyMetadata: {
+      discount_codes: [{ code: 'BF10', amount: '9.89', type: 'percentage' }], total_discounts: '12.89',
+      discount_applications: [{ type: 'discount_code', code: 'bf10', value: '10.0', value_type: 'percentage' }, { type: 'automatic', title: 'Two gloves', value: '3.0', value_type: 'fixed_amount' }],
+    } }))).toEqual({ codes: [{ code: 'BF10', off: '−€9.89 (10%)' }], automatic: ['Two gloves (€3.00)'], total: '€12.89', giftCard: false })
   })
 })
 

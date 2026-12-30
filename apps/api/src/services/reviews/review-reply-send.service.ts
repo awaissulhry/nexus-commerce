@@ -17,9 +17,14 @@
  * (review-app-connection.service.ts `sendReviewAppReply`) while it is connected (otherwise it is copied and marked, MANUAL);
  * Yotpo and Loox take no replies from apps, so their reviews are copied and marked too; an Etsy review's
  * 100 days count from the buyer's last edit (`channelEditedAt`) — Etsy has no reply API, so it is recorded MANUAL.
+ *
+ * Round 37: a review app takes a second reply without a word (eBay refuses it), shows both in the store and mails both to the buyer. So a
+ * reply to an app is written down BEFORE it is sent, under a lock of its review (`claimAppReply`): of two at the same moment one goes. The
+ * row says "not sure" until the answer is there, so it is right too when the process dies in the middle.
  */
 
-import { REVIEW_APP_REPLIES, replyRefusal, reviewAppOf, reviewReplyRules } from '@nexus/shared/review-reply-rules'
+import { REVIEW_APP_NAME, REVIEW_APP_REPLIES, replyRefusal, reviewAppOf, reviewReplyRules, type ReplyRules, type ReviewApp } from '@nexus/shared/review-reply-rules'
+import { Prisma } from '@nexus/database'
 import prisma from '../../db.js'
 import { AnswerReply, RouteAnswer } from '../../lib/route-answer.js'
 import { reviewKindOf } from './review-visibility.js'
@@ -58,6 +63,28 @@ export function repliedOnChannel(channel: string, rawPayload: unknown): boolean 
   return typeof response === 'string' && response.trim().length > 0
 }
 
+/**
+ * A reply through a review app of which nobody knows whether it is in the store: no answer came, a fault of the app's server came after it took
+ * the reply, or the process died while it was being sent. A person looks in the app before anything is sent again.
+ */
+export const appReplyUnclear = (code: string | null | undefined): boolean => /^(?:JUDGEME|OKENDO)_(?:SENDING|NO_ANSWER|5\d\d)$/.test(code ?? '')
+/** How long a reply may be on its way: longer than the app gets to answer (20 seconds). */
+const ON_ITS_WAY_MS = 60_000
+export const REPLY_ON_ITS_WAY = 'A reply to this review is being sent right now. Look again in a minute.'
+
+/** Takes the one place for a reply to this review, or says why not. */
+async function claimAppReply(reviewId: string, app: ReviewApp, data: { channel: string; body: string; createdBy: string }, responseId?: string): Promise<{ rowId: string } | { taken: 'SENT' | 'ON_ITS_WAY' }> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "Review" WHERE id = ${reviewId} FOR UPDATE`)
+    const rows = await tx.reviewResponse.findMany({ where: { reviewId, status: { in: ['SENT', 'FAILED'] } }, select: { status: true, providerResponseCode: true, updatedAt: true } })
+    if (rows.some((row) => row.status === 'SENT')) return { taken: 'SENT' }
+    if (rows.some((row) => row.providerResponseCode?.endsWith('_SENDING') && row.updatedAt.getTime() > Date.now() - ON_ITS_WAY_MS)) return { taken: 'ON_ITS_WAY' }
+    const row = { ...data, status: 'FAILED', providerResponseCode: `${app}_SENDING`, errorMessage: null, sentAt: null }
+    const { id } = responseId ? await tx.reviewResponse.update({ where: { id: responseId }, data: row }) : await tx.reviewResponse.create({ data: { reviewId, ...row } })
+    return { rowId: id }
+  })
+}
+
 export interface ReplyBody {
   body?: string
   /** A DRAFT ReviewResponse to send (it becomes the sent one). */
@@ -65,24 +92,13 @@ export interface ReplyBody {
   actor?: string
 }
 
-/** POST /reviews/:id/reply/send. */
-export async function sendReviewReply(id: string, b: ReplyBody): Promise<RouteAnswer> {
-  const reply = new AnswerReply()
-  const review = await prisma.review.findUnique({
-    where: { id },
-    select: { id: true, channel: true, externalReviewId: true, marketplace: true, postedAt: true, ingestSource: true, kind: true, rawPayload: true, authorName: true, channelEditedAt: true },
-  })
-  if (!review) return reply.code(404).send({ error: 'not_found' })
-  const text = (b.body ?? '').trim()
-  if (!text) return reply.code(400).send({ error: 'empty_body' })
-  // A saved draft is sent only from its own review (2026-10-02): another review's draft, or an unknown id, is refused
-  // before eBay is called, and nothing changes.
-  if (b.responseId) {
-    const draft = await prisma.reviewResponse.findFirst({ where: { id: b.responseId, reviewId: id }, select: { id: true } })
-    if (!draft) return reply.code(404).send({ error: 'response_not_found' })
-  }
+/** What the rules need to know of a review. */
+export const REPLY_REVIEW_SELECT = { id: true, channel: true, externalReviewId: true, marketplace: true, postedAt: true, ingestSource: true, kind: true, rawPayload: true, authorName: true, channelEditedAt: true } as const
+export type ReplyReview = Prisma.ReviewGetPayload<{ select: typeof REPLY_REVIEW_SELECT }>
 
-  const sent = await prisma.reviewResponse.count({ where: { reviewId: id, status: 'SENT' } })
+/** How a reply to this review works now: the channel's rules, with what was answered and whether its review app is connected. */
+export async function replyRulesOf(review: ReplyReview): Promise<{ rules: ReplyRules; app: ReviewApp | null }> {
+  const sent = await prisma.reviewResponse.count({ where: { reviewId: review.id, status: 'SENT' } })
   const app = review.channel === 'SHOPIFY' ? reviewAppOf(review.ingestSource) : null
   const appConnected = app && REVIEW_APP_REPLIES[app]
     ? await import('./review-app-connection.service.js').then((m) => m.reviewAppConnected(app))
@@ -99,12 +115,31 @@ export async function sendReviewReply(id: string, b: ReplyBody): Promise<RouteAn
     appConnected,
     shopDomain: shopDomainOf(review.rawPayload),
   })
+  return { rules, app }
+}
+
+/** POST /reviews/:id/reply/send. */
+export async function sendReviewReply(id: string, b: ReplyBody): Promise<RouteAnswer> {
+  const reply = new AnswerReply()
+  const review = await prisma.review.findUnique({ where: { id }, select: REPLY_REVIEW_SELECT })
+  if (!review) return reply.code(404).send({ error: 'not_found' })
+  const text = (b.body ?? '').trim()
+  if (!text) return reply.code(400).send({ error: 'empty_body' })
+  // A saved draft is sent only from its own review (2026-10-02): another review's draft, or an unknown id, is refused
+  // before eBay is called, and nothing changes.
+  if (b.responseId) {
+    const draft = await prisma.reviewResponse.findFirst({ where: { id: b.responseId, reviewId: id }, select: { id: true } })
+    if (!draft) return reply.code(404).send({ error: 'response_not_found' })
+  }
+
+  const { rules, app } = await replyRulesOf(review)
   const refusal = replyRefusal(rules, text)
   if (refusal) return reply.code(refusal.code === 'too_long' || refusal.code === 'empty_body' ? 400 : 409).send({ error: refusal.code, message: refusal.words })
 
   let code = 'MANUAL'
   let ok = true
   let errorMessage: string | null = null
+  let claimed: string | undefined
 
   if (rules.mode === 'send' && review.channel === 'EBAY') {
     // Loaded here: the adapter builds the eBay auth service when imported, and the tool registry imports this file.
@@ -118,6 +153,9 @@ export async function sendReviewReply(id: string, b: ReplyBody): Promise<RouteAn
     errorMessage = res.error ?? null
   }
   if (rules.mode === 'send' && review.channel === 'SHOPIFY' && app) {
+    const claim = await claimAppReply(id, app, { channel: review.channel, body: text, createdBy: b.actor ?? 'user:anonymous' }, b.responseId)
+    if ('taken' in claim) return reply.code(409).send(claim.taken === 'SENT' ? { error: 'already_replied', message: `This review already has a reply. To change it, use ${REVIEW_APP_NAME[app]}.` } : { error: 'already_sending', message: REPLY_ON_ITS_WAY })
+    claimed = claim.rowId
     const { sendReviewAppReply } = await import('./review-app-connection.service.js')
     const res = await sendReviewAppReply(app, review.externalReviewId, text)
     ok = res.ok
@@ -137,8 +175,8 @@ export async function sendReviewReply(id: string, b: ReplyBody): Promise<RouteAn
     createdBy: b.actor ?? 'user:anonymous',
   }
   let row
-  if (b.responseId) {
-    row = await prisma.reviewResponse.update({ where: { id: b.responseId }, data: baseData })
+  if (claimed ?? b.responseId) {
+    row = await prisma.reviewResponse.update({ where: { id: claimed ?? b.responseId }, data: baseData })
   } else {
     row = await prisma.reviewResponse.create({ data: { reviewId: id, ...baseData } })
   }

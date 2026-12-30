@@ -68,7 +68,7 @@ import { DAILY_SOURCE } from '../advertising/ads-strategy/autonomy.js'
 import type { ClaudeActionType } from '../advertising/ads-strategy/fields.js'
 import { EXPIRY_HOURS } from './approval-gate.service.js'
 import { offeredOn } from './call-tool.js'
-import { askedOrders, askedWords, lockKeyOf, writesToManyBuyers } from './person-locks.js'
+import { askedOrders, askedWords, lockedByPreview, lockKeyOf, writesToManyBuyers } from './person-locks.js'
 import { buyerLimitAtRun } from './one-buyer-limit.js'
 import { bustPolicyCache } from './tool-policy.service.js'
 import { getTool, listTools } from './tool-registry.js'
@@ -846,6 +846,8 @@ export function alwaysPersonWhy(steps: ReadonlyArray<{ toolName: string; args?: 
   for (const [index, { toolName, args, preview }] of steps.entries()) {
     const asked = askedOrders(preview)
     if (asked.length) return `${plan ? `step ${index + 1} (${toolName})` : toolName} waits for a person, also when ${NO_APPROVAL_NAME} is on, who must look first: ${askedWords(asked)}`
+    const found = lockedByPreview(preview)
+    if (found) return `${plan ? `step ${index + 1} (${toolName})` : toolName} waits for a person here, also when ${NO_APPROVAL_NAME} is on: ${found}`
     const by = personDecides(toolName, args)
     if (!by) continue
     const key = lockKeyOf(toolName)

@@ -68,6 +68,13 @@ async function listTool(name: string, work: () => Promise<ToolResult>): Promise<
   }
 }
 
+/** The codes the buyer typed in our own shop, and what each took off this order. */
+function discountCodesOf(order: { channel: string; shopifyMetadata?: unknown }) {
+  const said = order.channel === 'SHOPIFY' ? (order.shopifyMetadata as { discount_codes?: unknown } | null)?.discount_codes : null
+  const codes = (Array.isArray(said) ? said as Array<{ code?: unknown; amount?: unknown; type?: unknown }> : []).filter((c) => typeof c?.code === 'string')
+  return codes.length ? { discountCodes: codes.slice(0, 10).map((c) => ({ code: c.code, tookOff: money(c.amount), ...(c.type === 'shipping' ? { offTheShipping: true } : {}) })) } : {}
+}
+
 // ── order-search ────────────────────────────────────────────────────────────────────────────────────
 
 const orderSearchInput = z.object({
@@ -212,7 +219,7 @@ const orderDetailTool: AgentTool = {
     + 'the timeline, and its money (revenue, fees and net need the financials permissions). The buyer is masked: first '
     + 'name, city, country and a masked e-mail. Amazon-fulfilled orders (FBA, Multi-Channel Fulfilment) show their MCF '
     + 'requests, read only. waits: what stops its parcel now (somebody holds it, the buyer was asked, a cancel is open; until null = no end '
-    + 'time). askFirst: why a person must look before the parcel goes. An order in the bin or of another business is not found.',
+    + 'time). askFirst: why a person must look before the parcel goes. An item bought with a discount has paid: what the buyer paid for the whole line (lineTotal is its full price). An order in the bin or of another business is not found.',
   async handler(args) {
     const id = String(args.orderId ?? '')
     if (!id) return { ok: false, error: 'orderId is required' }
@@ -250,6 +257,7 @@ const orderDetailTool: AgentTool = {
         isBusinessOrder: !!(order.amazonMetadata as { IsBusinessOrder?: unknown } | null)?.IsBusinessOrder,
         totalPrice: order.totalPrice,
         currencyCode: order.currencyCode,
+        ...discountCodesOf(order),
         buyer: { ...buyerOf(order), otherOrders: order.customerHistory.length },
         dates: {
           purchaseDate: iso(order.purchaseDate),
@@ -286,6 +294,8 @@ const orderDetailTool: AgentTool = {
           // One piece, and the whole line.
           price: it.price,
           lineTotal: it.lineTotal,
+          // After a discount: what the buyer paid for the line, and the most that can go back for it.
+          ...(it.paid < it.lineTotal ? { paid: it.paid } : {}),
           productId: it.productId,
           productName: it.product?.name ?? null,
         })),

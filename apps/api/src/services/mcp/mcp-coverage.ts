@@ -226,7 +226,7 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   buyers: { part: '07', feature: 26, also: 'Orders › Buyers. Claude reads a buyer with customer-lookup and asks for a note, tags or the review with update-customer; a review always waits for a person in Nexus, and joining two buyers stays a person\'s' },
   calendar: { part: '09', feature: 73, also: 'the dates of the other areas on one page; Claude reads and moves each with the tool of its own area. Only the notes are the page\'s own' },
   today: { part: '09', feature: 73, also: 'reads only (Home): the counts of the other areas side by side. Claude reads them with business-overview and with the tool of each area; the layout is a person\'s own' },
-  'orders-desk': { part: '07', feature: 26, also: 'Orders › Needs you, All orders and the order window: the reasons and the buttons a person sees. Claude reads the same orders with order-search, order-detail, shipping-queue and outbound-today; the one write here, another size, it asks for with change-order-size (a person approves each one)' },
+  'orders-desk': { part: '07', feature: 26, also: 'Orders › Needs you, All orders and the order window: the reasons and the buttons a person sees. Claude reads the same orders with order-search, order-detail, shipping-queue and outbound-today; the writes here it asks for: another size with change-order-size, another address with set-order-address (a person approves each one)' },
   'outbound-latency': { excluded: 'platform operations (job monitor, queues, telemetry, circuit breakers) are platform-wide, not one business (09 §2)', feature: 80 },
   'outbound-overview': { part: '07', feature: 28, also: 'the counts of the Outbound strip and of today: outbound-today reads both; shipping-queue lists the orders still to ship' },
   'outbound-queue': { part: '09', feature: 79 },
@@ -238,7 +238,7 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   pim: { part: '02', feature: 1 },
   'pricing-rules': { part: '08', feature: 41 },
   pricing: { part: '08', feature: 41 },
-  'pricing-page': { part: '08', feature: 41 },
+  'pricing-page': { part: '08', feature: 41, also: 'Prices: price-status, price-explain and channel-price-stock read, set-listing-price and set-price ask. Sales and offers: price-sales reads the whole list, set-price-sale makes, changes, moves, ends and starts again (a person decides each one; an end follows the rule of the business). A new master price on a later day: schedule-price-change. Auto-pricing: pricing-rules and set-pricing-rule. The discount codes of the Shopify store have no page in Nexus: Claude reads them with shop-discounts and asks for one with set-shop-discount' },
   'products-read-live': { part: '03', feature: 5, also: 'Read from the shop for ticked products: Claude reads one listing with listing-live-content and asks to change a text with set-listing-content; the ticks of many listings stay a person\'s' },
   'products-tabs': { part: '02', feature: 1, also: 'the pages behind the tabs of Products and Listings (families, not finished, AI texts, not listed yet, papers): set-content, create-draft-listings, bulk-attribute-change and publish-listing do the same writes, with a person who approves' },
   'products-papers': { part: '03', feature: 11, also: 'law papers with their files and the print sheets: files and PDFs are for a person in Nexus' },
@@ -288,7 +288,7 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   'review-inserts': { part: '07', feature: 30, also: 'the cards printed for Amazon parcels: a person prints them, no Claude tool' },
   'review-send-windows': { part: '07', feature: 30, also: 'the hours by weekday: review-requests reads them (show rules), set-review-requests changes them (set-hours)' },
   'review-shop-channels': { part: '07', feature: 30, also: 'Reviews › Etsy and Shopify: Claude reads these reviews with review-search. The keys of the review apps are secrets: only a person enters or removes one' },
-  reviews: { part: '07', feature: 30, also: 'the review desk. Claude reads the reviews with review-search, sorts them with triage-reviews and answers an eBay one with reply-to-review. The alerts, the themes, the reply templates, the import and the settings have no Claude tool. The email suppression list stays excluded (#58)' },
+  reviews: { part: '07', feature: 30, also: 'the review desk. Claude reads the reviews with review-search, sorts them with triage-reviews and answers with reply-to-review an eBay feedback, or a review of the shop that came from Judge.me or Okendo (always a person). The alerts, the themes, the reply templates, the import and the settings have no Claude tool. The email suppression list stays excluded (#58)' },
   'reviews-area': { part: '07', feature: 30, also: 'Reviews › Overview and one page per channel (read only): Claude reads the same reviews with review-search, the requests with review-requests and the counts with order-report (review-requests)' },
   'saved-view-alerts': { part: '09', feature: 71 },
   'saved-view-persistence': { part: '09', feature: 71 },
@@ -343,8 +343,8 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   'images/media-plan': { part: '02', feature: 3 },
   'images/product-media': { part: '02', feature: 3 },
   'images/shopify-colour-products': { part: '02', feature: 4 },
-  'images/shopify-content': { part: '03', feature: 5 },
-  'images/shopify-linked-products': { part: '02', feature: 4 },
+  'images/shopify-content': { part: '03', feature: 5, also: 'the collections of the store: Claude reads them live with shop-collections (words, how they are made, products in order, sales channels, other languages, where they are used) and asks with set-shop-collection to make, change, arrange, publish, take off a sales channel or delete one (a person approves each; only taking one off a channel follows the switch). The card order inside a collection stays on the page' },
+  'images/shopify-linked-products': { part: '02', feature: 4, also: 'Review and synchronize on the product sheet: what waits in Nexus for a product of the store. Claude reads it with shopify-changes (all products that wait, or one line by line from → to) and sends it with send-shopify-changes (a person says yes to each; resume after a stop, look-again when the store changed). It saves the changes with set-shopify-content and set-listing-content. The links of a product family, its shared fields and their automation, and sending a whole product again stay with a person' },
 }
 
 /**

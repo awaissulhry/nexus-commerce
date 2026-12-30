@@ -1416,6 +1416,58 @@ const READERS: Record<string, Reader> = {
       ],
     }
   },
+  // Round 37 — a discount code: what changes, some real prices with it, then what to know. `leaves` is there only for who may see margins.
+  'set-shop-discount': (p) => {
+    const code = text(p.code)
+    return {
+      channel: 'SHOPIFY',
+      target: target('other', { name: code ? `Discount code ${code}` : 'A discount code' }),
+      changes: [
+        ...mapLines(rec(p.changes) ?? {}, null),
+        ...recs(p.examples).map((e) => ({ label: `With the code: ${text(e.product) ?? '?'}`, from: [text(e.price), text(e.inTheSale) && `in the sale ${text(e.inTheSale)}`].filter(Boolean).join(', ') || null, to: text(e.withTheCode) })),
+        ...strings(rec(p.leaves)?.words).map((words) => ({ label: 'What it leaves', from: null, to: words })),
+        ...strings(p.worksTogetherWith).map((words) => ({ label: 'A buyer can use it together with', from: null, to: words })),
+        ...knowThis(p),
+      ],
+    }
+  },
+  // Round 37 — a collection: every part from → to, the words in English, how many products fit new rules, what to know.
+  'set-shop-collection': (p) => {
+    const title = text(rec(p.collection)?.title)
+    return {
+      channel: 'SHOPIFY',
+      target: target('other', { name: title ? `Collection “${title}”` : 'A collection of the store' }),
+      changes: [
+        ...mapLines(rec(p.changes) ?? {}, null), ...(text(p.englishMeaning) ? [{ label: 'In English', from: null, to: text(p.englishMeaning) }] : []),
+        ...(text(p.productsNow) ? [{ label: 'Products now', from: null, to: text(p.productsNow) }] : []), ...(text(p.webAddress) ? [{ label: 'Its page', from: null, to: text(p.webAddress) }] : []), ...knowThis(p),
+      ],
+    }
+  },
+  // Round 37 — what waits goes to the Shopify store: each line as buyers read it now → after, our English, then what to know.
+  'send-shopify-changes': (p, _a, ctx) => {
+    const all = recs(p.products), goes = all.filter((one) => one.goes === true), one = goes.length === 1 && all.length === 1 ? goes[0] : null
+    return {
+      channel: 'SHOPIFY', changeCount: num(rec(p.totals)?.changes) ?? undefined,
+      target: one ? productTarget({ id: text(one.productId), sku: text(one.sku), name: text(one.name) }, 1, ctx) : target('other', { name: `${plural(goes.length, 'product')} of the Shopify store`, count: Math.max(goes.length, 1), href: '/listings/shopify' }),
+      changes: [
+        ...Object.entries(rec(p.changes) ?? {}).map(([label, line]) => ({ label, from: text(rec(line)?.from), to: text(rec(line)?.to) })),
+        ...(strings(p.moreChanges).length ? [{ label: 'And', from: null, to: strings(p.moreChanges).join(', ') }] : []), ...(text(p.inEnglish) ? [{ label: 'The texts in English', from: null, to: text(p.inEnglish) }] : []), ...knowThis(p),
+      ],
+    }
+  },
+  // A sale: what to know first (a low price, a store that shows something else), then each price now → in the sale, then what stays out.
+  'set-price-sale': (p) => {
+    const out = recs(p.staysOut), lines = mapLines(rec(p.changes) ?? {}, null), warnings = knowThis(p)
+    const id = text(p.saleId), places = distinct([...lines.map((l) => l.label), ...out.map((o) => text(o.price) ?? '')].flatMap((name) => channelOf(name.split(' on ')[1]?.split(' ')[0]) ?? []))
+    return {
+      channel: places.length === 1 ? places[0] : null, target: target('other', { id, name: 'Pricing › Sales and offers', href: '/pricing/sales' }), changeCount: lines.length + (num(p.morePrices) ?? 0),
+      changes: [
+        ...warnings, ...strings(p.lowInDetail).map((words) => ({ label: 'Low price', from: null, to: words })), ...lines, ...(num(p.morePrices) ? [{ label: 'And', from: null, to: plural(num(p.morePrices)!, 'more price') }] : []),
+        ...out.map((o) => ({ label: `Stays out: ${text(o.price) ?? '?'}`, from: null, to: text(o.why) })), ...(num(p.moreStayOut) ? [{ label: 'Stay out too', from: null, to: plural(num(p.moreStayOut)!, 'more price') }] : []),
+        ...strings(p.youKeep).map((words) => ({ label: 'You keep', from: null, to: words })),
+      ],
+    }
+  },
   'issue-refund': (p) => {
     const order = rec(p.order) ?? {}
     const refund = rec(p.refund) ?? {}
@@ -1441,6 +1493,31 @@ const READERS: Record<string, Reader> = {
       channel: channelOf(order.channel),
       market: marketOf(order.marketplace),
       changes: [{ label: 'Size', from: text(size.from), to: text(size.to) }],
+    }
+  },
+  // A public reply: our words are the change, and what was written there stands beside them.
+  'reply-to-review': (p) => {
+    const review = rec(p.review) ?? {}
+    return {
+      channel: channelOf(review.channel), market: marketOf(review.marketplace),
+      target: target('other', { id: text(review.id), name: `${num(review.rating) == null ? 'A' : `A ${review.rating}-star`} ${review.channel === 'EBAY' ? 'feedback on eBay' : 'review in the shop'}`, href: text(review.id) ? `/marketing/reviews/inbox?period=all&review=${seg(text(review.id)!)}` : '/marketing/reviews/inbox' }),
+      changes: [
+        { label: 'Public reply', from: null, to: text(p.reply) }, ...(text(p.english) ? [{ label: 'In English', from: null, to: text(p.english) }] : []),
+        ...(text(review.buyerWrote) ? [{ label: 'The review', from: null, to: text(review.buyerWrote) }] : []), ...knowThis(p),
+      ],
+    }
+  },
+  // Round 37 — where the parcel goes, in one line (a step of a plan shows three). Never the address from before. When the request is over
+  // the values are gone from the record, and only which parts changed is left.
+  'set-order-address': (p) => {
+    const parts = recs(p.changes).map((one) => ({ part: text(one.field) ?? '?', to: text(one.to) ?? 'none' }))
+    const gone = !!text(p.addressTakenOut)
+    return {
+      changes: [
+        p.does === 'shop-address' ? { label: 'Address', from: 'Typed in Nexus', to: 'The one of the shop’s own order' }
+          : { label: gone ? 'New' : 'Goes to', from: null, to: parts.map(({ part, to }) => (gone ? part : `${part}: ${to}`)).join(gone ? ', ' : ' · ') || null },
+        ...knowThis(p),
+      ],
     }
   },
 

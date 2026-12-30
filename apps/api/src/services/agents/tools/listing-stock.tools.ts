@@ -394,7 +394,7 @@ const priceInput = z.object({
     price: z.coerce.number().positive().max(1_000_000).nullable().describe('the sale price; null ends the sale'),
     start: z.string().regex(DAY).nullable().optional().describe('first day, YYYY-MM-DD'),
     end: z.string().regex(DAY).nullable().optional().describe('last day, YYYY-MM-DD'),
-  }).optional().describe('sale: the sale price and its days'),
+  }).optional().describe('sale: the sale price and its days, on Amazon only'),
   businessPrice: BUSINESS_INPUT.optional().describe('business: the business price for business buyers on each Amazon market target — a rule (PERCENT_OFF '
     + 'with percent, FIXED with price) and quantity discounts (tiers), or remove: true; what is left out keeps what the listing has'),
   targets: targetsInput,
@@ -445,6 +445,8 @@ async function planSale(args: Record<string, unknown>, ctx: ToolContext) {
     if (otherCurrency) { refused.push({ sku: row?.sku ?? t.rowId, coordinateKey: t.coordinateKey, reason: otherCurrency }); continue }
     if (!row || !cell?.sale || !cell.listingId) { refused.push({ sku: row?.sku ?? t.rowId, coordinateKey: t.coordinateKey, reason: 'This market has no sale price here' }); continue }
     if (cell.writable.salePrice === false) { refused.push({ sku: row.sku, coordinateKey: t.coordinateKey, reason: cell.writeBlockedReason.salePrice ?? 'This sale price cannot be changed here' }); continue }
+    // Only Amazon is sent a sale price with days. On Shopify it would stand in Nexus, and no buyer would ever see it.
+    if (to.value !== null && !t.coordinateKey.startsWith('AMAZON:')) { refused.push({ sku: row.sku, coordinateKey: t.coordinateKey, reason: 'Only Amazon takes a sale price with days. For this place use set-price-sale' }); continue }
     const from = { value: cell.sale.value, start: cell.sale.start, end: cell.sale.end }
     if (from.value === to.value && from.start === to.start && from.end === to.end) continue
     cells.push({ rowId: row.id, sku: row.sku, coordinateKey: t.coordinateKey, from, to, version: cell.version, listingId: cell.listingId })
@@ -698,7 +700,8 @@ const setListingPrice: AgentTool = {
   planRebase: (preview) => ((preview as { verb?: unknown } | null)?.verb === 'sale' ? ['changes'] : []),
   description:
     'Change the price of listings per market through the Nexus Matrix: set a price, adjust prices by a percentage or an amount, copy '
-    + 'prices from another market in the same currency, or set (or end) a sale with its days. Action business (Amazon '
+    + 'prices from another market in the same currency, or set (or end) one Amazon sale price with its days (a sale on Shopify or '
+    + 'eBay, or of many products: set-price-sale). Action business (Amazon '
     + 'Business, businessPrice): set, change or remove the business price for business buyers on Amazon market targets — PERCENT_OFF '
     + '(the normal price minus percent, following it) or FIXED (exact), with up to 5 quantity discounts — refused with the '
     + 'Matrix\'s reason where Amazon lists no Amazon Business, on a parent, or where Amazon would refuse or hide it (above the '

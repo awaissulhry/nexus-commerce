@@ -48,7 +48,8 @@ import { withStepChanges } from '../services/agent-fleet/approval-queue.service.
 import { PLAN_TOOL } from '../services/agents/tool-types.js'
 import { EXPIRY_HOURS } from '../services/agents/approval-gate.service.js'
 import { getTool } from '../services/agents/tool-registry.js'
-import { callBusinessId, maskSecretArgs, sealSecretArgs } from '../services/agents/secret-args.js'
+import { callBusinessId, keptArgs, maskSecretArgs, sealSecretArgs } from '../services/agents/secret-args.js'
+import { argsWithoutAddress, previewWithoutAddress } from '../services/agents/address-records.js'
 import type { ToolResult } from '../services/agents/tool-types.js'
 import {
   callTool,
@@ -580,8 +581,9 @@ const agentFleetApprovalRoutes: FastifyPluginAsync = async (fastify) => {
       await recordControlChange({
         charterKey: 'operator-edit',
         action: 'amend_action',
-        from: { approvalId: original.id, args: maskSecretArgs(tool, original.args) },
-        to: { approvalId: created.id, args: maskSecretArgs(tool, editedArgs) },
+        // Round 37 — the history is kept for ever and asks for no right to see buyers: no words to one stand in it (the request has them).
+        from: { approvalId: original.id, args: keptArgs(tool, original.args) },
+        to: { approvalId: created.id, args: keptArgs(tool, editedArgs) },
         note: 'operator edited a proposal before approving it',
         actor: actor.label,
       }).catch(() => undefined)
@@ -778,8 +780,9 @@ const agentFleetApprovalRoutes: FastifyPluginAsync = async (fastify) => {
           toolName: a.toolName,
           riskTier: a.riskTier,
           status: a.status,
-          args: maskSecretArgs(a.toolName, a.args),
-          preview: a.preview,
+          args: argsWithoutAddress(a.toolName, maskSecretArgs(a.toolName, a.args)),
+          // Round 37 — this list asks for no right to see buyers: where one lives stands on the Approvals page, for who may see it.
+          preview: previewWithoutAddress(a.toolName, a.preview),
           requestedAt: a.requestedAt,
           expiresAt: a.expiresAt,
           executeAfter: a.executeAfter,

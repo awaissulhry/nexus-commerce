@@ -19,11 +19,11 @@
  */
 import { Prisma, type PriceSaleLine } from '@prisma/client'
 import prisma from '../../../db.js'
+import { workspaceIdForQuery } from '../../../lib/workspace-context.js'
 import { auditLogService } from '../../audit-log.service.js'
 import { endMarkdownOnEbay, pushMarkdownToEbay, settleMarkdown } from '../../ebay-markdown.service.js'
 import { NO_CLEAR_ANSWER } from '../../ebay-offer-once.js'
 import { writeChannelPrices, type PriceWriteOutcome, type PriceWriteTarget } from '../../pim/channel-price-write.service.js'
-import { storedCompareAt } from '../../pim/compare-at-price.js'
 import { WRITE_IT } from '../../pim/floor-today.js'
 import { readSaleWindows } from '../../pim/sale-window.js'
 import { lowestBefore, noDiscount, notLowerWords } from '../prices/lowest-price.js'
@@ -32,9 +32,10 @@ import { cents } from '../prices/price-now.js'
 import { forgetPrices, priceTable, readPriceTable } from '../prices/prices-read.js'
 import { dayWords } from '../days-words.js'
 import { saleMoments, savedEnd, saleWhen, todayIn, type SaleWhen } from '../sale-days.js'
-import { checkAsk, EBAY_OFF, ebayCuts, planSale, SaleAskError, salePriceOf, notBeforeToday, type EbayCut, type SaleAsk, type SalePlan, type SalePlanLine } from './sale-plan.js'
+import { crossedOutBefore, NOT_SEEN } from './shop-now.js'
+import { checkAsk, EBAY_OFF, ebayCuts, inOther, otherSales, planSale, SaleAskError, salePriceOf, notBeforeToday, type EbayCut, type SaleAsk, type SalePlan, type SalePlanLine } from './sale-plan.js'
 
-const day = (d: Date) => d.toISOString().slice(0, 10)
+export const day = (d: Date) => d.toISOString().slice(0, 10)
 const date = (d: string) => new Date(`${d}T00:00:00Z`)
 export const OPEN = ['PLANNED', 'SENT', 'ON'] as const
 export const SALE = 'PriceSale'
@@ -49,26 +50,41 @@ export interface SaleAnswer { saleId: string | null; /** Prices in the sale now.
 /** Look first: nothing is saved or sent. `saleId`: the planned sale that is being changed; it is no other sale to itself. */
 export const checkSale = async (ask: SaleAsk, now = new Date(), saleId?: string): Promise<SalePlan> => { notBeforeToday(ask, now); return planSale(ask, await priceTable({ now }), { now, saleId }) }
 
-export async function makeSale(ask: SaleAsk, opts: { by: string | null; lowToo?: boolean; now?: Date }): Promise<SaleAnswer> {
+/** Who asked for it: a person in Pricing, or Claude (a person said yes to it). The clock treats both the same. */
+type MadeBy = 'PERSON' | 'CLAUDE'
+export async function makeSale(ask: SaleAsk, opts: { by: string | null; lowToo?: boolean; now?: Date; source?: MadeBy }): Promise<SaleAnswer> {
   const now = opts.now ?? new Date()
   notBeforeToday(ask, now)
   const plan = await planSale(ask, await readPriceTable(now), { now })
   return save(ask, plan, opts, now)
 }
 
-async function save(ask: SaleAsk, plan: SalePlan, opts: { by: string | null; lowToo?: boolean }, now: Date, saleId?: string): Promise<SaleAnswer> {
+async function save(ask: SaleAsk, plan: SalePlan, opts: { by: string | null; lowToo?: boolean; source?: MadeBy }, now: Date, saleId?: string): Promise<SaleAnswer> {
   const low = opts.lowToo ? [] : plan.lines.filter((l) => l.ok && l.ask)
-  const go = plan.lines.filter((l) => l.ok && (opts.lowToo || !l.ask))
+  const wanted = plan.lines.filter((l) => l.ok && (opts.lowToo || !l.ask))
   const left = plan.lines.filter((l) => !l.ok)
-  if (!go.length) return { saleId: saleId ?? null, count: 0, left, low, refused: [], ...(low.length ? { question: askSale(low) } : {}) }
+  if (!wanted.length) return { saleId: saleId ?? null, count: 0, left, low, refused: [], ...(low.length ? { question: askSale(low) } : {}) }
   const facts = { name: ask.name.trim().slice(0, 120), how: ask.how, value: ask.how === 'PERCENT' ? ask.value : ask.value / 100, currency: ask.how === 'PERCENT' ? null : ask.currency!.toUpperCase(), endsIn90: !!ask.endsIn90, firstDay: date(ask.firstDay), lastDay: date(ask.lastDay) }
-  const lines = go.map((l) => ({
+  const linesOf = (go: readonly SalePlanLine[]) => go.map((l) => ({
     channelListingId: l.listingId, productId: l.productId, sku: l.sku, channel: l.column.split(':')[0], marketplace: l.column.split(':')[1], currency: l.currency, way: l.way,
     wasPrice: l.nowCents! / 100, salePrice: l.saleCents! / 100, lowestBefore: l.oldCents === null ? null : l.oldCents / 100,
   }))
-  const sale = saleId
-    ? await prisma.priceSale.update({ where: { id: saleId }, data: { ...facts, lines: { deleteMany: {}, create: lines } }, include: { lines: true } })
-    : await prisma.priceSale.create({ data: { ...facts, createdBy: opts.by, lines: { create: lines } }, include: { lines: true } })
+  // Two sales on one price at one moment (two presses, two approvals): the second one looks once more, alone, and leaves out what the first one took.
+  const { sale, go } = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`price-sale:${workspaceIdForQuery()}`}, 0))`
+    const others = await otherSales(wanted.map((l) => l.listingId), saleId, tx)
+    const go = wanted.filter((l) => { const words = inOther(others.get(l.listingId) ?? [], ask); if (words) left.push({ ...l, ok: false, no: 'OTHER_SALE', words }); return !words })
+    if (!go.length) {
+      // A change took its old lines back before it came here: it is over.
+      if (saleId) await tx.priceSale.update({ where: { id: saleId }, data: { endedAt: now, endedBy: opts.by } })
+      return { sale: null, go }
+    }
+    const lines = linesOf(go)
+    return { go, sale: saleId
+      ? await tx.priceSale.update({ where: { id: saleId }, data: { ...facts, lines: { deleteMany: {}, create: lines } }, include: { lines: true } })
+      : await tx.priceSale.create({ data: { ...facts, createdBy: opts.by, ...(opts.source ? { source: opts.source } : {}), lines: { create: lines } }, include: { lines: true } }) }
+  }, { timeout: 60_000, maxWait: 60_000 })
+  if (!sale) return { saleId: saleId ?? null, count: 0, left, low, refused: [] }
   const cuts = new Map(go.flatMap((l) => { const c = ebayCuts.get(l); return c ? [[l.listingId, c] as const] : [] }))
   const refused = await begin(sale, sale.lines, now, cuts)
   await auditLogService.write({ userId: opts.by, entityType: SALE, entityId: sale.id, action: saleId ? 'change' : 'make', before: null, after: { name: facts.name, first: ask.firstDay, last: ask.lastDay, prices: go.length }, metadata: opts.lowToo && go.some((l) => l.ask) ? { saidYesTo: go.filter((l) => l.ask).map((l) => ({ sku: l.sku, column: l.column, words: l.ask })) } : null } as never)
@@ -158,15 +174,18 @@ async function begin(sale: SaleDays, lines: readonly Line[], now: Date, cuts?: R
   if (both.size) await prisma.priceSaleLine.updateMany({ where: { id: { in: got.filter((l) => both.has(listing(l))).map((l) => l.id) }, state: 'PLANNED' }, data: { startedAt: null } })
   const shops = got.filter((l) => !both.has(listing(l)))
   if (shops.length) {
-    const before = new Map((await prisma.channelListing.findMany({ where: { id: { in: shops.map(listing) } }, select: { id: true, productId: true, channel: true, marketplace: true, price: true, priceOverride: true, followMasterPrice: true, platformAttributes: true } })).map((l) => [l.id, l]))
+    const before = new Map((await prisma.channelListing.findMany({ where: { id: { in: shops.map(listing) } }, select: { id: true, productId: true, channel: true, marketplace: true, price: true, priceOverride: true, followMasterPrice: true, platformAttributes: true, channelConnectionId: true } })).map((l) => [l.id, l]))
     for (const l of shops) if (!before.has(listing(l))) await refuse(l, 'The listing is not there any more.')
     const there = shops.filter((l) => before.has(listing(l)))
     // The old price is written down before the sale price goes in: a server that stops in between can still put it back.
     // When the shop has the sale price already, the note from before is the true one: the sale price is never "the old price".
+    const normalOf = (at: { price: unknown; priceOverride: unknown; followMasterPrice: boolean }) => cents(at.followMasterPrice ? at.price : at.priceOverride ?? at.price)
+    // The crossed-out price of the store itself goes back too, also one that Nexus never heard of.
+    const crossed = await crossedOutBefore([...before.values()].map((at) => ({ ...at, normalCents: normalOf(at) })))
     const backOf = (l: Line) => {
       const at = before.get(listing(l))!
-      const priceCents = cents(at.followMasterPrice ? at.price : at.priceOverride ?? at.price)
-      return l.putBack && !at.followMasterPrice && priceCents === cents(l.salePrice) ? l.putBack : { follow: at.followMasterPrice, priceCents, compareAt: storedCompareAt(at.platformAttributes).value }
+      const priceCents = normalOf(at)
+      return l.putBack && !at.followMasterPrice && priceCents === cents(l.salePrice) ? l.putBack : { follow: at.followMasterPrice, priceCents, compareAt: crossed.get(at.id)!.compareAt }
     }
     const backs = new Map(there.map((l) => [l.id, backOf(l) as { follow: boolean; priceCents: number | null; compareAt: number | null }]))
     const wasOf = (l: Line) => backs.get(l.id)!.priceCents ?? cents(l.wasPrice)!
@@ -178,7 +197,7 @@ async function begin(sale: SaleDays, lines: readonly Line[], now: Date, cuts?: R
     const answers = answersOf(results)
     for (const l of there) {
       const r = answers.get(listing(l))
-      if (landed(r)) await mark(l.id, { state: 'ON', startedAt: now, words: r!.notSent ?? null })
+      if (landed(r)) await mark(l.id, { state: 'ON', startedAt: now, words: r!.notSent ?? (crossed.get(listing(l))!.sure ? null : NOT_SEEN) })
       else await refuse(l, says(r))
     }
   }
@@ -362,34 +381,45 @@ export async function undoEnd(id: string, by: string | null, now = new Date()): 
 /** The mark of a sale as it stands: another one = somebody changed it since. */
 export const markOf = (sale: { updatedAt: Date }) => sale.updatedAt.toISOString()
 const CHANGED = 'Somebody changed this sale after you opened it. Nothing was saved. Close this window, open it again and look.'
+type SaleWithLines = Prisma.PriceSaleGetPayload<{ include: { lines: true } }>
 /**
- * Change a sale. One that has not begun can change in everything: it is taken back and made again under the same name. One
- * that runs keeps its prices and its first day: only its name and its last day change.
+ * What a change would do, looked at and nothing more: what stands against it is thrown in words. `plan`: the lines of a sale that has not begun;
+ * null for one that runs, which moves only its last day and its name.
  */
-export async function changeSale(id: string, ask: SaleAsk, opts: { by: string | null; lowToo?: boolean; now?: Date; /** The mark of the sale (`seen` of the list) that the window was opened with. */ seen?: string }): Promise<SaleAnswer | null> {
+export async function checkChange(id: string, ask: SaleAsk, opts: { now?: Date; seen?: string } = {}): Promise<{ sale: SaleWithLines; plan: SalePlan | null } | null> {
   const now = opts.now ?? new Date()
   checkAsk(ask)
   const sale = await prisma.priceSale.findUnique({ where: { id }, include: { lines: true } })
   if (!sale) return null
   if (sale.endedAt) throw new SaleAskError('This sale has ended. Make it again.')
   if (opts.seen !== undefined && opts.seen !== markOf(sale)) throw new SaleAskError(CHANGED)
-  const begun = sale.lines.some((l) => whenOf(sale, l.marketplace, now) !== 'PLANNED')
-  if (begun && (ask.firstDay !== day(sale.firstDay) || ask.how !== sale.how || (ask.how === 'PERCENT' ? ask.value : ask.value / 100) !== Number(sale.value))) throw new SaleAskError('This sale runs. Its last day and its name can change. For another price: end it and make a new one.')
-  if (!begun) notBeforeToday(ask, now)
-  const plan = begun ? null : await planSale(ask, await readPriceTable(now), { now, saleId: id })
+  if (!hasBegun(sale, now)) { notBeforeToday(ask, now); return { sale, plan: await planSale(ask, await readPriceTable(now), { now, saleId: id }) } }
+  if (ask.firstDay !== day(sale.firstDay) || ask.how !== sale.how || (ask.how === 'PERCENT' ? ask.value : ask.value / 100) !== Number(sale.value)) throw new SaleAskError('This sale runs. Its last day and its name can change. For another price: end it and make a new one.')
+  if (saleWhen({ start: ask.firstDay, end: ask.lastDay }, todayIn(sale.lines[0].marketplace, now)) === 'ENDED') throw new SaleAskError('That last day is over already. Press End now.')
+  const others = await planSale({ ...ask, productIds: [...new Set(sale.lines.map((l) => l.productId ?? ''))], where: [...new Set(sale.lines.map((l) => `${l.channel}:${l.marketplace}`))] }, await readPriceTable(now), { now, saleId: id })
+  const clash = others.lines.find((l) => l.no === 'OTHER_SALE' && sale.lines.some((own) => own.channelListingId === l.listingId))
+  if (clash) throw new SaleAskError(`${clash.sku}: ${clash.words}.`)
+  // A sale of before this rule that is no discount: it can end earlier, it cannot run longer.
+  const lines = sale.lines.filter((l) => l.channelListingId && (OPEN as readonly string[]).includes(l.state))
+  const high = sale.lastDay && ask.lastDay > day(sale.lastDay) ? await noDiscount(lines.map((l) => ({ listingId: l.channelListingId!, saleCents: cents(l.salePrice)!, firstDay: ask.firstDay })), id) : null
+  const dear = high && lines.find((l) => high.has(l.channelListingId!))
+  if (dear) throw new SaleAskError(`This sale cannot run longer. ${dear.sku}: ${notLowerWords(high.get(dear.channelListingId!)!, dear.currency)}. By the EU rule it is no discount.`)
+  return { sale, plan: null }
+}
+/** On one of its markets the first day is here. */
+export const hasBegun = (sale: SaleDays & { lines: readonly Pick<Line, 'marketplace'>[] }, now: Date): boolean => sale.lines.some((l) => whenOf(sale, l.marketplace, now) !== 'PLANNED')
+
+/**
+ * Change a sale. One that has not begun can change in everything: it is taken back and made again under the same name. One
+ * that runs keeps its prices and its first day: only its name and its last day change.
+ */
+export async function changeSale(id: string, ask: SaleAsk, opts: { by: string | null; lowToo?: boolean; now?: Date; /** The mark of the sale (`seen` of the list) that the window was opened with. */ seen?: string }): Promise<SaleAnswer | null> {
+  const now = opts.now ?? new Date()
+  const checked = await checkChange(id, ask, { now, seen: opts.seen })
+  if (!checked) return null
+  const { sale, plan } = checked
   // Looked at before anything is taken away: a change that would leave nothing changes nothing.
   if (plan && !plan.lines.some((l) => l.ok && (opts.lowToo || !l.ask))) return save(ask, plan, opts, now, id)
-  if (begun && saleWhen({ start: ask.firstDay, end: ask.lastDay }, todayIn(sale.lines[0].marketplace, now)) === 'ENDED') throw new SaleAskError('That last day is over already. Press End now.')
-  if (begun) {
-    const others = await planSale({ ...ask, productIds: [...new Set(sale.lines.map((l) => l.productId ?? ''))], where: [...new Set(sale.lines.map((l) => `${l.channel}:${l.marketplace}`))] }, await readPriceTable(now), { now, saleId: id })
-    const clash = others.lines.find((l) => l.no === 'OTHER_SALE' && sale.lines.some((own) => own.channelListingId === l.listingId))
-    if (clash) throw new SaleAskError(`${clash.sku}: ${clash.words}.`)
-    // A sale of before this rule that is no discount: it can end earlier, it cannot run longer.
-    const lines = sale.lines.filter((l) => l.channelListingId && (OPEN as readonly string[]).includes(l.state))
-    const high = sale.lastDay && ask.lastDay > day(sale.lastDay) ? await noDiscount(lines.map((l) => ({ listingId: l.channelListingId!, saleCents: cents(l.salePrice)!, firstDay: ask.firstDay })), id) : null
-    const dear = high && lines.find((l) => high.has(l.channelListingId!))
-    if (dear) throw new SaleAskError(`This sale cannot run longer. ${dear.sku}: ${notLowerWords(high.get(dear.channelListingId!)!, dear.currency)}. By the EU rule it is no discount.`)
-  }
   // The window writes the whole sale, so it is taken as it was read: of two that save at one moment the second one hears it.
   const updatedAt = new Date(Math.max(Date.now(), sale.updatedAt.getTime() + 1))
   const { count: mine } = await prisma.priceSale.updateMany({ where: { id, endedAt: null, updatedAt: sale.updatedAt }, data: { updatedAt } })
@@ -411,15 +441,18 @@ export async function changeSale(id: string, ask: SaleAsk, opts: { by: string | 
  * The same sale on other days: the same lines, each at the price it has. A percent is not worked out again: a price that a person
  * typed for one line stays, and a line that was left out stays out. A sale that runs moves only its last day.
  */
-export async function moveSale(id: string, days: { firstDay: string; lastDay: string }, opts: { by: string | null; now?: Date }): Promise<SaleAnswer | null> {
+export async function moveSale(id: string, days: { firstDay: string; lastDay: string }, opts: { by: string | null; now?: Date; seen?: string }): Promise<SaleAnswer | null> {
   const sale = await prisma.priceSale.findUnique({ where: { id }, include: { lines: true } })
   if (!sale) return null
-  const only = sale.lines.flatMap((l) => l.channelListingId ?? [])
-  return changeSale(id, {
+  // They stood in the sale with these prices already: the yes to them was given then.
+  return changeSale(id, movedAsk(sale, days), { ...opts, lowToo: true })
+}
+/** The ask of the same sale on other days: its own lines, each at the price it has. */
+export function movedAsk(sale: Pick<SaleWithLines, 'name' | 'how' | 'value' | 'currency' | 'endsIn90' | 'lines'>, days: { firstDay: string; lastDay: string }): SaleAsk {
+  return {
     name: sale.name, how: sale.how as SaleAsk['how'], value: sale.how === 'PERCENT' ? Number(sale.value) : cents(sale.value)!, currency: sale.currency, endsIn90: sale.endsIn90, ...days, productIds: [...new Set(sale.lines.flatMap((l) => l.productId ?? []))],
-    where: [...new Set(sale.lines.map((l) => `${l.channel}:${l.marketplace}`))], own: Object.fromEntries(sale.lines.flatMap((l) => (l.channelListingId ? [[l.channelListingId, cents(l.salePrice)!]] : []))), only,
-    // They stood in the sale with these prices already: the yes to them was given then.
-  }, { ...opts, lowToo: true })
+    where: [...new Set(sale.lines.map((l) => `${l.channel}:${l.marketplace}`))], own: Object.fromEntries(sale.lines.flatMap((l) => (l.channelListingId ? [[l.channelListingId, cents(l.salePrice)!]] : []))), only: sale.lines.flatMap((l) => l.channelListingId ?? []),
+  }
 }
 /** The prices of a planned sale that its percent, amount or price does not make: a person typed them. */
 export const typedPrices = (sale: { how: string; value: unknown; endsIn90: boolean; lines: ReadonlyArray<Pick<Line, 'channelListingId' | 'way' | 'wasPrice' | 'salePrice'>> }): Record<string, number> => {
