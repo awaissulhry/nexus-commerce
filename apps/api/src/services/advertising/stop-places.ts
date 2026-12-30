@@ -68,42 +68,46 @@ export const PLACES_WAIT = 'not sent: a stop is on, and a higher percent for a p
 // ── the memory ─────────────────────────────────────────────────────────────────
 
 const rawOf = async (campaignId: string): Promise<unknown> => (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements
-const save = (campaignId: string, lanes: readonly Kept[]) => prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: lanes.map(({ placement, percentage, before, since, gone }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}) })) as unknown as Prisma.InputJsonArray } })
+/** The memory as `next` makes it from the one that stands; done again when somebody else saved another one in between. `null`: it stays as it is. */
+async function change(campaignId: string, next: (raw: unknown) => Kept[] | null): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    const raw = await rawOf(campaignId), lanes = next(raw)
+    if (!lanes) return
+    const data = lanes.map(({ placement, percentage, before, since, gone }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}) })) as unknown as Prisma.InputJsonArray
+    if ((await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: raw == null ? Prisma.DbNull : (raw as Prisma.InputJsonValue) } }, data: { suppressedFromPlacements: data } })).count) return
+  }
+  throw new Error('the percents from before the stop could not be saved')
+}
 
 /**
  * Before the 0 % is sent: what Amazon has now is saved, unless an older memory stands. Amazon has a percent again although it had the 0 %: somebody set it
  * there during the stop, so it is what comes back, as with a bid (low-bid-memory.ts). A way back that was still waiting joins this stop.
  */
-export async function rememberBeforeZero(campaignId: string, atAmazon: readonly Placement[], now: Date = new Date()): Promise<void> {
-  const raw = await rawOf(campaignId), since = now.toISOString()
-  if (!Array.isArray(raw)) {
-    // Only while nobody else has saved one in this moment.
-    await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: Prisma.DbNull } }, data: { suppressedFromPlacements: atAmazon.map((l) => ({ ...l, since })) as unknown as Prisma.InputJsonArray } })
-    return
-  }
-  const old = keptOf(raw), first = old.find((l) => l.since)?.since ?? since, saved = savedLanes(raw, atAmazon) ?? []
-  if (lanesWaited(raw)) { await save(campaignId, saved.map((l) => ({ ...l, since: first }))); return }
-  if (!old.some((l) => l.gone)) return
-  const theirs = atAmazon.filter((l) => l.percentage > 0)
-  if (theirs.length) await save(campaignId, merge(saved, theirs).map((l) => ({ ...l, since: first })))
-}
+export const rememberBeforeZero = (campaignId: string, atAmazon: readonly Placement[], now: Date = new Date()): Promise<void> => change(campaignId, (raw) => {
+  const old = keptOf(raw), since = old.find((l) => l.since)?.since ?? now.toISOString(), saved = savedLanes(raw, atAmazon) ?? []
+  if (!Array.isArray(raw)) return atAmazon.map((l) => ({ ...l, since }))
+  if (lanesWaited(raw)) return saved.map((l) => ({ ...l, since }))
+  const theirs = old.some((l) => l.gone) ? atAmazon.filter((l) => l.percentage > 0) : []
+  if (theirs.length) return merge(saved, theirs).map((l) => ({ ...l, since }))
+  return heldPlaces(raw) ? null : old.map((l) => ({ ...l, since }))
+})
 /** The saved places with these set over them; each says what it was before the stop. */
 function merge(saved: ReadonlyArray<Placement & { before?: number }>, wish: readonly Placement[]): Kept[] {
   const was = (p: string) => { const l = saved.find((x) => x.placement === p); return l?.before ?? l?.percentage ?? 0 }
   return [...saved.filter((l) => !wish.some((w) => w.placement === l.placement)), ...wish.map((w) => ({ ...w, before: was(w.placement) }))]
 }
 /** Amazon said yes to the 0 %. */
-export async function noteZero(campaignId: string, now: Date = new Date()): Promise<void> {
-  const raw = keptOf(await rawOf(campaignId))
-  if (raw.length) await save(campaignId, raw.map((l) => ({ ...l, gone: now.toISOString() })))
-}
+export const noteZero = (campaignId: string, now: Date = new Date()): Promise<void> => change(campaignId, (raw) => (keptOf(raw).length ? keptOf(raw).map((l) => ({ ...l, gone: now.toISOString() })) : null))
 /** What a person sets while a stop is on: it waits, and comes back when the stop ends. `all`: the whole list (an Undo), not only what moved. Answers with what was kept before and what is kept now. */
 export async function keepWish(campaignId: string, wish: readonly Placement[], live: readonly Placement[], all = false): Promise<{ before: Placement[]; after: Placement[] }> {
-  const raw = await rawOf(campaignId), old = keptOf(raw), since = old.length ? old.find((l) => l.since)?.since : new Date().toISOString(), gone = old.find((l) => l.gone)?.gone
-  const saved = savedLanes(raw, live) ?? live.map((l) => ({ ...l })), out = all ? saved.filter((l) => !wish.some((w) => w.placement === l.placement)).map((l) => ({ placement: l.placement, percentage: 0 })) : []
-  const next = merge(saved, [...wish, ...out]), plain = (l: readonly Placement[]) => l.map(({ placement, percentage }) => ({ placement, percentage }))
-  await save(campaignId, next.map((l) => ({ ...l, ...(since ? { since } : {}), ...(gone ? { gone } : {}) })))
-  return { before: plain(saved), after: plain(next) }
+  const plain = (l: readonly Placement[]) => l.map(({ placement, percentage }) => ({ placement, percentage })); let before: Placement[] = [], after: Placement[] = []
+  await change(campaignId, (raw) => {
+    const old = keptOf(raw), since = old.length ? old.find((l) => l.since)?.since : new Date().toISOString(), gone = old.find((l) => l.gone)?.gone, saved = savedLanes(raw, live) ?? live.map((l) => ({ ...l }))
+    const out = all ? saved.filter((l) => !wish.some((w) => w.placement === l.placement)).map((l) => ({ placement: l.placement, percentage: 0 })) : [], next = merge(saved, [...wish, ...out])
+    before = plain(saved); after = plain(next)
+    return next.map((l) => ({ ...l, ...(since ? { since } : {}), ...(gone ? { gone } : {}) }))
+  })
+  return { before, after }
 }
 /** The places a stop holds, as they come back; null: no memory. For an Undo and for what a person reads. */
 export const keptPlaces = (raw: unknown): Placement[] | null => savedLanes(raw)?.map(({ placement, percentage }) => ({ placement, percentage })) ?? null
@@ -116,34 +120,38 @@ export const setPlaces = (dynamicBidding: unknown, raw: unknown): Placement[] =>
 // ── the number that is right now ──────────────────────────────────────────────────────
 
 /**
- * What comes back: the saved places; and when the hourly plan's hour changed since the stop began, the percents of the hour that is now over them, as the
- * engine sets them. An hour without a percent of its own keeps those of the hour before; one with a bid of its own raises none. A place that a person set during
- * the stop stays theirs.
+ * What comes back: the saved places, and over them, hour after hour, the percents that the hourly plan would have set since the stop began, as the engine sets
+ * them: under the plan's highest click price, and an hour without a percent of its own changes none. An hour with a bid of its own (a Min-bid hour, a base bid)
+ * chose its percent for that bid, and the normal bids come back first: it may lower a percent here, and the engine raises it at its next run, after its own low
+ * bid. The same when the stop began in such an hour and ends in one. A place that a person set during the stop stays theirs.
  */
 export async function placesRightNow(campaignId: string, raw: unknown, live: readonly Placement[], now: Date = new Date()): Promise<Placement[]> {
-  const saved = savedLanes(raw, live) ?? [], base = saved.map(({ placement, percentage }) => ({ placement, percentage })), since = keptOf(raw).find((l) => l.since)?.since
-  if (!since) return base
-  const { loadPlanHours } = await import('./bid-brain/plans.js')
-  const at = async (when: Date) => (await loadPlanHours([campaignId], when)).get(campaignId), begun = new Date(since), then = await at(begun)
-  const same = (h: Awaited<ReturnType<typeof at>>) => h?.scheduleId === then?.scheduleId && h?.key === then?.key && h?.event === then?.event
-  for (let t = now, i = 0; i < 24 && t > begun; t = new Date(t.getTime() - 60 * 60_000), i++) {
-    const h = await at(t)
-    if (!h?.spec || same(h)) return base
-    const { buildBlendedAdjustments, buildSearchPlacementAdjustments } = await import('./ads-top-of-search.service.js')
-    const spec = h.spec, lanes = (spec.lanes ?? []).filter((l) => l.biasPct != null).map((l) => ({ placement: l.placement, percentage: l.biasPct! }))
-    const hour = lanes.length ? buildBlendedAdjustments(base, lanes) : spec.biasPct != null ? buildSearchPlacementAdjustments(base, spec.placement, spec.biasPct) : null
-    if (!hour) continue
-    // An hour that also sets the bid (a Min-bid hour, a base bid of its own) chose its percent for that bid. The normal bids come back first, and the engine sets the
-    // hour's own at its next run: until then never a higher percent than the one from before, or a normal bid stood beside +900 % for a quarter of an hour.
-    const ownBid = spec.pause === true || (spec.bidMode != null && spec.bidMode !== 'hold')
-    return hour.map((l) => {
-      const mine = saved.find((x) => x.placement === l.placement)
-      if (mine?.before != null) return { placement: l.placement, percentage: mine.percentage }
-      return ownBid ? { placement: l.placement, percentage: Math.min(l.percentage, mine?.percentage ?? 0) } : l
-    })
+  const saved = savedLanes(raw, live) ?? [], since = keptOf(raw).find((l) => l.since)?.since
+  let lanes: Placement[] = saved.map(({ placement, percentage }) => ({ placement, percentage }))
+  if (!since) return lanes
+  const { loadPlanHoursAt } = await import('./bid-brain/plans.js'), begun = Math.max(new Date(since).getTime(), now.getTime() - 7 * 24 * HOUR_MS), moments: Date[] = []
+  for (let t = now.getTime(); t > begun; t -= HOUR_MS) moments.push(new Date(t))
+  const hours = (await loadPlanHoursAt([campaignId], [...moments, new Date(begun)])).map((m) => m.get(campaignId)).reverse(), same = (a: typeof hours[number], b: typeof hours[number]) => a?.scheduleId === b?.scheduleId && a?.key === b?.key && a?.event === b?.event
+  const passed = hours.flatMap((h, i) => (h?.spec && (i === 0 || !same(h, hours[i - 1])) ? [h.spec] : []))
+  if (!passed.length) return lanes
+  const [{ buildBlendedAdjustments, buildSearchPlacementAdjustments }, { resolveMaxBaseBidByCampaign }, { cpcCapPct, strategyHeadroom }] = await Promise.all([import('./ads-top-of-search.service.js'), import('./ads-placement-manual.js'), import('./rank-controller.js')])
+  const type = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { biddingStrategy: true } }))?.biddingStrategy, highestBid = (await resolveMaxBaseBidByCampaign([campaignId])).get(campaignId)
+  const ownBid = (spec: typeof passed[number]): boolean => spec.pause === true || (spec.bidMode != null && spec.bidMode !== 'hold')
+  const sets = (spec: typeof passed[number]): Array<{ placement: string; percentage: number | null }> => (spec.lanes?.length ? spec.lanes.map((l) => ({ placement: l.placement, percentage: l.biasPct })) : spec.biasPct != null ? [{ placement: spec.placement, percentage: spec.biasPct }] : [])
+  // It began in an hour with a bid of its own: these percents were chosen for that bid.
+  const forLow = new Set(ownBid(passed[0]!) ? sets(passed[0]!).map((l) => l.placement) : [])
+  for (const spec of passed) {
+    const was = lanes, own = ownBid(spec), cap = cpcCapPct(spec.maxCpcCents, highestBid, strategyHeadroom(type))?.capPct ?? Infinity
+    const hour = sets(spec).map((l) => ({ placement: l.placement, percentage: Math.min(l.percentage ?? pctOf(was, l.placement), cap, own ? pctOf(was, l.placement) : Infinity) }))
+    if (!hour.length) continue
+    if (!own) for (const l of hour) forLow.delete(l.placement)
+    lanes = spec.lanes?.length ? buildBlendedAdjustments(was, hour) : buildSearchPlacementAdjustments(was, hour[0]!.placement, hour[0]!.percentage)
   }
-  return base
+  if (ownBid(passed.at(-1)!)) lanes = lanes.map((l) => (forLow.has(l.placement) ? { ...l, percentage: 0 } : l))
+  return lanes.map((l) => { const theirs = saved.find((x) => x.placement === l.placement && x.before != null); return theirs ? { placement: theirs.placement, percentage: theirs.percentage } : l })
 }
+const HOUR_MS = 60 * 60_000
+const pctOf = (lanes: readonly Placement[], placement: string): number => lanes.find((l) => l.placement === placement)?.percentage ?? 0
 
 // ── what is missing is done ──────────────────────────────────────────────────────────
 

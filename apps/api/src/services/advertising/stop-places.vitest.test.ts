@@ -127,9 +127,25 @@ describe('the hours of a plan', () => {
     await have({ [T]: 20 }); await plan(); await stop(); await inside(async () => { const m = (await memory()) as object[]; await db().campaign.update({ where: { id: 'c' }, data: { suppressedFromPlacements: m.map((l) => ({ ...l, since: '2026-12-29T09:30:00.000Z' })) as never } }) }); await inside(() => db().adSchedule.updateMany({ data: { windows: [{ startHour: 9, endHour: 10, targetKey: 'normal', days: [2] }] as never, defaultTargetKey: 'min900' } }))
     await end(); expect([atAmazon(), amazon()]).toEqual([NORMAL, { [T]: 20 }]); await inside(() => runRankDefendCron()); await drain(); expect([atAmazon(), amazon()]).toEqual([LOW, { [T]: 900 }])
   })
+  /** The stop began at 09:30 of the day before, in the hour `first`; every hour since is `then`. */
+  const beganIn = async (first: string, then: string) => { await inside(async () => { const m = (await memory()) as object[]; await db().campaign.update({ where: { id: 'c' }, data: { suppressedFromPlacements: m.map((l) => ({ ...l, since: '2026-12-29T09:30:00.000Z' })) as never } }) }); await inside(() => db().adSchedule.updateMany({ data: { windows: [{ startHour: 9, endHour: 10, targetKey: first, days: [2] }] as never, defaultTargetKey: then } })) }
+  it('🔴 the highest click price of the plan holds on the way back too', async () => { await target('dear', { biasPct: 900, maxCpcCents: 90 }); await plan(); await stop(); await beganIn('normal', 'dear'); await end(); expect(amazon()).toEqual({ [T]: 50, [P]: 40 }) })
+  it('🔴 it began in a low hour with +900 % and ends in one: the normal bids never stand beside the 900', async () => { await plan(); await stop(); await beganIn('min900', 'min900'); await end(); expect(atAmazon()).toEqual(NORMAL); expect(amazon()).toEqual({ [P]: 40 }); await inside(() => runRankDefendCron()); await drain(); expect([atAmazon(), amazon()]).toEqual([LOW, HAD]) })
   it('🔴 a closed window of a classic schedule is a stop: 0 %, and back when it opens', async () => {
     const win = async (open: boolean) => { await inside(() => db().adSchedule.updateMany({ data: { windows: (open ? [{ startHour: 0, endHour: 24 }] : [{ startHour: 0, endHour: 24, days: [] }]) as never } })); await inside(() => runDaypartingCron()); await drain() }
     await inside(() => db().adSchedule.create({ data: { id: 's', campaignId: 'c', name: 's', enabled: true, timezone: 'UTC', windows: [{ startHour: 0, endHour: 24 }] as never } as never })); await win(false); const low = atAmazon(); if (low.t1 === 2) { expect(amazon()).toEqual({}); await win(true); expect([atAmazon(), amazon()]).toEqual([NORMAL, HAD]) } else throw new Error('the window did not close')
   })
+})
+describe('at the same moment', () => {
+  /** All of these at once, each a little later or earlier, and Amazon takes its time; then two quiet looks of the watch. */
+  const together = async (...acts: Array<() => Promise<unknown>>) => { world.slowMs = 12; const out = await Promise.all(acts.map(async (act) => { await new Promise((go) => setTimeout(go, Math.random() * 25)); return act() })); world.slowMs = 0; await drain(); for (let i = 0; i < 2; i++) { await read(); await watch() } return out }
+  const bare = { stop: (a: string) => () => inside(() => suppressCampaignBids('c', { actor: a as never, reason: 'test' })), end: (a: string) => () => inside(() => restoreCampaignBids('c', { actor: a as never, reason: 'test' })), look: () => inside(() => runLowBidWatchOnce()) }
+  /** The stop that is left is lifted, and the percents are these. */
+  const inTheEnd = async (l: Lanes) => { if ((await nexus()).stop === 'on') { expect(amazon()).toEqual({}); await end(KIM, { manual: true }) } for (let i = 0; i < 2; i++) await watch(); expect([atAmazon(), amazon(), await memory()]).toEqual([NORMAL, l, null]) }
+  it.each([1, 2, 3, 4, 5, 6])('🔴 one stop ends and another begins (%i)', async () => { await stop(); await together(bare.end(BUDGET), bare.stop('automation:retail-guard')); await inTheEnd(HAD) })
+  it.each([1, 2, 3, 4, 5, 6])('🔴 the stop ends, and a person sets a percent (%i)', async () => { await stop(); await together(bare.end(BUDGET), () => person({ [T]: 200 })); await inTheEnd({ [T]: 200, [P]: 40 }) })
+  it.each([1, 2, 3, 4, 5, 6])('🔴 a stop begins, and a person sets a percent (%i)', async () => { await together(bare.stop(BUDGET), () => person({ [T]: 200 }), bare.look); await inTheEnd({ [T]: 200, [P]: 40 }) })
+  it.each([1, 2, 3, 4])('🔴 a stop begins, and a rule raises (%i)', async () => { await have({ [T]: 100, [P]: 40 }); const [, r] = await together(bare.stop(BUDGET), () => door({ [T]: 300, [P]: 40 })); await inTheEnd({ [T]: (r as { ok: boolean }).ok ? 300 : 100, [P]: 40 }) })
+  it.each([1, 2, 3, 4])('🔴 the end, and two looks of the watch (%i)', async () => { await stop(); await together(bare.end(BUDGET), bare.look, bare.look); await inTheEnd(HAD) })
 })
 it('hours pass, and the watch leaves a campaign without a stop alone', async () => { await hoursPass(5); await watch(); expect([world.sentLanes, amazon()]).toEqual([[], HAD]) })
