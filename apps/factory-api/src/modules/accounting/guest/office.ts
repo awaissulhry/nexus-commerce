@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { AccountantsAnswer, ChangeAccountantBody, EndAccountantBody, InviteAccountantBody } from '@nexus/factory-domain/accounting/guest/contracts'
 import { ACCOUNTANT_ROLE_KEY, ACCOUNTING_ACCOUNTANTS_MANAGE } from '@nexus/factory-domain/accounting/guest/permissions'
 import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
-import { partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
+import { kindFits, partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
 import { accessEndsSoon, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 // B-CP-011 (follow-up 13): `may.give`, the API's own rule (only the Owner gives a role that sees prices).
@@ -15,7 +15,7 @@ import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import type { CommandTools } from '../../../core/command'
 import { freeCode } from '../../parties/new-customer/new-customer'
 import { assertMayWrite, insertParty } from '../../parties/store'
-import { can, grantsFor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, grantsFor, reachesEveryParty, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as partnerEvents } from '@nexus/factory-domain/partners/events'
@@ -107,12 +107,15 @@ export async function accountants(app: FastifyInstance, request: FastifyRequest,
   return request.withClient(async (client) => {
     const company = await client.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true, tradeName: true } })
     if (!company) throw new NotFoundError('Company not found.')
-    const parties = await client.party.findMany({
+    const advisers = await client.party.findMany({
       where: { roles: { has: ADVISER }, status: { not: 'ARCHIVED' }, OR: [{ companyId }, { companyId: null }] },
       orderBy: [{ legalName: 'asc' }, { id: 'asc' }],
       take: 200,
       select: { id: true, code: true, legalName: true, tradeName: true, companyId: true },
     })
+    // An adviser may be a customer too: who is given some parties only reads of those, here and in the downloads.
+    const parties = advisers.filter((party) => can(actor, ACCOUNTING_VIEW, { companyId, partyId: party.id }))
+    const everybody = reachesEveryParty(actor, ACCOUNTING_VIEW, { companyId })
     const firms = []
     for (const party of parties) {
       const settings = await settingsOf(client, party.id)
@@ -138,7 +141,7 @@ export async function accountants(app: FastifyInstance, request: FastifyRequest,
     const rows = await client.auditLog.findMany({ where: { companyId, action: { in: [DOWNLOAD_ACTION, ZIP_ACTION] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 20, select: { at: true, actorId: true, action: true, after: true } })
     const people = await client.user.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.actorId).filter((value): value is string => value !== null))] } }, select: { id: true, displayName: true, partyId: true } })
     const names = new Map(parties.map((party) => [party.id, party.tradeName ?? party.legalName]))
-    const downloads = rows.map((row) => {
+    const downloads = rows.filter((row) => everybody || names.has(people.find((entry) => entry.id === row.actorId)?.partyId ?? '')).map((row) => {
       const after = (row.after ?? {}) as Record<string, unknown>
       const person = people.find((entry) => entry.id === row.actorId)
       return {
@@ -191,7 +194,7 @@ async function firmOf(request: FastifyRequest, body: InviteAccountantBody): Prom
       return async () => party
     }
     assertMayWrite(context, PARTIES_MANAGE, found)
-    if (found.roles.includes('CUSTOMER') && body.customerToo !== true) throw new DomainError('conflict', `${name} is here already, as a customer.`, [{ path: 'firmName/CUSTOMER', message: 'Say yes to it, or write another name.' }], { en: `${name} is here already, as a customer.`, it: `${name} c’è già, come cliente.` })
+    if (kindFits('CUSTOMER', found.roles) && body.customerToo !== true) throw new DomainError('conflict', `${name} is here already, as a customer.`, [{ path: 'firmName/CUSTOMER', message: 'Say yes to it, or write another name.' }], { en: `${name} is here already, as a customer.`, it: `${name} c’è già, come cliente.` })
     return async (tools) => {
       await tools.tx.$queryRaw`SELECT id FROM "Party" WHERE id = ${found.id}::uuid FOR UPDATE`
       const { roles } = await tools.tx.party.findUniqueOrThrow({ where: { id: found.id }, select: { roles: true } })
