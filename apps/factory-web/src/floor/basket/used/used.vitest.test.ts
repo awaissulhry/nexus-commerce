@@ -9,7 +9,8 @@ import { CUTTING, STITCHING } from '../fixtures'
 import { deptOf } from '../model'
 import type { DoneEntry } from '../undo/store'
 import { asksUsed, SAID_MS, UsedStore, type UsedState } from './store'
-import { hideOfScan, numbersOf, slipsOf, UsedCard } from './view/UsedCard'
+import { HOLDS, SAME_PLACE } from '../../frame/same-place'
+import { hideOfScan, justCame, numbersOf, slipsOf, UsedCard } from './view/UsedCard'
 
 /** "All used?" after a basket was cut: when it is asked, what a press sends, and that it never stands in the way. Made-up data. */
 
@@ -193,6 +194,15 @@ describe('the card', () => {
     expect(words).not.toContain('Sì')
     // What the books did not have is said to who can put it right.
     expect(words).toContain('Altri 2 m non risultavano in magazzino.')
+  })
+})
+
+describe('a finger that was on its way', () => {
+  it('answers nothing in the moment the card comes; after it, every press counts', () => {
+    expect([justCame(null, 5_000), justCame(5_000, 5_000 + SAME_PLACE.bounceMs - 1), justCame(5_000, 5_000 + SAME_PLACE.bounceMs)]).toEqual([true, true, false])
+  })
+  it('"Yes" pressed twice does not put it back: the card holds a second tap wherever it stands', () => {
+    expect(HOLDS.split(', ')).toContain('.fw-bk-used')
   })
 })
 

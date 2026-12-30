@@ -1,12 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Layers, Pencil, RotateCcw, X } from 'lucide-react'
 import { FloorButton, QuantityPad, ScanInput } from '@nexus/ui/floor'
 import { muchMore } from '@nexus/factory-domain/inventory/stock-now/for-work'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
+import { SAME_PLACE } from '../../../frame/same-place'
 import { amount, dotted, own, unitAlone, WAREHOUSE_NS } from '../../../warehouse/view/parts'
 import { basketNameOf } from '../../model'
 import { BASKET_NS, useFloorWindowLabels } from '../../parts'
@@ -59,10 +60,17 @@ const goneWords = (row: UsedGone, { t, tu, locale }: Say): string => {
   return row.hides > 0 ? t('used.hides', { count: row.hides, codes: row.hideCodes.map((code) => own(code, locale)).join(', '), quantity }) : quantity
 }
 
+/** It comes a moment after the Done and moves what stood there: a finger that was on its way to a basket answers nothing. `came`: when it came; null: now. */
+export const justCame = (came: number | null, now: number): boolean => came === null || now - came < SAME_PLACE.bounceMs
+
 export function UsedCard({ used, locale, onAct }: { readonly used: UsedState; readonly locale: string; readonly onAct: (act: UsedAct) => void }) {
   const t = useT(BASKET_NS)
   const tu = useT('floor-issue')
   const say: Say = { t, tu, locale }
+  const came = useRef<number | null>(null)
+  useEffect(() => {
+    came.current = Date.now()
+  }, [used.bundleId])
   const before = used.step === 'before'
   const said = used.step === 'said' || before
   const which = used.materials.some(asksWhich)
@@ -70,7 +78,7 @@ export function UsedCard({ used, locale, onAct }: { readonly used: UsedState; re
   const title = before ? 'used.before' : said ? (used.gone.length > 0 ? 'used.said' : 'used.saidNone') : 'used.ask'
   return (
     <>
-      <section className="fw-bk-used" role="status" aria-label={t(title)} data-said={said || undefined}>
+      <section className="fw-bk-used" role="status" aria-label={t(title)} data-said={said || undefined} onClickCapture={(event) => (event.detail > 0 && justCame(came.current, Date.now()) ? event.stopPropagation() : undefined)}>
         <Layers className="fw-bk-used-icon" aria-hidden="true" />
         <div className="fw-bk-used-what">
           <p className="fw-bk-used-ask">
