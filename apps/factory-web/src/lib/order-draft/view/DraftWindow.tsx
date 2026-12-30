@@ -189,7 +189,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   }
   const goToTop = (id: string) => {
     const place = document.getElementById(id === 'subject' ? 'od-subject' : 'od-date')
-    const target = place instanceof HTMLInputElement ? place : place?.querySelector<HTMLElement>('.nds-datefield button, .nds-datefield input')
+    const target = place instanceof HTMLInputElement ? place : place?.querySelector<HTMLElement>('.fw-date input')
     place?.scrollIntoView({ block: 'center', behavior: scrollWay() })
     window.requestAnimationFrame(() => target?.focus({ preventScroll: true }))
   }

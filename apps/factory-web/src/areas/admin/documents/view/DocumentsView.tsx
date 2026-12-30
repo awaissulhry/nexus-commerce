@@ -7,7 +7,7 @@ import { Banner, Card, Disclosure, EmptyState, Field, KeyValue } from '@nexus/ui
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag, TokenChip } from '@nexus/ui/primitives'
 import { useStateOf } from '../../../../lib/use-state-of'
-import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { DateField, DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { DOCUMENT_KINDS, isFiscalKind } from '@nexus/factory-domain/numbering/kinds'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -688,7 +688,7 @@ function SeriesModal({ model, actions }: { model: DocumentsViewModel; actions?: 
                   <Input inputMode="numeric" value={past} onChange={(event) => setPast(event.target.value)} maxLength={10} />
                 </Field>
                 <Field label={t('docs.advance.date')} hint={t('docs.advance.dateHint')}>
-                  <Input type="date" value={pastDate} onChange={(event) => setPastDate(event.target.value)} />
+                  <DateField value={pastDate} onChange={(value) => setPastDate(value)} />
                 </Field>
                 <Field label={t('docs.advance.reason')} className="fw-adm-form-wide">
                   <Textarea rows={2} limit={500} value={reason} onChange={(event) => setReason(event.target.value)} />

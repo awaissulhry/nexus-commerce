@@ -98,6 +98,7 @@ export function OrderTop({ model, actions, picture, customer }: { readonly model
         ) : null}
         <Field label={t('window.wanted')} error={error('requestedDate')}>
           <DateField
+            whenLeft
             value={model.header.requestedDate}
             min={model.today}
             placeholder={t('window.wantedPh') /* owr-s2-28 (look S2-5): the design's empty date "dd/mm/yyyy", not "not set" */}

@@ -501,6 +501,7 @@
   "lapse": {
     "title": "What it blocks when it lapses",
     "intro": "Ask the certificate gate, on a day you choose, about every garment it covers: what it would refuse and why.",
+    "day": "Day of the check",
     "today": "Today",
     "run_one": "Check {count} garment",
     "run_other": "Check {count} garments",

@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CircleStop } from 'lucide-react'
 import { Banner, Card, Field, KeyValue, Tabs, type TabItem } from '@nexus/ui/components'
-import { Button, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
-import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { Button, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -394,10 +394,10 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
         </fieldset>
         <div className="fw-adm-form">
           <Field label={t('user.col.from')} hint={t('user.give.fromHint')}>
-            <Input type="date" value={draft.validFrom} onChange={(event) => setDraft({ ...draft, validFrom: event.target.value })} />
+            <DateField value={draft.validFrom} onChange={(value) => setDraft({ ...draft, validFrom: value })} />
           </Field>
           <Field label={t('user.col.to')} hint={t('user.give.toHint')} error={tried && problems.validTo ? t(problems.validTo) : undefined}>
-            <Input type="date" value={draft.validTo} onChange={(event) => setDraft({ ...draft, validTo: event.target.value })} />
+            <DateField value={draft.validTo} onChange={(value) => setDraft({ ...draft, validTo: value })} />
           </Field>
         </div>
         {further && <MoneyFurtherBanner further={further} title={t('user.further.title', { name: model.user?.displayName ?? '' })} />}

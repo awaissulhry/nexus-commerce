@@ -5,7 +5,7 @@ import { Hand } from 'lucide-react'
 import { HOLD_SUBJECT_TYPES, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Spinner, Toggle, Input } from '@nexus/ui/primitives'
-import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { blocksKey, isStock, kindKey, nounKey, quantityWords, placeable, placeProblems, withKind, type PlaceDraft, type PlaceModel } from '../../model'
 import { HoldsMessages } from '../../view/parts'
@@ -193,7 +193,7 @@ function Dialog({ model, onDraft, onPlace, onClose }: { model: PlaceModel; onDra
             )}
           </Field>
           <Field label={t('place.expected')} hint={t('place.expectedHint')} error={fields.has('expectedReleaseOn') ? t('place.problem.date') : undefined}>
-            <Input type="date" min={model.today} value={draft.expectedReleaseOn} onChange={(event) => set({ expectedReleaseOn: event.target.value })} />
+            <DateField min={model.today} value={draft.expectedReleaseOn} onChange={(value) => set({ expectedReleaseOn: value })} />
           </Field>
         </div>
 

@@ -290,11 +290,11 @@ function CapacityScreen({ model, actions }: { model: CapacityModel; actions?: Ca
           {sites.length === 1 && site && <span className="fw-pc-hint">{t('page.siteOne', { site: `${site.code} · ${site.name}` })}</span>}
           <span className="fw-pc-inline">
             <span className="fw-pc-date">
-              <DateField value={shownFrom} onChange={(value) => value && actions?.onPeriod?.(withFrom(model.controls, value, data ? { from: data.from, to: data.to } : null))} locale={INTL_LOCALE[locale]} ariaLabel={t('page.from')} />
+              <DateField whenLeft value={shownFrom} onChange={(value) => value && actions?.onPeriod?.(withFrom(model.controls, value, data ? { from: data.from, to: data.to } : null))} locale={INTL_LOCALE[locale]} ariaLabel={t('page.from')} />
             </span>
             <span className="fw-pc-hint">–</span>
             <span className="fw-pc-date">
-              <DateField value={shownTo} min={shownFrom || undefined} onChange={(value) => value && actions?.onPeriod?.({ from: shownFrom || null, to: value })} locale={INTL_LOCALE[locale]} ariaLabel={t('page.to')} />
+              <DateField whenLeft value={shownTo} min={shownFrom || undefined} onChange={(value) => value && actions?.onPeriod?.({ from: shownFrom || null, to: value })} locale={INTL_LOCALE[locale]} ariaLabel={t('page.to')} />
             </span>
           </span>
           <SegmentedControl size="sm" ariaLabel={t('page.bucket')} value={model.controls.bucket} onChange={(value) => actions?.onBucket?.(value as (typeof CAPACITY_BUCKETS)[number])} options={CAPACITY_BUCKETS.map((bucket) => ({ value: bucket, label: t(`bucket.${bucket}`) }))} />

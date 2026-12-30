@@ -381,7 +381,7 @@
 .fw-ot-fields .nds-field-w > .nds-field:not(.sm, .xs),
 .fw-ot-fields .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs),
 .fw-ot-fields .nds-field-w > .nds-select:not(.sm, .xs) > select,
-.fw-ot-fields .nds-field-w > .nds-datefield > .nds-listbox-btn { min-height: 32px; }
+.fw-ot-fields .nds-field-w > .fw-date > .nds-field { min-height: 32px; }
 .fw-ot-letter textarea { height: 44px; }
 .fw-ot-letter { grid-column: 2; display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
 .fw-ot:not(:has(> .fw-ot-pic)) > .fw-ot-letter { grid-column: 1; }
@@ -401,7 +401,7 @@
 @media (max-width: 719px) {
   .fw-ot-fields .nds-field-w > .nds-field:not(.sm, .xs),
   .fw-ot-fields .nds-field-w > .nds-select:not(.sm, .xs) > select,
-  .fw-ot-fields .nds-field-w > .nds-datefield > .nds-listbox-btn { min-height: 40px; }
+  .fw-ot-fields .nds-field-w > .fw-date > .nds-field { min-height: 40px; }
   .fw-ot-letter textarea { height: 72px; }
   .fw-ot, .fw-ot:has(> .fw-ot-pic) { grid-template-columns: minmax(0, 1fr); }
   .fw-ot-letter { grid-column: 1; }

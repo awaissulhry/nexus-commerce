@@ -575,6 +575,7 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
           <span className="fw-frv-muted">{t('band.asOf')}</span>
           <span className="fw-frv-date">
             <DateField
+              whenLeft
               value={model.address.asOf ?? model.today}
               max={model.today}
               locale={locale === 'it' ? 'it-IT' : 'en-GB'}

@@ -4,6 +4,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Undo2, Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
 import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, type Metric } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
+import { DateField } from '../../../../lib/i18n/ds-parts'
 import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { ChoiceCard } from '../../../../lib/order-claim/view/ChoiceCard'
@@ -432,7 +433,7 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
       </div>
       <div className="fw-pord-two is-date">
         <Field label={page('money.field.paidOn')} error={problem && window.problem === 'money.problem.day' ? problem : undefined}>
-          <Input type="date" value={draft.paidOn} onChange={(event) => set({ paidOn: event.target.value })} />
+          <DateField value={draft.paidOn} onChange={(value) => set({ paidOn: value })} />
         </Field>
         <Field label={page('money.field.note')}>
           {/* owr-s2-39a step 3 (look round 7 M-53; P/rec.js opaid: the step's window has no amount field, its first is "Your reference"). */}

@@ -40,7 +40,7 @@ describe('owr-s2-40 S2-5 the New order window\'s head fields (prototype q-portal
         '.fw-ot-fields .nds-field-w > .nds-field:not(.sm, .xs),',
         '.fw-ot-fields .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs),',
         '.fw-ot-fields .nds-field-w > .nds-select:not(.sm, .xs) > select,',
-        '.fw-ot-fields .nds-field-w > .nds-datefield > .nds-listbox-btn { min-height: 32px; }',
+        '.fw-ot-fields .nds-field-w > .fw-date > .nds-field { min-height: 32px; }',
       ].join('\n'),
     )
   })

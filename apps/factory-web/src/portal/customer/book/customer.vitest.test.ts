@@ -271,7 +271,7 @@ describe('owr-s3-8f — the payment window\'s warning size and date height (C-6,
   it('the warning in the field\'s 12.5px; the date button 40 high like the note', () => {
     const css = readFileSync(join(HERE, 'book.css'), 'utf8')
     expect(css).toMatch(/\.fw-book-win \.fw-book-warn \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
-    expect(css).toMatch(/\.fw-book-win \.fw-book-grid2 \.nds-datefield \.nds-listbox-btn \{\s*min-height: 40px;\s*\}/)
+    expect(css).toMatch(/\.fw-book-win \.fw-book-grid2 \.fw-date > \.nds-field \{\s*min-height: 40px;\s*\}/)
   })
 })
 
