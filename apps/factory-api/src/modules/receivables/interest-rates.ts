@@ -4,7 +4,7 @@ import { grantsFor } from '@nexus/factory-domain/core/permissions'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { InterestRateBody, InterestRatePatchBody } from '@nexus/factory-domain/receivables/contracts'
-import { halfYearEndOf, halfYearStartOf, halfYearWords, missingHalfYears, rateProblems, statutoryRateOf, statutoryRateWords } from '@nexus/factory-domain/receivables/interest'
+import { halfYearEndOf, halfYearStartOf, halfYearWords, halfYearWordsIt, missingHalfYears, rateProblems, statutoryRateOf, statutoryRateWords } from '@nexus/factory-domain/receivables/interest'
 import { RECEIVABLES_SETTINGS_MANAGE, RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
@@ -102,7 +102,7 @@ export async function recordInterestRate(caller: CommandCaller, body: InterestRa
   const problems = rateProblems(body)
   if (problems.length > 0) throw new ValidationError('The reference rate is not valid.', problems, 'Così il tasso di riferimento non va bene: correggi i punti segnati.')
   const exists = (row: Pick<RateRow, 'referenceRatePct' | 'addedPointsPct' | 'version'>) =>
-    new DomainError('conflict', `The reference rate of ${halfYearWords(body.halfYearStart)} is recorded already (${pctText(row.referenceRatePct)} % plus ${pctText(row.addedPointsPct)} points, version ${row.version}): correct it instead of adding another.`, [{ path: 'body/halfYearStart', ...inWords('Recorded already: correct it.', 'C’è già: correggilo.') }], { en: `The reference rate of ${halfYearWords(body.halfYearStart)} is recorded already (${pctText(row.referenceRatePct)} % plus ${pctText(row.addedPointsPct)} points, version ${row.version}): correct it instead of adding another.`, it: `Il tasso di riferimento di ${halfYearWords(body.halfYearStart)} c’è già (${pctText(row.referenceRatePct)} % più ${pctText(row.addedPointsPct)} punti, versione ${row.version}): correggi quello, senza aggiungerne un altro.` })
+    new DomainError('conflict', `The reference rate of ${halfYearWords(body.halfYearStart)} is recorded already (${pctText(row.referenceRatePct)} % plus ${pctText(row.addedPointsPct)} points, version ${row.version}): correct it instead of adding another.`, [{ path: 'body/halfYearStart', ...inWords('Recorded already: correct it.', 'C’è già: correggilo.') }], { en: `The reference rate of ${halfYearWords(body.halfYearStart)} is recorded already (${pctText(row.referenceRatePct)} % plus ${pctText(row.addedPointsPct)} points, version ${row.version}): correct it instead of adding another.`, it: `Il tasso di riferimento per ${halfYearWordsIt(body.halfYearStart)} c’è già (${pctText(row.referenceRatePct)} % più ${pctText(row.addedPointsPct)} punti, versione ${row.version}): correggi quello, senza aggiungerne un altro.` })
   try {
     const { result } = await receivablesCommand(caller, { name: 'receivables.interestRate', idempotencyKey, input: body }, async (tools) => {
       const { tx, now } = tools

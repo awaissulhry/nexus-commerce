@@ -116,7 +116,7 @@ export function planDeductions(deposits: readonly DepositInvoiceFacts[], goodsNe
     }
     const left = deductibleNet(deposit)
     if (left <= 0) {
-      skip(deposit.deductedBy.length > 0 ? said(`Deposit invoice ${deposit.number} is deducted already (${deposit.deductedBy.join(', ')}).`, `La fattura di acconto ${deposit.number} è già detratta (${deposit.deductedBy.join(', ')}).`) : said(`Deposit invoice ${deposit.number} is credited in full: nothing to deduct.`, `La fattura di acconto ${deposit.number} è accreditata tutta: non c’è niente da detrarre.`))
+      skip(deposit.deductedBy.length > 0 ? said(`Deposit invoice ${deposit.number} is deducted already (${deposit.deductedBy.join(', ')}).`, `La fattura di acconto ${deposit.number} è già detratta (${deposit.deductedBy.join(', ')}).`) : said(`Deposit invoice ${deposit.number} is credited in full: nothing to deduct.`, `La fattura di acconto ${deposit.number} è stornata tutta: non c’è niente da detrarre.`))
       continue
     }
     // ---- B-W2b-GB02 (G149): a TD02 of several VAT treatments: one line per treatment, each from the goods of its treatment

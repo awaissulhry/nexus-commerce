@@ -97,6 +97,8 @@ const MONTHS_EN = ['January', 'July'] as const
 
 /** A half-year in words: "the half-year from 1 July 2026". */
 export const halfYearWords = (start: BusinessDate): string => `the half-year from 1 ${MONTHS_EN[start.slice(5, 7) === '01' ? 0 : 1]} ${start.slice(0, 4)}`
+/** The same half-year in Italian. */
+export const halfYearWordsIt = (start: BusinessDate): string => `il semestre dal 1º ${start.slice(5, 7) === '01' ? 'gennaio' : 'luglio'} ${start.slice(0, 4)}`
 
 /** The statutory rate that holds on a day, in words (or why there is none). */
 export function statutoryRateWords(rates: readonly (ReferenceRate & { readonly source?: string })[], day: BusinessDate): string {

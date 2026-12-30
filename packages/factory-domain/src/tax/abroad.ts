@@ -97,7 +97,7 @@ const calledVat = (country: string): boolean => isEuMemberState(country) || VAT_
 export const homeTaxName = (country: string): string => (code(country) === 'PK' ? ABROAD_REASONS.SALES_TAX : calledVat(code(country)) ? ABROAD_REASONS.VAT : ABROAD_REASONS.TAX).en
 
 export const HOME_TAX_RATE_PATH = 'company/homeTaxRatePct'
-export const homeTaxRateMissing = (country: string): string => said(`The company has no tax rate for a sale inside ${countryName(country, 'en')} yet. Type it once with the company; it is never guessed.`, `La società non ha ancora un’aliquota per vendere in ${countryName(country, 'en')}: scrivila una volta nella sua scheda. Nessuno la indovina.`)
+export const homeTaxRateMissing = (country: string): string => said(`The company has no tax rate for a sale inside ${countryName(country, 'en')} yet. Type it once with the company; it is never guessed.`, `La società non ha ancora un’aliquota per vendere in ${countryName(country, 'it')}: scrivila una volta nella sua scheda. Nessuno la indovina.`)
 
 /** The rate and the reason of a sale from abroad. Throws where the company has not said its home rate. */
 export function decideAbroad(sale: SaleAbroad): { readonly rate: string; readonly reason: string } {

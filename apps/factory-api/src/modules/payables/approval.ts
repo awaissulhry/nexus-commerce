@@ -2,6 +2,7 @@ import { claimsLeftOff } from '@nexus/factory-domain/payables/to-pay/claims'
 import { needsSecondApproval } from '@nexus/factory-domain/payables/proposal/approvals'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
+import { formatDateIt } from '@nexus/factory-domain/invoicing/fatturapa/format'
 import { inWords, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PAYABLES_APPROVE, PAYABLES_DIFFERENCES_ACCEPT, PAYABLES_MANAGE, PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
@@ -185,7 +186,7 @@ export async function payInvoice(caller: CommandCaller, invoiceId: string, input
 /** The bank has a payment for it already: it is not paid a second time without a word. The day of a movement a person accepted is that payment. */
 async function notPaidByBank(tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRow, paidOn: string): Promise<void> {
   const says = (await bankSaysOf(tools.tx, [invoice])).get(invoice.id)
-  if (says && !(says.accepted && says.day === paidOn)) throw new RefusedError([{ code: 'BANK_SAYS_PAID', ...inWords(`The bank has a payment for invoice ${invoice.number} already, of ${dayWords(says.day)}: say that it is this one, or that you paid another one.`, `La banca ha già un pagamento per la fattura ${invoice.number}, del ${dayWords(says.day)}: di’ che è questo, o che ne hai fatto un altro.`) }])
+  if (says && !(says.accepted && says.day === paidOn)) throw new RefusedError([{ code: 'BANK_SAYS_PAID', ...inWords(`The bank has a payment for invoice ${invoice.number} already, of ${dayWords(says.day)}: say that it is this one, or that you paid another one.`, `La banca ha già un pagamento per la fattura ${invoice.number}, del ${formatDateIt(says.day)}: di’ che è questo, o che ne hai fatto un altro.`) }])
 }
 
 /** The claims that make the bank's amount right: what goes out for the invoice less exactly their sum. */
@@ -236,7 +237,7 @@ export async function acceptDifference(caller: CommandCaller, invoiceId: string,
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     const match = isUuid(matchId) ? await tools.tx.supplierInvoiceMatch.findUnique({ where: { id: matchId }, select: { id: true, invoiceId: true, withinTolerance: true, acceptedAt: true, invoiceLineId: true } }) : null
     if (!match || match.invoiceId !== invoiceId) throw new NotFoundError('Match not found.')
-    if (match.withinTolerance) throw new RefusedError([{ code: 'WITHIN_TOLERANCE', ...inWords('This line matches within the tolerance: there is nothing to accept.', 'Questa riga è uguale all’ordine: non c’è niente da accettare.') }])
+    if (match.withinTolerance) throw new RefusedError([{ code: 'WITHIN_TOLERANCE', ...inWords('This line matches within the tolerance: there is nothing to accept.', 'Questa riga è entro la tolleranza: non c’è niente da accettare.') }])
     if (match.acceptedAt !== null) throw new RefusedError([{ code: 'ACCEPTED', ...inWords('This difference was accepted already.', 'Questa differenza è già accettata.') }])
     // B-W2b-299 (SCM-293)
     const received = await receiverRefusals(tools.tx, invoice, context.actorId, 'ACCEPT')
@@ -264,7 +265,7 @@ export async function sendToBuyer(caller: CommandCaller, invoiceId: string, inpu
     const invoice = await invoiceInCommand(tx, invoiceId)
     const lines = await readLines(tx, invoiceId)
     const outside = (await readMatches(tx, invoiceId)).filter((row) => !row.withinTolerance)
-    if (outside.length === 0) throw new RefusedError([{ code: 'NO_DIFFERENCES', ...inWords('Every matched line is within the tolerance: there is nothing to send to the buyer.', 'Tutte le righe sono uguali all’ordine: non c’è niente da mandare a chi ha comprato.') }])
+    if (outside.length === 0) throw new RefusedError([{ code: 'NO_DIFFERENCES', ...inWords('Every matched line is within the tolerance: there is nothing to send to the buyer.', 'Tutte le righe sono entro la tolleranza: non c’è niente da mandare a chi ha comprato.') }])
     const orderLines = await tx.purchaseOrderLine.findMany({ where: { id: { in: outside.map((row) => row.purchaseOrderLineId).filter((value): value is string => value !== null) } }, select: { id: true, seq: true, uom: true, purchaseOrder: { select: { id: true, number: true, sentById: true, createdById: true } } } })
     const subcontracts = await tx.subcontractOrder.findMany({ where: { id: { in: outside.map((row) => row.subcontractOrderId).filter((value): value is string => value !== null) } }, select: { id: true, number: true, issuedById: true, createdById: true } })
     const said = outside.map((row) => {

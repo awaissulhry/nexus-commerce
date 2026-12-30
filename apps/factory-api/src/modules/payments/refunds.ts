@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
+import { formatDateIt } from '@nexus/factory-domain/invoicing/fatturapa/format'
 import { inWords, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -354,7 +355,7 @@ function checkPaid(paid: { paidOn: string; externalRef: string }, today: Busines
 /** A bank reference already on a refund of the company: 409 saying when. */
 async function refuseCountedRefund(db: Reader, companyId: string, externalRef: string, path: string): Promise<void> {
   const existing = await db.refund.findFirst({ where: { companyId, externalRef }, select: { id: true, paidOn: true } })
-  if (existing) throw new DomainError('conflict', `This bank reference is recorded already on the refund paid on ${existing.paidOn ? dayWords(existing.paidOn.toISOString().slice(0, 10)) : '?'} (refund ${existing.id}): a refund is counted once.`, [{ path, ...inWords('Recorded already.', 'C’è già.') }], { en: `This bank reference is recorded already on the refund paid on ${existing.paidOn ? dayWords(existing.paidOn.toISOString().slice(0, 10)) : '?'} (refund ${existing.id}): a refund is counted once.`, it: `Queste parole della banca sono già sul rimborso pagato il ${existing.paidOn ? dayWords(existing.paidOn.toISOString().slice(0, 10)) : '?'} (rimborso ${existing.id}): un rimborso si conta una volta sola.` })
+  if (existing) throw new DomainError('conflict', `This bank reference is recorded already on the refund paid on ${existing.paidOn ? dayWords(existing.paidOn.toISOString().slice(0, 10)) : '?'} (refund ${existing.id}): a refund is counted once.`, [{ path, ...inWords('Recorded already.', 'C’è già.') }], { en: `This bank reference is recorded already on the refund paid on ${existing.paidOn ? dayWords(existing.paidOn.toISOString().slice(0, 10)) : '?'} (refund ${existing.id}): a refund is counted once.`, it: `Queste parole della banca sono già sul rimborso pagato il ${existing.paidOn ? formatDateIt(existing.paidOn.toISOString().slice(0, 10)) : '?'} (rimborso ${existing.id}): un rimborso si conta una volta sola.` })
 }
 
 async function counted<Result>(work: () => Promise<Result>): Promise<Result> {

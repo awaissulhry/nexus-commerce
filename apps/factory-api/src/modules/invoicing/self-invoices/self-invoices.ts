@@ -218,7 +218,7 @@ export async function createSelfInvoice(caller: CommandCaller, body: CreateSelfI
   const context = officeContextOf(caller)
   const supplier = await readSupplierInvoice(caller, context, body.supplierInvoiceId)
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, { companyId: supplier.companyId, partyId: supplier.partyId }, 'Supplier invoice')
-  if (supplier.fromBefore) throw refusedDepth('SELF_INVOICE', `Supplier invoice ${supplier.number} is from before the first day here: only what is still to pay is known, and its books are closed. A self-invoice of it belongs to them.`)
+  if (supplier.fromBefore) throw refusedDepth('SELF_INVOICE', `Supplier invoice ${supplier.number} is from before the first day here: only what is still to pay is known, and its books are closed. A self-invoice of it belongs to them.`, `La fattura ${supplier.number} del fornitore è di prima del primo giorno qui: si sa solo quanto resta da pagare, e la sua contabilità è chiusa. Una sua autofattura appartiene a quella.`)
   const live = await caller.withClient((client) => client.selfInvoice.findFirst({ where: { supplierInvoiceId: supplier.id, status: { not: 'CANCELLED' } }, select: { id: true, status: true, kind: true, invoiceId: true } }))
   // A pending self-invoice recorded without its draft (an import, the seed) gets its draft here, of its own kind.
   const waiting = live && live.status === 'PENDING' && live.invoiceId === null ? live : null

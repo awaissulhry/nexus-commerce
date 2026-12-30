@@ -37,7 +37,7 @@ export interface CreditNoteInput {
 
 function askOf(body: CreditNoteInput, basis: PriceBasis): CreditAsk {
   const modes = [body.full === true, body.lines !== undefined, body.amount !== undefined].filter(Boolean).length
-  if (modes !== 1) throw new ValidationError('Credit the whole invoice (full), some of its lines (lines), or an amount (amount): one of the three.', [{ path: 'body', ...inWords('One of full, lines or amount.', 'Scegline una sola.') }], 'Scegli che cosa accrediti: tutta la fattura, alcune righe, o una somma.')
+  if (modes !== 1) throw new ValidationError('Credit the whole invoice (full), some of its lines (lines), or an amount (amount): one of the three.', [{ path: 'body', ...inWords('One of full, lines or amount.', 'Scegline una sola.') }], 'Scegli che cosa storni: tutta la fattura, alcune righe, o una somma.')
   if (body.full === true) return { mode: 'FULL' }
   if (body.lines !== undefined) return { mode: 'LINES', lines: body.lines }
   let vat

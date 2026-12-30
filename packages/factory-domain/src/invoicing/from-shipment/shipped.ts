@@ -264,9 +264,10 @@ export function ddtInvoiceProblems(lines: readonly BilledLine[], ddts: ReadonlyM
     const [ddtId, , size] = key.split('|') as [string, string, string]
     const ddt = ddts.get(ddtId)
     const label = ddt ? `DDT ${ddt.number}` : 'its DDT'
+    const etichetta = ddt ? `DDT ${ddt.number}` : 'il suo DDT'
     const row = rows.get(key)
     if (!row) {
-      add('DDT_NOT_CARRIED', `lines/${entry.index}/quantity`, said(`Line ${entry.index + 1} bills size ${sizeShown(size)} of an order line that ${label} did not carry.`, `Nella riga ${entry.index + 1} c’è la taglia ${sizeShown(size)}, che ${label} non ha portato per quell’ordine.`))
+      add('DDT_NOT_CARRIED', `lines/${entry.index}/quantity`, said(`Line ${entry.index + 1} bills size ${sizeShown(size)} of an order line that ${label} did not carry.`, `Nella riga ${entry.index + 1} c’è la taglia ${sizeShown(size)}, che ${etichetta} non ha portato per quell’ordine.`))
       continue
     }
     if (entry.quantity.gt(row.notInvoiced)) {

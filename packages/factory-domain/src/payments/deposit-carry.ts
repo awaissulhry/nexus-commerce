@@ -65,8 +65,9 @@ export const inCarryOrder = <T extends { readonly orderId: string | null }>(rows
 /** Why the request's money cannot be carried at all (null: it can), in words. */
 export function carryRequestProblem(request: CarryRequest): string | null {
   const order = request.orderNumber ? `order ${request.orderNumber}` : 'its order'
+  const ordine = request.orderNumber ? `dell’ordine ${request.orderNumber}` : 'del suo ordine'
   if (request.orderId === null) return said('This deposit request names no order yet: its money is carried onto an invoice of the order once the order exists.', 'Questa richiesta di acconto non ha ancora un ordine: i soldi vanno su una sua fattura quando c’è l’ordine.')
-  if (request.status !== 'PAID' && request.status !== 'OPEN') return said(`The deposit of ${order} is ${request.status}: only what is paid on an open or a paid deposit is carried onto the order's invoice.`, `L’acconto di ${order} è annullato: sulla fattura dell’ordine va solo quello che è pagato di un acconto aperto o pagato.`)
+  if (request.status !== 'PAID' && request.status !== 'OPEN') return said(`The deposit of ${order} is ${request.status}: only what is paid on an open or a paid deposit is carried onto the order's invoice.`, `L’acconto ${ordine} è annullato, o non più richiesto: sulla fattura dell’ordine va solo quello che è pagato di un acconto aperto o pagato.`)
   return null
 }
 
@@ -88,6 +89,7 @@ export function depositCarryPlan(
   const requestProblem = carryRequestProblem(request)
   if (requestProblem) return refused(requestProblem)
   const order = request.orderNumber ? `order ${request.orderNumber}` : 'the order'
+  const ordine = request.orderNumber ? `dell’ordine ${request.orderNumber}` : 'dell’ordine'
   if (live.length === 0 && request.fiscalDocument === 'TD02') return refused(`The money on the deposit of ${order} has its own deposit invoice, or gets one: the order's invoice takes that invoice off, nothing is carried.`)
   if (live.length === 0) return refused(`Nothing is left on the deposit of ${order}: its money is carried onto the invoice already.`)
   let candidates = invoices.filter((invoice) => invoice.currency === request.currency)
@@ -117,8 +119,8 @@ export function depositCarryPlan(
   if (steps.length === 0)
     return refused(
       invoiceId
-        ? said(`Nothing is open on invoice ${candidates[0]!.number}: the ${amountText(total, request.currency)} of the deposit stay for another invoice of ${order}.`, `Sulla fattura ${candidates[0]!.number} non c’è niente di aperto: ${amountText(total, request.currency)} di acconto restano per un’altra fattura di ${order}.`)
-        : said(`Nothing is open on the invoices of ${order}: the ${amountText(total, request.currency)} of the deposit stay for its next invoice.`, `Sulle fatture di ${order} non c’è niente di aperto: ${amountText(total, request.currency)} di acconto restano per la prossima.`),
+        ? said(`Nothing is open on invoice ${candidates[0]!.number}: the ${amountText(total, request.currency)} of the deposit stay for another invoice of ${order}.`, `Sulla fattura ${candidates[0]!.number} non c’è niente di aperto: ${amountText(total, request.currency)} di acconto restano per un’altra fattura ${ordine}.`)
+        : said(`Nothing is open on the invoices of ${order}: the ${amountText(total, request.currency)} of the deposit stay for its next invoice.`, `Sulle fatture ${ordine} non c’è niente di aperto: ${amountText(total, request.currency)} di acconto restano per la prossima.`),
     )
   const amount = steps.reduce((sum, step) => sum + step.amount, 0)
   return { steps, amount, stays: total - amount, problem: null }

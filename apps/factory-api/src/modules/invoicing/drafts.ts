@@ -479,7 +479,7 @@ export async function createDepositDraft(caller: CommandCaller, body: { depositR
   if (request!.fiscalDocument !== 'TD02') throw new InvalidStateError(`The deposit request needs no deposit invoice (rule ${request!.fiscalRule}).`, `Questa richiesta di acconto non vuole una fattura di acconto (regola ${request!.fiscalRule}).`)
   const { result } = await command(caller, { name: 'invoices.createDepositDraft', idempotencyKey, input: body }, async (tools) => {
     const current = (await readDepositRequest(tools.tx, body.depositRequestId))!
-    if (current.status !== 'OPEN' && current.status !== 'PAID') throw new InvalidStateError(`The deposit request is ${current.status}; a deposit invoice is for an OPEN or PAID request.`, 'Questa richiesta di acconto è annullata: la fattura di acconto si fa per una richiesta aperta o pagata.')
+    if (current.status !== 'OPEN' && current.status !== 'PAID') throw new InvalidStateError(`The deposit request is ${current.status}; a deposit invoice is for an OPEN or PAID request.`, 'Questa richiesta di acconto è annullata, o non più richiesta: la fattura di acconto si fa per una richiesta aperta o pagata.')
     const { paid, invoiced, lastPaidOn } = await depositNotInvoiced(tools.tx, current.id)
     const drafts = await tools.tx.invoice.count({ where: { depositRequestId: current.id, status: 'DRAFT' } })
     if (drafts > 0) throw new DomainError('conflict', 'This deposit request has a draft deposit invoice already: issue or delete it first.', undefined, { en: 'This deposit request has a draft deposit invoice already: issue or delete it first.', it: 'Per questo acconto c’è già una bozza: prima falla partire o cancellala.' })

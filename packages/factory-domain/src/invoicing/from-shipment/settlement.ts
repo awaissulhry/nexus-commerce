@@ -175,14 +175,15 @@ export function orderSettlement(facts: SettlementFacts): OrderSettlement {
     }
   }
   const label = (line: SettlementLineView) => `line ${line.seq}${line.size ? ` size ${sizeShown(line.size)}` : ''}`
+  const riga = (line: SettlementLineView) => `riga ${line.seq}${line.size ? ` taglia ${sizeShown(line.size)}` : ''}`
   const unshipped = lines.filter((line) => line.toShip > 0)
   const fullyShipped = unshipped.length === 0 && lines.length > 0
   if (lines.length === 0) add('NOT_SHIPPED', said(`Order ${facts.order.number} has no line.`, `L’ordine ${facts.order.number} non ha righe.`))
-  if (unshipped.length > 0) add('NOT_SHIPPED', said(`Not shipped yet: ${unshipped.map((line) => `${line.toShip} of ${label(line)}`).join(', ')}.`, `Non ancora spediti: ${unshipped.map((line) => `${line.toShip} di ${label(line)}`).join(', ')}.`))
+  if (unshipped.length > 0) add('NOT_SHIPPED', said(`Not shipped yet: ${unshipped.map((line) => `${line.toShip} of ${label(line)}`).join(', ')}.`, `Non ancora spediti: ${unshipped.map((line) => `${line.toShip} della ${riga(line)}`).join(', ')}.`))
   const uninvoiced = lines.filter((line) => new Dec(line.toInvoice).gt(0))
   const over = lines.filter((line) => new Dec(line.invoiced).gt(line.shipped))
-  if (uninvoiced.length > 0) add('NOT_INVOICED', said(`Shipped, not invoiced: ${uninvoiced.map((line) => `${line.toInvoice} of ${label(line)}`).join(', ')}.`, `Spediti e senza fattura: ${uninvoiced.map((line) => `${line.toInvoice} di ${label(line)}`).join(', ')}.`))
-  if (over.length > 0) add('OVER_INVOICED', said(`Invoiced beyond what shipped: ${over.map((line) => label(line)).join(', ')}: a credit note corrects it.`, `Fatturati più di quanto è partito: ${over.map((line) => label(line)).join(', ')}. Lo corregge una nota di credito.`))
+  if (uninvoiced.length > 0) add('NOT_INVOICED', said(`Shipped, not invoiced: ${uninvoiced.map((line) => `${line.toInvoice} of ${label(line)}`).join(', ')}.`, `Spediti e senza fattura: ${uninvoiced.map((line) => `${line.toInvoice} della ${riga(line)}`).join(', ')}.`))
+  if (over.length > 0) add('OVER_INVOICED', said(`Invoiced beyond what shipped: ${over.map((line) => label(line)).join(', ')}: a credit note corrects it.`, `Fatturati più di quanto è partito: ${over.map((line) => riga(line)).join(', ')}. Lo corregge una nota di credito.`))
   const fullyInvoiced = uninvoiced.length === 0 && over.length === 0
   if (facts.invoices.length === 0) add('NO_INVOICE', said(`Order ${facts.order.number} has no issued invoice.`, `L’ordine ${facts.order.number} non ha ancora una fattura.`))
 
