@@ -142,7 +142,7 @@
     "contact": "Chi presso il fornitore",
     "contactHint": "Un nome, come l’hanno dato (facoltativo).",
     "reason": "Perché",
-    "reasonHint": "Resta con lo spostamento; lo leggono la pianificazione e il buyer.",
+    "reasonHint": "Resta con lo spostamento; lo leggono la pianificazione e chi compra.",
     "saveFirst": "Registra il giorno",
     "saveMove": "Sposta il giorno",
     "held": {

@@ -13,7 +13,7 @@
   "band": {
     "ask": "Ask to buy"
   },
-  "foot": "The buyers see it in Requests to buy. Nothing is ordered from a supplier yet.",
+  "foot": "The buyers see it in Buying › To buy. Nothing is ordered from a supplier yet.",
   "action": {
     "send": "Send request",
     "draft": "Draft the purchase order"
@@ -63,13 +63,13 @@
     },
     "REQUEST": {
       "title": "Send to the buyers",
-      "body": "It waits in Requests to buy; an approval rule may ask a yes first."
+      "body": "It waits in Buying › To buy; an approval rule may ask a yes first."
     }
   },
   "done": {
     "sent": {
       "title": "Request sent",
-      "body": "It waits for the buyers in Requests to buy."
+      "body": "It waits for the buyers in Buying › To buy."
     },
     "waiting": {
       "title": "Sent — it waits for a yes first",
@@ -82,7 +82,7 @@
       "open": "Open {number}"
     },
     "another": "Ask for something else",
-    "inQueue": "You can follow it in Requests to buy."
+    "inQueue": "You can follow it in Buying › To buy."
   },
   "held": {
     "noAsk": "Your role cannot ask the buyers to buy. Ask an administrator.",

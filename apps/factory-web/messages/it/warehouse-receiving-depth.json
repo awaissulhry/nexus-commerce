@@ -2,7 +2,7 @@
   "unplanned": {
     "entry": "Merce senza ordine",
     "title": "Merce senza ordine",
-    "intro": "La merce arrivata senza ordine d'acquisto aspetta nell'area di attesa un buyer. Non si usa nulla finché un ordine non la nomina.",
+    "intro": "La merce arrivata senza ordine d'acquisto aspetta nell'area di attesa chi compra. Non si usa nulla finché un ordine non la nomina.",
     "loading": "Lettura dell'area di attesa…",
     "noPermission": {
       "title": "Non puoi ricevere merce",
@@ -65,7 +65,7 @@
     },
     "lines": {
       "title": "Cosa è arrivato",
-      "goesTo": "Mettila nell'area di attesa {place}: lì aspetta un buyer.",
+      "goesTo": "Mettila nell'area di attesa {place}: lì aspetta chi compra.",
       "scanPlace": "Scansiona l'etichetta dell'area di attesa dove la metti.",
       "empty": {
         "title": "Ancora niente",
@@ -148,13 +148,13 @@
       }
     },
     "done": {
-      "type": "In attesa di un buyer",
+      "type": "In attesa di chi compra",
       "waiting": "Ancora non si usa",
       "lines_one": "{count} riga",
       "lines_other": "{count} righe",
       "putIt": "Metti ora la merce in {place}.",
-      "buyerAsked": "Un buyer ha il compito: indica l'ordine d'acquisto o rimanda la merce.",
-      "buyerLater": "L'ufficio chiede a un buyer: intanto la merce aspetta.",
+      "buyerAsked": "Chi compra ha il compito: indica l'ordine d'acquisto o rimanda la merce.",
+      "buyerLater": "L'ufficio chiede a chi compra: intanto la merce aspetta.",
       "photoSending": "Invio della foto del DDT…",
       "photoSent": "Foto del DDT inviata.",
       "photoFailed": "La foto del DDT non è partita."
@@ -201,7 +201,7 @@
     "failed": "Il rapporto non si è potuto leggere",
     "retry": "Riprova",
     "close": "Chiudi",
-    "send": "Invia al buyer",
+    "send": "Invia a chi compra",
     "reserve": {
       "workOrders_one": "Riserva per {count} ordine di lavoro",
       "workOrders_other": "Riserva per {count} ordini di lavoro",
@@ -210,10 +210,10 @@
       "demands_one": "Riserva per {count} ordine",
       "demands_other": "Riserva per {count} ordini"
     },
-    "tellBuyer": "Avvisa il buyer, {name}",
-    "noBuyer": "L'ordine non ha un buyer da avvisare.",
+    "tellBuyer": "Avvisa {name}, che compra",
+    "noBuyer": "Sull’ordine non c’è nessuno da avvisare.",
     "noBuyerShort": "Nessuno",
-    "note": "Due parole per il buyer",
+    "note": "Due parole per chi compra",
     "noteHint": "Va con il rapporto e sulle riserve.",
     "fact": {
       "order": "Ordine d'acquisto",
@@ -276,8 +276,8 @@
     "done_other": "Riservate {count} righe di giacenza.",
     "doneSkipped_one": "{count} non aveva più niente di libero.",
     "doneSkipped_other": "{count} non avevano più niente di libero.",
-    "doneTold": "Il buyer è stato avvisato sull'ordine d'acquisto.",
-    "doneNotTold": "Il rapporto è sull'ordine d'acquisto; il suo buyer non si è potuto nominare.",
+    "doneTold": "Chi compra è stato avvisato sull'ordine d'acquisto.",
+    "doneNotTold": "Il rapporto è sull'ordine d'acquisto; chi l’ha comprata non si è potuto nominare.",
     "problem": {
       "refused": "Una parte è stata riservata nel frattempo: rileggi il rapporto e scegli di nuovo.",
       "demand": "Un ordine di lavoro o ordine scelto non prende più questa merce: rileggi il rapporto.",
@@ -291,19 +291,19 @@
   "waiting": {
     "title": "Merce senza ordine: in attesa in {place} dal {since}",
     "body": "Niente è a magazzino e niente si usa finché qualcuno non dice di chi è.",
-    "buyer": "Il buyer {name} ha il compito, entro il {due}.",
-    "buyerNobody": "Il compito del buyer aspetta qualcuno che lo prenda.",
-    "noTask": "Nessun buyer è stato ancora chiesto.",
+    "buyer": "Chi compra {name} ha il compito, entro il {due}.",
+    "buyerNobody": "Il compito di chi compra aspetta qualcuno che lo prenda.",
+    "noTask": "Non è ancora stato chiesto a chi compra.",
     "noOrderYet": "Non c’è un ordine di {supplier} per questa merce.",
     "toOrders": "Ordini d'acquisto",
-    "askBuyer": "Chiedi a un buyer",
+    "askBuyer": "Chiedi a chi compra",
     "sendBack": "Rimanda…",
     "name": "Indica l'ordine d'acquisto…",
     "named": "Registrata con {order} in {place}: la merce è a magazzino.",
     "sentBack": "Rimandata al fornitore: questo ricevimento è annullato.",
     "held": {
       "busy": "In corso…",
-      "noDecide": "Per decidere sulla merce senza ordine serve il permesso del buyer o del magazzino.",
+      "noDecide": "Per decidere sulla merce senza ordine serve il permesso degli acquisti o del magazzino.",
       "noOrder": "{supplier} non ha un ordine aperto per questo sito: prima crealo e invialo.",
       "pickOrder": "Scegli l'ordine d'acquisto.",
       "pickLine": "Scegli la riga d'ordine per la riga {seq} ({code}).",
@@ -314,10 +314,10 @@
       "title": "Rimanda {number}",
       "what_one": "La merce di {supplier} ({count} riga) torna indietro: il ricevimento è annullato.",
       "what_other": "La merce di {supplier} ({count} righe) torna indietro: il ricevimento è annullato.",
-      "task": "Il compito del buyer è concluso.",
+      "task": "Il compito di chi compra è concluso.",
       "kept": "Non si cancella nulla: il ricevimento tiene il motivo.",
       "reason": "Perché torna indietro",
-      "reasonHint": "Lo leggono il buyer e il fornitore.",
+      "reasonHint": "Lo leggono chi compra e il fornitore.",
       "confirm": "Rimanda"
     },
     "nameDialog": {
@@ -339,7 +339,7 @@
       "hideAreasHint": "Un numero per pelle, separati da spazi o a capo.",
       "hideTotal_one": "{count} pelle, {total} in tutto",
       "hideTotal_other": "{count} pelli, {total} in tutto",
-      "reach": "La registrazione mette la merce a magazzino in {place}, numera i lotti, fa avanzare l'ordine e chiude il compito del buyer. Segue un compito di ubicazione.",
+      "reach": "La registrazione mette la merce a magazzino in {place}, numera i lotti, fa avanzare l'ordine e chiude il compito di chi compra. Segue un compito di ubicazione.",
       "confirm": "Indica l'ordine e registra"
     },
     "orderStatus": {
