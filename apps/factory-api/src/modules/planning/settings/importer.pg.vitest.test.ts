@@ -191,7 +191,7 @@ describe('the item parameters import (B-W2b-20)', () => {
     expect(rows[6]!.errors).toEqual([{ column: 'site', message: 'No site Z9 in this company.', words: { en: 'No site Z9 in this company.', it: 'In questa società non c’è la sede Z9.' } }])
     expect(rows[7]!.errors).toEqual([{ column: 'colour', message: 'Item SEED-LEA-100 has no active colour VIOLA (write * for every colour).', words: { en: 'Item SEED-LEA-100 has no active colour VIOLA (write * for every colour).', it: 'L’articolo SEED-LEA-100 non ha il colore attivo VIOLA (scrivi * per tutti i colori).' } }])
     // The grey lining is min/max: a switch to a reorder point needs its lot size too (the PATCH's rule).
-    expect(rows[8]!.errors).toEqual([{ column: 'lotSize', message: 'A reorder-point rule needs the lot size: how much to order each time.' }])
+    expect(rows[8]!.errors).toEqual([{ column: 'lotSize', message: 'A reorder-point rule needs the lot size: how much to order each time.', words: { en: 'A reorder-point rule needs the lot size: how much to order each time.', it: 'Al «punto di riordino» serve il lotto: quanto ordinare ogni volta.' } }])
     expect(await admin('SELECT count(*)::int AS n FROM "ItemPlanning" WHERE "siteId" = $1', [siteA1])).toEqual([{ n: 3 }])
 
     const applied = await apply('planner', job)
