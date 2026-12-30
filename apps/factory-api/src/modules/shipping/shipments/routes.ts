@@ -25,7 +25,7 @@ import {
   joinableShipmentsContract,
   shipmentOrderCandidatesContract,
 } from './contract'
-import { joinableShipments, shipmentOrderCandidates } from './orders-of'
+import { joinableShipments, shipmentOrderCandidates } from './joining'
 import { getCarrierReturn, receiveCarrierReturn } from './carrier-return'
 import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { listBackorders, orderBackorder } from './backorder'
