@@ -639,7 +639,7 @@ const setShopCollection: AgentTool = {
     + 'Read it first with shop-collections. Several changes, also of one collection, go in one submit-change-plan: one yes.',
   handler: (args, ctx) => guarded(async () => {
     const planned = await plan(args as Args, ctx.approvalId)
-    return 'no' in planned ? { ok: false, error: planned.no } : { ok: true, preview: { action: (args as Args).action, ...planned.preview } }
+    return 'no' in planned ? { ok: false, error: planned.no } : { ok: true, preview: { action: (args as Args).action, ...planned.preview, order: Object.keys(planned.preview.changes ?? {}) } }
   }),
   execute: (args, ctx: ToolContext) => guarded(async () => {
     // Without an approval there is no tie to a recorded change: '' is the id of none.

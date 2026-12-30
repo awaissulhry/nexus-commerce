@@ -477,7 +477,10 @@ const setPriceSale: AgentTool = {
     + 'The preview shows each price now → in the sale, the percent buyers read, what stays out and why. A price that is not lower than the lowest one of the 30 days before is no sale (EU rule) and stays out. Prices under all costs and 15 % go only with alsoUnderFloor: true, when the person said so. '
     + 'A person approves it in Nexus each time; only end and put-back, which take a discount away, may follow the rule of the business. Other tools: a discount CODE is set-shop-discount; a new normal price is set-listing-price or set-price; set-promotion is for a whole channel or product type on Amazon only. '
     + 'Read price-sales first: it has the ids.',
-  handler: (args, ctx) => saying(async () => ({ ok: true, preview: (await planOf(args as SetArgs, ctx)).preview })),
+  handler: (args, ctx) => saying(async () => {
+    const { preview } = await planOf(args as SetArgs, ctx)
+    return { ok: true, preview: { ...preview, order: Object.keys(preview.changes ?? {}) } }
+  }),
   execute: (args, ctx) => saying(async () => {
     const planned = await planOf(args as SetArgs, ctx)
     const stale = staleRefusal(ctx.approvedPreview, planned.preview, PRICE_SALE_MATERIAL, 'this sale, or a price in it,')

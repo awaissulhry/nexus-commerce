@@ -477,6 +477,15 @@ function mapLines(changes: Rec, currency: string | null, opts: { language?: stri
   return lines
 }
 
+/**
+ * The `changes` of a preview in the order in which the tool said them (`order`). The database keeps the names of an object in an order of its own
+ * (short ones first): "Days" stood above "New discount code", and a price typed by hand somewhere in the middle of a sale.
+ */
+function inOrder(p: Rec): Rec {
+  const changes = rec(p.changes) ?? {}
+  return Object.fromEntries([...new Set([...strings(p.order), ...Object.keys(changes)])].filter((name) => name in changes).map((name) => [name, changes[name]]))
+}
+
 /** A line of a `changes` list: whatever names it (SKU, where, field) and its before → after. */
 function listLine(item: Rec, currency: string | null): { sku: string | null; name: string | null; change: QueueChange } {
   const sku = text(item.sku)
@@ -1423,7 +1432,7 @@ const READERS: Record<string, Reader> = {
       channel: 'SHOPIFY',
       target: target('other', { name: code ? `Discount code ${code}` : 'A discount code' }),
       changes: [
-        ...mapLines(rec(p.changes) ?? {}, null),
+        ...mapLines(inOrder(p), null),
         ...recs(p.examples).map((e) => ({ label: `With the code: ${text(e.product) ?? '?'}`, from: [text(e.price), text(e.inTheSale) && `in the sale ${text(e.inTheSale)}`].filter(Boolean).join(', ') || null, to: text(e.withTheCode) })),
         ...strings(rec(p.leaves)?.words).map((words) => ({ label: 'What it leaves', from: null, to: words })),
         ...strings(p.worksTogetherWith).map((words) => ({ label: 'A buyer can use it together with', from: null, to: words })),
@@ -1438,7 +1447,7 @@ const READERS: Record<string, Reader> = {
       channel: 'SHOPIFY',
       target: target('other', { name: title ? `Collection “${title}”` : 'A collection of the store' }),
       changes: [
-        ...mapLines(rec(p.changes) ?? {}, null), ...(text(p.englishMeaning) ? [{ label: 'In English', from: null, to: text(p.englishMeaning) }] : []),
+        ...mapLines(inOrder(p), null), ...(text(p.englishMeaning) ? [{ label: 'In English', from: null, to: text(p.englishMeaning) }] : []),
         ...(text(p.productsNow) ? [{ label: 'Products now', from: null, to: text(p.productsNow) }] : []), ...(text(p.productsInIt) ? [{ label: 'Products in it', from: null, to: text(p.productsInIt) }] : []), ...(text(p.webAddress) ? [{ label: 'Its page', from: null, to: text(p.webAddress) }] : []), ...knowThis(p),
       ],
     }
@@ -1451,14 +1460,14 @@ const READERS: Record<string, Reader> = {
       target: one ? productTarget({ id: text(one.productId), sku: text(one.sku), name: text(one.name) }, 1, ctx) : target('other', { name: `${plural(goes.length, 'product')} of the Shopify store`, count: Math.max(goes.length, 1), href: '/listings/shopify' }),
       changes: [
         // Prices, status, stock, sales channels and links first (`order`): the database keeps the names of an object in an order of its own.
-        ...[...new Set([...strings(p.order), ...Object.keys(rec(p.changes) ?? {})])].flatMap((label) => { const line = rec(rec(p.changes)?.[label]); return line ? [{ label, from: text(line.from), to: text(line.to) }] : [] }),
+        ...Object.entries(inOrder(p)).map(([label, line]) => ({ label, from: text(rec(line)?.from), to: text(rec(line)?.to) })),
         ...(strings(p.moreChanges).length ? [{ label: 'And', from: null, to: strings(p.moreChanges).join(', ') }] : []), ...(text(p.inEnglish) ? [{ label: 'The texts in English', from: null, to: text(p.inEnglish) }] : []), ...knowThis(p),
       ],
     }
   },
   // A sale: what to know first (a low price, a store that shows something else), then each price now → in the sale, then what stays out.
   'set-price-sale': (p) => {
-    const out = recs(p.staysOut), lines = mapLines(rec(p.changes) ?? {}, null), warnings = knowThis(p)
+    const out = recs(p.staysOut), lines = mapLines(inOrder(p), null), warnings = knowThis(p)
     const id = text(p.saleId), places = distinct([...lines.map((l) => l.label), ...out.map((o) => text(o.price) ?? '')].flatMap((name) => channelOf(name.split(' on ')[1]?.split(' ')[0]) ?? []))
     return {
       channel: places.length === 1 ? places[0] : null, target: target('other', { id, name: 'Pricing › Sales and offers', href: '/pricing/sales' }), changeCount: lines.length + (num(p.morePrices) ?? 0),

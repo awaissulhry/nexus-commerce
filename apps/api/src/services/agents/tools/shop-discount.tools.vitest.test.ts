@@ -219,7 +219,7 @@ describe('a new code', () => {
     expect(answer.preview.leaves).toMatchObject({ underFloor: 1, withoutCost: 1, worst: [{ product: 'Test boots', withCode: '€38.40', floor: '€45.00' }] })
     expect(answer.preview.leaves.words[0]).toBe('With this code 1 product of 3 stands under its floor price.')
     expect(answer.preview.warnings).toEqual([
-      'It works together with another discount: a buyer gets both in one order (POSTA).', 'An automatic discount runs in these days (“Always 5”) and does not work together with it: a buyer gets only the better one.', 'Some products are in a sale: the code comes off the sale price.', 'A sale that is asked for in the same plan is not in these prices.',
+      'It works together with another discount: a buyer gets both in one order (POSTA).', 'An automatic discount runs in these days (“Always 5”) and does not work together with it: a buyer gets only the better one.', 'Some products are in a sale: the code comes off the sale price.', 'A sale that still waits for a yes is not in these prices.',
     ])
     expect(shopA.changes()).toEqual([])
     expect(await approve(answer.approvalId)).toMatchObject({ ok: true, status: 'executed' })
@@ -550,7 +550,7 @@ describe('what a fresh reader broke (30 December 2026)', () => {
   })
   it('🔴 1c: of two codes of one plan that work together only the first is made; a sale of the same plan is not in the prices, and that is said', async () => {
     const { answer } = await call('submit-change-plan', { title: 'January', steps: [{ tool: 'set-shop-discount', args: ALONG }, { tool: 'set-shop-discount', args: { ...ALONG, code: 'POSTA', percent: undefined, freeShipping: true, worksWith: ['order-discounts'], lastDay: '2027-01-31' } }] })
-    expect(JSON.stringify(answer)).toContain('A sale that is asked for in the same plan is not in these prices.')
+    expect(JSON.stringify(answer)).toContain('A sale that still waits for a yes is not in these prices.')
     await approve(answer.approvalId)
     const { runPlan } = await import('../change-plan.service.js')
     await inside(() => runPlan(answer.approvalId))

@@ -45,7 +45,7 @@ export function PlanStepsList({ steps, whole = false, editable, unticked, busy, 
   const current = Math.min(active, Math.max(steps.length - 1, 0))
   return (
     <ol
-      className={styles.steps}
+      className={whole ? `${styles.steps} ${styles.stepsWhole}` : styles.steps}
       aria-label={editable ? 'The steps of this plan. Arrow keys move between them; Space keeps or leaves out a step.' : 'The steps of this plan'}
       tabIndex={editable ? undefined : 0}
       onKeyDown={editable ? (event) => {

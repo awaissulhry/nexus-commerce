@@ -299,7 +299,7 @@ async function moneyOf(shop: Shop, s: CodeSettings, self: string | null, now: Da
       ...(live.all ? [] : ['Not all codes were looked at: the store has over 1,000 that work or are planned, and only the newest 1,000 were asked if they work together with this one.']),
       ...(instead.length ? [`${instead.length === 1 ? 'An automatic discount runs' : 'Automatic discounts run'} in these days (${instead.slice(0, 5).map((d) => `“${d.title}”`).join(', ')}) and ${instead.length === 1 ? 'does' : 'do'} not work together with it: a buyer gets only the better one.`] : []),
       ...(inSale.length && !s.freeShipping ? ['Some products are in a sale: the code comes off the sale price.'] : []),
-      ...(s.freeShipping ? [] : ['A sale that is asked for in the same plan is not in these prices.']),
+      ...(s.freeShipping ? [] : ['A sale that still waits for a yes is not in these prices.']),
       ...(!prices.products && !s.freeShipping ? ['Nexus knows no price of these products in this store, so it cannot show an example.'] : []),
       ...(inCollections?.more ? ['A collection has more than 1,000 products: only the first 1,000 were looked at.'] : []),
     ],
@@ -494,7 +494,7 @@ async function plan(a: Args): Promise<Work | No> {
   })()
   if (isNo(work)) return work
   const held = shopHeld()
-  return { ...work, accountId: shop.accountId, preview: { action: a.action, store: shop.name, currency: shop.currency, ...work.preview, warnings: [...(held ? [`${held}.`] : []), ...((work.preview.warnings as string[] | undefined) ?? [])] } }
+  return { ...work, accountId: shop.accountId, preview: { action: a.action, store: shop.name, currency: shop.currency, ...work.preview, order: Object.keys(work.preview.changes ?? {}), warnings: [...(held ? [`${held}.`] : []), ...((work.preview.warnings as string[] | undefined) ?? [])] } }
 }
 
 /** So many discounts that count together are read with all they give; of the others the name is kept. */

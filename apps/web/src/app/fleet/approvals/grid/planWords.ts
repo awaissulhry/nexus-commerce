@@ -128,9 +128,10 @@ const short = (text: string) => (text.length > 160 ? `${text.slice(0, 159).trimE
  */
 export function stepLines(step: PlanStep): string[] {
   if (step.preview == null || !step.changes?.length) return [stepWhat(step)]
-  const { sku } = step.preview as { sku?: unknown }
+  const { sku, summary } = step.preview as { sku?: unknown; summary?: unknown }
   const more = (step.changeCount ?? 0) - step.changes.length
-  return [...step.changes.map((line, i) => `${i === 0 && typeof sku === 'string' ? `${sku} · ` : ''}${changeLineArrowText(line)}`), ...(more > 0 ? [`and ${more} more, not shown here`] : [])]
+  // Its sentence first, as on the card of a single request: the days of a sale stand only there.
+  return [...(typeof summary === 'string' && summary ? [summary] : []), ...step.changes.map((line, i) => `${i === 0 && typeof sku === 'string' ? `${sku} · ` : ''}${changeLineArrowText(line)}`), ...(more > 0 ? [`and ${more} more, not shown here`] : [])]
 }
 /** Does the one line leave something out? */
 export const stepHides = (step: PlanStep): boolean => stepLines(step).join('; ') !== stepWhat(step)

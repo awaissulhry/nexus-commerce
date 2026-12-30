@@ -60,6 +60,8 @@ describe('the steps', () => {
     // A long text is cut in the one line and whole below; a short step hides nothing; a hidden one stays hidden.
     const text = { ...step, changes: [{ label: 'Text', from: null, to: 'x'.repeat(400) }], changeCount: 1 }
     expect([stepWhat(text).length < 200, stepHides(text), stepLines(text)[0].includes('x'.repeat(400))]).toEqual([true, true, true])
+    // The sentence of a step comes first: the days of a sale stand only there.
+    expect(stepLines({ ...long, preview: { summary: 'Makes the sale “January”, 6 Jan to 11 Jan.' } }).slice(0, 2)).toEqual(['Makes the sale “January”, 6 Jan to 11 Jan.', 'Size 1: €50.00 → €45.00'])
     expect(stepHides(step)).toBe(false)
     expect(stepLines({ ...long, preview: null, previewHidden: 'Hidden.' })).toEqual(['Hidden.'])
   })

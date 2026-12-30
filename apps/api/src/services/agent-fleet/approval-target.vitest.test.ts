@@ -716,6 +716,18 @@ describe('Where — a change to Nexus’s own record', () => {
   })
 })
 
+describe('the lines stand in the order in which the tool said them', () => {
+  it('🔴 the database keeps the names of an object in an order of its own; `order` brings the right one back', () => {
+    const changes = { Days: { to: 'to 19 Jan' }, 'A buyer gets': { to: '5 % off everything' }, 'New discount code': { to: 'GENNAIO5' } }
+    const labels = (tool: string, preview: Record<string, unknown>) => resolveRequest(tool, {}, preview, ctx).changes.map((c) => c.label)
+    expect(labels('set-shop-discount', { code: 'GENNAIO5', changes, order: ['New discount code', 'A buyer gets', 'Days'] })).toEqual(['New discount code', 'A buyer gets', 'Days'])
+    expect(labels('set-shop-collection', { collection: { title: 'Estate' }, changes, order: ['A buyer gets'] })).toEqual(['A buyer gets', 'Days', 'New discount code'])
+    // An older request has no order; a name that is not there makes no line.
+    expect(labels('set-price-sale', { changes: { 'B on Shopify': { from: '€2.00', to: '€1.00' } }, order: ['A on Shopify'] })).toEqual(['B on Shopify'])
+    expect(labels('send-shopify-changes', { changes, products: [], order: ['Days', 'New discount code', 'A buyer gets'] })).toEqual(['Days', 'New discount code', 'A buyer gets'])
+  })
+})
+
 describe('stepChangesOf — a plan step in the grid’s words', () => {
   it('a master-price step reads in the master currency, as a single request does', () => {
     const preview = { action: 'set-price', sku: 'XR-GLOVE-M', scope: 'master', changes: { 'base price': { from: 154, to: 149 } } }
