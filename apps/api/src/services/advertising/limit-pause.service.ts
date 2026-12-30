@@ -102,10 +102,10 @@ const HELD = 'Nexus had paused it at the month limit'
 const endNote = (why: EndWhy, by: string | null): string | null => why === 'somebody_on' ? `Somebody switched it on again. ${HELD}; now it stays on until the month is over`
   : why !== 'stays_paused' ? null : by && by !== 'amazon' ? `It stays off. ${HELD}, and does not switch it on again` : 'Somebody else switched it off, so Nexus does not switch it on again when the month limit is over'
 /**
- * The month for which it counts that somebody switched it on: the one in which they did. This month, when an earlier look of this month still had it off; on the
- * first look of a new month nobody knows if it was before midnight, so it is the month of the pause.
+ * The month for which it counts that somebody switched it on: the one in which they did. This month, when Amazon said "off" to an earlier look of this month
+ * (`arrivedAt`); before that nobody knows if it was before midnight, so it is the month of the pause.
  */
-const monthOfWord = (n: Pick<AdsLimitPause, 'month' | 'backAt'>, now: Date): string => (n.backAt && adsMonthOf(n.backAt) === adsMonthOf(now) ? adsMonthOf(now) : n.month)
+const monthOfWord = (n: Pick<AdsLimitPause, 'month' | 'arrivedAt'>, now: Date): string => (n.arrivedAt && adsMonthOf(n.arrivedAt) === adsMonthOf(now) ? adsMonthOf(now) : n.month)
 /** The note is over. True for the one look that ended it. */
 async function end(n: AdsLimitPause, why: EndWhy, now: Date, by: string | null = null, month: string = n.month): Promise<boolean> {
   if (!(await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null }, data: { endedAt: now, endedWhy: why, endedBy: by, month } })).count) return false
@@ -184,6 +184,8 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
   // It is the pause of Nexus only when Amazon said yes to one. Every pause counts, not the last write alone.
   const pauses = writes.filter((w) => w.by === LIMIT_PAUSE_ACTOR && w.to === 'PAUSED'), yes = pauses.find((w) => w.fate === 'arrived')
   if (!n.arrivedAt && yes) n = await arrived(n, yes.settledAt ?? now)
+  // The first look of a new month that hears "off" writes it down: who switches it on after that does it in this month.
+  if (n.arrivedAt && real === 'PAUSED' && adsMonthOf(n.arrivedAt) !== r.month) n = await arrived(n, now)
   // Somebody else has written its state after Nexus did: theirs is the last word.
   if (theirs && (!ours || theirs.at > ours.at)) {
     if (theirs.fate === 'waits') { out.waiting++; return }

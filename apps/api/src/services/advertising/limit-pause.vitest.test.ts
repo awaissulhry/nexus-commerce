@@ -207,6 +207,14 @@ describe('whose pause is it', () => {
     pass(15 * MINUTE); await read(); await watch(); expect((await notes('sb')).map((n) => n.month)).toEqual(['2027-04']); await inside(() => resumeAutomation(KIM)); if (how.endsWith('lost answer')) await inside(() => bringBack({ campaignIds: ['sv'], actor: KIM })); await next(2)
     clock('2027-04-10T09:00:00Z'); await limitOf(db(), '2027-04', 5); await cost(db(), '2027-04-09', 7); await guard(); expect(states('sb')).toEqual(['ENABLED'])
   })
+  it('🔴 switched on in the last minutes of March, and Amazon cannot be read at midnight: for March too, although a look of April was there before', async () => {
+    await guard(); clock('2027-03-31T23:50:00Z'); await watch(); pass(3 * MINUTE); set('sb', 'ENABLED', 'person'); clock('2027-04-01T00:00:00Z'); shop.mode = 'deaf'; await guard(); shop.mode = 'ok'; pass(15 * MINUTE); await watch(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-03', 'somebody_on']])
+  })
+  it.each(['the limit was raised while all was stopped', 'a person pressed "bring back", and Amazon said no for days'] as const)('🔴 the way back began in March (%s) and is not there: who switches it on in April does it for April', async (what) => {
+    await guard(); pass(15 * MINUTE); await watch(); clock('2027-03-30T09:00:00Z')
+    if (what.startsWith('the limit')) { await inside(() => haltAutomation('test', KIM)); await limitOf(db(), '2027-03', 100) } else { shop.mode = 'no'; await inside(() => bringBack({ campaignIds: ['sb'], actor: KIM })) }
+    await watch(); for (const day of ['2027-03-31T12:00:00Z', '2027-04-01T00:00:00Z', '2027-04-01T12:00:00Z']) { clock(day); await watch() } expect(states('sb')).toEqual(['PAUSED']); clock('2027-04-02T09:00:00Z'); set('sb', 'ENABLED', 'person'); pass(15 * MINUTE); await watch(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-04', 'somebody_on']])
+  })
   it('switched on in the last minutes of March, and first seen in April: it was for March, so the limit of April counts', async () => {
     await guard(); clock('2027-03-31T23:50:00Z'); await watch(); pass(5 * MINUTE); set('sb', 'ENABLED', 'person'); clock('2027-04-01T00:00:00Z'); await guard(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-03', 'somebody_on']]); await next(2)
     clock('2027-04-10T09:00:00Z'); await limitOf(db(), '2027-04', 5); await cost(db(), '2027-04-09', 7); await guard(); expect(states('sb', 'sv')).toEqual(PAUSED2)
