@@ -144,9 +144,10 @@ export function tileCounts(rows: readonly LabelTemplate[] | null, failed: boolea
 
 export const STATUS_TONE: Record<LabelTemplate['status'], 'success' | 'info' | 'neutral'> = { ACTIVE: 'success', DRAFT: 'info', RETIRED: 'neutral' }
 
+/** A label in use that has no room for all its languages (or for its words at all): said in the list too, so nobody opens each label to find it. */
+export const shortForLanguages = (row: Pick<LabelTemplate, 'status' | 'warnings' | 'problems'>): boolean => row.status === 'ACTIVE' && [...row.problems, ...row.warnings].some(({ path }) => path === 'heightMm')
+
 /** Hundredths-free millimetres for a person: "50 × 80 mm" from "50.00" and "80.00". */
-/** A label in use that has no room for all its languages: said in the list too, so nobody opens each label to find it. */
-export const shortForLanguages = (row: Pick<LabelTemplate, 'status' | 'warnings'>): boolean => row.status === 'ACTIVE' && row.warnings.some(({ path }) => path === 'heightMm')
 export const mmWords = (value: string): string => value.replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1')
 
 /** The address of a label's record (a tab, an action to open there). */

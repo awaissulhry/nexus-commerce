@@ -75,7 +75,7 @@ import { assertAssignable, assignedView, assigneeNames, assigneeOf, isAssigned, 
 import { identityOf, madeInItalian, MakerRefusedError, makerCheck, type Identity, madeAny } from './facts'
 import { madeAlone, madeAloneSays } from './alone'
 import { bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, namedPlan, photosOf, readBinding, resultRow, resultsOf, stopRule, workOrderFacts, type Binding } from './plan'
-import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader, lockFinalInspections, releasedFrom } from './store'
+import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader, lockFinalInspections, lockRelease, releasedFrom } from './store'
 
 /**
  * The final inspection of a work order's finished garments (B-W1-45; QHS-013, QHS-050, QHS-058; A1 §2.5 "Final release";
@@ -592,6 +592,8 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
   await assertMayTake(caller, inspection, header)
   const { result } = await command(caller, { name: 'quality.inspection.record', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
+    // A new lot reads what was released from it: the release's own lock first, as the release takes it (its row after), so neither reads past the other.
+    if (body.lotSize !== undefined) await lockRelease(tx, context.tenantId, header.id)
     const before = await lockInspection(tx, inspection.id, body.version)
     const was = planOf(before)
     // B-W2b-97 (B-W2b-93's gap): a sample taken from an AQL profile or a plan's fixed sample is never retyped by hand (the

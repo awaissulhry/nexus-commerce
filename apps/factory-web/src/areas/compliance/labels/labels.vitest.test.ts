@@ -163,10 +163,12 @@ describe('the browser renders the draft as typed, with the rules the server uses
 
   it('the list marks a label in use that has no room for its languages; a taller one, a draft and a retired one not', () => {
     const short = { path: 'heightMm', message: 'Too short.' }
-    expect(shortForLanguages({ status: 'ACTIVE', warnings: [short] })).toBe(true)
-    expect(shortForLanguages({ status: 'ACTIVE', warnings: [{ path: 'composition', message: 'Typed by hand.' }] })).toBe(false)
-    expect(shortForLanguages({ status: 'DRAFT', warnings: [short] })).toBe(false)
-    expect(shortForLanguages({ status: 'RETIRED', warnings: [short] })).toBe(false)
+    expect(shortForLanguages({ status: 'ACTIVE', warnings: [short], problems: [] })).toBe(true)
+    expect(shortForLanguages({ status: 'ACTIVE', warnings: [{ path: 'composition', message: 'Typed by hand.' }], problems: [] })).toBe(false)
+    // No room for its old words either: it prints nothing, so it is never only "frozen".
+    expect(shortForLanguages({ status: 'ACTIVE', warnings: [], problems: [short] })).toBe(true)
+    expect(shortForLanguages({ status: 'DRAFT', warnings: [short], problems: [] })).toBe(false)
+    expect(shortForLanguages({ status: 'RETIRED', warnings: [short], problems: [] })).toBe(false)
   })
 
   it('the fixtures’ checks are the domain’s: the gloves ready, the vest needs its notified body, the t-shirt is not PPE', () => {
