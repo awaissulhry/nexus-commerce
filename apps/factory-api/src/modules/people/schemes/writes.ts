@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { INCENTIVE_SCHEME_CHANGES } from '@nexus/factory-domain/people/events'
@@ -123,7 +124,7 @@ export interface CreateSchemeBody extends TermsBody {
 export async function createScheme(caller: CommandCaller, body: CreateSchemeBody, idempotencyKey?: string): Promise<SchemeDetail & { replayed: boolean }> {
   const owner = await ownerOf(caller, body.companyId, body.lineId ?? null, PEOPLE_PIECERATES_MANAGE)
   const { terms, problems } = termsOf(body as SchemeTerms)
-  refuseProblems([...problems, ...firstDayProblems(body.validFrom, await caller.withClient((db) => todayOf(db, body.companyId, serverClock.now())))], 'This scheme cannot be drafted yet.')
+  refuseProblems([...problems, ...firstDayProblems(body.validFrom, await caller.withClient((db) => todayOf(db, body.companyId, serverClock.now())))], said('This scheme cannot be drafted yet.', 'Questo schema non si può ancora preparare.'))
   const { result, replayed } = await command(caller, { name: 'people.createIncentiveScheme', idempotencyKey, input: body }, async (tools) => {
     const id = newId()
     await payGuarded(() =>
@@ -164,7 +165,7 @@ export async function updateScheme(caller: CommandCaller, schemeId: string, body
   const { context, scheme } = await schemeOf(caller, schemeId, PEOPLE_PIECERATES_MANAGE)
   refuseScheme(editRefusal(schemeRowOf(scheme)))
   const { terms, problems } = termsOf(mergedTerms({ ...schemeRowOf(scheme), note: scheme.note }, body))
-  refuseProblems([...problems, ...(body.validFrom !== undefined ? firstDayProblems(body.validFrom, await caller.withClient((db) => todayOf(db, scheme.companyId, serverClock.now()))) : [])], 'This scheme cannot change this way.')
+  refuseProblems([...problems, ...(body.validFrom !== undefined ? firstDayProblems(body.validFrom, await caller.withClient((db) => todayOf(db, scheme.companyId, serverClock.now()))) : [])], said('This scheme cannot change this way.', 'Questo schema non si può cambiare così.'))
   const { result } = await command(caller, { name: 'people.updateIncentiveScheme', idempotencyKey, input: body, record: { type: 'IncentiveScheme', id: scheme.id, expectedVersion: body.version } }, async (tools) => {
     const before = (await tools.tx.incentiveScheme.findUnique({ where: { id: scheme.id }, select: SCHEME_SELECT }))!
     refuseScheme(editRefusal(schemeRowOf(before)))
@@ -210,7 +211,7 @@ export async function activateScheme(caller: CommandCaller, schemeId: string, bo
 /** "End the scheme": an ACTIVE scheme's last day, with why (RETIRED; it still pays on its own days). */
 export async function endScheme(caller: CommandCaller, schemeId: string, body: { readonly version: number; readonly lastDay: string; readonly reason: string }, idempotencyKey?: string): Promise<SchemeDetail & { words: string[] }> {
   const { context, scheme } = await schemeOf(caller, schemeId, PEOPLE_PIECERATES_MANAGE)
-  refuseProblems(reasonProblems(body.reason), 'Say why the scheme ends.')
+  refuseProblems(reasonProblems(body.reason), said('Say why the scheme ends.', 'Scrivi perché lo schema finisce.'))
   if (scheme.status !== 'ACTIVE') refuseScheme(endRefusal({ scheme: schemeRowOf(scheme), lastDay: body.lastDay, today: await caller.withClient((db) => todayOf(db, scheme.companyId, serverClock.now())), onAt: [] }))
   const { result } = await command(caller, { name: 'people.endIncentiveScheme', idempotencyKey, input: body, record: { type: 'IncentiveScheme', id: scheme.id, expectedVersion: body.version } }, async (tools) => {
     await lockSchemes(tools, context.tenantId, scheme.companyId)

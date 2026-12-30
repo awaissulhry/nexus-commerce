@@ -57,7 +57,7 @@ function viewerOf(caller: CommandCaller): Viewer {
   if (!context) throw new UnauthenticatedError()
   if (context.audience === 'office') return { kind: 'user', context }
   if (context.audience === 'floor') return { kind: 'worker', context }
-  throw new ForbiddenError("One person's figures are opened by the office or on the floor only.")
+  throw new ForbiddenError("One person's figures are opened by the office or on the floor only.", 'I dati di una persona si aprono solo dall’ufficio o in reparto.')
 }
 
 /** The employee records whose teams the viewer leads today (team ids). */

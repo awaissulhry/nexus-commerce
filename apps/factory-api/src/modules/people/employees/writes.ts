@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { sameName } from '@nexus/factory-domain/approvals/alone'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { FIELDS_PERSONAL_VIEW } from '@nexus/factory-domain/fields/permissions'
@@ -60,18 +60,18 @@ interface Refs {
 export async function checkRefs(tx: Tx, companyId: string, siteId: string, refs: Refs): Promise<void> {
   if (refs.agencyPartyId) {
     const party = await tx.party.findUnique({ where: { id: refs.agencyPartyId }, select: { kind: true, companyId: true, status: true } })
-    if (!party || (party.companyId !== null && party.companyId !== companyId)) refuse('AGENCY_NOT_ORGANISATION', 'The agency is not a party of this company (Customers & suppliers).', 'agencyPartyId')
-    if (party!.kind !== 'ORGANISATION') refuse('AGENCY_NOT_ORGANISATION', 'An agency is an organisation, not a person.', 'agencyPartyId')
+    if (!party || (party.companyId !== null && party.companyId !== companyId)) refuse('AGENCY_NOT_ORGANISATION', said('The agency is not a party of this company (Customers & suppliers).', 'L’agenzia non è tra le ditte di questa società (Clienti e fornitori).'), 'agencyPartyId')
+    if (party!.kind !== 'ORGANISATION') refuse('AGENCY_NOT_ORGANISATION', said('An agency is an organisation, not a person.', 'Un’agenzia è una ditta, non una persona.'), 'agencyPartyId')
   }
   if (refs.homeLineId) {
     const line = await tx.line.findUnique({ where: { id: refs.homeLineId }, select: { siteId: true, status: true } })
-    if (!line || line.siteId !== siteId) refuse('LINE_NOT_OF_SITE', "The home line is a line of the person's site.", 'homeLineId')
-    if (line!.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', 'This line is archived: pick an active one.', 'homeLineId')
+    if (!line || line.siteId !== siteId) refuse('LINE_NOT_OF_SITE', said("The home line is a line of the person's site.", 'La linea abituale è dello stabilimento della persona.'), 'homeLineId')
+    if (line!.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', said('This line is archived: pick an active one.', 'Questa linea è archiviata: scegline una attiva.'), 'homeLineId')
   }
   if (refs.defaultShiftPatternId) {
     const pattern = await tx.shiftPattern.findUnique({ where: { id: refs.defaultShiftPatternId }, select: { companyId: true, status: true } })
-    if (!pattern || (pattern.companyId !== null && pattern.companyId !== companyId)) refuse('SHIFT_NOT_OF_COMPANY', "The default shift is a shift pattern of the person's company (Planning › Settings).", 'defaultShiftPatternId')
-    if (pattern!.status !== 'ACTIVE') refuse('SHIFT_NOT_OF_COMPANY', 'This shift pattern is archived: pick an active one.', 'defaultShiftPatternId')
+    if (!pattern || (pattern.companyId !== null && pattern.companyId !== companyId)) refuse('SHIFT_NOT_OF_COMPANY', said("The default shift is a shift pattern of the person's company (Planning › Settings).", 'Il turno abituale è uno schema di turni della società della persona (Pianificazione › Impostazioni).'), 'defaultShiftPatternId')
+    if (pattern!.status !== 'ACTIVE') refuse('SHIFT_NOT_OF_COMPANY', said('This shift pattern is archived: pick an active one.', 'Questo schema di turni è archiviato: scegline uno attivo.'), 'defaultShiftPatternId')
   }
 }
 
@@ -82,19 +82,19 @@ export async function checkRefs(tx: Tx, companyId: string, siteId: string, refs:
 export async function checkCode(tx: Tx, context: OfficeContext | null, code: string | null, employeeId: string | null, field = 'employeeCode'): Promise<void> {
   if (code === null) return
   const other = await tx.employee.findFirst({ where: { employeeCode: code, ...(employeeId ? { id: { not: employeeId } } : {}) }, select: { id: true } })
-  if (other) refuse('CODE_TAKEN', `Employee code ${code} is already used by another employee record.`, field)
+  if (other) refuse('CODE_TAKEN', said(`Employee code ${code} is already used by another employee record.`, `Il codice ${code} è già usato da un’altra scheda del personale.`), field)
   const worker = await tx.worker.findFirst({ where: { employeeCode: code, OR: [{ employeeId: null }, ...(employeeId ? [{ employeeId: { not: employeeId } }] : [{ employeeId: { not: null } }])] }, select: { displayName: true, companyId: true, siteId: true, employeeId: true, site: { select: { code: true } } } })
   if (worker) {
     const shown = context === null || may(context, PEOPLE_VIEW, worker) ? `floor worker ${worker.displayName} (site ${worker.site.code})` : 'a floor worker'
-    refuse('CODE_ON_WORKER', worker.employeeId === null ? `Employee code ${code} is already used by ${shown}, who has no employee record: make the record from that worker, or give another code.` : `Employee code ${code} is already used by ${shown} of another employee record.`, field)
+    refuse('CODE_ON_WORKER', worker.employeeId === null ? said(`Employee code ${code} is already used by ${shown}, who has no employee record: make the record from that worker, or give another code.`, `Il codice ${code} è già usato da ${shown}, che non ha una scheda del personale: fai la scheda da quella persona, o dai un altro codice.`) : said(`Employee code ${code} is already used by ${shown} of another employee record.`, `Il codice ${code} è già usato da ${shown} di un’altra scheda del personale.`), field)
   }
 }
 
 /** A site of the tenant that takes new people (active), with its company. */
 async function activeSite(tx: Tx, siteId: string) {
   const site = await tx.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, status: true, code: true } })
-  if (!site) throw bodyIssue('siteId', 'Not a site of the group.')
-  if (site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', `Site ${site.code} is archived: it takes no new people.`, 'siteId')
+  if (!site) throw bodyIssue('siteId', said('Not a site of the group.', 'Non è uno stabilimento del gruppo.'))
+  if (site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', said(`Site ${site.code} is archived: it takes no new people.`, `Lo stabilimento ${site.code} è archiviato: non prende nuove persone.`), 'siteId')
   return site
 }
 
@@ -110,12 +110,12 @@ async function ownRecord(tx: Tx, context: OfficeContext, employeeId: string | nu
 
 /** An office account that may be linked: a current user without a record of its own; the caller's only on their own record (ownRecord). */
 async function checkAccount(tx: Tx, context: OfficeContext, userId: string, employeeId: string | null, /** Null: never their own. */ companyId: string | null = null): Promise<void> {
-  if (userId === context.actorId && !(await ownRecord(tx, context, employeeId, companyId))) refuse('SELF_LINK', 'You cannot link your own office account: ask another administrator.', 'userId')
+  if (userId === context.actorId && !(await ownRecord(tx, context, employeeId, companyId))) refuse('SELF_LINK', said('You cannot link your own office account: ask another administrator.', 'Non puoi collegare il tuo account dell’ufficio: chiedi a un altro amministratore.'), 'userId')
   const user = await tx.user.findUnique({ where: { id: userId }, select: { status: true, audience: true } })
   // fix-pr-8 (the brand wall): a portal person (a customer's or a supplier's) is no office account: as an unknown id.
-  if (!user || user.status === 'DEACTIVATED' || user.audience !== 'OFFICE') refuse('ACCOUNT_INACTIVE', 'No current office account of the tenant has this id.', 'userId')
+  if (!user || user.status === 'DEACTIVATED' || user.audience !== 'OFFICE') refuse('ACCOUNT_INACTIVE', said('No current office account of the tenant has this id.', 'Nessun account attivo dell’ufficio ha questo codice.'), 'userId')
   const owner = await tx.employee.findFirst({ where: { userId, ...(employeeId ? { id: { not: employeeId } } : {}) }, select: { id: true } })
-  if (owner) refuse('ACCOUNT_TAKEN', 'This office account belongs to another employee record: one record per person.', 'userId')
+  if (owner) refuse('ACCOUNT_TAKEN', said('This office account belongs to another employee record: one record per person.', 'Questo account dell’ufficio è di un’altra scheda del personale: una scheda per persona.'), 'userId')
 }
 
 export interface NewEmployee {
@@ -218,7 +218,7 @@ export interface CreateBody {
   readonly defaultShiftPatternId?: string | null | undefined
 }
 
-const MANAGE_WORDS = 'Employees of this site are kept by a role that keeps them.'
+const MANAGE_WORDS = saidAlways('Employees of this site are kept by a role that keeps them.', 'I dipendenti di questo stabilimento li tiene chi li gestisce.')
 
 /** POST /people/employees. */
 export async function createEmployee(caller: CommandCaller, body: CreateBody, idempotencyKey?: string) {
@@ -227,7 +227,7 @@ export async function createEmployee(caller: CommandCaller, body: CreateBody, id
   const problems = employeeProblems(draft)
   if (problems.length > 0) throw problemsError(problems, 'The employee is not valid.')
   const placed = await caller.withClient((client) => client.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true } }))
-  if (!placed) throw bodyIssue('siteId', 'Not a site of the group.')
+  if (!placed) throw bodyIssue('siteId', said('Not a site of the group.', 'Non è uno stabilimento del gruppo.'))
   assertMayWrite(context, PEOPLE_EMPLOYEES_MANAGE, { companyId: placed.companyId, siteId: placed.id }, MANAGE_WORDS)
   const { result, replayed } = await command(caller, { name: 'people.createEmployee', idempotencyKey, input: body }, async (tools) => {
     const site = await activeSite(tools.tx, body.siteId)
@@ -281,13 +281,13 @@ export async function recordOfWorkerInCommand(tools: CommandTools, body: FromWor
   const { tx } = tools
   await tx.$queryRaw`SELECT "id" FROM "Worker" WHERE "id" = ${body.workerId}::uuid FOR UPDATE`
   const worker = (await tx.worker.findUnique({ where: { id: body.workerId }, select: { id: true, companyId: true, siteId: true, displayName: true, locale: true, employeeCode: true, userId: true, employeeId: true, status: true, createdAt: true } }))!
-  if (worker.employeeId !== null) refuse('WORKER_LINKED', 'This floor worker has an employee record already: open it.', 'workerId')
-  if (worker.status !== 'ACTIVE') refuse('WORKER_INACTIVE', 'This floor sign-in is switched off: reactivate it in Admin › Users first, or make a new record.', 'workerId')
+  if (worker.employeeId !== null) refuse('WORKER_LINKED', said('This floor worker has an employee record already: open it.', 'Questa persona del reparto ha già una scheda del personale: aprila.'), 'workerId')
+  if (worker.status !== 'ACTIVE') refuse('WORKER_INACTIVE', said('This floor sign-in is switched off: reactivate it in Admin › Users first, or make a new record.', 'Questo accesso in reparto è spento: prima riattivalo in Sistema › Utenti, o fai una scheda nuova.'), 'workerId')
   const site = await activeSite(tx, worker.siteId)
   const read = namesFromDisplayName(worker.displayName)
   const firstName = body.firstName ?? read?.firstName
   const lastName = body.lastName ?? read?.lastName
-  if (!firstName || !lastName) throw bodyIssue(firstName ? 'lastName' : 'firstName', `The floor name "${worker.displayName}" is one word: give the first and last name.`)
+  if (!firstName || !lastName) throw bodyIssue(firstName ? 'lastName' : 'firstName', said(`The floor name "${worker.displayName}" is one word: give the first and last name.`, `Il nome in reparto "${worker.displayName}" è una parola sola: scrivi nome e cognome.`))
   const code = body.employeeCode !== undefined ? body.employeeCode : worker.employeeCode
   const draft = draftOf({ ...body, firstName, lastName, displayName: worker.displayName.slice(0, 40), employeeCode: code, locale: worker.locale, startDate: body.startDate ?? (await siteDay(tx, site.id, worker.createdAt)) })
   const problems = employeeProblems(draft)
@@ -296,13 +296,13 @@ export async function recordOfWorkerInCommand(tools: CommandTools, body: FromWor
   // The worker's own code is its own: only another record or another worker clashes.
   if (draft.employeeCode !== null) {
     const other = await tx.employee.findFirst({ where: { employeeCode: draft.employeeCode }, select: { id: true } })
-    if (other) refuse('CODE_TAKEN', `Employee code ${draft.employeeCode} is already used by another employee record.`, 'employeeCode')
+    if (other) refuse('CODE_TAKEN', said(`Employee code ${draft.employeeCode} is already used by another employee record.`, `Il codice ${draft.employeeCode} è già usato da un’altra scheda del personale.`), 'employeeCode')
     const otherWorker = await tx.worker.findFirst({ where: { employeeCode: draft.employeeCode, id: { not: worker.id } }, select: { displayName: true, site: { select: { code: true } } } })
-    if (otherWorker) refuse('CODE_ON_WORKER', `Employee code ${draft.employeeCode} is already used by floor worker ${otherWorker.displayName} (site ${otherWorker.site.code}).`, 'employeeCode')
+    if (otherWorker) refuse('CODE_ON_WORKER', said(`Employee code ${draft.employeeCode} is already used by floor worker ${otherWorker.displayName} (site ${otherWorker.site.code}).`, `Il codice ${draft.employeeCode} è già usato in reparto da ${otherWorker.displayName} (stabilimento ${otherWorker.site.code}).`), 'employeeCode')
   }
   if (worker.userId !== null) {
     const owner = await tx.employee.findFirst({ where: { userId: worker.userId }, select: { id: true } })
-    if (owner) refuse('ACCOUNT_TAKEN', "This worker's office account belongs to another employee record: link the worker to that record instead.", 'workerId')
+    if (owner) refuse('ACCOUNT_TAKEN', said("This worker's office account belongs to another employee record: link the worker to that record instead.", 'L’account dell’ufficio di questa persona è di un’altra scheda del personale: collega la persona a quella.'), 'workerId')
   }
   const saved = await insertEmployee(tools, { companyId: site.companyId, siteId: site.id, draft, homeLineId: body.homeLineId ?? null, defaultShiftPatternId: null, userId: worker.userId }, 'people.employeeFromWorker')
   await linkWorkerRow(tools, worker, saved.id, null)
@@ -320,7 +320,7 @@ export interface FromUserBody extends Omit<CreateBody, 'firstName' | 'lastName' 
 export async function employeeFromUser(caller: CommandCaller, body: FromUserBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const placed = await caller.withClient((client) => client.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true } }))
-  if (!placed) throw bodyIssue('siteId', 'Not a site of the group.')
+  if (!placed) throw bodyIssue('siteId', said('Not a site of the group.', 'Non è uno stabilimento del gruppo.'))
   assertMayWrite(context, PEOPLE_EMPLOYEES_MANAGE, { companyId: placed.companyId, siteId: placed.id }, MANAGE_WORDS)
   const { result, replayed } = await command(caller, { name: 'people.employeeFromUser', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
@@ -330,7 +330,7 @@ export async function employeeFromUser(caller: CommandCaller, body: FromUserBody
     const read = namesFromDisplayName(user.displayName)
     const firstName = body.firstName ?? read?.firstName
     const lastName = body.lastName ?? read?.lastName
-    if (!firstName || !lastName) throw bodyIssue(firstName ? 'lastName' : 'firstName', `The user's name "${user.displayName}" is one word: give the first and last name.`)
+    if (!firstName || !lastName) throw bodyIssue(firstName ? 'lastName' : 'firstName', said(`The user's name "${user.displayName}" is one word: give the first and last name.`, `Il nome dell’utente "${user.displayName}" è una parola sola: scrivi nome e cognome.`))
     const draft = draftOf({ ...body, firstName, lastName, locale: /^[a-z]{2,3}$/.test(user.locale) ? user.locale : 'it' })
     const problems = employeeProblems(draft)
     if (problems.length > 0) throw problemsError(problems, 'The employee is not valid.')
@@ -378,7 +378,7 @@ async function writableEmployee(caller: CommandCaller, context: OfficeContext, e
 /** The row in the command, locked, at the version read; a LEFT record no longer changes. */
 async function lockedEmployee(tx: Tx, employeeId: string, version: number): Promise<EmployeeRow> {
   const row = (await lockEmployee(tx, employeeId))!
-  if (row.status === 'LEFT') refuse('LEFT', 'This person has left: the record no longer changes.')
+  if (row.status === 'LEFT') refuse('LEFT', said('This person has left: the record no longer changes.', 'Questa persona non lavora più qui: la scheda non cambia più.'))
   assertVersion('employee', row.version, version)
   return row
 }
@@ -391,11 +391,11 @@ export async function updateEmployee(caller: CommandCaller, employeeId: string, 
   const known = await writableEmployee(caller, context, employeeId)
   // owr-b-47: the phone is personal — neither read nor written without fields.personal.view on the person (nothing is changed).
   const seesPhone = may(context, FIELDS_PERSONAL_VIEW, known)
-  if (body.phone !== undefined && !seesPhone) throw new ForbiddenError("Only someone who may read a person's personal data may change their phone.")
+  if (body.phone !== undefined && !seesPhone) throw new ForbiddenError("Only someone who may read a person's personal data may change their phone.", 'Il telefono di una persona lo cambia solo chi può leggere i suoi dati personali.')
   if (body.siteId !== undefined && body.siteId !== known.siteId) {
     const target = await caller.withClient((client) => client.site.findUnique({ where: { id: body.siteId! }, select: { id: true, companyId: true } }))
-    if (!target) throw bodyIssue('siteId', 'Not a site of the group.')
-    if (target.companyId !== known.companyId) throw bodyIssue('siteId', 'Another company employs the person under a new record: a move stays within the company.')
+    if (!target) throw bodyIssue('siteId', said('Not a site of the group.', 'Non è uno stabilimento del gruppo.'))
+    if (target.companyId !== known.companyId) throw bodyIssue('siteId', said('Another company employs the person under a new record: a move stays within the company.', 'Un’altra società assume la persona con una nuova scheda: uno spostamento resta nella società.'))
     assertMayWrite(context, PEOPLE_EMPLOYEES_MANAGE, { companyId: target.companyId, siteId: target.id }, MANAGE_WORDS)
   }
   const { result } = await command(caller, { name: 'people.updateEmployee', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
@@ -465,7 +465,7 @@ export async function updateEmployee(caller: CommandCaller, employeeId: string, 
     if (moving) {
       // A team and a loan belong to a site: the membership ends today; a planned or running loan stops the move.
       const loans = await tx.lineLoan.count({ where: { employeeId: row.id, endsAt: { gt: now } } })
-      if (loans > 0) refuse('LOAN_OPEN', 'The person has a planned or running loan to another line: end or remove it before the move.', 'siteId')
+      if (loans > 0) refuse('LOAN_OPEN', said('The person has a planned or running loan to another line: end or remove it before the move.', 'La persona ha un prestito previsto o in corso a un’altra linea: chiudilo o toglilo prima dello spostamento.'), 'siteId')
       await endMembership(tools, row.id, today)
     }
     await tx.employee.update({ where: { id: row.id }, data: { ...data, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -516,23 +516,23 @@ export async function linkWorker(caller: CommandCaller, employeeId: string, body
     const row = await lockedEmployee(tx, employeeId, body.version)
     await tx.$queryRaw`SELECT "id" FROM "Worker" WHERE "id" = ${body.workerId}::uuid FOR UPDATE`
     const worker = (await tx.worker.findUnique({ where: { id: body.workerId }, select: { id: true, companyId: true, siteId: true, userId: true, employeeId: true, status: true, employeeCode: true } }))!
-    if (worker.employeeId === row.id) refuse('WORKER_LINKED', 'This floor sign-in is linked to this record already.', 'workerId')
-    if (worker.employeeId !== null) refuse('WORKER_LINKED', 'This floor sign-in belongs to another employee record: one record per person.', 'workerId')
-    if (worker.companyId !== row.companyId) refuse('WORKER_OTHER_COMPANY', "The floor sign-in is of another company: a record links its own company's sign-ins.", 'workerId')
-    if (worker.status !== 'ACTIVE') refuse('WORKER_INACTIVE', 'This floor sign-in is switched off: reactivate it in Admin › Users first.', 'workerId')
+    if (worker.employeeId === row.id) refuse('WORKER_LINKED', said('This floor sign-in is linked to this record already.', 'Questo accesso in reparto è già collegato a questa scheda.'), 'workerId')
+    if (worker.employeeId !== null) refuse('WORKER_LINKED', said('This floor sign-in belongs to another employee record: one record per person.', 'Questo accesso in reparto è di un’altra scheda del personale: una scheda per persona.'), 'workerId')
+    if (worker.companyId !== row.companyId) refuse('WORKER_OTHER_COMPANY', said("The floor sign-in is of another company: a record links its own company's sign-ins.", 'L’accesso in reparto è di un’altra società: una scheda collega gli accessi della sua società.'), 'workerId')
+    if (worker.status !== 'ACTIVE') refuse('WORKER_INACTIVE', said('This floor sign-in is switched off: reactivate it in Admin › Users first.', 'Questo accesso in reparto è spento: prima riattivalo in Sistema › Utenti.'), 'workerId')
     const sameSite = await tx.worker.findFirst({ where: { employeeId: row.id, siteId: worker.siteId, status: 'ACTIVE' }, select: { id: true } })
-    if (sameSite) refuse('WORKER_SITE_TAKEN', 'The person has a floor sign-in at this site already: one per site.', 'workerId')
+    if (sameSite) refuse('WORKER_SITE_TAKEN', said('The person has a floor sign-in at this site already: one per site.', 'La persona ha già un accesso in reparto in questo stabilimento: uno per stabilimento.'), 'workerId')
     let userId = row.userId
     if (worker.userId !== null) {
-      if (row.userId !== null && row.userId !== worker.userId) refuse('ACCOUNT_DISAGREES', "The floor sign-in names another office account than this record's: one person has one account.", 'workerId')
+      if (row.userId !== null && row.userId !== worker.userId) refuse('ACCOUNT_DISAGREES', said("The floor sign-in names another office account than this record's: one person has one account.", 'L’accesso in reparto indica un account dell’ufficio diverso da quello di questa scheda: una persona ha un account.'), 'workerId')
       if (row.userId === null) {
         const owner = await tx.employee.findFirst({ where: { userId: worker.userId, id: { not: row.id } }, select: { id: true } })
-        if (owner) refuse('ACCOUNT_TAKEN', "The floor sign-in's office account belongs to another employee record.", 'workerId')
+        if (owner) refuse('ACCOUNT_TAKEN', said("The floor sign-in's office account belongs to another employee record.", 'L’account dell’ufficio di questo accesso in reparto è di un’altra scheda del personale.'), 'workerId')
         userId = worker.userId
       }
     }
     if (worker.employeeCode !== null && row.employeeCode !== null && worker.employeeCode !== row.employeeCode) {
-      refuse('CODE_ON_WORKER', `The floor sign-in carries employee code ${worker.employeeCode}, the record ${row.employeeCode}: make them agree in Admin › Users first.`, 'workerId')
+      refuse('CODE_ON_WORKER', said(`The floor sign-in carries employee code ${worker.employeeCode}, the record ${row.employeeCode}: make them agree in Admin › Users first.`, `L’accesso in reparto ha il codice ${worker.employeeCode}, la scheda ${row.employeeCode}: prima rendili uguali in Sistema › Utenti.`), 'workerId')
     }
     if (userId !== row.userId) await tx.employee.update({ where: { id: row.id }, data: { userId }, select: { id: true } })
     await tx.employee.update({ where: { id: row.id }, data: { version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -567,14 +567,14 @@ export async function unlinkWorker(caller: CommandCaller, employeeId: string, wo
 export async function setAccount(caller: CommandCaller, employeeId: string, body: { readonly version: number; readonly userId: string | null }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await writableEmployee(caller, context, employeeId)
-  if (body.userId === null && known.userId === context.actorId) throw new ForbiddenError('This record is yours: ask another administrator to change its office account.')
+  if (body.userId === null && known.userId === context.actorId) throw new ForbiddenError('This record is yours: ask another administrator to change its office account.', 'Questa scheda è la tua: chiedi a un altro amministratore di cambiare il suo account.')
   const { result } = await command(caller, { name: 'people.setAccount', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockedEmployee(tx, employeeId, body.version)
     if (body.userId !== null) {
       await checkAccount(tx, context, body.userId, row.id, row.companyId)
       const disagreeing = await tx.worker.findFirst({ where: { employeeId: row.id, userId: { not: null }, NOT: { userId: body.userId } }, select: { id: true } })
-      if (disagreeing) refuse('ACCOUNT_DISAGREES', "A floor sign-in of this record names another office account: change it in Admin › Users first (one person, one account).", 'userId')
+      if (disagreeing) refuse('ACCOUNT_DISAGREES', said("A floor sign-in of this record names another office account: change it in Admin › Users first (one person, one account).", 'Un accesso in reparto di questa scheda indica un altro account dell’ufficio: prima cambialo in Sistema › Utenti (una persona, un account).'), 'userId')
     }
     if (body.userId === row.userId) {
       tools.audit({ action: 'people.setAccount', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { unchanged: true } })

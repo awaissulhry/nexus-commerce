@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { addDays } from '@nexus/factory-domain/people/employees/rules'
@@ -257,7 +257,7 @@ const AUTHORISATION_ACTIONS = ['people.authoriseMachine', 'people.changeMachineA
 /** GET /people/skills/cell?employeeId&skillId|machineClassId: one cell's rows and their history (the audit log). */
 export async function cellDetail(caller: CommandCaller, query: { readonly employeeId: string; readonly skillId?: string | undefined; readonly machineClassId?: string | undefined }) {
   const context = officeOf(caller)
-  if ((query.skillId ? 1 : 0) + (query.machineClassId ? 1 : 0) !== 1) throw new ValidationError('Name one skill or one class of machine.', [{ path: 'querystring/skillId', message: 'Give exactly one of skillId and machineClassId.' }])
+  if ((query.skillId ? 1 : 0) + (query.machineClassId ? 1 : 0) !== 1) throw new ValidationError('Name one skill or one class of machine.', [{ path: 'querystring/skillId', ...inWords('Give exactly one of skillId and machineClassId.', 'Manda uno solo tra skillId e machineClassId.') }], 'Indica una competenza o un tipo di macchina.')
   return caller.withClient(async (client) => {
     const employee = isUuid(query.employeeId) ? await client.employee.findUnique({ where: { id: query.employeeId }, select: { id: true, companyId: true, siteId: true, firstName: true, lastName: true } }) : null
     if (!employee) throw new NotFoundError('Employee not found.')

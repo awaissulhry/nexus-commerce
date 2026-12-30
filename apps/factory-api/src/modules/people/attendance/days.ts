@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { ABSENCE_STATES, type AbsenceState } from '@nexus/factory-domain/people/attendance/absences'
@@ -94,7 +94,7 @@ export async function listDays(caller: CommandCaller, query: ListDaysQuery) {
       ...(query.anomaly ? { anomalies: { some: { kind: query.anomaly, resolvedAt: null } } } : {}),
     }
     const cursor = query.cursor ? /^(\d{4}-\d{2}-\d{2})\|([0-9a-f-]{36})$/.exec(query.cursor) : null
-    if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Use nextCursor as given.' }])
+    if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Use nextCursor as given.', 'Usa nextCursor così com’è.') }], 'Il segnalibro non è uno di quelli dati da questo elenco.')
     const after: Prisma.AttendanceDayWhereInput = cursor ? { OR: [{ date: { lt: dateOf(cursor[1]!) } }, { date: dateOf(cursor[1]!), id: { lt: cursor[2]! } }] } : {}
     const rows = await db.attendanceDay.findMany({ where: { AND: [where, bar.where, after] }, select: DAY_SELECT, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const page = rows.slice(0, limit)
@@ -351,7 +351,7 @@ export async function dayForWrite(db: Client, context: OfficeContext, dayId: str
   const head = await dayHead(db, dayId)
   if (!head || !may(context, PEOPLE_ATTENDANCE_VIEW, { companyId: head.companyId, siteId: head.siteId })) throw new NotFoundError('Day not found.')
   if (!may(context, permission, { companyId: head.companyId, siteId: head.siteId })) {
-    throw new DomainError('forbidden', permission === PEOPLE_ATTENDANCE_APPROVE ? 'Approving attendance days needs the right to approve them.' : 'Fixing attendance days needs the right to enter and fix them.')
+    throw new DomainError('forbidden', permission === PEOPLE_ATTENDANCE_APPROVE ? 'Approving attendance days needs the right to approve them.' : 'Fixing attendance days needs the right to enter and fix them.', undefined, { en: permission === PEOPLE_ATTENDANCE_APPROVE ? 'Approving attendance days needs the right to approve them.' : 'Fixing attendance days needs the right to enter and fix them.', it: permission === PEOPLE_ATTENDANCE_APPROVE ? 'Per approvare le giornate serve il permesso di approvarle.' : 'Per sistemare le giornate serve il permesso di inserirle e sistemarle.' })
   }
   await requireAttendance(db, head.siteId)
   const person = await personOf(db, head.employeeId)
@@ -468,8 +468,8 @@ export async function reopenDay(caller: CommandCaller, dayId: string, body: { ve
     const row = await dayInCommand(tools, dayId, head.siteId)
     assertVersion('attendance day', row.version, body.version)
     await refuseOwnDay(tools.tx, context, person.id)
-    if (row.status === 'CLOSED') refuse('DAY_CLOSED', "This day's month is closed: it changes only by a correction (People › Attendance › Correct a closed day).")
-    if (row.status !== 'APPROVED') refuse('NOT_APPROVED', 'This day is not approved: there is nothing to reopen.')
+    if (row.status === 'CLOSED') refuse('DAY_CLOSED', said("This day's month is closed: it changes only by a correction (People › Attendance › Correct a closed day).", 'Il mese di questa giornata è chiuso: cambia solo con una correzione (Personale › Presenze › Correggi un giorno chiuso).'))
+    if (row.status !== 'APPROVED') refuse('NOT_APPROVED', said('This day is not approved: there is nothing to reopen.', 'Questa giornata non è approvata: non c’è niente da riaprire.'))
     await refuseCoveredDay(tools.tx, person.id, date)
     await tools.tx.attendanceDay.update({ where: { id: dayId }, data: { status: 'OPEN', approvedAt: null, approvedById: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'people.reopenAttendanceDay', recordType: 'AttendanceDay', recordId: dayId, companyId: row.companyId, siteId: row.siteId, before: { status: 'APPROVED', approvedById: row.approvedById }, after: { status: 'OPEN' }, reason: body.reason.trim() })
@@ -491,9 +491,9 @@ export async function acceptAnomaly(caller: CommandCaller, anomalyId: string, bo
     await lockPerson(tools.tx, context.tenantId, person.id)
     const row = await dayInCommand(tools, head.id, head.siteId)
     await refuseOwnDay(tools.tx, context, person.id)
-    if (row.status === 'APPROVED' || row.status === 'CLOSED') refuse('DAY_APPROVED', 'This day is approved or closed: reopen it first.')
+    if (row.status === 'APPROVED' || row.status === 'CLOSED') refuse('DAY_APPROVED', said('This day is approved or closed: reopen it first.', 'Questa giornata è approvata o chiusa: prima riaprila.'))
     const current = await tools.tx.attendanceAnomaly.findUnique({ where: { id: anomalyId }, select: { resolvedAt: true, kind: true } })
-    if (!current || current.resolvedAt) refuse('ALREADY_RESOLVED', 'This anomaly is resolved already.')
+    if (!current || current.resolvedAt) refuse('ALREADY_RESOLVED', said('This anomaly is resolved already.', 'Questa anomalia è già risolta.'))
     await tools.tx.attendanceAnomaly.update({ where: { id: anomalyId }, data: { resolution: 'ACCEPTED', resolvedAt: tools.now, resolvedById: context.actorId, resolutionNote: body.note.trim(), version: { increment: 1 } }, select: { id: true } })
     const open = await tools.tx.attendanceAnomaly.count({ where: { dayId: head.id, resolvedAt: null } })
     const status = open > 0 ? 'NEEDS_FIX' : 'OPEN'

@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { addDays } from '../employees/rules'
 
@@ -114,17 +115,17 @@ export interface LeaverRefusal {
 
 /** Why a leaving cannot start (null: it can). A last day in the past is allowed: a leaver recorded late. */
 export function startRefusal(facts: { readonly status: string; readonly leaving: boolean; readonly startDate: BusinessDate; readonly lastWorkingDay: BusinessDate; readonly today: BusinessDate }): LeaverRefusal | null {
-  if (facts.status === 'LEFT') return { code: 'LEFT', message: 'This person has left already.' }
-  if (facts.leaving) return { code: 'ALREADY_LEAVING', message: 'Leaver steps are open for this person already: change those.' }
-  if (facts.lastWorkingDay < facts.startDate) return { code: 'BEFORE_START', message: 'The last working day comes on or after the start date.' }
-  if (facts.lastWorkingDay > addDays(facts.today, LEAVER_LIMITS.daysAhead)) return { code: 'TOO_FAR', message: `The last working day is at most ${LEAVER_LIMITS.daysAhead} days ahead.` }
+  if (facts.status === 'LEFT') return { code: 'LEFT', ...inWords('This person has left already.', 'Questa persona non lavora già più qui.') }
+  if (facts.leaving) return { code: 'ALREADY_LEAVING', ...inWords('Leaver steps are open for this person already: change those.', 'Per questa persona i passi di uscita sono già aperti: cambia quelli.') }
+  if (facts.lastWorkingDay < facts.startDate) return { code: 'BEFORE_START', ...inWords('The last working day comes on or after the start date.', 'L’ultimo giorno di lavoro è il giorno dell’inizio o dopo.') }
+  if (facts.lastWorkingDay > addDays(facts.today, LEAVER_LIMITS.daysAhead)) return { code: 'TOO_FAR', ...inWords(`The last working day is at most ${LEAVER_LIMITS.daysAhead} days ahead.`, `L’ultimo giorno di lavoro è al massimo tra ${LEAVER_LIMITS.daysAhead} giorni.`) }
   return null
 }
 
 /** Why a leaving cannot be cancelled (null: it can): only an open one, until its last day. */
 export function cancelRefusal(facts: { readonly status: LeaverCaseStatus; readonly lastWorkingDay: BusinessDate; readonly today: BusinessDate }): LeaverRefusal | null {
-  if (facts.status !== 'OPEN') return { code: 'NOT_OPEN', message: 'This leaving is closed: nothing changes any more.' }
-  if (facts.lastWorkingDay < facts.today) return { code: 'PAST_LAST_DAY', message: 'The last working day has passed: the leaving can no longer be cancelled (a return is a new start).' }
+  if (facts.status !== 'OPEN') return { code: 'NOT_OPEN', ...inWords('This leaving is closed: nothing changes any more.', 'Questa uscita è chiusa: non cambia più niente.') }
+  if (facts.lastWorkingDay < facts.today) return { code: 'PAST_LAST_DAY', ...inWords('The last working day has passed: the leaving can no longer be cancelled (a return is a new start).', 'L’ultimo giorno di lavoro è passato: l’uscita non si può più annullare (un ritorno è un nuovo inizio).') }
   return null
 }
 
@@ -133,10 +134,10 @@ export type StepAction = (typeof STEP_ACTIONS)[number]
 
 /** Why a step cannot move (null: it can). */
 export function stepRefusal(caseStatus: LeaverCaseStatus, stepStatus: LeaverStepStatus, action: StepAction, reason: string | null | undefined): LeaverRefusal | null {
-  if (caseStatus !== 'OPEN') return { code: 'NOT_OPEN', message: 'This leaving is closed: its steps no longer change.' }
-  if (action === 'REOPEN') return stepStatus === 'OPEN' ? { code: 'STEP_OPEN', message: 'This step is open already.' } : null
-  if (stepStatus !== 'OPEN') return { code: 'STEP_NOT_OPEN', message: 'This step is done or skipped: reopen it first.' }
-  if (action === 'SKIP' && (reason ?? '').trim().length === 0) return { code: 'NO_REASON', message: 'Say why the step is skipped.' }
+  if (caseStatus !== 'OPEN') return { code: 'NOT_OPEN', ...inWords('This leaving is closed: its steps no longer change.', 'Questa uscita è chiusa: i suoi passi non cambiano più.') }
+  if (action === 'REOPEN') return stepStatus === 'OPEN' ? { code: 'STEP_OPEN', ...inWords('This step is open already.', 'Questo passo è già aperto.') } : null
+  if (stepStatus !== 'OPEN') return { code: 'STEP_NOT_OPEN', ...inWords('This step is done or skipped: reopen it first.', 'Questo passo è fatto o saltato: prima riaprilo.') }
+  if (action === 'SKIP' && (reason ?? '').trim().length === 0) return { code: 'NO_REASON', ...inWords('Say why the step is skipped.', 'Scrivi perché il passo si salta.') }
   return null
 }
 

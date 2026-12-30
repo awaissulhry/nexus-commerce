@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { Dec, type Decimal } from '../../tax/decimal'
 import type { ExportCell } from '../../views/exports'
@@ -109,30 +109,30 @@ const NUMBER_KEYS: ReadonlySet<ColumnKey> = new Set(['quantity', 'minutes', 'amo
 function columnFormatProblem(column: LayoutColumn): string | null {
   const format = column.format
   if (format === undefined) return null
-  if (format.startsWith('date:')) return DATE_KEYS.has(column.key) && (DATE_FORMATS as readonly string[]).includes(format.slice(5)) ? null : `A date format goes on a date column and is one of ${DATE_FORMATS.join(', ')}.`
-  if (FORMAT.test(format)) return NUMBER_KEYS.has(column.key) ? null : 'A number format goes on quantity, minutes or amount.'
-  return 'Expected number:2, implied:2 or date:YYYYMMDD.'
+  if (format.startsWith('date:')) return DATE_KEYS.has(column.key) && (DATE_FORMATS as readonly string[]).includes(format.slice(5)) ? null : said(`A date format goes on a date column and is one of ${DATE_FORMATS.join(', ')}.`, `Un formato data va su una colonna data ed è uno tra ${DATE_FORMATS.join(', ')}.`)
+  if (FORMAT.test(format)) return NUMBER_KEYS.has(column.key) ? null : said('A number format goes on quantity, minutes or amount.', 'Un formato numero va su quantità, minuti o importo.')
+  return said('Expected number:2, implied:2 or date:YYYYMMDD.', 'Serve number:2, implied:2 o date:YYYYMMDD.')
 }
 
 /** A definition's problems for its format (paths without `body/`). The database asks the shape again. */
 export function definitionProblems(format: PayrollFormat, definition: LayoutDefinition): Issue[] {
   const problems: Issue[] = []
   const columns = definition.columns
-  if (columns.length === 0) problems.push({ path: 'definition/columns', message: 'A layout has at least one column.' })
-  if (columns.length > LAYOUT_LIMITS.columns) problems.push({ path: 'definition/columns', message: `A layout has at most ${LAYOUT_LIMITS.columns} columns.` })
+  if (columns.length === 0) problems.push({ path: 'definition/columns', ...inWords('A layout has at least one column.', 'Un tracciato ha almeno una colonna.') })
+  if (columns.length > LAYOUT_LIMITS.columns) problems.push({ path: 'definition/columns', ...inWords(`A layout has at most ${LAYOUT_LIMITS.columns} columns.`, `Un tracciato ha al massimo ${LAYOUT_LIMITS.columns} colonne.`) })
   columns.forEach((column, index) => {
     const at = `definition/columns/${index}`
-    if (!(COLUMN_KEYS as readonly string[]).includes(column.key)) problems.push({ path: `${at}/key`, message: `Expected one of ${COLUMN_KEYS.join(', ')}.` })
-    if (column.key === 'constant' && (column.value ?? '') === '') problems.push({ path: `${at}/value`, message: 'A constant column says what it prints.' })
-    if (format === 'FIXED_WIDTH' && (!Number.isSafeInteger(column.width) || (column.width ?? 0) < 1 || (column.width ?? 0) > LAYOUT_LIMITS.width)) problems.push({ path: `${at}/width`, message: `A fixed-width column has a whole width of 1 to ${LAYOUT_LIMITS.width}.` })
-    if (format !== 'FIXED_WIDTH' && column.width !== undefined) problems.push({ path: `${at}/width`, message: 'Only a fixed-width layout has column widths.' })
+    if (!(COLUMN_KEYS as readonly string[]).includes(column.key)) problems.push({ path: `${at}/key`, ...inWords(`Expected one of ${COLUMN_KEYS.join(', ')}.`, `Serve uno tra ${COLUMN_KEYS.join(', ')}.`) })
+    if (column.key === 'constant' && (column.value ?? '') === '') problems.push({ path: `${at}/value`, ...inWords('A constant column says what it prints.', 'Una colonna fissa dice che cosa stampa.') })
+    if (format === 'FIXED_WIDTH' && (!Number.isSafeInteger(column.width) || (column.width ?? 0) < 1 || (column.width ?? 0) > LAYOUT_LIMITS.width)) problems.push({ path: `${at}/width`, ...inWords(`A fixed-width column has a whole width of 1 to ${LAYOUT_LIMITS.width}.`, `Una colonna a larghezza fissa ha una larghezza intera da 1 a ${LAYOUT_LIMITS.width}.`) })
+    if (format !== 'FIXED_WIDTH' && column.width !== undefined) problems.push({ path: `${at}/width`, ...inWords('Only a fixed-width layout has column widths.', 'Solo un tracciato a larghezza fissa ha le larghezze delle colonne.') })
     const formatProblem = columnFormatProblem(column)
     if (formatProblem) problems.push({ path: `${at}/format`, message: formatProblem })
   })
-  if (definition.delimiter !== undefined && !(DELIMITERS as readonly string[]).includes(definition.delimiter)) problems.push({ path: 'definition/delimiter', message: 'Expected ; , tab or |.' })
-  if (definition.decimalSeparator !== undefined && !(DECIMAL_SEPARATORS as readonly string[]).includes(definition.decimalSeparator)) problems.push({ path: 'definition/decimalSeparator', message: 'Expected a comma or a dot.' })
-  if (definition.dateFormat !== undefined && !(DATE_FORMATS as readonly string[]).includes(definition.dateFormat)) problems.push({ path: 'definition/dateFormat', message: `Expected one of ${DATE_FORMATS.join(', ')}.` })
-  if (definition.encoding !== undefined && !(ENCODINGS as readonly string[]).includes(definition.encoding)) problems.push({ path: 'definition/encoding', message: `Expected one of ${ENCODINGS.join(', ')}.` })
+  if (definition.delimiter !== undefined && !(DELIMITERS as readonly string[]).includes(definition.delimiter)) problems.push({ path: 'definition/delimiter', ...inWords('Expected ; , tab or |.', 'Serve ; , tabulazione o |.') })
+  if (definition.decimalSeparator !== undefined && !(DECIMAL_SEPARATORS as readonly string[]).includes(definition.decimalSeparator)) problems.push({ path: 'definition/decimalSeparator', ...inWords('Expected a comma or a dot.', 'Serve una virgola o un punto.') })
+  if (definition.dateFormat !== undefined && !(DATE_FORMATS as readonly string[]).includes(definition.dateFormat)) problems.push({ path: 'definition/dateFormat', ...inWords(`Expected one of ${DATE_FORMATS.join(', ')}.`, `Serve uno tra ${DATE_FORMATS.join(', ')}.`) })
+  if (definition.encoding !== undefined && !(ENCODINGS as readonly string[]).includes(definition.encoding)) problems.push({ path: 'definition/encoding', ...inWords(`Expected one of ${ENCODINGS.join(', ')}.`, `Serve uno tra ${ENCODINGS.join(', ')}.`) })
   return problems
 }
 

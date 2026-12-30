@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 
 /**
@@ -88,28 +88,28 @@ export function skillProblems(draft: SkillDraft): Issue[] {
   if (draft.code !== undefined) {
     const code = cleanSkillCode(draft.code)
     if (code.length === 0) problems.push({ path: 'code', message: 'Required.' })
-    else if (code.length > SKILL_LIMITS.code) problems.push({ path: 'code', message: `At most ${SKILL_LIMITS.code} characters.` })
-    else if (!SKILL_CODE.test(code)) problems.push({ path: 'code', message: 'Capitals, digits and . _ - only, no spaces.' })
+    else if (code.length > SKILL_LIMITS.code) problems.push({ path: 'code', ...inWords(`At most ${SKILL_LIMITS.code} characters.`, `Al massimo ${SKILL_LIMITS.code} caratteri.`) })
+    else if (!SKILL_CODE.test(code)) problems.push({ path: 'code', ...inWords('Capitals, digits and . _ - only, no spaces.', 'Solo maiuscole, cifre e . _ - senza spazi.') })
   }
   if (draft.name !== undefined) {
     const name = draft.name.trim()
     if (name.length === 0) problems.push({ path: 'name', message: 'Required.' })
-    else if (name.length > SKILL_LIMITS.name) problems.push({ path: 'name', message: `At most ${SKILL_LIMITS.name} characters.` })
+    else if (name.length > SKILL_LIMITS.name) problems.push({ path: 'name', ...inWords(`At most ${SKILL_LIMITS.name} characters.`, `Al massimo ${SKILL_LIMITS.name} caratteri.`) })
   }
   for (const [locale, words] of Object.entries(draft.nameI18n ?? {})) {
-    if (!LOCALE.test(locale)) problems.push({ path: `nameI18n/${locale}`, message: 'A language code of two or three small letters.' })
-    else if (words.trim().length === 0 || words.trim().length > SKILL_LIMITS.name) problems.push({ path: `nameI18n/${locale}`, message: `From 1 to ${SKILL_LIMITS.name} characters.` })
+    if (!LOCALE.test(locale)) problems.push({ path: `nameI18n/${locale}`, ...inWords('A language code of two or three small letters.', 'Un codice di lingua di due o tre lettere minuscole.') })
+    else if (words.trim().length === 0 || words.trim().length > SKILL_LIMITS.name) problems.push({ path: `nameI18n/${locale}`, ...inWords(`From 1 to ${SKILL_LIMITS.name} characters.`, `Da 1 a ${SKILL_LIMITS.name} caratteri.`) })
   }
   if (draft.kind !== undefined) {
     const operation = draft.operationId ?? null
     const machineClass = draft.machineClassId ?? null
-    if (draft.kind === 'OPERATION' && operation === null) problems.push({ path: 'operationId', message: 'An operation skill names the operation of the library it is about.' })
-    if (draft.kind !== 'OPERATION' && operation !== null) problems.push({ path: 'operationId', message: 'Only an operation skill names an operation.' })
-    if (draft.kind === 'MACHINE' && machineClass === null) problems.push({ path: 'machineClassId', message: 'A machine skill names the class of machine it is about.' })
-    if (draft.kind !== 'MACHINE' && machineClass !== null) problems.push({ path: 'machineClassId', message: 'Only a machine skill names a class of machine.' })
+    if (draft.kind === 'OPERATION' && operation === null) problems.push({ path: 'operationId', ...inWords('An operation skill names the operation of the library it is about.', 'Una competenza su un’operazione indica l’operazione della libreria.') })
+    if (draft.kind !== 'OPERATION' && operation !== null) problems.push({ path: 'operationId', ...inWords('Only an operation skill names an operation.', 'Solo una competenza su un’operazione indica un’operazione.') })
+    if (draft.kind === 'MACHINE' && machineClass === null) problems.push({ path: 'machineClassId', ...inWords('A machine skill names the class of machine it is about.', 'Una competenza su una macchina indica il tipo di macchina.') })
+    if (draft.kind !== 'MACHINE' && machineClass !== null) problems.push({ path: 'machineClassId', ...inWords('Only a machine skill names a class of machine.', 'Solo una competenza su una macchina indica un tipo di macchina.') })
   }
   if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < SKILL_LIMITS.sortOrder.min || draft.sortOrder > SKILL_LIMITS.sortOrder.max)) {
-    problems.push({ path: 'sortOrder', message: `A whole number from ${SKILL_LIMITS.sortOrder.min} to ${SKILL_LIMITS.sortOrder.max}.` })
+    problems.push({ path: 'sortOrder', ...inWords(`A whole number from ${SKILL_LIMITS.sortOrder.min} to ${SKILL_LIMITS.sortOrder.max}.`, `Un numero intero da ${SKILL_LIMITS.sortOrder.min} a ${SKILL_LIMITS.sortOrder.max}.`) })
   }
   return problems
 }
@@ -178,12 +178,12 @@ export type LevelPlan =
  */
 export function levelPlan(current: LevelFacts | null, request: LevelRequest, today: BusinessDate): LevelPlan {
   if (request.since !== undefined && (!isBusinessDate(request.since) || before(today, request.since))) {
-    return { kind: 'REFUSED', refusal: 'SINCE_IN_FUTURE', field: 'since', message: 'A level is held from today or an earlier day.' }
+    return { kind: 'REFUSED', refusal: 'SINCE_IN_FUTURE', field: 'since', message: said('A level is held from today or an earlier day.', 'Un livello vale da oggi o da un giorno prima.') }
   }
   if (current === null) {
     const since = request.since ?? today
     const traineeUntil = request.traineeUntil ?? null
-    if (traineeUntil !== null && before(traineeUntil, since)) return { kind: 'REFUSED', refusal: 'TRAINEE_OPEN', field: 'traineeUntil', message: 'The trainee period ends on or after the day the level is held from.' }
+    if (traineeUntil !== null && before(traineeUntil, since)) return { kind: 'REFUSED', refusal: 'TRAINEE_OPEN', field: 'traineeUntil', message: said('The trainee period ends on or after the day the level is held from.', 'Il periodo di apprendistato finisce il giorno da cui vale il livello, o dopo.') }
     return { kind: 'INSERT', level: request.level, since, traineeUntil }
   }
   const changes: { level?: SkillLevel; since?: BusinessDate; traineeUntil?: BusinessDate | null } = {}
@@ -197,25 +197,25 @@ export function levelPlan(current: LevelFacts | null, request: LevelRequest, tod
     changes.since = request.since
   }
   if (request.traineeUntil !== undefined && request.traineeUntil !== current.traineeUntil) {
-    if (current.signedOffOn !== null) return { kind: 'REFUSED', refusal: 'SIGNED_OFF', field: 'traineeUntil', message: `The trainee was signed off on ${current.signedOffOn}: the trainee period no longer changes.` }
-    if (request.traineeUntil === null) return { kind: 'REFUSED', refusal: 'TRAINEE_OPEN', field: 'traineeUntil', message: 'A trainee stays a trainee until a person signs them off: sign the trainee off instead.' }
+    if (current.signedOffOn !== null) return { kind: 'REFUSED', refusal: 'SIGNED_OFF', field: 'traineeUntil', message: said(`The trainee was signed off on ${current.signedOffOn}: the trainee period no longer changes.`, `L’apprendista è stato promosso il ${current.signedOffOn}: il periodo di apprendistato non cambia più.`) }
+    if (request.traineeUntil === null) return { kind: 'REFUSED', refusal: 'TRAINEE_OPEN', field: 'traineeUntil', message: said('A trainee stays a trainee until a person signs them off: sign the trainee off instead.', 'Un apprendista resta tale finché una persona non lo promuove: promuovi invece l’apprendista.') }
     changes.traineeUntil = request.traineeUntil
   }
   const since = changes.since ?? current.since
   const traineeUntil = changes.traineeUntil === undefined ? current.traineeUntil : changes.traineeUntil
-  if (traineeUntil !== null && before(traineeUntil, since)) return { kind: 'REFUSED', refusal: 'TRAINEE_OPEN', field: 'traineeUntil', message: 'The trainee period ends on or after the day the level is held from.' }
+  if (traineeUntil !== null && before(traineeUntil, since)) return { kind: 'REFUSED', refusal: 'TRAINEE_OPEN', field: 'traineeUntil', message: said('The trainee period ends on or after the day the level is held from.', 'Il periodo di apprendistato finisce il giorno da cui vale il livello, o dopo.') }
   if (current.signedOffOn !== null && changes.since !== undefined && before(current.signedOffOn, changes.since)) {
-    return { kind: 'REFUSED', refusal: 'SIGNED_OFF', field: 'since', message: `The trainee was signed off on ${current.signedOffOn}: the level is held from that day or earlier.` }
+    return { kind: 'REFUSED', refusal: 'SIGNED_OFF', field: 'since', message: said(`The trainee was signed off on ${current.signedOffOn}: the level is held from that day or earlier.`, `L’apprendista è stato promosso il ${current.signedOffOn}: il livello vale da quel giorno o da prima.`) }
   }
   return Object.keys(changes).length === 0 ? { kind: 'NONE' } : { kind: 'UPDATE', changes, assessed }
 }
 
 /** Why a trainee cannot be signed off now (null: they can). */
 export function signOffRefusal(row: LevelFacts, signedOffOn: BusinessDate, today: BusinessDate): { readonly refusal: SkillRefusal; readonly field: string; readonly message: string } | null {
-  if (row.traineeUntil === null) return { refusal: 'NOT_A_TRAINEE', field: 'levelId', message: 'This level has no trainee period: there is nobody to sign off.' }
-  if (row.signedOffOn !== null) return { refusal: 'SIGNED_OFF', field: 'levelId', message: `The trainee was signed off on ${row.signedOffOn} already.` }
-  if (before(signedOffOn, row.since)) return { refusal: 'SIGN_OFF_BEFORE_START', field: 'signedOffOn', message: `The level is held from ${row.since}: the sign-off is on that day or later.` }
-  if (before(today, signedOffOn)) return { refusal: 'SIGN_OFF_IN_FUTURE', field: 'signedOffOn', message: 'A trainee is signed off today or on an earlier day, never ahead.' }
+  if (row.traineeUntil === null) return { refusal: 'NOT_A_TRAINEE', field: 'levelId', message: said('This level has no trainee period: there is nobody to sign off.', 'Questo livello non ha un periodo di apprendistato: non c’è nessuno da promuovere.') }
+  if (row.signedOffOn !== null) return { refusal: 'SIGNED_OFF', field: 'levelId', message: said(`The trainee was signed off on ${row.signedOffOn} already.`, `L’apprendista è già stato promosso il ${row.signedOffOn}.`) }
+  if (before(signedOffOn, row.since)) return { refusal: 'SIGN_OFF_BEFORE_START', field: 'signedOffOn', message: said(`The level is held from ${row.since}: the sign-off is on that day or later.`, `Il livello vale dal ${row.since}: la promozione è quel giorno o dopo.`) }
+  if (before(today, signedOffOn)) return { refusal: 'SIGN_OFF_IN_FUTURE', field: 'signedOffOn', message: said('A trainee is signed off today or on an earlier day, never ahead.', 'Un apprendista si promuove oggi o in un giorno passato, mai in anticipo.') }
   return null
 }
 
@@ -231,10 +231,10 @@ export interface TrainerFacts {
 
 /** A trainer is another active person of the trainee's company who holds the skill at Trainer level (not as a trainee). */
 export function trainerRefusal(trainer: TrainerFacts, trainee: { readonly employeeId: string; readonly companyId: string }): { readonly refusal: SkillRefusal; readonly message: string } | null {
-  if (trainer.employeeId === trainee.employeeId) return { refusal: 'TRAINER_IS_TRAINEE', message: 'The trainer is another person than the trainee.' }
-  if (trainer.companyId !== trainee.companyId) return { refusal: 'TRAINER_OTHER_COMPANY', message: "The trainer works for the trainee's company." }
-  if (!trainer.active) return { refusal: 'TRAINER_LEFT', message: 'The trainer has left.' }
-  if (trainer.level !== 'TRAINER' || trainer.trainee) return { refusal: 'TRAINER_NOT_TRAINER', message: 'The trainer holds this skill at Trainer level (signed off).' }
+  if (trainer.employeeId === trainee.employeeId) return { refusal: 'TRAINER_IS_TRAINEE', message: said('The trainer is another person than the trainee.', 'L’istruttore è un’altra persona, non l’apprendista.') }
+  if (trainer.companyId !== trainee.companyId) return { refusal: 'TRAINER_OTHER_COMPANY', message: said("The trainer works for the trainee's company.", 'L’istruttore lavora per la società dell’apprendista.') }
+  if (!trainer.active) return { refusal: 'TRAINER_LEFT', message: said('The trainer has left.', 'L’istruttore non lavora più qui.') }
+  if (trainer.level !== 'TRAINER' || trainer.trainee) return { refusal: 'TRAINER_NOT_TRAINER', message: said('The trainer holds this skill at Trainer level (signed off).', 'L’istruttore ha questa competenza a livello Istruttore (promosso).') }
   return null
 }
 
@@ -259,7 +259,7 @@ export function authorisationStateOf(row: AuthorisationFacts, today: BusinessDat
 
 /** An authorisation's days: it ends on or after it starts. */
 export function authorisationProblems(draft: { readonly authorisedOn: BusinessDate; readonly validUntil: BusinessDate | null }): Issue[] {
-  return draft.validUntil !== null && before(draft.validUntil, draft.authorisedOn) ? [{ path: 'validUntil', message: `The authorisation ends on or after it starts (${draft.authorisedOn}).` }] : []
+  return draft.validUntil !== null && before(draft.validUntil, draft.authorisedOn) ? [{ path: 'validUntil', ...inWords(`The authorisation ends on or after it starts (${draft.authorisedOn}).`, `L’autorizzazione finisce il giorno dell’inizio o dopo (${draft.authorisedOn}).`) }] : []
 }
 
 /** An authorisation ending within `days` (the tile "Authorisations ending"): in force, with a last day from today to today + days. */

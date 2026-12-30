@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor } from '@nexus/factory-domain/core/permissions'
 import { PEOPLE_ATTENDANCE_VIEW } from '@nexus/factory-domain/people/clock/permissions'
@@ -29,8 +29,8 @@ type RuleRow = Prisma.WorkingTimeRuleGetPayload<{ select: typeof RULE_SELECT }>
 
 const READERS = [PEOPLE_LIMITS_MANAGE, PEOPLE_ATTENDANCE_VIEW, PEOPLE_SHIFTS_VIEW] as const
 
-const WRITE_WORDS = 'The working-time limits are kept by a role with the right to keep them.'
-const GROUP_WORDS = 'A limit of the whole group is kept by a role over every company: set it for one company instead.'
+const WRITE_WORDS = saidAlways('The working-time limits are kept by a role with the right to keep them.', 'I limiti dell’orario di lavoro li tiene chi ha il permesso di gestirli.')
+const GROUP_WORDS = saidAlways('A limit of the whole group is kept by a role over every company: set it for one company instead.', 'Un limite di tutto il gruppo lo tiene chi ha il ruolo per ogni società: impostalo invece per una società.')
 
 const view = (row: RuleRow) => ({
   id: row.id,
@@ -100,10 +100,10 @@ export async function saveLimit(caller: CommandCaller, body: SaveLimitBody, key?
   const { result } = await command(caller, { name: 'people.saveWorkingTimeLimit', idempotencyKey: key, input: body }, async (tools) => {
     const { tx } = tools
     const known = await tx.role.findMany({ where: { audience: 'OFFICE', key: { in: values.alertRoles } }, select: { key: true } })
-    if (known.length !== values.alertRoles.length) throw new ValidationError('A role named is not one of the office roles.', [{ path: 'body/alertRoles', message: 'Name the office roles by their key.' }])
+    if (known.length !== values.alertRoles.length) throw new ValidationError('A role named is not one of the office roles.', [{ path: 'body/alertRoles', ...inWords('Name the office roles by their key.', 'Indica i ruoli dell’ufficio con il loro codice.') }], 'Un ruolo indicato non è tra quelli dell’ufficio.')
     const existing = await tx.workingTimeRule.findFirst({ where: { companyId: scope.companyId, siteId: scope.siteId, kind: body.kind, status: 'ACTIVE' }, select: RULE_SELECT })
-    if (existing === null && body.version !== null) throw new ConflictError('This limit changed since you read it: read it again.')
-    if (existing && body.version === null) throw new ConflictError('This limit was set meanwhile: read it again.')
+    if (existing === null && body.version !== null) throw new ConflictError('This limit changed since you read it: read it again.', 'Questo limite è cambiato da quando l’hai letto: leggilo di nuovo.')
+    if (existing && body.version === null) throw new ConflictError('This limit was set meanwhile: read it again.', 'Intanto questo limite è stato impostato: leggilo di nuovo.')
     if (existing) assertVersion('limit', existing.version, body.version!)
     const { kind, ...columns } = values
     const id = existing?.id ?? newId()
@@ -127,7 +127,7 @@ export async function archiveLimit(caller: CommandCaller, ruleId: string, body: 
     const { tx } = tools
     const row = (await tx.workingTimeRule.findUnique({ where: { id: ruleId }, select: RULE_SELECT }))!
     assertVersion('limit', row.version, body.version)
-    if (row.status !== 'ACTIVE') refuse('ALREADY_ARCHIVED', 'This limit is archived already.')
+    if (row.status !== 'ACTIVE') refuse('ALREADY_ARCHIVED', said('This limit is archived already.', 'Questo limite è già archiviato.'))
     const after = await tx.workingTimeRule.update({ where: { id: ruleId }, data: { status: 'ARCHIVED', version: { increment: 1 } }, select: RULE_SELECT })
     const place = { ...(row.companyId ? { companyId: row.companyId } : {}), ...(row.siteId ? { siteId: row.siteId } : {}) }
     tools.audit({ recordType: 'WorkingTimeRule', recordId: ruleId, ...place, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' } })

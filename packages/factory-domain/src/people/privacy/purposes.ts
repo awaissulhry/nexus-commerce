@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Purpose tags on worker data (B-W2b-27; features PLT-209 "data collected by floor tools carries its allowed purposes;
@@ -114,12 +114,12 @@ export const gateFor = (purpose: PeopleDataPurpose): GatePurpose | null => PURPO
  */
 export function purposeUseProblems(tags: readonly string[], use: PeopleDataPurpose, at = 'purpose'): Issue[] {
   const unknown = tags.filter((tag) => !isPeopleDataPurpose(tag))
-  if (unknown.length > 0) return [{ path: at, message: `Unknown purpose tag${unknown.length === 1 ? '' : 's'}: ${unknown.join(', ')}.` }]
+  if (unknown.length > 0) return [{ path: at, ...inWords(`Unknown purpose tag${unknown.length === 1 ? '' : 's'}: ${unknown.join(', ')}.`, `Scopi sconosciuti: ${unknown.join(', ')}.`) }]
   if (tags.length === 0 || tags.includes(use)) return []
   return [
     {
       path: at,
-      message: `This data is kept for ${tags.map((tag) => tag.toLowerCase()).join(', ')}, not for ${use.toLowerCase()}: using it for another purpose needs a new purpose, decided by a person (GDPR art. 5(1)(b)).`,
+      ...inWords(`This data is kept for ${tags.map((tag) => tag.toLowerCase()).join(', ')}, not for ${use.toLowerCase()}: using it for another purpose needs a new purpose, decided by a person (GDPR art. 5(1)(b)).`, 'Questi dati si conservano per un altro scopo: per usarli così serve un nuovo scopo, deciso da una persona (GDPR art. 5(1)(b)).'),
     },
   ]
 }

@@ -1,5 +1,5 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError, type Issue, said } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { documentRefProblems } from '@nexus/factory-domain/people/attendance/absences'
@@ -45,16 +45,16 @@ function problemsOrThrow(problems: Issue[]): void {
 async function codeFor(db: Client, codeId: string, companyId: string) {
   const code = await db.absenceCode.findUnique({ where: { id: codeId }, select: { id: true, code: true, companyId: true, status: true, documentRequired: true, category: true } })
   if (!code || (code.companyId !== null && code.companyId !== companyId)) throw new NotFoundError('Absence code not found.')
-  if (code.status !== 'ACTIVE') refuse('CODE_ARCHIVED', `Absence code ${code.code} is archived: use an active one.`, 'codeId')
+  if (code.status !== 'ACTIVE') refuse('CODE_ARCHIVED', said(`Absence code ${code.code} is archived: use an active one.`, `Il codice di assenza ${code.code} è archiviato: usane uno attivo.`), 'codeId')
   return code
 }
 
 /** The day's state for a write: never an approved or closed day, never in a closed month. */
 async function assertWritable(db: Client, person: PersonRow, date: BusinessDate): Promise<void> {
-  if (await monthClosed(db, person.companyId, date)) refuse('MONTH_CLOSED', "This day is in a month whose attendance is closed (its LUL calendar is out): correct the closed day instead.")
+  if (await monthClosed(db, person.companyId, date)) refuse('MONTH_CLOSED', said("This day is in a month whose attendance is closed (its LUL calendar is out): correct the closed day instead.", 'Questa giornata è in un mese con le presenze chiuse (il suo calendario LUL è uscito): correggi invece il giorno chiuso.'))
   const row = await dayOfPerson(db, person.id, date)
-  if (row?.status === 'APPROVED') refuse('DAY_APPROVED', 'This day is approved: reopen it first, with the reason.')
-  if (row?.status === 'CLOSED') refuse('DAY_CLOSED', "This day's month is closed: it changes only by a correction.")
+  if (row?.status === 'APPROVED') refuse('DAY_APPROVED', said('This day is approved: reopen it first, with the reason.', 'Questa giornata è approvata: prima riaprila, con il motivo.'))
+  if (row?.status === 'CLOSED') refuse('DAY_CLOSED', said("This day's month is closed: it changes only by a correction.", 'Il mese di questa giornata è chiuso: cambia solo con una correzione.'))
 }
 
 interface EventToAdd {
@@ -112,13 +112,13 @@ async function absenceMinutesOf(db: Client, person: PersonRow, date: BusinessDat
   if (given !== undefined) return given
   const facts = await dayFactsOf(db, person, date, serverClock.now())
   if (facts.computed.planned && facts.computed.planned.minutes > 0) return facts.computed.planned.minutes
-  throw new ValidationError('No shift is planned that day: say how many minutes the absence is.', [{ path: 'body/absence/minutes', message: 'The minutes absent (a whole day: the planned shift).' }])
+  throw new ValidationError('No shift is planned that day: say how many minutes the absence is.', [{ path: 'body/absence/minutes', ...inWords('The minutes absent (a whole day: the planned shift).', 'I minuti di assenza (un giorno intero: il turno previsto).') }], 'Quel giorno non è previsto nessun turno: scrivi quanti minuti dura l’assenza.')
 }
 
 /** A clock event's time must fall around its day (the day before, the day, the day after: a night shift). */
 function timeAround(at: Date, date: BusinessDate, timeZone: string, path: string): Issue[] {
   const day = businessDate(at, timeZone)
-  return day >= plusDays(date, -1) && day <= plusDays(date, 1) ? [] : [{ path, message: `The time is not on ${date} (or the night around it): give the time of that day.` }]
+  return day >= plusDays(date, -1) && day <= plusDays(date, 1) ? [] : [{ path, ...inWords(`The time is not on ${date} (or the night around it): give the time of that day.`, `L’ora non è del ${date} (o della notte attorno): scrivi l’ora di quel giorno.`) }]
 }
 
 // ---- manual entry --------------------------------------------------------------------------------------------------
@@ -128,7 +128,7 @@ export async function manualEntry(caller: CommandCaller, body: ManualEntryBody, 
   problemsOrThrow(reasonProblems(body.reason))
   const inAt = parseInstant(body.in)
   const outAt = parseInstant(body.out)
-  if (!inAt && !outAt && !body.absence) throw new ValidationError('Enter a clock-in, a clock-out or an absence code.', [{ path: 'body/in', message: 'A clock-in, a clock-out or an absence.' }])
+  if (!inAt && !outAt && !body.absence) throw new ValidationError('Enter a clock-in, a clock-out or an absence code.', [{ path: 'body/in', ...inWords('A clock-in, a clock-out or an absence.', 'Un’entrata, un’uscita o un’assenza.') }], 'Inserisci un’entrata, un’uscita o un codice di assenza.')
   const now = serverClock.now()
   const { person, site } = await caller.withClient(async (db) => {
     const found = await personFor(db, context, body.employeeId, PEOPLE_ATTENDANCE_MANAGE, body.siteId)
@@ -140,8 +140,8 @@ export async function manualEntry(caller: CommandCaller, body: ManualEntryBody, 
   const problems: Issue[] = []
   if (inAt) problems.push(...manualTimeProblems(inAt, now, 'in'), ...timeAround(inAt, body.date, site.timezone, 'in'))
   if (outAt) problems.push(...manualTimeProblems(outAt, now, 'out'), ...timeAround(outAt, body.date, site.timezone, 'out'))
-  if (inAt && outAt && outAt.getTime() <= inAt.getTime()) problems.push({ path: 'out', message: 'The clock-out is after the clock-in.' })
-  if (body.offSite && !inAt && !outAt) problems.push({ path: 'offSite', message: 'Work outside the plant is a clock-in and a clock-out.' })
+  if (inAt && outAt && outAt.getTime() <= inAt.getTime()) problems.push({ path: 'out', ...inWords('The clock-out is after the clock-in.', 'L’uscita è dopo l’entrata.') })
+  if (body.offSite && !inAt && !outAt) problems.push({ path: 'offSite', ...inWords('Work outside the plant is a clock-in and a clock-out.', 'Il lavoro fuori dallo stabilimento ha un’entrata e un’uscita.') })
   problemsOrThrow(problems)
   const absence = body.absence
     ? await caller.withClient(async (db) => {
@@ -162,7 +162,7 @@ export async function manualEntry(caller: CommandCaller, body: ManualEntryBody, 
     if (outAt) await addEvent(tools, person, site, { kind: 'OUT', at: outAt, offSite: body.offSite === true }, reason)
     if (absence) await setAbsence(tools, person, body.date, absence, reason)
     const synced = await syncDayInCommand(tools, person, body.date, { change: 'FIXED', fix: { personId: context.actorId, note: reason }, manual: true, reason })
-    if (!synced.dayId) refuse('NO_DAY', 'Nothing was entered for that day.')
+    if (!synced.dayId) refuse('NO_DAY', said('Nothing was entered for that day.', 'Per quel giorno non è stato inserito niente.'))
     return { dayId: synced.dayId! }
   })
   return { created: !replayed, answer: await caller.withClient((db) => detailOf(db, context, result.dayId)) }
@@ -181,7 +181,7 @@ export async function fixDay(caller: CommandCaller, dayId: string, body: FixDayB
   if (action.kind === 'ADD_EVENT') {
     const at = parseInstant(action.at)!
     problemsOrThrow([...manualTimeProblems(at, now, 'action/at'), ...timeAround(at, date, site.timezone, 'action/at')])
-    if (action.offSite && action.event !== 'IN' && action.event !== 'OUT') problemsOrThrow([{ path: 'action/offSite', message: 'Work outside the plant is a clock-in and a clock-out.' }])
+    if (action.offSite && action.event !== 'IN' && action.event !== 'OUT') problemsOrThrow([{ path: 'action/offSite', ...inWords('Work outside the plant is a clock-in and a clock-out.', 'Il lavoro fuori dallo stabilimento ha un’entrata e un’uscita.') }])
   }
   if (action.kind === 'SET_ABSENCE') {
     absence = await caller.withClient(async (db) => {
@@ -206,8 +206,8 @@ export async function fixDay(caller: CommandCaller, dayId: string, body: FixDayB
       case 'VOID_EVENT': {
         const target = await tools.tx.clockEvent.findUnique({ where: { id: action.clockEventId }, select: { id: true, employeeId: true, kind: true, occurredAt: true, siteId: true, companyId: true, source: true } })
         if (!target || target.employeeId !== person.id) throw new NotFoundError('Clock event not found.')
-        if (target.kind === 'VOID') refuse('NOT_VOIDABLE', 'A void is not voided: enter the right time instead.', 'action/clockEventId')
-        if (await tools.tx.clockEvent.findFirst({ where: { voidsEventId: target.id }, select: { id: true } })) refuse('ALREADY_VOID', 'This clock event is voided already.', 'action/clockEventId')
+        if (target.kind === 'VOID') refuse('NOT_VOIDABLE', said('A void is not voided: enter the right time instead.', 'Un annullamento non si annulla: inserisci invece l’ora giusta.'), 'action/clockEventId')
+        if (await tools.tx.clockEvent.findFirst({ where: { voidsEventId: target.id }, select: { id: true } })) refuse('ALREADY_VOID', said('This clock event is voided already.', 'Questa timbratura è già annullata.'), 'action/clockEventId')
         const id = newId()
         await tools.tx.clockEvent.create({ data: { id, companyId: target.companyId, siteId: target.siteId, employeeId: person.id, kind: 'VOID', source: 'MANUAL', occurredAt: target.occurredAt, reason, voidsEventId: target.id, createdById: context.actorId }, select: { id: true } })
         tools.audit({ action: 'people.voidClockEvent', recordType: 'ClockEvent', recordId: id, companyId: target.companyId, siteId: target.siteId, after: { employeeId: person.id, voids: target.id, voidedKind: target.kind, voidedSource: target.source, occurredAt: toUtcIso(target.occurredAt) }, reason })
@@ -238,7 +238,7 @@ export async function setDayAbsence(caller: CommandCaller, dayId: string, body: 
   const context = officeOf(caller)
   const { person, head, date } = await caller.withClient((db) => dayForWrite(db, context, dayId, PEOPLE_ATTENDANCE_MANAGE))
   const facts = await caller.withClient((db) => dayFactsOf(db, person, date, serverClock.now()))
-  if (facts.computed.eventIds.length > 0) refuse('HAS_CLOCK_EVENTS', 'This day has clock events: change it with Fix a day, with the reason.')
+  if (facts.computed.eventIds.length > 0) refuse('HAS_CLOCK_EVENTS', said('This day has clock events: change it with Fix a day, with the reason.', 'Questa giornata ha delle timbrature: cambiala con Sistema una giornata, con il motivo.'))
   const absence = body.codeId
     ? await caller.withClient(async (db) => {
         const code = await codeFor(db, body.codeId!, person.companyId)

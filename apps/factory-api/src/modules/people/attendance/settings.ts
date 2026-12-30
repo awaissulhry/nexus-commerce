@@ -28,7 +28,7 @@ async function companyFor(db: Client, context: OfficeContext, companyId: string,
   const company = isUuid(companyId) ? await db.company.findUnique({ where: { id: companyId }, select: { id: true } }) : null
   const actor = actorOf(context)
   if (!company || !(can(actor, PEOPLE_ATTENDANCE_VIEW, { companyId }) || can(actor, PEOPLE_ATTENDANCE_SETTINGS, { companyId }))) throw new NotFoundError('Company not found.')
-  if (write && !can(actor, PEOPLE_ATTENDANCE_SETTINGS, { companyId })) throw new ForbiddenError('The rounding and grace rules are kept by a role with the right to keep the attendance settings.')
+  if (write && !can(actor, PEOPLE_ATTENDANCE_SETTINGS, { companyId })) throw new ForbiddenError('The rounding and grace rules are kept by a role with the right to keep the attendance settings.', 'Le regole di arrotondamento e tolleranza le tiene chi ha il permesso di gestire le impostazioni delle presenze.')
   return company.id
 }
 
@@ -58,7 +58,7 @@ export async function saveSettings(caller: CommandCaller, body: SaveSettingsBody
   }
   const { result } = await command(caller, { name: 'people.changeAttendanceSettings', idempotencyKey: key, input: body }, async (tools) => {
     const { settings: before, version } = await settingsOf(tools.tx, body.companyId)
-    if (version !== body.version) throw new ConflictError(version === null ? 'This company has no People settings yet: send version null.' : `The People settings changed since you read them (version ${version}, not ${String(body.version)}): read them again.`)
+    if (version !== body.version) throw new ConflictError(version === null ? 'This company has no People settings yet: send version null.' : `The People settings changed since you read them (version ${version}, not ${String(body.version)}): read them again.`, version === null ? 'Questa società non ha ancora le impostazioni del personale: manda la versione null.' : `Le impostazioni del personale sono cambiate da quando le hai lette (versione ${version}, non ${String(body.version)}): leggile di nuovo.`)
     let newVersion: number
     if (version === null) {
       await tools.tx.peopleSettings.create({ data: { id: body.companyId, companyId: body.companyId, ...next, createdById: context.actorId }, select: { id: true } })

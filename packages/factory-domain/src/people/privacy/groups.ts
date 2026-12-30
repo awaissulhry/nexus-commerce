@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The minimum group size for people data (B-W2b-27; feature ANA-075 "any view of people's time or output hides groups
@@ -23,9 +23,9 @@ export const MINIMUM_GROUP_CEILING = 50
 export const TOO_FEW_WORDS = 'Too few people to show without identifying them'
 
 export function minimumGroupProblems(value: unknown, at = 'body/minimumGroupSize'): Issue[] {
-  if (typeof value !== 'number' || !Number.isInteger(value)) return [{ path: at, message: 'Give the minimum group size as a whole number of people.' }]
-  if (value < MINIMUM_GROUP_FLOOR) return [{ path: at, message: `A group of fewer than ${MINIMUM_GROUP_FLOOR} people is never shown: one person's figures would be easy to work out (Statuto dei Lavoratori art. 4).` }]
-  if (value > MINIMUM_GROUP_CEILING) return [{ path: at, message: `Keep the minimum group size to ${MINIMUM_GROUP_CEILING} people at most.` }]
+  if (typeof value !== 'number' || !Number.isInteger(value)) return [{ path: at, ...inWords('Give the minimum group size as a whole number of people.', 'Scrivi la grandezza minima del gruppo come numero intero di persone.') }]
+  if (value < MINIMUM_GROUP_FLOOR) return [{ path: at, ...inWords(`A group of fewer than ${MINIMUM_GROUP_FLOOR} people is never shown: one person's figures would be easy to work out (Statuto dei Lavoratori art. 4).`, `Un gruppo di meno di ${MINIMUM_GROUP_FLOOR} persone non si mostra mai: i dati di una persona si capirebbero facilmente (Statuto dei Lavoratori art. 4).`) }]
+  if (value > MINIMUM_GROUP_CEILING) return [{ path: at, ...inWords(`Keep the minimum group size to ${MINIMUM_GROUP_CEILING} people at most.`, `La grandezza minima del gruppo è al massimo ${MINIMUM_GROUP_CEILING} persone.`) }]
   return []
 }
 
@@ -82,7 +82,7 @@ export function personKeyProblems(input: { readonly groupBy?: readonly string[];
   for (const [part, keys] of [['groupBy', input.groupBy], ['filters', input.filters], ['sort', input.sort]] as const) {
     for (const key of keys ?? []) {
       if (PERSON_KEYS.includes(key)) {
-        problems.push({ path: `query/${part}/${key}`, message: "People figures are shown per line, team or shift, never per person: one person's figures open one record at a time, where the site's legal gate and your role allow it." })
+        problems.push({ path: `query/${part}/${key}`, ...inWords("People figures are shown per line, team or shift, never per person: one person's figures open one record at a time, where the site's legal gate and your role allow it.", 'I dati delle persone si mostrano per linea, squadra o turno, mai per persona: quelli di una persona si aprono una scheda alla volta, dove lo permettono la base giuridica dello stabilimento e il tuo ruolo.') })
       }
     }
   }

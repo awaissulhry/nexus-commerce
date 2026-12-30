@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, ValidationError, type Issue, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor } from '@nexus/factory-domain/core/permissions'
 import { absenceCodeProblems, missingStandardCodes, STANDARD_ABSENCE_CODES, type AbsenceCategory } from '@nexus/factory-domain/people/attendance/absences'
@@ -29,7 +29,7 @@ import type { Client } from './store'
 const CODE_SELECT = { id: true, companyId: true, code: true, labelI18n: true, category: true, lulCode: true, paid: true, documentRequired: true, status: true, version: true } as const satisfies Prisma.AbsenceCodeSelect
 type CodeRow = Prisma.AbsenceCodeGetPayload<{ select: typeof CODE_SELECT }>
 
-const SETTINGS_WORDS = 'Absence codes are kept by a role with the right to keep the attendance settings.'
+const SETTINGS_WORDS = saidAlways('Absence codes are kept by a role with the right to keep the attendance settings.', 'I codici di assenza li tiene chi ha il permesso di gestire le impostazioni delle presenze.')
 
 const mayRead = (context: OfficeContext, row: { companyId: string | null }) => can(actorOf(context), PEOPLE_ATTENDANCE_VIEW, row.companyId ? { companyId: row.companyId } : {}) || can(actorOf(context), PEOPLE_ATTENDANCE_SETTINGS, row.companyId ? { companyId: row.companyId } : {})
 
@@ -38,7 +38,7 @@ function mayWrite(context: OfficeContext, companyId: string | null): boolean {
   return grantsFor(actorOf(context), PEOPLE_ATTENDANCE_SETTINGS).some((grant) => grant.companies === 'all')
 }
 
-const GROUP_WORDS = 'An absence code of the whole group is kept by a role over every company; add it to one company instead.'
+const GROUP_WORDS = saidAlways('An absence code of the whole group is kept by a role over every company; add it to one company instead.', 'Un codice di assenza di tutto il gruppo lo tiene chi ha il ruolo per ogni società; aggiungilo invece a una società.')
 
 async function inUseOf(db: Client, ids: readonly string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map()
@@ -81,7 +81,7 @@ export async function listCodes(caller: CommandCaller, query: { companyId?: stri
     return {
       codes: visible.map((row) => view(row, inUse.get(row.id) ?? 0)),
       standardMissing: missingStandardCodes(all.map((row) => row.code)).map((entry) => entry.code),
-      words: ["A sickness or an injury is a code and, when needed, the certificate's protocol number: never a diagnosis (GDPR art. 9)."],
+      words: [said("A sickness or an injury is a code and, when needed, the certificate's protocol number: never a diagnosis (GDPR art. 9).", 'Una malattia o un infortunio è un codice e, quando serve, il numero di protocollo del certificato: mai una diagnosi (GDPR art. 9).')],
     }
   })
 }
@@ -109,7 +109,7 @@ export async function createCode(caller: CommandCaller, body: CreateCodeBody, ke
     })
     return { created: !replayed, answer: result }
   } catch (error) {
-    if (isUnique(error)) refuse('CODE_TAKEN', `Absence code ${body.code} exists already: codes are unique across the group.`, 'code')
+    if (isUnique(error)) refuse('CODE_TAKEN', said(`Absence code ${body.code} exists already: codes are unique across the group.`, `Il codice di assenza ${body.code} c’è già: i codici sono unici nel gruppo.`), 'code')
     throw error
   }
 }
@@ -149,7 +149,7 @@ export async function setCodeState(caller: CommandCaller, codeId: string, body: 
   const { result } = await command(caller, { name: to === 'ACTIVE' ? 'people.restoreAbsenceCode' : 'people.archiveAbsenceCode', idempotencyKey: key, input: { codeId, ...body } }, async (tools) => {
     const before = await codeForWrite(tools.tx, context, codeId)
     assertVersion('absence code', before.version, body.version)
-    if (before.status === to) refuse(to === 'ACTIVE' ? 'ALREADY_ACTIVE' : 'ALREADY_ARCHIVED', to === 'ACTIVE' ? 'This absence code is in use already.' : 'This absence code is archived already.')
+    if (before.status === to) refuse(to === 'ACTIVE' ? 'ALREADY_ACTIVE' : 'ALREADY_ARCHIVED', to === 'ACTIVE' ? said('This absence code is in use already.', 'Questo codice di assenza è già in uso.') : said('This absence code is archived already.', 'Questo codice di assenza è già archiviato.'))
     const row = await tools.tx.absenceCode.update({ where: { id: codeId }, data: { status: to, version: { increment: 1 } }, select: CODE_SELECT })
     tools.audit({ recordType: 'AbsenceCode', recordId: codeId, companyId: row.companyId, before: { status: before.status }, after: { status: to } })
     emitCode(tools, row, to === 'ACTIVE' ? 'RESTORED' : 'ARCHIVED')

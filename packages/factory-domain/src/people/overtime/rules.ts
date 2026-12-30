@@ -1,3 +1,4 @@
+import { saidAlways, inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -91,10 +92,10 @@ export const ENTRY_HOLDS = ['NOT_PENDING', 'DAY_NOT_APPROVED', 'OWN_OVERTIME', '
 export type EntryHold = (typeof ENTRY_HOLDS)[number]
 
 export const ENTRY_HOLD_WORDS: Readonly<Record<EntryHold, string>> = Object.freeze({
-  NOT_PENDING: 'This overtime has been decided already: take the decision back first.',
-  DAY_NOT_APPROVED: 'Approve the attendance day first: its figures can still change.',
-  OWN_OVERTIME: 'Nobody decides about their own overtime: another person does (D.Lgs. 152/1997 art. 1-bis).',
-  MONTH_CLOSED: 'This month is closed: it changes only by a correction.',
+  NOT_PENDING: saidAlways('This overtime has been decided already: take the decision back first.', 'Questo straordinario è già deciso: prima annulla la decisione.'),
+  DAY_NOT_APPROVED: saidAlways('Approve the attendance day first: its figures can still change.', 'Prima approva la giornata: i suoi dati possono ancora cambiare.'),
+  OWN_OVERTIME: saidAlways('Nobody decides about their own overtime: another person does (D.Lgs. 152/1997 art. 1-bis).', 'Nessuno decide sul proprio straordinario: lo fa un’altra persona (D.Lgs. 152/1997 art. 1-bis).'),
+  MONTH_CLOSED: saidAlways('This month is closed: it changes only by a correction.', 'Questo mese è chiuso: cambia solo con una correzione.'),
 })
 
 export interface EntryFacts {
@@ -119,8 +120,8 @@ export function entryHolds(facts: EntryFacts): EntryHold[] {
 /** A reason a person types: not blank, within the limits. */
 export function overtimeReasonProblems(reason: string, path: string): { readonly path: string; readonly message: string }[] {
   const text = reason.trim()
-  if (text.length < OVERTIME_RULES.reasonMin) return [{ path, message: 'Say why, in a few words.' }]
-  if (text.length > OVERTIME_RULES.reasonMax) return [{ path, message: `Keep it to ${OVERTIME_RULES.reasonMax} characters.` }]
+  if (text.length < OVERTIME_RULES.reasonMin) return [{ path, ...inWords('Say why, in a few words.', 'Scrivi perché, in poche parole.') }]
+  if (text.length > OVERTIME_RULES.reasonMax) return [{ path, ...inWords(`Keep it to ${OVERTIME_RULES.reasonMax} characters.`, `Al massimo ${OVERTIME_RULES.reasonMax} caratteri.`) }]
   return []
 }
 

@@ -98,7 +98,7 @@ const overEveryCompany = (context: OfficeContext): boolean => grantsFor(actorOf(
 /** PUT /people/skills/machine-classes/:machineClassId/authorisation-rule. */
 export async function setAuthorisationRule(caller: CommandCaller, machineClassId: string, body: { readonly version: number; readonly required: boolean }, idempotencyKey?: string) {
   const context = officeOf(caller)
-  if (!overEveryCompany(context)) throw new ForbiddenError('A type of machine is the group’s: whether it asks an authorisation is set by a role that authorises people over every company.')
+  if (!overEveryCompany(context)) throw new ForbiddenError('A type of machine is the group’s: whether it asks an authorisation is set by a role that authorises people over every company.', 'Un tipo di macchina è del gruppo: se chiede un’autorizzazione lo decide chi autorizza le persone in ogni società.')
   const { result } = await command(caller, { name: 'people.setAuthorisationRule', idempotencyKey, input: { machineClassId, ...body } }, async (tools) => {
     const { tx, now } = tools
     assertPersonDecides(tools.context, 'MACHINE_AUTHORISATION')

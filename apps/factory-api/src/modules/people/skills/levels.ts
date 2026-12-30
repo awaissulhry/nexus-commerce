@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -28,14 +28,14 @@ import { levelViews, lockPerson, readLevel, type LevelRow } from './store'
  * Each command locks the person's record row first (two decisions about one person queue).
  */
 
-const MANAGE_WORDS = 'Levels are set by a role that keeps the skills matrix.'
+const MANAGE_WORDS = saidAlways('Levels are set by a role that keeps the skills matrix.', 'I livelli li imposta chi gestisce la matrice delle competenze.')
 const placedOf = (row: { companyId: string; siteId: string }) => ({ companyId: row.companyId, siteId: row.siteId })
 const factsOf = (row: LevelRow): LevelFacts => ({ level: row.level as SkillLevel, since: dayOf(row.since), traineeUntil: dayOrNull(row.traineeUntil), signedOffOn: dayOrNull(row.signedOffOn) })
 const audited = (row: LevelRow | null) => (row ? { level: row.level, since: dayOf(row.since), traineeUntil: dayOrNull(row.traineeUntil), signedOffOn: dayOrNull(row.signedOffOn), trainerEmployeeId: row.trainerEmployeeId, removed: row.removedAt !== null } : null)
 
 /** Nobody decides about themselves: the caller's own record (Employee.userId) is refused. */
 function refuseSelf(person: { userId: string | null }, actorId: string): void {
-  if (person.userId !== null && person.userId === actorId) refuse('SELF_DECISION', 'A decision about your own skills is made by another person.')
+  if (person.userId !== null && person.userId === actorId) refuse('SELF_DECISION', said('A decision about your own skills is made by another person.', 'Sulle tue competenze decide un’altra persona.'))
 }
 
 function emitLevel(tools: CommandTools, row: LevelRow, change: 'SET' | 'CHANGED' | 'TRAINEE_SET' | 'SIGNED_OFF' | 'REMOVED') {
@@ -82,19 +82,19 @@ export async function setLevel(caller: CommandCaller, body: SetLevelBody, idempo
     const actorId = assertPersonDecides(tools.context, 'SKILL_LEVEL')
     const person = await lockPerson(tx, body.employeeId)
     refuseSelf(person, actorId)
-    if (person.status !== 'ACTIVE') refuse('EMPLOYEE_LEFT', 'This person has left: their levels no longer change (a level may still be removed).', 'employeeId')
+    if (person.status !== 'ACTIVE') refuse('EMPLOYEE_LEFT', said('This person has left: their levels no longer change (a level may still be removed).', 'Questa persona non lavora più qui: i suoi livelli non cambiano più (un livello si può ancora togliere).'), 'employeeId')
     const skill = (await tx.skill.findUnique({ where: { id: body.skillId }, select: { id: true, code: true, companyId: true, status: true } }))!
-    if (skill.companyId !== null && skill.companyId !== person.companyId) refuse('SKILL_OTHER_COMPANY', `Skill ${skill.code} belongs to another company than the person.`, 'skillId')
+    if (skill.companyId !== null && skill.companyId !== person.companyId) refuse('SKILL_OTHER_COMPANY', said(`Skill ${skill.code} belongs to another company than the person.`, `La competenza ${skill.code} è di un’altra società, non di quella della persona.`), 'skillId')
     const found = await tx.employeeSkill.findFirst({ where: { employeeId: person.id, skillId: skill.id, removedAt: null }, select: { id: true } })
     const current = found ? await readLevel(tx, found.id) : null
-    if (current && body.version === undefined) throw new ConflictError(`This person holds this skill already (version ${current.version}): send the version you read.`)
+    if (current && body.version === undefined) throw new ConflictError(`This person holds this skill already (version ${current.version}): send the version you read.`, `Questa persona ha già questa competenza (versione ${current.version}): manda la versione che hai letto.`)
     if (current) assertVersion('level', current.version, body.version!)
-    if (!current && body.version !== undefined) throw new ConflictError('This level was removed since you read it: read the matrix again.')
-    if (!current && skill.status !== 'ACTIVE') refuse('SKILL_ARCHIVED', `Skill ${skill.code} is archived: it takes no new level.`, 'skillId')
+    if (!current && body.version !== undefined) throw new ConflictError('This level was removed since you read it: read the matrix again.', 'Questo livello è stato tolto da quando l’hai letto: leggi di nuovo la matrice.')
+    if (!current && skill.status !== 'ACTIVE') refuse('SKILL_ARCHIVED', said(`Skill ${skill.code} is archived: it takes no new level.`, `La competenza ${skill.code} è archiviata: non prende nuovi livelli.`), 'skillId')
     const day = await siteDay(tx, person.siteId, now)
     const plan = levelPlan(current ? factsOf(current) : null, body, day)
     if (plan.kind === 'REFUSED') refuse(plan.refusal, plan.message, plan.field)
-    if (plan.kind === 'NONE') throw new ConflictError('The level is as you sent it already: read the matrix again.')
+    if (plan.kind === 'NONE') throw new ConflictError('The level is as you sent it already: read the matrix again.', 'Il livello è già come l’hai mandato: leggi di nuovo la matrice.')
     let id: string
     if (plan.kind === 'INSERT') {
       id = newId()
@@ -118,7 +118,7 @@ export async function setLevel(caller: CommandCaller, body: SetLevelBody, idempo
         select: { id: true },
       })
     } else {
-      throw new ConflictError('The level is as you sent it already.')
+      throw new ConflictError('The level is as you sent it already.', 'Il livello è già come l’hai mandato.')
     }
     const row = (await readLevel(tx, id))!
     tools.audit({ action: 'people.setSkillLevel', recordType: 'EmployeeSkill', recordId: id, companyId: person.companyId, siteId: person.siteId, before: audited(current), after: { ...audited(row), skillId: skill.id, employeeId: person.id } })
@@ -145,7 +145,7 @@ async function lockLevel(tools: CommandTools, levelId: string, version: number):
   await tools.tx.$queryRaw`SELECT "id" FROM "EmployeeSkill" WHERE "id" = ${levelId}::uuid FOR UPDATE`
   const row = (await readLevel(tools.tx, levelId))!
   assertVersion('level', row.version, version)
-  if (row.removedAt !== null) refuse('LEVEL_REMOVED', 'This level was removed: it never changes again.')
+  if (row.removedAt !== null) refuse('LEVEL_REMOVED', said('This level was removed: it never changes again.', 'Questo livello è stato tolto: non cambia più.'))
   return { row, person }
 }
 
@@ -167,7 +167,7 @@ export async function signOffTrainee(caller: CommandCaller, levelId: string, bod
     const actorId = assertPersonDecides(tools.context, 'TRAINEE_SIGN_OFF')
     const { row, person } = await lockLevel(tools, levelId, body.version)
     refuseSelf(person, actorId)
-    if (person.status !== 'ACTIVE') refuse('EMPLOYEE_LEFT', 'This person has left: a trainee who left is not signed off.')
+    if (person.status !== 'ACTIVE') refuse('EMPLOYEE_LEFT', said('This person has left: a trainee who left is not signed off.', 'Questa persona non lavora più qui: un apprendista andato via non si promuove.'))
     const today = await siteDay(tx, person.siteId, now)
     const signedOffOn = body.signedOffOn ?? today
     const refusal = signOffRefusal(factsOf(row), signedOffOn, today)
@@ -175,7 +175,7 @@ export async function signOffTrainee(caller: CommandCaller, levelId: string, bod
     const trainerId = body.trainerEmployeeId ?? null
     if (trainerId) {
       const trainer = isUuid(trainerId) ? await tx.employee.findUnique({ where: { id: trainerId }, select: { id: true, companyId: true, status: true } }) : null
-      if (!trainer) refuse('TRAINER_NOT_TRAINER', 'The trainer has no employee record.', 'trainerEmployeeId')
+      if (!trainer) refuse('TRAINER_NOT_TRAINER', said('The trainer has no employee record.', 'L’istruttore non ha una scheda del personale.'), 'trainerEmployeeId')
       const held = await tx.employeeSkill.findFirst({ where: { employeeId: trainerId, skillId: row.skillId, removedAt: null }, select: { level: true, traineeUntil: true, signedOffOn: true } })
       const no = trainerRefusal(
         { employeeId: trainer!.id, companyId: trainer!.companyId, active: trainer!.status === 'ACTIVE', level: (held?.level as SkillLevel | undefined) ?? null, trainee: held ? isTrainee({ traineeUntil: dayOrNull(held.traineeUntil), signedOffOn: dayOrNull(held.signedOffOn) }) : false },

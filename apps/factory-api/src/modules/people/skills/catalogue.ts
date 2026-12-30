@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor } from '@nexus/factory-domain/core/permissions'
 import { PEOPLE_SKILLS_MANAGE, PEOPLE_SKILLS_VIEW } from '@nexus/factory-domain/people/skills/permissions'
@@ -22,7 +22,7 @@ import { readSkill, SKILL_SELECT, skillView, type SkillRow } from './store'
  *   POST /people/skills/:skillId/restore     back again
  */
 
-const MANAGE_WORDS = 'Skills are kept by a role that keeps the skills matrix.'
+const MANAGE_WORDS = saidAlways('Skills are kept by a role that keeps the skills matrix.', 'Le competenze le tiene chi gestisce la matrice delle competenze.')
 
 /** A skill the caller may read: the group's, or of a company the permission reaches. */
 const mayRead = (context: OfficeContext, row: { companyId: string | null }) => can(actorOf(context), PEOPLE_SKILLS_VIEW, row.companyId ? { companyId: row.companyId } : {})
@@ -68,23 +68,23 @@ export interface CreateSkillBody {
 export async function createSkill(caller: CommandCaller, body: CreateSkillBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
-  if (!mayWrite(context, companyId)) throw new ForbiddenError(companyId ? MANAGE_WORDS : 'A skill of the whole group is added by a role over every company; add it to one company instead.')
+  if (!mayWrite(context, companyId)) throw new ForbiddenError(companyId ? MANAGE_WORDS : 'A skill of the whole group is added by a role over every company; add it to one company instead.', companyId ? undefined : 'Una competenza di tutto il gruppo la aggiunge chi ha il ruolo per ogni società; aggiungila invece a una società.')
   const problems = skillProblems(body)
   if (problems.length > 0) throw problemsError(problems, 'The skill is not valid.')
   const id = newId()
   const code = cleanSkillCode(body.code)
   const { result, replayed } = await command(caller, { name: 'people.addSkill', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    if (await tx.skill.findUnique({ where: { tenantId_code: { tenantId: (tools.context as { tenantId: string }).tenantId, code } }, select: { id: true } })) refuse('CODE_TAKEN', `Skill code ${code} is used already.`, 'code')
+    if (await tx.skill.findUnique({ where: { tenantId_code: { tenantId: (tools.context as { tenantId: string }).tenantId, code } }, select: { id: true } })) refuse('CODE_TAKEN', said(`Skill code ${code} is used already.`, `Il codice di competenza ${code} è già usato.`), 'code')
     if (body.kind === 'OPERATION') {
       const operation = await tx.operation.findUnique({ where: { id: body.operationId! }, select: { companyId: true, status: true, code: true } })
       if (!operation) throw new NotFoundError('Operation not found.')
-      if (operation.companyId !== null && operation.companyId !== companyId) refuse('OPERATION_OTHER_COMPANY', `Operation ${operation.code} belongs to another company: a skill is about an operation of its own company or of the whole group.`, 'operationId')
+      if (operation.companyId !== null && operation.companyId !== companyId) refuse('OPERATION_OTHER_COMPANY', said(`Operation ${operation.code} belongs to another company: a skill is about an operation of its own company or of the whole group.`, `L’operazione ${operation.code} è di un’altra società: una competenza riguarda un’operazione della sua società o di tutto il gruppo.`), 'operationId')
     }
     if (body.kind === 'MACHINE') {
       const machineClass = await tx.machineClass.findUnique({ where: { id: body.machineClassId! }, select: { active: true, code: true } })
       if (!machineClass) throw new NotFoundError('Machine class not found.')
-      if (!machineClass.active) refuse('CLASS_INACTIVE', `The class ${machineClass.code} is archived.`, 'machineClassId')
+      if (!machineClass.active) refuse('CLASS_INACTIVE', said(`The class ${machineClass.code} is archived.`, `Il tipo di macchina ${machineClass.code} è archiviato.`), 'machineClassId')
     }
     await tx.skill.create({
       data: {
@@ -117,7 +117,7 @@ async function writableSkill(caller: CommandCaller, skillId: string): Promise<Sk
   const context = officeOf(caller)
   const row = isUuid(skillId) ? await caller.withClient((client) => readSkill(client, skillId)) : null
   if (!row || !mayRead(context, row)) throw new NotFoundError('Skill not found.')
-  if (!mayWrite(context, row.companyId)) throw new ForbiddenError(row.companyId ? MANAGE_WORDS : 'A skill of the whole group is changed by a role over every company.')
+  if (!mayWrite(context, row.companyId)) throw new ForbiddenError(row.companyId ? MANAGE_WORDS : 'A skill of the whole group is changed by a role over every company.', row.companyId ? undefined : 'Una competenza di tutto il gruppo la cambia chi ha il ruolo per ogni società.')
   return row
 }
 
