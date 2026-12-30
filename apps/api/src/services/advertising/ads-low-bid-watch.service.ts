@@ -46,6 +46,7 @@ import { brainOwnedCampaignIds } from './bid-brain/live.js'
 import { STOP_HOLD_KIND } from './bid-brain/facts.js'
 import { lanesWaited } from './bid-brain/stop-recipe.js'
 import { STILL_THERE, closeGiveBack, refusedBids, type RefusedBid } from './low-bid-memory.js'
+import { AIM, LOW_LIST, aimWords, amazonSays, cash, refusedNotice, type RefusedLine } from './refused-bid-words.js'
 import { lastBidsAtAmazon } from './refused-wish.js'
 import { isHeldLow } from './normal-bid.js'
 import { planWantsLow } from './plan-wants-low.js'
@@ -309,7 +310,9 @@ async function refusedBaseBids(run: Run): Promise<void> {
   }
 }
 
-export interface FinishResult { findings: WatchFinding[]; /** Bids Amazon refuses for good: told by name, and no longer waited for. */ refused: Array<RefusedBid & { campaignId: string; campaign: string }> }
+/** A campaign, as the notice about a refused bid names it. */
+const OF_REFUSED = { id: true, name: true, dailyBudgetCurrency: true, type: true, adProduct: true } as const
+export interface FinishResult { findings: WatchFinding[]; /** Bids Amazon refuses for good: told by name, and no longer waited for. */ refused: RefusedLine[] }
 
 /**
  * Ask again for every bid whose stop somebody lifted and that Amazon does not hold yet. While ads automation is stopped they
@@ -321,22 +324,21 @@ export async function finishGiveBacks(opts: { now?: Date } = {}): Promise<Finish
   const out: FinishResult = { findings: [], refused: [] }
   await giveBacksUnderWay(new Run(await openEngineGuard('low-bid-finish', { now }), now, out.findings, await Spread.open(now)))
   const open = { bidsSuppressedAt: null, bidsGiveBackAt: { not: null } }
-  const campaigns = await prisma.campaign.findMany({ where: { ...open, status: { not: 'ARCHIVED' } }, select: { id: true, name: true } })
-  const groups = await prisma.adGroup.findMany({ where: { ...open, ...STILL_THERE, campaign: { status: { not: 'ARCHIVED' } } }, select: { id: true, campaign: { select: { id: true, name: true } } } })
+  const campaigns = await prisma.campaign.findMany({ where: { ...open, status: { not: 'ARCHIVED' } }, select: OF_REFUSED })
+  const groups = await prisma.adGroup.findMany({ where: { ...open, ...STILL_THERE, campaign: { status: { not: 'ARCHIVED' } } }, select: { id: true, campaign: { select: OF_REFUSED } } })
   const known = new Set<string>()
-  const close = async (stop: { campaignId: string } | { adGroupId: string }, c: { id: string; name: string }) => {
+  const close = async (stop: { campaignId: string } | { adGroupId: string }, c: (typeof campaigns)[number]) => {
     const refused: RefusedBid[] = []
     await closeGiveBack(stop, { now, refused, older: lastBidsAtAmazon })
-    for (const r of refused) if (!known.has(r.id)) { known.add(r.id); out.refused.push({ ...r, campaignId: c.id, campaign: c.name }) }
+    for (const r of refused) if (!known.has(r.id)) { known.add(r.id); out.refused.push({ ...r, campaignId: c.id, campaign: c.name, currency: c.dailyBudgetCurrency, display: adProductOf(c) === SPONSORED_DISPLAY }) }
   }
   for (const g of groups) await close({ adGroupId: g.id }, g.campaign).catch(() => undefined)
   for (const c of campaigns) await close({ campaignId: c.id }, c).catch(() => undefined)
   const told = await tellOpenLifts(out.findings, now).catch((e) => { logger.warn('[low-bid-watch] open lifts could not be told', { error: (e as Error).message }); return new Set<string>() })
   await tellPeople(out.findings.filter((f) => !told.has(f.campaignId)), now)
   if (out.refused.length) {
-    await notice('ads_low_bids_refused', 'warn', `Amazon refuses the old bid of ${plural(out.refused.length, 'keyword')}: ${out.refused.length === 1 ? 'it stays' : 'they stay'} low`,
-      out.refused.slice(0, 10).map((r) => `${r.campaign} · ${r.name}: ${euros(r.bidCents)} now, ${r.unknown ? `Amazon refuses ${euros(r.wantCents)}, and nobody knows an older bid: set the bid on the Bid page` : `${euros(r.wantCents)} before`}. Amazon says: ${amazonSays(r.why)}`).join('\n') + (out.refused.length > 10 ? `\nand ${out.refused.length - 10} more` : ''),
-      out.refused.map((r) => r.campaignId))
+    const { title, body, href } = refusedNotice(out.refused)
+    await notice('ads_low_bids_refused', 'warn', title, body, out.refused.map((r) => r.campaignId), {}, href)
   }
   return out
 }
@@ -564,8 +566,8 @@ async function lowRows(): Promise<Map<string, LowRow[]>> {
   for (const g of await prisma.adGroup.findMany({ where: { suppressedFromBidCents: { not: null }, ...STILL_THERE, ...free }, select: { id: true, name: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true } })) {
     add(g.campaignId, { entity: 'AD_GROUP', id: g.id, adGroupId: g.id, bid: g.defaultBidCents, remembered: g.suppressedFromBidCents!, label: `the default bid of ${g.name}` })
   }
-  for (const t of await prisma.adTarget.findMany({ where: { suppressedFromBidCents: { not: null }, isNegative: false, ...STILL_THERE, adGroup: { ...STILL_THERE, ...free } }, select: { id: true, adGroupId: true, expressionValue: true, bidCents: true, suppressedFromBidCents: true, adGroup: { select: { campaignId: true } } } })) {
-    add(t.adGroup.campaignId, { entity: 'AD_TARGET', id: t.id, adGroupId: t.adGroupId, bid: t.bidCents, remembered: t.suppressedFromBidCents!, label: t.expressionValue })
+  for (const t of await prisma.adTarget.findMany({ where: { suppressedFromBidCents: { not: null }, isNegative: false, ...STILL_THERE, adGroup: { ...STILL_THERE, ...free } }, select: { id: true, adGroupId: true, ...AIM, bidCents: true, suppressedFromBidCents: true, adGroup: { select: { campaignId: true } } } })) {
+    add(t.adGroup.campaignId, { entity: 'AD_TARGET', id: t.id, adGroupId: t.adGroupId, bid: t.bidCents, remembered: t.suppressedFromBidCents!, label: aimWords(t) })
   }
   return low
 }
@@ -702,12 +704,7 @@ async function writerLetGo(l: Lowering, campaignId: string, now: Date): Promise<
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const euros = (cents: number) => cash(cents, 'EUR')
-const cash = (cents: number, currency: string | null) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency ?? 'EUR' }).format(cents / 100)
-/** Amazon's reason out of its raw answer: the message it carries, else the answer itself, short. */
-const amazonSays = (error: string): string => (/"message"\s*:\s*"([^"]+)"/.exec(error)?.[1] ?? error.replace(/^amazon_rejected:\s*/, '')).slice(0, 160)
 const listed = (f: readonly WatchFinding[]) => f.slice(0, 10).map((x) => `${x.name}: ${x.bids ? `${plural(x.bids, 'bid')} — ` : ''}${x.why}${x.waits ? ` (waits: ${x.waits})` : ''}`).join('\n') + (f.length > 10 ? `\nand ${f.length - 10} more` : '')
-/** The list of the bids that are low now: there a person sees each one, why it is low, and can set it. */
-const LOW_LIST = '/marketing/ads/rules-automation/bid?view=keywords&show=low'
 const notice = async (type: string, severity: 'info' | 'warn', title: string, body: string, campaignIds: readonly string[], more: Record<string, unknown> = {}, href = '/marketing/ads/rules-automation/control-room') => {
   const { notifyAutomation } = await import('./ads-automation-notify.service.js')
   await notifyAutomation({ type, severity, title, body, href, meta: { campaignIds: [...new Set(campaignIds)].slice(0, 50), ...more } }).catch(() => 0)

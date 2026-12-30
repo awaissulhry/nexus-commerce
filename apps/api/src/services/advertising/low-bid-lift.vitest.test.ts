@@ -90,7 +90,7 @@ describe('a bid Amazon never takes', () => {
     await hoursPass(7)
     expect((await finish()).refused).toEqual([]) // asked again now (six hours are over), and refused again
     expect((await finish()).refused).toMatchObject([{ campaign: 'Test campaign', name: 'kw t2', bidCents: 2, wantCents: 60 }])
-    expect(notices.filter((n) => n.type === 'ads_low_bids_refused')).toMatchObject([{ body: 'Test campaign · kw t2: €0.02 now, €0.60 before. Amazon says: Archived entity cannot be modified' }])
+    expect(notices.filter((n) => n.type === 'ads_low_bids_refused')).toMatchObject([{ body: 'Test campaign · kw t2: €0.02 now, €0.60 before. Amazon says: Archived entity cannot be modified\nIt is archived at Amazon: there is nothing to do.' }])
     expect(await nexus()).toEqual({ ...FREE, t2: [2, 60] })
     expect((await finish()).refused).toEqual([])
   })
