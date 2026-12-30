@@ -236,7 +236,7 @@ export async function issueOnPaper(caller: CommandCaller, body: { readonly emplo
 export async function voidIssue(caller: CommandCaller, issueId: string, body: { readonly reason: string }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const row = isUuid(issueId) ? await caller.withClient((client) => client.ppeIssue.findUnique({ where: { id: issueId }, select: ISSUE_SELECT })) : null
-  if (!row) throw new NotFoundError('Issue not found.')
+  if (!row) throw new NotFoundError('Hand-out not found.')
   assertMayAt(context, SAFETY_VIEW, row, 'Issue')
   assertMayWriteAt(context, SAFETY_PPE_ISSUE, row, 'A wrong issue is voided by a role that records receipts.')
   if (row.kind !== 'ISSUE') refuse('NOT_AN_ISSUE', PPE_REFUSALS.NOT_AN_ISSUE)

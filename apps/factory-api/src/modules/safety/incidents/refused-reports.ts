@@ -275,7 +275,7 @@ export async function refusedReportsWaiting(caller: CommandCaller, query: { read
 async function refusedFor(caller: CommandCaller, refusedId: string): Promise<Row & Placed> {
   const context = officeOf(caller)
   const row = isUuid(refusedId) ? await caller.withClient((db) => db.floorRefusedAction.findFirst({ where: { id: refusedId, kind: ACCIDENT_REPORT_KIND }, select: SELECT })) : null
-  if (!row) throw new NotFoundError('Report not found.')
+  if (!row) throw new NotFoundError('Accident report not found.')
   const place = { companyId: row.companyId, siteId: row.siteId }
   assertMay(context, SAFETY_INCIDENTS_VIEW, place, 'Report')
   assertMayWrite(context, SAFETY_INCIDENTS_PEOPLE, place, PEOPLE_WORDS)

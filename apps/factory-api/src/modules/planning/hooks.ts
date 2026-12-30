@@ -46,7 +46,7 @@ export interface PurchaseProposal {
 /** What a requirement proposes to buy; a MAKE line or one with nothing short proposes nothing (409). */
 export async function proposalFor(tx: CommandTx, requirementId: string): Promise<PurchaseProposal> {
   const row = isUuid(requirementId) ? await tx.materialRequirement.findUnique({ where: { id: requirementId }, select: REQUIREMENT_COLUMNS }) : null
-  if (!row) throw new NotFoundError('Requirement not found.')
+  if (!row) throw new NotFoundError('Material requirement not found.')
   if (row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.', 'Una parte che facciamo noi non si compra: non ha una riga d’acquisto.')
   if (!row.suggestedQuantity.gt(0)) throw new ConflictError('Nothing is short on this line: there is nothing to buy.', 'Su questa riga non manca niente: non c’è niente da comprare.')
   const item = await tx.item.findUniqueOrThrow({ where: { id: row.itemId }, select: ITEM_COLUMNS })
@@ -73,7 +73,7 @@ async function lockLine(tools: CommandTools, requirementId: string) {
   const row = isUuid(requirementId)
     ? await tools.tx.materialRequirement.findUnique({ where: { id: requirementId }, select: { id: true, runId: true, siteId: true, itemId: true, itemColourId: true, action: true, decision: true, version: true, purchaseOrderLineId: true } })
     : null
-  if (!row) throw new NotFoundError('Requirement not found.')
+  if (!row) throw new NotFoundError('Material requirement not found.')
   await tools.tx.$queryRaw`SELECT id FROM "PlanningRun" WHERE id = ${row.runId}::uuid FOR UPDATE`
   const run = await tools.tx.planningRun.findUniqueOrThrow({ where: { id: row.runId }, select: { status: true, companyId: true } })
   const line = await tools.tx.materialRequirement.findUniqueOrThrow({ where: { id: requirementId }, select: { decision: true, action: true, version: true, purchaseOrderLineId: true } })

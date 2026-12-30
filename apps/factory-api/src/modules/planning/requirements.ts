@@ -296,10 +296,10 @@ export async function explainLine(caller: CommandCaller, requirementId: string) 
   const withCost = seesCost(context)
   return caller.withClient(async (db) => {
     const row = isUuid(requirementId) ? await db.materialRequirement.findUnique({ where: { id: requirementId }, select: REQUIREMENT_COLUMNS }) : null
-    if (!row) throw new NotFoundError('Requirement not found.')
+    if (!row) throw new NotFoundError('Material requirement not found.')
     // B-PR-07: a run another person may not see is an unknown line; the words of a view that mixes customers stay.
     const run = await runFor(caller, db, row.runId).catch((error: unknown) => {
-      throw error instanceof ForbiddenError ? error : new NotFoundError('Requirement not found.')
+      throw error instanceof ForbiddenError ? error : new NotFoundError('Material requirement not found.')
     })
     const lineContext = await readLineContext(db, [row], withCost)
     const today = todayAt(run.timezone)
@@ -413,10 +413,10 @@ async function decide(caller: CommandCaller, refs: readonly LineRef[], to: 'IGNO
   const runIds = [...new Set(rows.map((row) => row.runId))]
   if (rows.length !== ids.length || runIds.length !== 1) {
     if (rows.length === ids.length) throw new ValidationError('The lines are of different plans.', [{ path: 'body/lines', ...inWords('Decide the lines of one plan at a time.', 'Decidi le righe di una pianificazione per volta.') }], 'Le righe sono di pianificazioni diverse.')
-    throw new NotFoundError('Requirement not found.')
+    throw new NotFoundError('Material requirement not found.')
   }
   const run = await caller.withClient((db) => runFor(caller, db, runIds[0]!, PLANNING_DECIDE).catch((error: unknown) => {
-    throw error instanceof NotFoundError ? new NotFoundError('Requirement not found.') : error
+    throw error instanceof NotFoundError ? new NotFoundError('Material requirement not found.') : error
   }))
   const { result, replayed } = await command(
     caller,
