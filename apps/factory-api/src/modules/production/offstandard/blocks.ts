@@ -272,7 +272,7 @@ export async function approveMany(caller: CommandCaller, body: { readonly blocks
       if (approved.includes(sent.id) || skipped.some((entry) => entry.id === sent.id)) continue
       const block = rows.get(sent.id)
       if (!block || !can(actor, PRODUCTION_OFFSTANDARD_APPROVE, { companyId: block.companyId, siteId: block.siteId })) {
-        skip(sent.id, { code: 'NOT_FOUND', ...inWords('Off-standard block not found.', 'Il periodo fuori standard non è stato trovato.') })
+        skip(sent.id, { code: 'NOT_FOUND', ...inWords('Off-standard block not found.', 'Blocco fuori standard non trovato.') })
         continue
       }
       if (block.version !== sent.version) {
