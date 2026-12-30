@@ -101,7 +101,6 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
 
   // Another day is another board or list in some places: the page takes the field away under the hand and draws it anew. Or it is off while it saves. It has
   // the focus again.
-  const going = useRef<Element | null>(null)
   useLayoutEffect(() => {
     const field = box.current
     if (field && !disabled) takeFocusBack(field)
@@ -139,6 +138,8 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
     told.current = null
   }, [value])
 
+  /** Where the focus is on its way to, while the page may already draw its answer. */
+  const going = useRef<Element | null>(null)
   // A press outside while the text does not count: it waits, the day from before is back, and the field says why. Where a day acts at once, a press straight
   // from the text waits too as long as the page has not taken the day over: "Print the list" beside it would print the list of the day before.
   const waits = text !== null && (problemOf(text, limits) !== null || (whenLeft && text !== shownDay(value)))
@@ -146,6 +147,9 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
   pressed.current = (event) => {
     const target = event.target as Element | null
     if (box.current?.contains(target)) return
+    // The person goes there: the focus does not come back from it.
+    going.current = target
+    setTimeout(() => (going.current = null))
     const counts = settle()
     if (!target?.closest?.(PRESSES) || target.closest(NEVER_WAIT)) return
     if (!counts) holdThisClick(() => input.current?.focus())

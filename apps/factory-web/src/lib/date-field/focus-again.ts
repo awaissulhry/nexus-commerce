@@ -25,7 +25,11 @@ const nameOf = (field: Element): string => {
   const input = inputOf(field)
   return (input?.getAttribute('aria-label') ?? input?.labels?.[0]?.textContent ?? '').trim()
 }
-const nowhere = (): boolean => !document.activeElement || document.activeElement === document.body
+/** On nothing, or on the frame of the window the field stands in: a window keeps the focus when its field is switched off. */
+const nowhere = (field: Element): boolean => {
+  const active = document.activeElement
+  return !active || active === document.body || (active.matches('[role="dialog"], [role="alertdialog"]') && active.contains(field))
+}
 
 /** Called just before the field goes or is switched off. `active`: what has the focus, or is about to get it. */
 export function rememberFocus(field: Element, active: Element | null = document.activeElement, now: number = Date.now()): void {
@@ -46,5 +50,5 @@ export function takeFocusBack(field: Element, now: number = Date.now()): void {
   if (left.name !== nameOf(field)) return
   const { part } = left
   forget()
-  if (nowhere()) (part === 'input' ? inputOf(field) : field.querySelector<HTMLElement>('.nds-datefield > button'))?.focus({ preventScroll: true })
+  if (nowhere(field)) (part === 'input' ? inputOf(field) : field.querySelector<HTMLElement>('.nds-datefield > button'))?.focus({ preventScroll: true })
 }

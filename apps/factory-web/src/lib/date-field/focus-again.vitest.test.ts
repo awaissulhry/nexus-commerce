@@ -49,9 +49,18 @@ describe('a board that is drawn anew for the typed day keeps the cursor in its d
       expect(active).toBe(body)
     }
   })
+  it('from the frame of its own window, where the focus waits while the field is off', () => {
+    at('/tasks')
+    const [day, frame] = [fieldOf('Day'), { matches: () => true, contains: (one: unknown) => one === day.field }]
+    active = day.button
+    rememberFocus(day.field, day.button as never, 0)
+    active = frame
+    takeFocusBack(day.field, 400)
+    expect(active).toBe(day.button)
+  })
   it('never from another place, another page, or long after', () => {
     at('/dispatch')
-    const [before, after, elsewhere] = [fieldOf('Day'), fieldOf('Day'), {}]
+    const [before, after, elsewhere] = [fieldOf('Day'), fieldOf('Day'), { matches: () => false }]
     active = elsewhere
     rememberFocus(before.field, active as Element, 0) // the cursor was not in it
     active = body
