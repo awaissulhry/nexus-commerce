@@ -23,6 +23,8 @@ import { listAlertRules } from '../../alerts/alert-rules.service.js'
 import { searchAuditTrail } from '../../audit/audit-search.service.js'
 import { listErrorGroups, listOutboundQueue, listWebhookEvents, recentApiCalls } from '../../sync-logs/sync-activity.service.js'
 import { aiUsageByModel, aiUsageSummary } from '../../ai/ai-usage-summary.service.js'
+import { BUYERS_WROTE } from '../../reviews/complaint-spike-math.js'
+import { COMPLAINT_SPIKE_ALERT_TYPE, NEGATIVE_REVIEW_ALERT_TYPE } from '../../reviews/review-alert-notify.service.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
 import { capped, personName, safeText, safeTextOrNull, safeValue } from './claude-safe.js'
 
@@ -68,12 +70,33 @@ const pageHint = (more: boolean) => (more ? 'More rows match: call again with cu
 const INBOX_SOURCES = ['all', 'sync', 'alert', 'notification', 'webhook'] as const
 const SEVERITIES = ['critical', 'warn', 'info'] as const
 
+/**
+ * The notices that quote a buyer, and how their text falls into our words and theirs. Theirs go under `buyerWrote`: the door then puts the
+ * note at the top and money waits for a person (agents/outside-words.ts). An alert without such words holds nothing. A new notice that
+ * quotes a buyer gets its line here.
+ */
+const QUOTES_A_BUYER: Readonly<Record<string, (body: string) => { ours: string | null; theirs: string | null }>> = {
+  // Nothing but the review.
+  [NEGATIVE_REVIEW_ALERT_TYPE]: (body) => ({ ours: null, theirs: body }),
+  // Our numbers first, then up to three quotes.
+  [COMPLAINT_SPIKE_ALERT_TYPE]: (body) => {
+    const at = body.indexOf(BUYERS_WROTE)
+    return at < 0 ? { ours: body, theirs: null } : { ours: body.slice(0, at).trim() || null, theirs: body.slice(at + BUYERS_WROTE.length) }
+  },
+}
+function wordsOf(item: InboxItem): { body: string | null; buyerWrote?: string } {
+  const type = item.source === 'notification' ? item.meta.type : null
+  const split = typeof type === 'string' && item.body ? QUOTES_A_BUYER[type]?.(item.body) : undefined
+  if (!split) return { body: safeTextOrNull(item.body) }
+  return { body: safeTextOrNull(split.ours), ...(split.theirs ? { buyerWrote: safeText(split.theirs) } : {}) }
+}
+
 const inboxItem = (item: InboxItem) => ({
   key: item.key,
   source: item.source,
   severity: item.severity,
   title: safeText(item.title),
-  body: safeTextOrNull(item.body),
+  ...wordsOf(item),
   channel: item.channel ?? null,
   at: item.createdAt,
   detail: safeValue(item.meta),
@@ -86,7 +109,7 @@ const alertsInbox: AgentTool = {
   description:
     'What needs attention in this business, worst first, newest first: channel syncs that failed or gave up, alerts '
     + 'that fired and were not acknowledged, unread notifications, and incoming channel events that failed to '
-    + 'process. Filter by source or severity. The first page also counts the inbox by severity and lists the alert '
+    + 'process. An alert about reviews quotes them under buyerWrote. Filter by source or severity. The first page also counts the inbox by severity and lists the alert '
     + 'rules. Read only: acknowledging, resolving and retrying are done by a person in Nexus.',
   input: z.object({
     source: z.preprocess(lower, z.enum(INBOX_SOURCES)).optional().describe('only this source (default all)'),

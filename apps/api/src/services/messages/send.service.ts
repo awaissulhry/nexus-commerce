@@ -12,10 +12,13 @@
  * A switch per channel stands before the wire, born Off (message-ways.ts). While it is off a press makes a DRY_RUN row at once ("Not
  * sent: sending is off") and nothing is called. What was queued BEFORE a person switched it on never leaves: it is a draft again.
  * A message that goes by itself (automation/runner.ts) is asked once more right before the wire: automation/gate.ts.
- * Claude's approved send has its own door (comms/buyer-message.service.ts) and ends in the same `finishSend`.
+ * An answer of Claude in a chat (agents/tools/buyer-answer.tools.ts) goes this way too: `queueSend` with `atOnce`, then `deliver`. The 10 seconds
+ * stood before it already (the window of its approval), it never leaves over a message of ours it did not see, and the same words never leave twice
+ * in a day. Claude's NEW message about an order has its own door (comms/buyer-message.service.ts) and ends in the same `finishSend`.
  */
 import { Prisma } from '@prisma/client'
 import { ROUTE_RULES, checkMessage, type CheckIssue } from '@nexus/shared/message-check'
+import { withoutPerson } from '@nexus/shared/message-privacy'
 import type { MessageAction, MessageRoute, SendRequest } from '@nexus/shared/messages'
 import { SIZE_STEP_IDS } from '@nexus/shared/size-steps'
 import prisma from '../../db.js'
@@ -42,13 +45,36 @@ export const UNDO_SECONDS = 10
 export const STUCK_AFTER_MS = 5 * 60_000
 
 /** `canCancel`, `canChange` = this person has the right to cancel or to change orders; not said = no (a rule never has it). */
-export interface SendContext { actor: string | null; sendKey: string; via: 'app' | 'rule'; runId?: string | null; canCancel?: boolean; canChange?: boolean }
+export interface SendContext {
+  actor: string | null; sendKey: string; via: 'app' | 'rule' | 'claude'; runId?: string | null; canCancel?: boolean; canChange?: boolean
+  /** The approval of Claude this message belongs to. */
+  approvalId?: string | null
+  /** No 10 seconds: the caller calls `deliver` itself. If it dies before that, the minute tick carries the row. */
+  atOnce?: boolean
+  /** How many messages of ours the writer had seen in the chat (`ownMessages`): one more since then stops this one. Not said = not asked. */
+  ownSeen?: number
+}
 export interface Queued { messageId: string; undoUntil: string | null; status: string }
 
 type Tx = Prisma.TransactionClient
 const lock = (tx: Tx, threadId: string) => tx.$queryRaw`SELECT id FROM "BuyerThread" WHERE id = ${threadId} FOR UPDATE`
 export const databaseNow = async (tx: Tx): Promise<Date> => (await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`)[0].now
 const newestIncoming = (tx: Tx, threadId: string) => tx.buyerMessage.findFirst({ where: { threadId, direction: 'IN', via: { not: NOTICE }, deletedAt: null }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } })
+/** What went out in a chat, or may have: a second answer over it would surprise the buyer. A draft and "not sent" reached nobody. */
+export const WENT = ['QUEUED', 'SENDING', 'SENT', 'UNKNOWN', 'PENDING']
+export const ownMessages = (threadId: string, db: Tx | typeof prisma = prisma): Promise<number> => db.buyerMessage.count({ where: { threadId, direction: 'OUT', status: { in: WENT }, deletedAt: null } })
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+/** The same words in this chat in the last 24 hours, sent or perhaps sent. Claude asks again when an answer got lost on the way to it: the buyer must not read it twice. */
+export async function saidAlready(threadId: string, text: string, db: Tx | typeof prisma = prisma): Promise<{ id: string; at: Date } | null> {
+  const since = new Date(Date.now() - 86_400_000)
+  const rows = await db.buyerMessage.findMany({ where: { threadId, direction: 'OUT', status: { in: WENT }, deletedAt: null, OR: [{ createdAt: { gte: since } }, { sentAt: { gte: since } }] }, orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, body: true, sentAt: true, createdAt: true } })
+  const hit = rows.find((row) => oneLine(row.body) === oneLine(text))
+  return hit ? { id: hit.id, at: hit.sentAt ?? hit.createdAt } : null
+}
+export const SAID_ALREADY = 'These words went to this buyer already in the last 24 hours. They do not go a second time.'
+export const WE_WROTE = 'Another message of ours went out in this chat in the meantime. Read the chat again first.'
+/** Claude's own key. A message a person sends again carries the person's key. */
+export const CLAUDE_KEY = 'claude:'
 const undoOf = (row: { status: string; sendAfter: Date | null }) => (row.status === 'QUEUED' ? row.sendAfter?.toISOString() ?? null : null)
 
 const ACTIONS: MessageAction[] = ['RELEASE', 'CANCEL_ORDER', 'CHANGE_SIZE']
@@ -138,15 +164,20 @@ export async function queueSend(threadId: string, raw: Record<string, unknown>, 
     const newest = await newestIncoming(tx, threadId)
     if (newest && request.seenMessageId !== newest.id) refuse('NEW_MESSAGE', undefined, { newestMessageId: newest.id })
     if (await tx.buyerMessage.findFirst({ where: { threadId, direction: 'OUT', status: { in: ['QUEUED', 'SENDING'] } }, select: { id: true } })) refuse('SENDING_ALREADY')
+    if (ctx.ownSeen !== undefined && await ownMessages(threadId, tx) !== ctx.ownSeen) refuse('VERSION', WE_WROTE)
+    if (ctx.via === 'claude' && !copied && await saidAlready(threadId, request.text, tx)) refuse('HELD', SAID_ALREADY)
     const template = request.templateId ? await tx.messageTemplate.findFirst({ where: { id: request.templateId }, select: { id: true } }) : null
-    const sendAfter = new Date((await databaseNow(tx)).getTime() + UNDO_SECONDS * 1000)
+    const sendAfter = new Date((await databaseNow(tx)).getTime() + (ctx.atOnce ? 0 : UNDO_SECONDS * 1000))
     const status = copied ? 'DRAFT' : composer.live ? 'QUEUED' : 'DRY_RUN'
     const data = {
       threadId, orderId: thread!.orderId, direction: 'OUT', channel: thread!.channel, route: composer.route, connectionId: thread!.connectionId, sendKey: ctx.sendKey, language: request.language, subject: thread!.subject, body: request.text,
-      bodyEn: request.textEn, bodyEnBy: request.textEn ? 'PERSON' : null, status, sendAfter: status === 'QUEUED' ? sendAfter : null, sendingAt: null, seenMessageId: newest?.id ?? null, action: request.action ?? null, actionState: change ? (change as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
-      sentByUserId: ctx.actor, via: ctx.via, runId: ctx.runId ?? null, templateId: template?.id ?? null, error: null, errorCode: status === 'DRY_RUN' ? 'SENDING_OFF' : copied ? COPIED : null,
+      bodyEn: request.textEn, bodyEnBy: request.textEn ? (ctx.via === 'claude' ? 'AI' : 'PERSON') : null, status, sendAfter: status === 'QUEUED' ? sendAfter : null, sendingAt: null, seenMessageId: newest?.id ?? null, action: request.action ?? null, actionState: change ? (change as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+      sentByUserId: ctx.actor, via: ctx.via, runId: ctx.runId ?? null, approvalId: ctx.approvalId ?? null, templateId: template?.id ?? null, error: null, errorCode: status === 'DRY_RUN' ? 'SENDING_OFF' : copied ? COPIED : null,
     }
-    const draft = request.draftId ? await tx.buyerMessage.findFirst({ where: { id: request.draftId, threadId, status: 'DRAFT' }, select: { id: true, runId: true, via: true } }) : null
+    // Claude's answer takes only its own draft along: one that a person changed a moment ago is theirs and stays in the box.
+    const draft = request.draftId ? await tx.buyerMessage.findFirst({ where: { id: request.draftId, threadId, status: 'DRAFT', ...(ctx.via === 'claude' ? { via: 'claude', savedByUserId: null } : {}) }, select: { id: true, runId: true, via: true } }) : null
+    // The draft of an automatic message that was stopped (or sent) a moment ago: nothing is written anew in its place.
+    if (ctx.runId && request.draftId && !draft) refuse('TOO_LATE', 'This message was stopped or sent a moment ago.')
     // An automatic draft that a person sends stays the rule's message in the log.
     const row = draft ? await tx.buyerMessage.update({ where: { id: draft.id }, data: { ...data, runId: draft.runId ?? data.runId, via: draft.runId ? 'rule' : data.via }, select: { id: true, status: true, sendAfter: true } })
       : await tx.buyerMessage.create({ data, select: { id: true, status: true, sendAfter: true } })
@@ -162,7 +193,7 @@ export async function queueSend(threadId: string, raw: Record<string, unknown>, 
   if (queued.isNew) {
     await forgetFiles(queued.dropped)
     threadChanged(threadId)
-    if (queued.status === 'QUEUED' && queued.sendAfter) await enqueue(queued.id, queued.sendAfter)
+    if (queued.status === 'QUEUED' && queued.sendAfter && !ctx.atOnce) await enqueue(queued.id, queued.sendAfter)
   }
   return { messageId: queued.id, undoUntil: undoOf(queued), status: queued.status }
 }
@@ -182,13 +213,13 @@ export async function undoSend(messageId: string): Promise<void> {
   if (threadId) threadChanged(threadId)
 }
 
-interface Claimed { id: string; threadId: string | null; route: MessageRoute; seenMessageId: string | null; action: MessageAction | null; actionState: Partial<CarriedChange> | null; sendAfter: Date | null; via: string; runId: string | null; sentByUserId: string | null }
+interface Claimed { id: string; threadId: string | null; route: MessageRoute; seenMessageId: string | null; action: MessageAction | null; actionState: Partial<CarriedChange> | null; sendAfter: Date | null; via: string; runId: string | null; sentByUserId: string | null; approvalId: string | null; sendKey: string | null }
 
 /** QUEUED and due → SENDING, in one statement: of two workers, a worker and the tick, or a worker and Undo, one wins. */
 async function claim(messageId: string): Promise<Claimed | null> {
   const [row] = await prisma.$queryRaw<Claimed[]>`
     UPDATE "BuyerMessage" SET status = 'SENDING', "sendingAt" = (clock_timestamp() AT TIME ZONE 'UTC'), attempt = attempt + 1, "updatedAt" = (clock_timestamp() AT TIME ZONE 'UTC')
-    WHERE id = ${messageId} AND status = 'QUEUED' AND "sendAfter" <= (clock_timestamp() AT TIME ZONE 'UTC') RETURNING id, "threadId", route, "seenMessageId", action, "actionState", "sendAfter", via, "runId", "sentByUserId"`
+    WHERE id = ${messageId} AND status = 'QUEUED' AND "sendAfter" <= (clock_timestamp() AT TIME ZONE 'UTC') RETURNING id, "threadId", route, "seenMessageId", action, "actionState", "sendAfter", via, "runId", "sentByUserId", "approvalId", "sendKey"`
   return row ?? null
 }
 
@@ -210,8 +241,17 @@ async function handBack(message: Claimed, code: string, words: string): Promise<
 export const ANSWERS_ARE_OFF = 'Answers from Nexus are off for this channel. Read it, then send it later.'
 /** Words of a draft that came back: it stood in the queue before a person switched the answers on. */
 export const BEFORE_THE_SWITCH = 'It waited from before answers were switched on. Read it, then send it.'
-/** Was it queued before this moment? Every press leaves UNDO_SECONDS after it was queued. */
-const queuedBefore = (sendAfter: Date | null, moment: Date): boolean => !sendAfter || sendAfter.getTime() < moment.getTime() + UNDO_SECONDS * 1000
+const byClaude = (message: Pick<Claimed, 'sendKey'>): boolean => !!message.sendKey?.startsWith(CLAUDE_KEY)
+/** Was it queued before this moment? Every press leaves UNDO_SECONDS after it was queued, an answer of Claude at once. */
+const queuedBefore = (message: Pick<Claimed, 'sendAfter' | 'sendKey'>, moment: Date): boolean => !message.sendAfter || message.sendAfter.getTime() < moment.getTime() + (byClaude(message) ? 0 : UNDO_SECONDS * 1000)
+
+/** One request of Claude to many buyers (`message-buyers`) stops when a channel did not take this many of it. */
+export const REFUSALS_STOP = 3
+export const STOPPED_MANY = 'The channel did not take three messages of this request, so Nexus stopped the rest. Read it, then send it.'
+async function stopsHere(message: Pick<Claimed, 'approvalId' | 'route' | 'sendKey'>): Promise<boolean> {
+  if (!message.approvalId || !byClaude(message)) return false
+  return (await prisma.buyerMessage.count({ where: { approvalId: message.approvalId, route: message.route, status: { in: ['FAILED', 'UNKNOWN'] } } })) >= REFUSALS_STOP
+}
 
 function outgoing(message: { id: string; attempt: number; body: string; subject: string | null; language: string; orderId: string | null; connectionId: string | null }, thread: NonNullable<Awaited<ReturnType<typeof readThreadRow>>>, order: PanelOrder | null, forBuyer: string | null, source: { sendingAddress: string | null; address: string | null } | null, inReplyTo: string | null, files: OutgoingFile[], byPerson: boolean): OutgoingMessage {
   const mail = !['AMAZON', 'EBAY', 'INSTAGRAM', 'MESSENGER'].includes(thread.channel)
@@ -279,7 +319,8 @@ export async function deliver(messageId: string): Promise<'handled' | 'not-mine'
     // Nobody pressed for it: a draft again, so the order is free for another message (its key said "by itself, once for this order").
     if (!way.open && !byPerson) { await handBack(message, 'SENDING_OFF', ANSWERS_ARE_OFF); return 'handled' }
     if (!way.open) { await finishSend(messageId, { outcome: 'DRY_RUN', errorCode: 'SENDING_OFF', words: null }); return 'handled' }
-    if (way.since && queuedBefore(message.sendAfter, way.since)) { await handBack(message, 'BEFORE_SWITCH', BEFORE_THE_SWITCH); return 'handled' }
+    if (way.since && queuedBefore(message, way.since)) { await handBack(message, 'BEFORE_SWITCH', BEFORE_THE_SWITCH); return 'handled' }
+    if (await stopsHere(message)) { await handBack(message, 'STOPPED', STOPPED_MANY); return 'handled' }
     // Nobody pressed Send: Nexus wrote it by itself. "Pause all", Off, night, a cancelled order … are asked here once more.
     if (!byPerson) {
       const { gate } = await import('./automation/gate.js')
@@ -289,13 +330,13 @@ export async function deliver(messageId: string): Promise<'handled' | 'not-mine'
     const actionProblem = await runAction(message, thread, row.sentByUserId)
     if (actionProblem) { await finishSend(messageId, { outcome: 'FAILED', errorCode: 'ACTION', words: actionProblem }); return 'handled' }
     called = true
-    const result = await adapter.send(outgoing(words, thread, order, forBuyer, source, lastIn?.externalMessageId ?? null, files, byPerson))
+    const result = await adapter.send(outgoing(words, thread, order, forBuyer, source, lastIn?.externalMessageId ?? null, files, byPerson && !byClaude(message)))
     await finishSend(messageId, result)
     // The message is out and written down: a fault here must not touch it any more.
     if (result.outcome === 'SENT') await confirmSize(thread.id, message.seenMessageId, row.sentByUserId).catch((error: unknown) => logger.warn('messages: a confirmed size was not noted', { messageId, kind: error instanceof Error ? error.name : 'unknown' }))
   } catch (error) {
     const words = error instanceof Error ? error.message : String(error)
-    logger.error('messages: a send broke', { messageId, called, error: words })
+    logger.error('messages: a send broke', { messageId, called, error: withoutPerson(words).slice(0, 300) })
     await finishSend(messageId, called ? { outcome: 'UNKNOWN', errorCode: 'BROKE', words: 'Nexus stopped in the middle of the send.' } : { outcome: 'FAILED', errorCode: 'BROKE', words: 'Nexus could not send it. Nothing left.' })
   }
   return 'handled'
@@ -325,7 +366,8 @@ export async function sendAgain(messageId: string, input: { seenMessageId?: stri
     const newest = await newestIncoming(tx, threadId)
     if (newest && input.seenMessageId && input.seenMessageId !== newest.id) refuse('NEW_MESSAGE', undefined, { newestMessageId: newest.id })
     if (await tx.buyerMessage.findFirst({ where: { threadId, direction: 'OUT', status: { in: ['QUEUED', 'SENDING'] } }, select: { id: true } })) refuse('SENDING_ALREADY')
-    const sendAfter = new Date((await databaseNow(tx)).getTime() + UNDO_SECONDS * 1000)
+    if (ctx.ownSeen !== undefined && await ownMessages(threadId, tx) !== ctx.ownSeen) refuse('VERSION', WE_WROTE)
+    const sendAfter = new Date((await databaseNow(tx)).getTime() + (ctx.atOnce ? 0 : UNDO_SECONDS * 1000))
     const status = composer.live ? 'QUEUED' : 'DRY_RUN'
     const { count } = await tx.buyerMessage.updateMany({
       where: { id: messageId, status: { in: ['FAILED', 'DRY_RUN'] }, errorCode: message!.errorCode },
@@ -337,7 +379,7 @@ export async function sendAgain(messageId: string, input: { seenMessageId?: stri
     return { id: messageId, status, sendAfter: status === 'QUEUED' ? sendAfter : null }
   })
   threadChanged(threadId)
-  if (queued.sendAfter) await enqueue(queued.id, queued.sendAfter)
+  if (queued.sendAfter && !ctx.atOnce) await enqueue(queued.id, queued.sendAfter)
   return { messageId, undoUntil: undoOf(queued), status: queued.status }
 }
 

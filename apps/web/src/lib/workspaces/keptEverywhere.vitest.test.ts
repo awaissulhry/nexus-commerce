@@ -17,6 +17,7 @@ const DIRECT: Record<string, { uses: number; why: string }> = {
   'lib/workspaces/browser-identity.ts': { uses: 3, why: 'who works in this browser' },
   // Of no business: signing in, the page itself.
   'app/_outside/resetFor.ts': { uses: 4, why: 'the address of a reset link, for one hour' },
+  'app/_outside/newVersion.ts': { uses: 2, why: 'the time when the page last loaded itself again after a release' },
   'app/accept-workspace-invite/Invitation.tsx': { uses: 3, why: 'the token of an invitation, until it is answered' },
   'components/dashboard/GlobalDlqBanner.tsx': { uses: 1, why: 'the browser was asked once whether it may show notes' },
   'lib/notifications/browser-notifications.ts': { uses: 2, why: 'notes of the browser on or off' },

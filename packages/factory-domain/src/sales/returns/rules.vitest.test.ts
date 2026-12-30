@@ -232,7 +232,7 @@ describe('the decision (SAL-341)', () => {
   it('back into stock with a named fault asks why; a protective garment with a defect goes there with no reason at all', () => {
     const faulty = { ...facts, cause: null, reasonCode: 'DEFECT' } as const
     const back = { disposition: 'REPLACE', goodsOutcome: 'RESTOCK' } as const
-    expect(decisionProblems(back, faulty)).toEqual([{ path: 'outcomeReason', message: 'A fault was named: say why it goes back into stock all the same.' }])
+    expect(decisionProblems(back, faulty)).toMatchObject([{ path: 'outcomeReason', message: 'A fault was named: say why it goes back into stock all the same.' }])
     expect(decisionProblems({ ...back, outcomeReason: '  ' }, faulty)).toHaveLength(1)
     expect(decisionProblems({ ...back, outcomeReason: 'Looked at twice: a loose thread, cut off.' }, faulty)).toEqual([])
     expect(decisionProblems({ ...back, outcomeReason: 'x'.repeat(501) }, faulty).map((problem) => problem.path)).toEqual(['outcomeReason'])

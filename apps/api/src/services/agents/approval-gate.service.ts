@@ -27,7 +27,7 @@ import type { WatchVerdict } from '@nexus/shared/approval-queue'
 import prisma from '../../db.js'
 import { getTool } from './tool-registry.js'
 import { resolveToolPolicy } from './tool-policy.service.js'
-import { decidedViaOf, type AgentTool, type ClaudeTrust, type ToolDoor } from './tool-types.js'
+import { decidedViaOf, type AgentTool, type ClaudeTrust, type ToolDoor, type ToolImage } from './tool-types.js'
 import type { StrategyNarrowing } from '../advertising/ads-strategy/claude.js'
 import { logger } from '../../utils/logger.js'
 import { linkUndoRequest, partlyReason, ranPartly, recordExecutedChangeSafely } from './change-record.service.js'
@@ -62,6 +62,10 @@ export interface GateOutcome {
   expiresAt?: Date | null
   preview?: unknown
   data?: unknown
+  /** Round 36 — pictures of a read answer (ToolResult.images): handed to Claude, kept nowhere. */
+  images?: ToolImage[]
+  /** Round 36 — this call was a brake (AgentTool.brakeFor): it ran at once, with no request. */
+  brake?: true
   error?: string
   /** C2 — set when the request is the undo of a recorded change (AgentChange id). */
   undoes?: string
@@ -160,12 +164,15 @@ export async function runOrQueueTool(
   if (tool.control) return askedFor(name, raw, visible, principal, agentRunId, opts)
   // W4-1 — a journal entry (AgentTool.journal; its dry run says so, ToolResult.journal) changes nothing of the business:
   // it runs now. Any other call of a journal tool is a request, as any change: it goes on below to be stored.
-  if (!requiresApproval && tool.journal && raw.journal === true && tool.execute && raw.ok) return runJournal(principal, name, args)
+  if (!requiresApproval && tool.journal && raw.journal === true && tool.execute && raw.ok) return runNow(principal, name, args)
+  // Round 36 — a brake through Claude's door runs now: it only stops something, so nobody has to say yes first.
+  if (opts.rule && raw.ok && tool.execute && isBrake(tool, args)) return { ...(await runNow(principal, name, args)), brake: true }
   if (!requiresApproval && !tool.journal) {
     return {
       ok: raw.ok,
       mode: 'executed',
       data: visible.data ?? visible.preview,
+      ...picturesOf(tool, raw.images),
       error: raw.error,
     }
   }
@@ -209,11 +216,21 @@ export async function runOrQueueTool(
   }
 }
 
+/** Round 36 — only a read tool that is for Claude alone hands pictures on (AgentTool.surfaces is exactly `mcp`). */
+export const picturesOf = (tool: Pick<AgentTool, 'readOnly' | 'surfaces'>, images: ToolImage[] | undefined): { images?: ToolImage[] } =>
+  images?.length && tool.readOnly && tool.surfaces?.length === 1 && tool.surfaces[0] === 'mcp' ? { images } : {}
+
+/** Round 36 — is this one call a brake (AgentTool.brakeFor)? Only `true` is a yes; a check that throws is not. */
+export function isBrake(tool: Pick<AgentTool, 'brakeFor'>, args: Record<string, unknown>): boolean {
+  try { return tool.brakeFor?.(args) === true } catch { return false }
+}
+
 /**
  * W4-1 — a journal tool runs as the caller right after its dry run, never queued: no approval, no AgentChange (it changes
  * nothing of the business); the call's own AgentRun is its record, and the tool keeps its own (report-ads-run: the run).
+ * Round 36 — so does a brake: the service it calls writes who pressed it, as when a person does it on the page.
  */
-async function runJournal(principal: ToolPrincipal, name: string, args: Record<string, unknown>): Promise<GateOutcome> {
+async function runNow(principal: ToolPrincipal, name: string, args: Record<string, unknown>): Promise<GateOutcome> {
   try {
     const { raw, visible } = await executeTool(principal, name, args)
     return { ok: raw.ok, mode: 'executed', data: visible.data, error: raw.error }

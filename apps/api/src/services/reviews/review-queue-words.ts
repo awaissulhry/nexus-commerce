@@ -169,6 +169,16 @@ export type ReasonKey =
   | 'no_check_answer' | 'refunded' | 'return_open' | 'cancelled' | 'asked_recently' | 'rule_skips' | 'not_delivered' | 'holdout'
   | 'no_order_number' | 'no_email' | 'no_request_call' | 'not_asked_other'
 
+/**
+ * Claude asks one buyer, or many at once (a person asked, but nobody opened every chat): a chat holds the order, and nothing is
+ * written or kept for later. Beside what the sender itself waits for (`chatIsOpen`), any message that nobody answered yet holds it, a
+ * "thank you" not: a buyer who asks where the parcel is, or who is angry in words that no rule knows, is answered first. Null = no chat holds it.
+ */
+export function chatHoldsWords(chats: readonly ChatBeforeSend[]): string | null {
+  if (chatIsOpen(chats)) return 'The buyer has an open chat about a problem, a return or the size — answer it and set it to done first.'
+  return chats.some((chat) => chat.state === 'TO_ANSWER' && chat.topic !== 'THANKS') ? 'The buyer wrote and nobody answered yet — answer first.' : null
+}
+
 /** Words for a reason without the row's own numbers: the Reason filter's options. */
 export const REASON_FACET_WORDS: Record<ReasonKey, string> = {
   first_try_waits: 'Waits for its first try',
@@ -508,6 +518,8 @@ export function allowAgainHeldFor(r: HeldFacts, now: Date): string | null {
   if (key === 'already_asked') return 'Amazon already asked this buyer — one request per order'
   if (key === 'do_not_email') return 'The buyer is on the do-not-email list — only they can undo that'
   if (key === 'too_late') return TOO_LATE_WORDS
+  // The sender ends it again (their answer showed them the link): put back, it would only come out once more.
+  if (key === 'answered_check') return ANSWERED_WORDS
   if (r.isCancelled || key === 'cancelled') return 'The order is cancelled'
   if (r.hasRefund || key === 'refunded') return 'The order was refunded — refunded buyers are not asked'
   if (r.hasOpenReturn) return 'The return is still open — allow it again when the return closes'

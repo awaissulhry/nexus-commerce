@@ -744,6 +744,9 @@ async function audit(userId: string, action: string, after: unknown) {
 
 // ── POST /review-queue/bulk ─────────────────────────────────────────────────────────────────────────────────────
 
+/** A request that a person took out. */
+const SKIPPED_BY_HAND = { status: 'SKIPPED', suppressedReason: 'Skipped by hand', providerResponseCode: 'SKIPPED_BY_HAND' } as const
+
 export type QueueBulkAction = 'snooze' | 'skip' | 'send-now'
 const BULK_ACTIONS: readonly QueueBulkAction[] = ['snooze', 'skip', 'send-now']
 
@@ -796,7 +799,8 @@ const HELD_SELECT = {
   order: { select: { deliveredAt: true, customerEmail: true, marketplace: true } },
 } as const
 
-export async function bulkReviewQueue(body: unknown, now = new Date()) {
+/** What a bulk action would do with these rows, read now; nothing is written. */
+export async function planReviewQueueBulk(body: unknown, now = new Date()) {
   const { ids, action, days } = parseQueueBulk(body)
   const found = await prisma.reviewRequest.findMany({ where: { id: { in: ids } }, select: AGAIN_SELECT })
   const rows = found.map((r) => ({ id: r.id, ...againFactsOf(r) }))
@@ -806,13 +810,17 @@ export async function bulkReviewQueue(body: unknown, now = new Date()) {
     if (state?.isPaused) heldAll = 'Sending is paused — resume first, then send'
     else if (await runningNow(now)) heldAll = RUNNING_HELD
   }
-  const plan = queueBulkPlan(ids, rows, action, days, now, { heldAll })
+  return { ids, action, days, rows, plan: queueBulkPlan(ids, rows, action, days, now, { heldAll }) }
+}
+
+export async function bulkReviewQueue(body: unknown, now = new Date()) {
+  const { ids, action, days, rows, plan } = await planReviewQueueBulk(body, now)
   if (plan.apply.length === 0) return { changed: 0, held: plan.held }
 
   if (action === 'skip') {
     const done = await prisma.reviewRequest.updateMany({
       where: { id: { in: plan.apply }, status: { notIn: ['SENT', 'SKIPPED'] } },
-      data: { status: 'SKIPPED', suppressedReason: 'Skipped by hand', providerResponseCode: 'SKIPPED_BY_HAND', nextRetryAt: null },
+      data: { ...SKIPPED_BY_HAND, nextRetryAt: null },
     })
     return { changed: done.count, held: plan.held }
   }
@@ -830,14 +838,78 @@ export async function bulkReviewQueue(body: unknown, now = new Date()) {
     return { changed, held: plan.held }
   }
   // send-now: make them due, then the one sender for exactly these.
+  // Only as they were read: a run that took one meanwhile moved its day, and a request that is being sent is not made due once more.
+  const asRead = rows.filter((r) => plan.apply.includes(r.id)).map((r) => ({ id: r.id, scheduledFor: r.scheduledFor ?? null }))
   const due = await prisma.reviewRequest.updateMany({
-    where: { id: { in: plan.apply }, status: { in: ['SCHEDULED', 'ELIGIBLE', 'FAILED'] } },
+    where: { OR: asRead, status: { in: ['SCHEDULED', 'ELIGIBLE', 'FAILED'] } },
     data: { status: 'SCHEDULED', scheduledFor: now, nextRetryAt: null },
   })
   // One row = a person looked at it (its window says why it waits). Many ticked rows: nobody read every chat.
   const ran = await runReviewQueueNow({ onlyIds: plan.apply, afterALook: ids.length === 1 }, now)
   if ('held' in ran) return { changed: 0, held: [...plan.held, ...plan.apply.map((id) => ({ id, words: ran.held }))] }
   return { changed: due.count, held: plan.held, result: ran.result }
+}
+
+/** "Do not ask this buyer" before Nexus planned a request: the order gets one that a person took out, so the planner leaves it alone. */
+export async function neverAskOrders(orders: ReadonlyArray<{ id: string; channel: string; marketplace: string | null }>): Promise<string[]> {
+  const made: string[] = []
+  for (const order of orders) {
+    try {
+      made.push((await prisma.reviewRequest.create({ data: { orderId: order.id, channel: order.channel, marketplace: order.marketplace, ...SKIPPED_BY_HAND }, select: { id: true } })).id)
+    } catch (err) {
+      // The planner was faster: the request is in the queue now, and the next call takes it out.
+      if ((err as { code?: string }).code !== 'P2002') throw err
+    }
+  }
+  return made
+}
+
+export interface RequestGoesBack {
+  requestId: string; order: { id: string; number: string } | null
+  /** Why it stays as it is; null = it goes back. */
+  held: string | null
+  /** It was left out by hand until now ("never"); else it waits, for another day. */
+  wasNever: boolean
+  /** The day it waits for then; null = the "never" goes, and Nexus plans the order as if nobody had said anything. */
+  at: Date | null
+  /** Its day is over: the next hourly run takes it. */
+  dayIsOver: boolean
+}
+const readBack = (ids: readonly string[]) => prisma.reviewRequest.findMany({ where: { id: { in: [...ids] } }, select: { ...AGAIN_SELECT, order: { select: { ...AGAIN_SELECT.order.select, id: true, channelOrderId: true } } } })
+type BackRow = Awaited<ReturnType<typeof readBack>>[number]
+const leftOutByHand = (row: BackRow) => row.status === 'SKIPPED' && row.providerResponseCode === SKIPPED_BY_HAND.providerResponseCode
+function goesBack(row: BackRow | undefined, requestId: string, on: Date | null, now: Date): RequestGoesBack {
+  if (!row) return { requestId, order: null, held: 'Not found — it may have been removed', wasNever: false, at: null, dayIsOver: false }
+  const wasNever = leftOutByHand(row)
+  const facts = againFactsOf(row)
+  const held = wasNever ? (on ? allowAgainHeldFor(facts, now) : null) : row.status === 'SCHEDULED' && on ? snoozeHeldFor(facts, now, 0) : 'It changed since — look at it on Reviews › Requests'
+  const dayIsOver = !!on && on <= now
+  return { requestId, order: { id: row.order.id, number: row.order.channelOrderId }, held, wasNever, at: on && (dayIsOver ? now : on), dayIsOver }
+}
+/** What `putRequestsBack` would do with each request now. READ ONLY. */
+export async function planRequestsBack(items: ReadonlyArray<{ requestId: string; on: Date | null }>, now = new Date()): Promise<RequestGoesBack[]> {
+  const found = await readBack(items.map((i) => i.requestId))
+  return items.map(({ requestId, on }) => goesBack(found.find((r) => r.id === requestId), requestId, on, now))
+}
+
+/**
+ * Puts back what "Skip" and "Snooze" changed (the undo of Claude's `set-review-requests`): a request a person took out waits for its day
+ * again, one that was moved gets its old day, and one that was made only to say "never" (`on` null) goes. A day that is over = the next
+ * run. What was sent, refunded or changed since stays as it is, with the reason.
+ */
+export async function putRequestsBack(items: ReadonlyArray<{ requestId: string; on: Date | null }>, now = new Date()): Promise<{ changed: number; held: { id: string; words: string }[] }> {
+  const found = await readBack(items.map((i) => i.requestId))
+  const held: { id: string; words: string }[] = []
+  let changed = 0
+  for (const { requestId, on } of items) {
+    const row = found.find((r) => r.id === requestId)
+    const plan = goesBack(row, requestId, on, now)
+    if (!row || plan.held) { held.push({ id: requestId, words: plan.held! }); continue }
+    const asRead = { id: requestId, status: row.status, providerResponseCode: row.providerResponseCode, scheduledFor: row.scheduledFor }
+    if (!plan.at) { changed += (await prisma.reviewRequest.deleteMany({ where: asRead })).count; continue }
+    changed += (await prisma.reviewRequest.updateMany({ where: asRead, data: plan.wasNever ? { ...ALLOW_AGAIN_DATA, scheduledFor: plan.at } : { scheduledFor: plan.at } })).count
+  }
+  return { changed, held }
 }
 
 // ── POST /review-requests/:id/unsuppress ("Allow again") ──────────────────────────────────────────────────────────
@@ -1154,6 +1226,7 @@ export async function reviewEmailPreview(raw: Record<string, unknown>) {
     from: (await sendsAs(identity.emailFrom)).from,
     subject: shown.subject,
     html: shown.html,
+    text: shown.text,
     englishSubject: english?.subject ?? null,
     englishSummary: english?.text ?? null,
     textWords: pick.textWords,

@@ -39,6 +39,10 @@ describe('what one buyer bought', () => {
     expect(seen.orders.map((o) => o.id)).not.toContain('o60')
     expect([seen.firstOrderAt, seen.lastOrderAt]).toEqual([day(0), day(62)])
   })
+  it('🔴 a "_" in the address stands for itself: "o_e@…" is not "one@…"', async () => {
+    expect(await inside(() => buyerProfile('o_e@example.test'))).toMatchObject({ orderCount: 0, orders: [] })
+    expect(await inside(() => buyerProfile('%@example.test'))).toMatchObject({ orderCount: 0, orders: [] })
+  })
   it('a buyer nobody knows: zero, not an error', async () => {
     expect(await inside(() => buyerProfile('nobody@example.test'))).toMatchObject({ orderCount: 0, ltv: 0, aov: 0, orders: [], lastOrderAt: null })
   })

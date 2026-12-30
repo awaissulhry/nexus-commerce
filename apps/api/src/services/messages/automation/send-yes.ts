@@ -51,6 +51,15 @@ function draftOf(run: Row): SendAskDraft | null {
     language: languageName(message.language), text: message.body, textEn: message.bodyEn, at: message.createdAt.toISOString(), ...end,
   }
 }
+/** Drafts of these messages that a person changed or stopped since this moment: what the owner read then is not what they did with it now. */
+export async function correctedSince(ruleIds: readonly string[], since: Date): Promise<{ name: string; count: number }[]> {
+  const rows = await prisma.messageRuleRun.findMany({
+    where: { ruleId: { in: [...ruleIds] }, OR: [{ state: 'SKIPPED', reason: 'STOPPED', updatedAt: { gte: since } }, { messages: { some: { savedByUserId: { not: null }, OR: [{ sentAt: { gte: since } }, { status: 'DRAFT', updatedAt: { gte: since } }] } } }] }, take: 500, select: { rule: { select: { name: true } } },
+  })
+  const names = new Map<string, number>()
+  for (const { rule } of rows) if (rule) names.set(rule.name, (names.get(rule.name) ?? 0) + 1)
+  return [...names].map(([name, count]) => ({ name, count }))
+}
 const clock = (hour: number) => `${hour}:00`
 
 export async function readSendAsk(now = new Date()): Promise<SendAsk> {
