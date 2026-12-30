@@ -83,14 +83,6 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
            OR EXISTS (SELECT 1 FROM public."StyleRevision" v WHERE v."tenantId" = tenant AND v."styleId" = s."id" AND public."factory_version_protects"(tenant, v."id"))
       FROM public."Style" s WHERE s."tenantId" = tenant AND s."id" = style), true)
 $$;
--- What an inspection plan applies to ("applies to": rule chips) protects its rider: it names no product, or one that protects. The chips of one kind
--- widen and the kinds narrow (factory-domain quality/plans chipsMatch), so a plan that names products is for these alone.
-CREATE FUNCTION "factory_chips_protect"(tenant uuid, chips jsonb) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT count(*) = 0 OR bool_or(s."id" IS NULL OR public."factory_style_protects"(tenant, s."id"))
-    FROM jsonb_array_elements(chips) chip LEFT JOIN public."Style" s ON s."tenantId" = tenant AND s."id"::text = lower(chip ->> 'value')
-   WHERE chip ->> 'kind' = 'STYLE'
-$$;
 CREATE FUNCTION "factory_checked_protects"(tenant uuid, record_type text, record uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT coalesce(CASE record_type
@@ -115,11 +107,8 @@ REVOKE ALL ON FUNCTION "factory_alone_door_all"(uuid, uuid, integer, text, uuid)
 REVOKE ALL ON FUNCTION "factory_alone_says_all"(uuid, uuid, integer, text, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_material_protects"(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_style_protects"(uuid, uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION "factory_chips_protect"(uuid, jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_checked_protects"(uuid, text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION "factory_material_protects"(uuid, uuid) TO "factory_runtime";
-GRANT EXECUTE ON FUNCTION "factory_style_protects"(uuid, uuid) TO "factory_runtime";
-GRANT EXECUTE ON FUNCTION "factory_chips_protect"(uuid, jsonb) TO "factory_runtime";
 GRANT EXECUTE ON FUNCTION "factory_checked_protects"(uuid, text, uuid) TO "factory_runtime";
 GRANT EXECUTE ON FUNCTION "factory_alone_door_all"(uuid, uuid, integer, text, uuid) TO "factory_runtime";
 GRANT EXECUTE ON FUNCTION "factory_alone_says_all"(uuid, uuid, integer, text, uuid) TO "factory_runtime";
@@ -1364,200 +1353,9 @@ BEGIN
 END
 $$;
 
--- ---- what an inspection plan applies to, once one person alone approved its version ----
-CREATE OR REPLACE FUNCTION "factory_inspection_plan_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF TG_OP = 'DELETE' THEN
-    RAISE EXCEPTION 'quality: inspection plan % is kept (its versions are retired), never deleted', OLD."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF TG_OP = 'UPDATE' THEN
-    IF NEW IS NOT DISTINCT FROM OLD THEN
-      RETURN NEW;
-    END IF;
-    IF (NEW."id", NEW."companyId", NEW."code", NEW."stage", NEW."createdAt", NEW."createdById")
-       IS DISTINCT FROM (OLD."id", OLD."companyId", OLD."code", OLD."stage", OLD."createdAt", OLD."createdById") THEN
-      RAISE EXCEPTION 'quality: the company, code, stage and creation of inspection plan % never change', OLD."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-    -- alone: the version in force was approved by who wrote it, for products that do not protect their rider: the plan is not turned to others with it.
-    IF NEW."appliesTo" IS DISTINCT FROM OLD."appliesTo" AND "factory_chips_protect"(NEW."tenantId", NEW."appliesTo")
-       AND EXISTS (SELECT 1 FROM "InspectionPlanVersion" v WHERE v."tenantId" = NEW."tenantId" AND v."planId" = NEW."id" AND v."status" = 'APPROVED' AND v."approvedById" = v."authorId") THEN
-      RAISE EXCEPTION 'quality: the version of inspection plan % in force was approved by who wrote it, for products that do not protect their rider; a second person approves one before the plan applies to others', NEW."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-  END IF;
-  IF NOT "factory_inspection_code_ok"(NEW."code") OR btrim(NEW."name") = '' THEN
-    RAISE EXCEPTION 'quality: inspection plan % has a code without spaces and a name', NEW."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF NOT "factory_inspection_chips_ok"(NEW."appliesTo") THEN
-    RAISE EXCEPTION 'quality: inspection plan % says where it applies as a list of { kind, value } chips (style, category, material, supplier, operation, customer)', NEW."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  RETURN NEW;
-END
-$$;
-
--- ---- a new version of an inspection plan (door VERSIONS), never for what protects its rider ----
-CREATE OR REPLACE FUNCTION "factory_inspection_plan_version_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  moving CONSTANT text[] := ARRAY['tenantId', 'status', 'retiredById', 'retiredAt', 'version', 'updatedAt'];
-BEGIN
-  IF TG_OP = 'DELETE' THEN
-    RAISE EXCEPTION 'quality: plan version % is kept (retired when nobody wants it), never deleted', OLD."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF TG_OP = 'INSERT' THEN
-    IF NEW."status" <> 'DRAFT' THEN
-      RAISE EXCEPTION 'quality: plan version % starts DRAFT, not %', NEW."id", NEW."status"
-        USING ERRCODE = 'check_violation';
-    END IF;
-  ELSE
-    IF NEW IS NOT DISTINCT FROM OLD THEN
-      RETURN NEW;
-    END IF;
-    IF (NEW."id", NEW."companyId", NEW."planId", NEW."number", NEW."authorId", NEW."createdAt", NEW."createdById")
-       IS DISTINCT FROM (OLD."id", OLD."companyId", OLD."planId", OLD."number", OLD."authorId", OLD."createdAt", OLD."createdById") THEN
-      RAISE EXCEPTION 'quality: the plan, number, author and creation of plan version % never change', OLD."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-    IF OLD."status" = 'RETIRED' THEN
-      RAISE EXCEPTION 'quality: plan version % is RETIRED; a retired version never changes', OLD."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-    IF OLD."status" = 'APPROVED' AND (NEW."status" = 'DRAFT' OR (to_jsonb(NEW) - moving) IS DISTINCT FROM (to_jsonb(OLD) - moving)) THEN
-      RAISE EXCEPTION 'quality: plan version % is APPROVED; an approved version is frozen with its checks (a change is a new version)', OLD."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-  END IF;
-
-  IF NEW."number" < 1 THEN
-    RAISE EXCEPTION 'quality: plan version % has a number from 1', NEW."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF (NEW."samplingMethod" = 'FIXED' AND (coalesce(NEW."fixedSampleSize", 0) < 1 OR NEW."aqlProfileId" IS NOT NULL))
-     OR (NEW."samplingMethod" = 'AQL_PROFILE' AND NEW."fixedSampleSize" IS NOT NULL) THEN
-    RAISE EXCEPTION 'quality: plan version % samples by an AQL profile or a fixed number of units from 1, not both', NEW."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF (NEW."frequency" IS NULL AND NEW."frequencyValue" IS NOT NULL)
-     OR (NEW."frequency" IS NOT NULL AND NOT "factory_inspection_frequency_ok"(NEW."frequency"::text, NEW."frequencyValue")) THEN
-    RAISE EXCEPTION 'quality: plan version % has a percent from 1 to 100, an N from 1, or no number, as its frequency asks', NEW."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF num_nonnulls(NEW."approvedById", NEW."approvedAt", NEW."approvalSha256") NOT IN (0, 3) OR btrim(NEW."approvalSha256") = ''
-     OR (NEW."status" = 'APPROVED' AND NEW."approvedById" IS NULL) OR (NEW."status" = 'DRAFT' AND NEW."approvedById" IS NOT NULL) THEN
-    RAISE EXCEPTION 'quality: plan version % is % with the wrong approval: who approved it, when and the signature are set together, by the approval', NEW."id", NEW."status"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF NEW."approvedById" = NEW."authorId"
-     -- alone: approved now by who is alone, for products that do not protect their rider; or approved so before, and the version goes on.
-     AND NOT (TG_OP = 'UPDATE' AND OLD."approvedById" IS NOT DISTINCT FROM NEW."approvedById")
-     AND NOT (NOT coalesce("factory_chips_protect"(NEW."tenantId", (SELECT p."appliesTo" FROM "InspectionPlan" p WHERE p."tenantId" = NEW."tenantId" AND p."id" = NEW."planId")), true)
-              AND "factory_alone_says_all"(NEW."tenantId", NEW."companyId", 2, 'quality.plans.approve', NEW."approvedById")) THEN
-    RAISE EXCEPTION 'quality: the author of plan version % does not approve it (QHS-016: a second person does)', NEW."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF (NEW."status" = 'RETIRED') <> (NEW."retiredById" IS NOT NULL) OR (NEW."status" = 'RETIRED') <> (NEW."retiredAt" IS NOT NULL) THEN
-    RAISE EXCEPTION 'quality: plan version % is %; who retired it and when are set exactly when RETIRED', NEW."id", NEW."status"
-      USING ERRCODE = 'check_violation';
-  END IF;
-
-  IF TG_OP = 'UPDATE' AND OLD."status" = 'DRAFT' AND NEW."status" = 'APPROVED' THEN
-    IF NOT EXISTS (SELECT 1 FROM "InspectionPlanCheck" c
-                    WHERE c."tenantId" = NEW."tenantId" AND c."planVersionId" = NEW."id" AND c."type" <> 'INSTRUCTION') THEN
-      RAISE EXCEPTION 'quality: plan version % has nothing to check; a version is approved with at least one check that takes a result', NEW."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-    IF NEW."aqlProfileId" IS NOT NULL THEN
-      PERFORM "factory_inspection_profile_usable"(NEW."tenantId", NEW."aqlProfileId", 'plan version', NEW."id");
-    END IF;
-  END IF;
-  RETURN NEW;
-END
-$$;
-
--- ---- the same of a work instruction: its product, all of its versions; one of no product is for any garment ----
-CREATE OR REPLACE FUNCTION "factory_work_instruction_version_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  -- Out of DRAFT only the status and its time move; the tenant is the policies'.
-  moves CONSTANT text[] := ARRAY['tenantId', 'status', 'supersededAt', 'version', 'updatedAt'];
-  -- In DRAFT the words, the acknowledgement flag and the publication move too.
-  drafting CONSTANT text[] := ARRAY['tenantId', 'status', 'changeNote', 'acknowledgementRequired', 'approvedById', 'publishedAt', 'supersededAt', 'version', 'updatedAt'];
-  instruction_state text;
-BEGIN
-  IF TG_OP = 'DELETE' THEN
-    RAISE EXCEPTION 'product: instruction version % is kept, never deleted (a draft nobody wants is DISCARDED)', OLD."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-
-  IF TG_OP = 'INSERT' THEN
-    IF NEW."status" <> 'DRAFT' OR NEW."approvedById" IS NOT NULL OR NEW."publishedAt" IS NOT NULL OR NEW."supersededAt" IS NOT NULL OR NEW."number" < 1 THEN
-      RAISE EXCEPTION 'product: instruction version % starts DRAFT, unpublished, with a number from 1', NEW."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-    RETURN NEW;
-  END IF;
-
-  IF NEW IS NOT DISTINCT FROM OLD THEN
-    RETURN NEW;
-  END IF;
-  IF (to_jsonb(NEW) - (CASE WHEN OLD."status" = 'DRAFT' THEN drafting ELSE moves END))
-     IS DISTINCT FROM (to_jsonb(OLD) - (CASE WHEN OLD."status" = 'DRAFT' THEN drafting ELSE moves END)) THEN
-    RAISE EXCEPTION 'product: instruction version % is %; % (a change is a new version)', OLD."id", OLD."status",
-      CASE WHEN OLD."status" = 'DRAFT' THEN 'its instruction, number and author never change' ELSE 'nothing but its status changes' END
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF NEW."status" <> OLD."status"
-     AND NOT ((OLD."status" = 'DRAFT' AND NEW."status" IN ('PUBLISHED', 'DISCARDED'))
-              OR (OLD."status" = 'PUBLISHED' AND NEW."status" = 'SUPERSEDED')) THEN
-    RAISE EXCEPTION 'product: instruction version % cannot move from % to %', OLD."id", OLD."status", NEW."status"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF (NEW."status" IN ('PUBLISHED', 'SUPERSEDED')) <> (NEW."approvedById" IS NOT NULL AND NEW."publishedAt" IS NOT NULL)
-     OR (NEW."status" IN ('DRAFT', 'DISCARDED') AND (NEW."approvedById" IS NOT NULL OR NEW."publishedAt" IS NOT NULL)) THEN
-    RAISE EXCEPTION 'product: instruction version % is published exactly with who approved it and from when', OLD."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF NEW."approvedById" = NEW."authorId"
-     -- alone: as an inspection plan's.
-     AND NOT (TG_OP = 'UPDATE' AND OLD."approvedById" IS NOT DISTINCT FROM NEW."approvedById")
-     AND NOT (NOT "factory_style_protects"(NEW."tenantId", (SELECT i."styleId" FROM "WorkInstruction" i WHERE i."tenantId" = NEW."tenantId" AND i."id" = NEW."instructionId"))
-              AND "factory_alone_says_all"(NEW."tenantId", (SELECT i."companyId" FROM "WorkInstruction" i WHERE i."tenantId" = NEW."tenantId" AND i."id" = NEW."instructionId"), 2, 'production.instructions.approve', NEW."approvedById")) THEN
-    RAISE EXCEPTION 'product: instruction version % is approved by someone who did not write it (four eyes)', OLD."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF (NEW."status" = 'SUPERSEDED') <> (NEW."supersededAt" IS NOT NULL) THEN
-    RAISE EXCEPTION 'product: instruction version % is superseded exactly with when', OLD."id"
-      USING ERRCODE = 'check_violation';
-  END IF;
-
-  IF OLD."status" = 'DRAFT' AND NEW."status" = 'PUBLISHED' THEN
-    SELECT i."status"::text INTO instruction_state FROM "WorkInstruction" i WHERE i."tenantId" = NEW."tenantId" AND i."id" = NEW."instructionId";
-    IF FOUND AND instruction_state <> 'ACTIVE' THEN
-      RAISE EXCEPTION 'product: instruction version % is published only on an ACTIVE instruction', OLD."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-    IF NEW."number" > 1 AND (NEW."changeNote" IS NULL OR btrim(NEW."changeNote") = '') THEN
-      RAISE EXCEPTION 'product: instruction version % says what changed before it is published', OLD."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM "WorkInstructionStep" s WHERE s."tenantId" = NEW."tenantId" AND s."versionId" = NEW."id") THEN
-      RAISE EXCEPTION 'product: instruction version % has at least one step before it is published', OLD."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-    IF EXISTS (SELECT 1 FROM "WorkInstructionMedia" m JOIN "StoredFile" f ON f."tenantId" = m."tenantId" AND f."id" = m."fileId"
-                WHERE m."tenantId" = NEW."tenantId" AND m."versionId" = NEW."id" AND f."status"::text <> 'AVAILABLE') THEN
-      RAISE EXCEPTION 'product: instruction version % is published once every photo and video of it is available (uploaded and checked)', OLD."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-  END IF;
-  RETURN NEW;
-END
-$$;
-
--- ---- the same of the minutes of an operation ----
+-- ---- new minutes of an operation (door VERSIONS) ----
+-- The versions of inspection plans and of work instructions are not here: one that is approved for one product may be used for another later, so a
+-- second person approves them, always, and their guards stand as they were.
 CREATE OR REPLACE FUNCTION "factory_operation_time_version_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   -- What may change: the decision (once) and the status; the tenant is the policies'.

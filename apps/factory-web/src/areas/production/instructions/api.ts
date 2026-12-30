@@ -105,7 +105,7 @@ export const recordSchema = z.object({
   settings: z.array(setting),
   floorLanguages: z.array(z.string()),
   usedIn: z.array(z.object({ revisionId: z.string(), styleId: z.string(), styleCode: z.string(), styleName: z.string(), revision: z.number().int(), status: z.string() })),
-  rights: z.object({ canManage: z.boolean(), canApprove: z.boolean(), canSeePeople: z.boolean(), approveHeld: z.string().nullable(), /** Their own draft, and nobody else could approve it (lib/alone). */ alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullish() }),
+  rights: z.object({ canManage: z.boolean(), canApprove: z.boolean(), canSeePeople: z.boolean(), approveHeld: z.string().nullable() }),
 })
 export type InstructionRecord = z.infer<typeof recordSchema>
 

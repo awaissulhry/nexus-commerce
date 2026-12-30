@@ -11,8 +11,9 @@ import type { ApprovalTaskKind } from './rules'
  *            floor. One rule, in one place: the database's factory_others_may, asked by the API and by the guards alike. Never told by the
  *            person and never ticked. It ends by itself with the first other person: invited and active, back, or given the right.
  *   said     the record says that one person did both, with these words; it stays true when a second person comes later.
- *   never    what is no yes between two people of the house: the last check and the release of protective clothing, the materials for it, the
- *            inspection plans and the work instructions of it (and of any garment), a time sheet of oneself, label texts and artwork, credit that is held, and what a customer was promised that two people look at.
+ *   never    what is no yes between two people of the house: the last check and the release of protective clothing, the materials for it, a new
+ *            version of an inspection plan or of a work instruction (whatever its product: it may be used for another one later), a time sheet
+ *            of oneself, label texts and artwork, credit that is held, and what a customer was promised that two people look at.
  */
 export const ALONE_WORDS = Object.freeze({
   /** The sentence beside the switch. */

@@ -136,8 +136,6 @@ const may = output({
   approve: z.boolean(),
   /** Why this person may not approve the draft now (the author, an editor, no right), in words; null when they may. */
   approveHeld: z.string().nullable(),
-  /** Their own draft, and nobody else could approve it: MAY, they do; SWITCH, the Owner may switch that on; PROTECTS, a second person does all the same (platform/approvals/alone). */
-  alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable(),
 })
 
 export const comparisonView = output({

@@ -22,18 +22,14 @@ import {
 } from '@nexus/factory-domain/quality/plans/rules'
 import { missingStarterPlans, STARTER_CODES, starterPlan, type StarterPlan } from '@nexus/factory-domain/quality/plans/starter'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
 import { planRecordIn } from './plans'
 import {
   assertManage,
-  chipsOf,
-  chipsProtect,
   contentOfCheck,
   editorsOf,
   mayApprove,
   mayView,
   officeOf,
-  ownApproval,
   PLAN_COLUMNS,
   PLAN_RECORD,
   PlanRefusedError,
@@ -50,7 +46,6 @@ import {
   type PlanDbRow,
   type VersionDbRow,
 } from './store'
-import { markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * The inspection plans' writes (B-W2b-92; QHS-008, QHS-009, QHS-016): one command() each with an Idempotency-Key, an audit
@@ -283,20 +278,6 @@ export interface EditPlanBody {
   readonly appliesTo?: readonly Chip[] | undefined
 }
 
-/**
- * The version in force was approved by who wrote or changed it, alone, for products that do not protect their rider (platform/approvals/alone, door
- * VERSIONS): the plan is not turned to others with it; a second person approves a version first. The database's guard of the plans asks it too.
- */
-async function assertStaysWithAlone(db: Db, context: OfficeContext, plan: PlanDbRow, chips: readonly Chip[]): Promise<void> {
-  const before = chipsOf(plan.appliesTo)
-  if (chips.length === before.length && chips.every((chip, index) => chip.kind === before[index]!.kind && chip.value === before[index]!.value)) return
-  const approved = await db.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: { id: true, number: true, authorId: true, approvedById: true } })
-  if (!approved?.approvedById) return
-  const own = approved.approvedById === approved.authorId || ((await editorsOf(db, [approved.id])).get(approved.id) ?? []).includes(approved.approvedById)
-  if (!own || !(await chipsProtect(db, context.tenantId, chips.map((chip) => ({ kind: chip.kind, value: chip.value }))))) return
-  throw new PlanRefusedError('ALONE_PROTECTS', `One person alone wrote and approved version ${approved.number}, for products that do not protect their rider. A second person approves a new version first; then the plan may apply to others.`, [], `Una sola persona ha scritto e approvato la versione ${approved.number}, per prodotti che non proteggono chi li indossa. Prima una seconda persona approva una versione nuova; poi il piano può valere per altri.`)
-}
-
 /** PATCH /quality/plans/:planId. */
 export async function editPlan(caller: CommandCaller, planId: string, body: EditPlanBody, idempotencyKey?: string) {
   const context = officeOf(caller)
@@ -311,9 +292,7 @@ export async function editPlan(caller: CommandCaller, planId: string, body: Edit
   })
   await command(caller, { name: 'quality.editPlan', idempotencyKey, input: { planId, ...body }, record: { type: 'InspectionPlan', id: before.id, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
-    if (body.appliesTo !== undefined) await lockPlanRow(tx, before.id)
     const current = (await tx.inspectionPlan.findUnique({ where: { id: before.id }, select: PLAN_COLUMNS }))!
-    if (body.appliesTo !== undefined) await assertStaysWithAlone(asDb(tx), context, current, body.appliesTo)
     const data: Prisma.InspectionPlanUncheckedUpdateInput = { updatedAt: now }
     if (body.name !== undefined) data.name = body.name.trim()
     if (body.ownerId !== undefined) data.ownerId = body.ownerId
@@ -448,10 +427,7 @@ export async function approveVersion(caller: CommandCaller, planId: string, vers
     await lockPlanRow(tx, plan.id)
     const current = await lockVersion(tx, plan, versionId, body.version)
     const editors = (await editorsOf(asDb(tx), [current.id])).get(current.id) ?? []
-    // Read behind the plan's lock: what it applies to is what is approved.
-    const locked = (await tx.inspectionPlan.findUnique({ where: { id: plan.id }, select: PLAN_COLUMNS }))!
-    const alone = (await ownApproval(asDb(tx), context, locked, current, editors)) === 'MAY'
-    const refusal = approverRefusal({ number: current.number, status: current.status as VersionStatus, authorId: current.authorId, editorIds: editors, approverId: context.actorId, alone })
+    const refusal = approverRefusal({ number: current.number, status: current.status as VersionStatus, authorId: current.authorId, editorIds: editors, approverId: context.actorId })
     if (refusal) throw new PlanRefusedError(refusal.code, refusal.message, [], refusal.words?.it)
     const checks = (await readChecks(asDb(tx), [current.id])).map(contentOfCheck)
     const sampling = samplingOf(current)
@@ -461,7 +437,6 @@ export async function approveVersion(caller: CommandCaller, planId: string, vers
       const profile = await tx.aqlProfile.findUnique({ where: { id: sampling.aqlProfileId }, select: { active: true, code: true } })
       if (profile && !profile.active) throw new PlanRefusedError('PROFILE_RETIRED', `AQL profile ${profile.code} is retired: name a profile in use (or the one that applies) before approving.`, [], `Il profilo AQL ${profile.code} è ritirato: prima di approvare indica un profilo in uso (o quello previsto).`)
     }
-    if (alone) await markSaidAlone(tx, plan.companyId, context.actorId)
     const old = await tx.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: VERSION_COLUMNS })
     if (old) {
       await tx.inspectionPlanVersion.update({ where: { id: old.id }, data: { status: 'RETIRED', retiredById: context.actorId, retiredAt: now, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -473,7 +448,7 @@ export async function approveVersion(caller: CommandCaller, planId: string, vers
       data: { status: 'APPROVED', approvedById: context.actorId, approvedAt: now, approvalSha256: signature, version: { increment: 1 }, updatedAt: now },
       select: VERSION_COLUMNS,
     })
-    tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, before: { number: current.number, status: current.status }, after: { number: after.number, status: after.status, ...(alone ? { alone: true } : {}), approvalSha256: signature, checks: checks.map((check) => check.code), retired: old?.number ?? null } })
+    tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, before: { number: current.number, status: current.status }, after: { number: after.number, status: after.status, approvalSha256: signature, checks: checks.map((check) => check.code), retired: old?.number ?? null } })
     tools.emit({ type: 'inspection_plan.version_approved', subject: plan.id, companyId: plan.companyId, siteId: null, payload: { planId: plan.id, code: plan.code, stage: plan.stage, versionId: after.id, number: after.number, retiredVersionId: old?.id ?? null } })
     const facts = await versionFacts(asDb(tx), [after], null, recordWallsOf(context))
     return { version: versionView(after, facts), retired: old ? { id: old.id, number: old.number } : null }

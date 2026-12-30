@@ -124,7 +124,7 @@ export const comparisonSchema = z.object({
 })
 export type Comparison = z.infer<typeof comparisonSchema>
 
-const maySchema = z.object({ manage: z.boolean(), approve: z.boolean(), approveHeld: z.string().nullable(), /** Their own draft, and nobody else could approve it (lib/alone). */ alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullish() })
+const maySchema = z.object({ manage: z.boolean(), approve: z.boolean(), approveHeld: z.string().nullable() })
 
 export const planRecordSchema = z.object({
   plan: planRowSchema,

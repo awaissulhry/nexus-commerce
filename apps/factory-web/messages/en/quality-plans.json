@@ -735,8 +735,7 @@
     "do": "Approve version {number}",
     "retiresNote": "Version {number}, in force now, is retired in the same step.",
     "firstNote": "No version is in force yet: this one becomes it.",
-    "code": "Approving is an e-signature: it asks a fresh code from your authenticator app.",
-    "ruleAlone": "You wrote it, and nobody else here could approve it: this yes is yours."
+    "code": "Approving is an e-signature: it asks a fresh code from your authenticator app."
   },
   "retire": {
     "title": "Retire version {number}",
@@ -821,7 +820,6 @@
     "DRAFT_EXISTS": "A draft is being written already.",
     "CODE_TAKEN": "That code is taken in this company.",
     "RULES_USE_PLAN": "An active rule uses this plan: switch the rule off first.",
-    "ALONE_PROTECTS": "One person alone wrote and approved the version in force, for products that do not protect their rider. A second person approves a new version first.",
     "ALREADY_RETIRED": "Already retired.",
     "TOO_MANY": "The company keeps the most it may: remove some first.",
     "NO_APPROVED_VERSION": "The plan has no approved version: approve one, or keep the rule off."

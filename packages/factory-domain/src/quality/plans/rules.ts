@@ -354,16 +354,13 @@ export interface ApprovalFacts {
   /** Everyone who saved a change to the draft (the author included). */
   readonly editorIds: readonly string[]
   readonly approverId: string
-  /** They wrote it, and they are alone for this right (approvals/alone, door VERSIONS): then they approve it too. */
-  readonly alone?: boolean
   readonly checks: readonly CheckDraft[]
   readonly sampling: SamplingDraft
 }
 
 /** Why the person may not approve now, as the refusal's code and words; null when they may (the content is apart). */
-export function approverRefusal(facts: Pick<ApprovalFacts, 'number' | 'status' | 'authorId' | 'editorIds' | 'approverId' | 'alone'>): { readonly code: 'NOT_DRAFT' | 'AUTHOR' | 'EDITOR'; readonly message: string; readonly words?: BothWords } | null {
+export function approverRefusal(facts: Pick<ApprovalFacts, 'number' | 'status' | 'authorId' | 'editorIds' | 'approverId'>): { readonly code: 'NOT_DRAFT' | 'AUTHOR' | 'EDITOR'; readonly message: string; readonly words?: BothWords } | null {
   if (facts.status !== 'DRAFT') return { code: 'NOT_DRAFT', ...inWords(`Version ${facts.number} is ${VERSION_STATUS_WORDS[facts.status].en.toLowerCase()}: only a draft is approved.`, `La versione ${facts.number} non è una bozza: si approva solo una bozza.`) }
-  if (facts.alone) return null
   if (facts.approverId === facts.authorId) return { code: 'AUTHOR', ...inWords(`You wrote version ${facts.number}: a second person approves it.`, `Hai scritto tu la versione ${facts.number}: la approva una seconda persona.`) }
   if (facts.editorIds.includes(facts.approverId)) return { code: 'EDITOR', ...inWords(`You changed version ${facts.number}: a person who did not write it approves it.`, `Hai cambiato tu la versione ${facts.number}: la approva una persona che non l’ha scritta.`) }
   return null

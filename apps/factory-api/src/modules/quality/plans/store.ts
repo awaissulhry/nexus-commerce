@@ -33,7 +33,6 @@ import { workOrderWhere } from '../../production/work-orders/scope'
 import { incomingLotWhere } from '../incoming/lot-wall'
 import { seesEveryCustomer } from '../wall'
 import type { PlanRow, VersionView } from './contract'
-import { aloneSaysUnless, type AloneOrProtects } from '../../../platform/approvals/alone'
 
 /**
  * The inspection plans' rows, views and checks (B-W2b-92): what ./plans.ts reads and ./commands.ts writes through. A plan
@@ -398,34 +397,11 @@ export async function versionFacts(db: Db, rows: readonly VersionDbRow[], submit
   return { checks, usage, names, profiles, submitted }
 }
 
-/** What these chips apply to protects its rider: they name no product, or one that protects, or of which nobody said that it does not. The database's one answer. */
-export async function chipsProtect(db: Pick<Db, '$queryRaw'>, tenantId: string, chips: Prisma.JsonValue): Promise<boolean> {
-  const [row] = await db.$queryRaw<{ protects: boolean }[]>`SELECT "factory_chips_protect"(${tenantId}::uuid, ${JSON.stringify(chips)}::jsonb) AS "protects"`
-  return row?.protects !== false
-}
-
-/**
- * They wrote or changed the draft: what the page says of approving it themselves (platform/approvals/alone, door VERSIONS). MAY: they are alone, and
- * the plan is for products that do not protect their rider; PROTECTS: alone, and a second person approves it all the same. Null: not their own, or
- * somebody else approves it.
- */
-export async function ownApproval(db: Db, context: OfficeContext, plan: Pick<PlanDbRow, 'companyId' | 'appliesTo'>, draft: Pick<VersionDbRow, 'authorId'> | null, editors: readonly string[]): Promise<AloneOrProtects> {
-  if (draft === null || !mayApprove(context, plan.companyId) || (draft.authorId !== context.actorId && !editors.includes(context.actorId))) return null
-  return aloneSaysUnless(db, context, { companyId: plan.companyId, permission: QUALITY_PLANS_APPROVE, door: 'VERSIONS' }, await chipsProtect(db, context.tenantId, plan.appliesTo))
-}
-
 /** Why this person may not approve the draft now, in words; null when they may (content problems are told apart). */
-export function approveHeld(context: OfficeContext, plan: Pick<PlanDbRow, 'companyId'>, draft: VersionDbRow | null, editors: readonly string[], alone = false): string | null {
+export function approveHeld(context: OfficeContext, plan: Pick<PlanDbRow, 'companyId'>, draft: VersionDbRow | null, editors: readonly string[]): string | null {
   if (!draft) return 'There is no draft to approve.'
   if (!mayApprove(context, plan.companyId)) return 'Approving a plan version needs the right to approve inspection plans for this company.'
-  return approverRefusal({ number: draft.number, status: draft.status as VersionStatus, authorId: draft.authorId, editorIds: editors, approverId: context.actorId, alone })?.message ?? null
-}
-
-/** What the page may do with the draft: approve it, or why not, with the one way through for who is alone. */
-export async function mayOf(db: Db, context: OfficeContext, plan: Pick<PlanDbRow, 'companyId' | 'appliesTo'>, draft: VersionDbRow | null, editors: readonly string[]) {
-  const alone = await ownApproval(db, context, plan, draft, editors)
-  const held = approveHeld(context, plan, draft, editors, alone === 'MAY')
-  return { manage: mayManage(context, plan.companyId), approve: held === null, approveHeld: held, alone }
+  return approverRefusal({ number: draft.number, status: draft.status as VersionStatus, authorId: draft.authorId, editorIds: editors, approverId: context.actorId })?.message ?? null
 }
 
 export function planRowOf(plan: PlanDbRow, versions: readonly VersionDbRow[], extra: { labels: ReadonlyMap<string, string>; names: Names; usage: ReadonlyMap<string, Usage>; submittedDrafts: ReadonlySet<string> }): PlanRow {

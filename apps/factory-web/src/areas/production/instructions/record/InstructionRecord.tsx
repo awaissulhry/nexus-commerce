@@ -53,7 +53,6 @@ import {
 } from '../model'
 import { InstructionRecordView, type RecordModel } from './view/InstructionRecordView'
 import type { RecordDialog } from './view/dialogs'
-import { Alone } from '../../../../lib/alone/Alone'
 
 const todayIso = () => pageDayOf(new Date())
 
@@ -479,11 +478,9 @@ function Container({ instructionId }: { instructionId: string }) {
     savedAt,
   }
 
-  // A draft they wrote or changed: another person approves it, or they do while they are alone and it is for nothing that protects its rider.
   return (
     <InstructionRecordView
       model={model}
-      alone={current?.rights.alone ? <Alone says={current.rights.alone} companyId={current.instruction.companyId} onSwitched={() => void reloadAll()} /> : null}
       actions={{
         onDraft: (next) => setDraft(next),
         onOpenStep: setOpenStep,

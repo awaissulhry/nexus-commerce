@@ -45,8 +45,7 @@ export function ApproveDialog({ model, record, draft, held, actions }: { model: 
   const shown = valueOf(model.shown)
   const summary = changeSummary(shown && shown.version.id === draft.id ? shown : null)
   const current = currentOfRecord(record)
-  const alone = draft.author.id === model.me && record.rights.approveHeld === null
-  const isAuthor = draft.author.id === model.me && !alone
+  const isAuthor = draft.author.id === model.me
   const busy = model.busy === 'approve'
   const steps: SignOffStep[] = [
     {
@@ -59,12 +58,12 @@ export function ApproveDialog({ model, record, draft, held, actions }: { model: 
     },
     {
       id: 'approve',
-      label: t(alone ? 'approve.do' : 'approve.stepApprove', { number: draft.number }),
+      label: t('approve.stepApprove', { number: draft.number }),
       role: t('approve.roleApprover'),
       state: 'waiting',
       whoMay: t('approve.whoMay'),
       heldReason: held ? say(held) : null,
-      rules: [{ id: 'author', kind: 'authorNotApprover', state: isAuthor ? 'broken' : 'met', text: isAuthor ? t('approve.ruleBroken', { number: draft.number }) : alone ? t('approve.ruleAlone') : t('approve.ruleMet', { name: draft.author.name || '—' }) }],
+      rules: [{ id: 'author', kind: 'authorNotApprover', state: isAuthor ? 'broken' : 'met', text: isAuthor ? t('approve.ruleBroken', { number: draft.number }) : t('approve.ruleMet', { name: draft.author.name || '—' }) }],
       action: { label: t('approve.do', { number: draft.number }), onClick: () => actions?.onApprove?.(), busy, busyLabel: t('common.working') },
       note: current ? t('approve.supersedes', { number: current.number }) : t('approve.first'),
     },

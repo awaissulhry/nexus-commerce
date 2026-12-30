@@ -20,7 +20,7 @@ import { inspectionPlans } from '../../../platform/exports/sources/inspection-pl
 import { systemContext } from '../../../platform/outbox/system'
 import planIndexer from '../../../platform/search/indexers/inspection-plan'
 import { rebuildIndex } from '../../../platform/search/indexing'
-import { companyOfOne, howItOpens, keptStyle, OPENS_ONLY_ALONE, saidToProtect, tried } from '../../../platform/approvals/testing/alone'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Inspection plans (B-W2b-92; QHS-008 templates, QHS-009 check types, QHS-016 versions approved by a second person and
@@ -196,7 +196,7 @@ describe('the Plans grid and the plan record (QHS-008)', () => {
     expect(record.preview.subject).toBe('styles')
     expect(record.preview.count).toBeLessThanOrEqual(record.preview.outOf)
     expect(record.rules).toBe(0)
-    expect(record.may).toEqual({ manage: true, approve: false, approveHeld: 'Approving a plan version needs the right to approve inspection plans for this company.', alone: null })
+    expect(record.may).toEqual({ manage: true, approve: false, approveHeld: 'Approving a plan version needs the right to approve inspection plans for this company.' })
     // Another company's plan is not said to exist.
     expect((await refused('companyB', 'GET', `/quality/plans/${A.final}`, undefined, 404)).message).toBe('Inspection plan not found.')
     const incoming = await ok('keeper', 'GET', `/quality/plans/${A.incoming}`)
@@ -303,43 +303,10 @@ describe('approval by a second person (QHS-016)', () => {
     const planId = made.plan.id
     const draftId = made.current.id
     expect(made.may.approveHeld).toBe('You wrote version 1: a second person approves it.')
-    // One person alone (platform/approvals/alone): the page's flag and the database, both ways; only for a product that does not protect its rider.
+    // Also not one person alone (platform/approvals/alone): a plan approved for one product may be used for another later.
     const world = () => companyOfOne(admin, { tenantId: A.tenant, companyId: A.companyA, personId: qa1.id })
-    const page = async () => (await as(qa1, 'GET', `/quality/plans/${planId}`)).may
-    const written = () => tried(admin, /the author of plan version/, `UPDATE "InspectionPlanVersion" SET status = 'APPROVED', "approvedById" = $2, "approvedAt" = now(), "approvalSha256" = repeat('a', 64), version = version + 1 WHERE id = $1`, [draftId, qa1.id])
-    const [one, other] = await admin<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND ("companyId" = $2 OR "companyId" IS NULL) ORDER BY code LIMIT 2`, [A.tenant, A.companyA])
-    const kept = [await keptStyle(admin, one!.id), await keptStyle(admin, other!.id)]
-    const applies = (...styles: string[]) => admin('UPDATE "InspectionPlan" SET "appliesTo" = $2::jsonb WHERE id = $1', [planId, JSON.stringify([{ kind: 'CATEGORY', value: 'JACKET' }, ...styles.map((value) => ({ kind: 'STYLE', value }))])])
-    try {
-      await saidToProtect(admin, one!.id, false)
-      await applies(one!.id)
-      expect(await howItOpens(await world(), async () => (await page()).approve)).toEqual(OPENS_ONLY_ALONE)
-      expect(await howItOpens(await world(), written)).toEqual(OPENS_ONLY_ALONE)
-      const alone = await world()
-      try {
-        await alone.switched(true)
-        expect(await page()).toMatchObject({ approve: true, approveHeld: null, alone: 'MAY' })
-        const second = async () => {
-          expect(await page()).toMatchObject({ approve: false, approveHeld: 'You wrote version 1: a second person approves it.', alone: 'PROTECTS' })
-          expect(await written()).toBe(false)
-        }
-        // It names no product: it is for any garment of its stage.
-        await applies()
-        await second()
-        // One of its products protects; nobody said of the one it names; it says no to both.
-        await saidToProtect(admin, other!.id, true)
-        await applies(one!.id, other!.id)
-        await second()
-        await saidToProtect(admin, one!.id, null)
-        await applies(one!.id)
-        await second()
-      } finally {
-        await alone.back()
-      }
-    } finally {
-      await admin(`UPDATE "InspectionPlan" SET "appliesTo" = '[]' WHERE id = $1`, [planId])
-      for (const style of kept) await style.back()
-    }
+    expect(await howItOpens(await world(), async () => (await as(qa1, 'GET', `/quality/plans/${planId}`)).may.approve)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    expect(await howItOpens(await world(), () => tried(admin, /the author of plan version/, `UPDATE "InspectionPlanVersion" SET status = 'APPROVED', "approvedById" = $2, "approvedAt" = now(), "approvalSha256" = repeat('a', 64), version = version + 1 WHERE id = $1`, [draftId, qa1.id]))).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
     // Without a fresh code: the step-up first.
     const noCode = await qa1.browser.send('POST', `/quality/plans/${planId}/versions/${draftId}/approve`, { version: made.current.version }, { headers: { 'idempotency-key': freshKey() } })
     expect(noCode.status).toBe(403)
@@ -349,6 +316,15 @@ describe('approval by a second person (QHS-016)', () => {
     const { version } = await as(qa2, 'GET', `/quality/plans/${planId}/versions/${draftId}`)
     await as(qa2, 'PUT', `/quality/plans/${planId}/versions/${draftId}`, { version: version.version, changeNote: 'Notches checked too.' })
     expect((await approve(qa2, planId, draftId, 409)).error.issues[0].path).toBe('refusal/EDITOR')
+    for (const [person, path] of [[qa1, 'refusal/AUTHOR'], [qa2, 'refusal/EDITOR']] as const) {
+      const alone = await companyOfOne(admin, { tenantId: A.tenant, companyId: A.companyA, personId: person.id })
+      try {
+        await alone.switched(true)
+        expect((await approve(person, planId, draftId, 409)).error.issues[0].path).toBe(path)
+      } finally {
+        await alone.back()
+      }
+    }
     // The production manager approves: frozen with its checks, the signature over what was approved.
     const approved = await approve(manager, planId, draftId)
     expect(approved).toMatchObject({ version: { number: 1, status: 'APPROVED', approvedBy: { id: manager.id } }, retired: null })
@@ -361,47 +337,6 @@ describe('approval by a second person (QHS-016)', () => {
     expect(paths(await approve(manager, planId, draftId, 409).then((answer) => answer.error))).toEqual(['refusal/NOT_DRAFT'])
     // A person without the right is refused before anything is read.
     expect((await refused('viewer', 'POST', `/quality/plans/${planId}/versions/${draftId}/approve`, { version: 1 }, 403)).code).toBe('forbidden')
-  })
-
-  it('who is alone approves their own for a product that does not protect; the plan is not turned to others with it, and a second person who comes is told', async () => {
-    const made = await as(qa1, 'POST', '/quality/plans', { companyId: A.companyA, code: 'CUT-ALONE', stage: 'CUTTING', name: 'Cutting, a scarf', startFrom: { kind: 'STARTER', code: 'CUT-PANELS' } }, 201)
-    const planId = made.plan.id
-    const [scarf, suit] = await admin<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND ("companyId" = $2 OR "companyId" IS NULL) ORDER BY code LIMIT 2`, [A.tenant, A.companyA])
-    const kept = [await keptStyle(admin, scarf!.id), await keptStyle(admin, suit!.id)]
-    let me = qa1
-    const plan = async () => (await as(me, 'GET', `/quality/plans/${planId}`)).plan
-    const applies = async (status: number, ...styles: string[]) => as(me, 'PATCH', `/quality/plans/${planId}`, { version: (await plan()).version, appliesTo: styles.map((value) => ({ kind: 'STYLE', value })) }, status)
-    await saidToProtect(admin, scarf!.id, false)
-    await saidToProtect(admin, suit!.id, true)
-    let world = await companyOfOne(admin, { tenantId: A.tenant, companyId: A.companyA, personId: qa1.id })
-    try {
-      await world.switched(true)
-      expect((await approve(qa1, planId, made.current.id, 409)).error.issues[0].path).toBe('refusal/AUTHOR')
-      await applies(200, scarf!.id)
-      expect((await approve(qa1, planId, made.current.id)).version).toMatchObject({ status: 'APPROVED', approvedBy: { id: qa1.id } })
-      expect(await world.lastSaidBy()).toBe(qa1.id)
-      for (const styles of [[], [suit!.id], [scarf!.id, suit!.id]]) expect((await applies(409, ...styles)).error.issues[0].path).toBe('refusal/ALONE_PROTECTS')
-      await expect(admin(`UPDATE "InspectionPlan" SET "appliesTo" = '[]' WHERE id = $1`, [planId])).rejects.toThrow(/a second person approves one before the plan applies to others/)
-      expect((await as(qa1, 'PATCH', `/quality/plans/${planId}`, { version: (await plan()).version, name: 'Cutting, the scarf' })).plan.name).toBe('Cutting, the scarf')
-      await world.back()
-      // The next draft is theirs; another person only changed it, and is alone now: the same rule, and the second person is told of them.
-      const drafted = await as(qa1, 'POST', `/quality/plans/${planId}/versions`, { version: (await plan()).version }, 201)
-      await as(qa2, 'PUT', `/quality/plans/${planId}/versions/${drafted.version.id}`, { version: drafted.version.version, changeNote: 'One notch more.' })
-      me = qa2
-      world = await companyOfOne(admin, { tenantId: A.tenant, companyId: A.companyA, personId: qa2.id })
-      await world.switched(true)
-      expect((await approve(qa2, planId, drafted.version.id)).version).toMatchObject({ status: 'APPROVED', approvedBy: { id: qa2.id } })
-      expect(await world.lastSaidBy()).toBe(qa2.id)
-      expect((await applies(409)).error.issues[0].path).toBe('refusal/ALONE_PROTECTS')
-      await world.back()
-      // A version of two people carries the plan anywhere.
-      const third = await as(qa1, 'POST', `/quality/plans/${planId}/versions`, { version: (await plan()).version }, 201)
-      await approve(manager, planId, third.version.id)
-      await applies(200, suit!.id)
-    } finally {
-      await world.back()
-      for (const style of kept) await style.back()
-    }
   })
 
   it('approving the next version retires the one in force in the same command; a record keeps the version it ran on', async () => {
