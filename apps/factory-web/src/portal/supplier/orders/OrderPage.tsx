@@ -199,6 +199,7 @@ function OrderContainer({ id }: { id: string }) {
   )
 
   const confirmHeld = !page ? null : frame.me.preview ? t('held.preview') : !page.answer.canAnswer ? t('held.answered') : !facts.mayAnswer ? t('held.mayAnswer') : offline ? t('held.offline') : busy ? t('held.busy') : null
+  const announce = canNotices && page ? { href: `${frame.prefix}/deliveries/new?po=${encodeURIComponent(page.order.id)}`, heldReason: frame.me.preview ? t('held.preview') : notices.mayWrite === false ? t('asn.mayWrite') : page.order.state !== 'CONFIRMED' && page.order.state !== 'PARTLY_DELIVERED' ? t('asn.notConfirmed') : offline ? t('held.offline') : null } : null
   const ready = allowed && state === 'ready' && page
   usePortalBand(
     ready
@@ -211,6 +212,7 @@ function OrderContainer({ id }: { id: string }) {
           done: done !== null,
           confirmHeld,
           notices: notices.state === 'ready' ? notices.items.length : null,
+          announceHref: announce && announce.heldReason === null ? announce.href : null,
           onConfirmAll: () => setDialog({ kind: 'confirmAll', supplierRef: draft.supplierRef }),
           onDecline: () => setDialog({ kind: 'decline', draft: DECLINE }),
           onVersion: openVersion,
@@ -263,7 +265,7 @@ function OrderContainer({ id }: { id: string }) {
           changesOpen,
           notices,
           // B-W2b-186: "Announce delivery" opens the new ship notice from this order (held with the reason).
-          announce: canNotices && page ? { href: `${frame.prefix}/deliveries/new?po=${encodeURIComponent(page.order.id)}`, heldReason: frame.me.preview ? t('held.preview') : notices.mayWrite === false ? t('asn.mayWrite') : page.order.state !== 'CONFIRMED' && page.order.state !== 'PARTLY_DELIVERED' ? t('asn.notConfirmed') : offline ? t('held.offline') : null } : null,
+          announce,
           requests: orderRequests,
           dialog: dialogModel,
         }}

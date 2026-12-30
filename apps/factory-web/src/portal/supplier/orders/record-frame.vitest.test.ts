@@ -72,6 +72,10 @@ describe('the purchase order: tabs 5 → 3 (Lines · Confirm or propose · Ship 
     expect(pdf?.href).toBe(`/api/portal/purchase-orders/${page.order.id}/copy?language=en`)
     expect(pdf?.description).toMatch(/^Sent on .+ · no prices$/)
     expect(band.ask).toEqual({ type: 'PurchaseOrder', id: page.order.id, label: page.order.documentNumber })
+    // After their yes the next step stands on the order itself, also at the foot of a phone: the first delivery. Announced once, or not theirs to announce: no button.
+    const next = (over: { notices: number | null; announceHref: string | null }) => orderBandOf({ t, locale: 'en', page, tab: 'lines', prefix: PREFIX, done: false, confirmHeld: null, ...over }).actions
+    expect(next({ notices: 0, announceHref: '/new' })).toEqual([{ id: 'announce', label: 'Announce delivery', variant: 'primary', href: '/new' }])
+    for (const over of [{ notices: 1, announceHref: '/new' }, { notices: null, announceHref: '/new' }, { notices: 0, announceHref: null }]) expect(next(over)).toEqual([])
   })
 })
 
