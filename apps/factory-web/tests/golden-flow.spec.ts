@@ -93,6 +93,8 @@ const THREADS_STAGES: readonly (readonly [string, string, () => Promise<ThreadsS
   // ---- end B-TH-281
   // A product without a price on a new order: said in words, typed in one window over the order, taken back with Undo.
   ['first-price', 'the first price', () => import('./golden-flow/first-price') as Promise<ThreadsStage>],
+  // The customer says yes on the phone: the office writes it down, and the order is made as from their own link.
+  ['yes-by-phone', 'a yes on the phone', () => import('./golden-flow/yes-by-phone') as Promise<ThreadsStage>],
   // A customer puts a design on one product of a confirmed order; after the print it is news to the office.
   ['line-design', 'a design on one product', () => import('./golden-flow/line-design') as Promise<ThreadsStage>],
   // The shop's products come in, the import is taken back, the corrected file comes in like new.
