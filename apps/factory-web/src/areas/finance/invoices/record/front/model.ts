@@ -59,6 +59,8 @@ export interface HappenedRow {
   readonly day?: string | null
   readonly by?: string | null
 }
+/** The accountant gives the company's invoices in, and a person said of this one that it stays with the app (Settings, "keep it in To do"). */
+export const keptHere = (sdi: Pick<Sdi, 'canSend' | 'wentAnotherWay'> | null | undefined): boolean => sdi?.canSend === true && sdi.wentAnotherWay === false
 /** "What happened": the number, each mail, what the tax office said, the wait for the money, paid. */
 export function happenedOf(invoice: Pick<Invoice, 'number' | 'issuedAt' | 'status' | 'docType' | 'openAmount' | 'paymentTerms'>, mail: MailState | null, sdi: Sdi | null, taxOffice: TaxOffice | undefined, today: string): HappenedRow[] {
   const rows: HappenedRow[] = [{ key: 'number', state: 'done', words: { key: 'front.did.number', params: { number: invoice.number ?? '—' } }, at: invoice.issuedAt }]
@@ -67,8 +69,9 @@ export function happenedOf(invoice: Pick<Invoice, 'number' | 'issuedAt' | 'statu
     rows.push({ key: `mail|${sent.id}`, state: back ? 'bad' : 'done', words: { key: back ? 'front.did.mailBack' : 'front.did.mail', params: { to: sent.to.join(', ') } }, at: sent.at, by: sent.by })
   }
   if (mail && mail.sent.length === 0 && mail.problem !== 'OUR_OWN') rows.push({ key: 'mail', state: 'next', words: { key: 'front.did.noMail' }, at: null })
-  // The app never hears whether the accountant did it: it says who has it, and no more.
-  if (taxOffice === 'accountant' && invoice.status === 'ISSUED') rows.push({ key: 'tax', state: 'now', words: { key: 'front.did.taxAccountant' }, at: null })
+  // The app never hears whether the accountant did it: it says who has it, and no more. One that a person kept for the app when the accountant took
+  // over is not with the accountant.
+  if (taxOffice === 'accountant' && invoice.status === 'ISSUED') rows.push(keptHere(sdi) ? { key: 'tax', state: 'next', words: { key: 'front.did.taxNot' }, at: null } : { key: 'tax', state: 'now', words: { key: 'front.did.taxAccountant' }, at: null })
   if (taxOffice && taxOffice !== 'none' && taxOffice !== 'accountant') {
     const last = sdi?.sends.at(-1) ?? null
     if (invoice.status === 'REJECTED') {

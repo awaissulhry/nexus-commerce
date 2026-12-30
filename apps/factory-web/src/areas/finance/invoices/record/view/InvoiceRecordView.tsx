@@ -16,6 +16,7 @@ import { creditHeld, dayInstant, knownName, nextStepOf, ofItaly, PAY_TONE, paySt
 import { refundHref, xmlHref } from '../../daily/model'
 import { RECORD_TABS, type InvoiceDepthSlots, type InvoiceRecordActions, type InvoiceRecordModel, type RecordTab } from '../record-model'
 import { DEPTH } from '../../test-mode/depth'
+import { keptHere } from '../front/model'
 import { InvoiceDialogs } from './Dialogs'
 import { DocumentsTab } from './DocumentsTab'
 import { LinesTab } from './LinesTab'
@@ -291,7 +292,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
               {tab === 'sdi' && (
                 <div className="fw-fin-stack">
                   {/* A company without a connection to the tax office reads nothing of sending there. */}
-                  {noTaxOffice ? depth?.taxOffice != null && <p className="fw-fin-hint">{desk(depth.taxOffice === 'accountant' ? 'tax.accountant' : 'tax.none')}</p> : <SdiTab invoice={invoice} model={model} actions={actions} />}
+                  {noTaxOffice ? depth?.taxOffice != null && <p className="fw-fin-hint">{desk(depth.taxOffice !== 'accountant' ? 'tax.none' : invoice.status === 'ISSUED' && keptHere(sdi) ? 'front.did.taxNot' : 'tax.accountant')}</p> : <SdiTab invoice={invoice} model={model} actions={actions} />}
                   <DocumentsTab invoice={invoice} model={model} actions={actions} />
                 </div>
               )}
