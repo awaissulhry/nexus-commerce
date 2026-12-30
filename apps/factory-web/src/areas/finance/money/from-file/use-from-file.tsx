@@ -7,7 +7,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { lookAtFiles, takeBackFiles, takeFiles, type FileRow, type FileSent } from './api'
-import { answered, cameNow, comesIn, joined, LARGEST, newOnes, partsOfFiles, TAKES } from './model'
+import { answered, cameNow, comesIn, inBooks, joined, LARGEST, newOnes, partsOfFiles, TAKES } from './model'
 import { FilesWindow, type FilesState } from './view/FilesWindow'
 
 const base64Of = (file: File): Promise<string> =>
@@ -24,7 +24,7 @@ const tooLarge = (file: File): FileRow => ({ key: `${file.name}/${file.size}`, n
  * "From a file…": the files are chosen (or dropped anywhere on the page), each one is said for what it is, and one press brings in those that can
  * come. `pick` opens the computer's own window for files at once; `open` this one, to drop them there.
  */
-export function useFromFile({ api, companyId, today, may, onTaken }: { readonly api: ApiClient; readonly companyId: string | null; readonly today: string; readonly may: boolean; /** An invoice is in; `out`: its Undo was answered. */ readonly onTaken: (out?: boolean) => void }) {
+export function useFromFile({ api, companyId, today, may, onTaken }: { readonly api: ApiClient; readonly companyId: string | null; readonly today: string; readonly may: boolean; /** Invoices are in: the files that lie in the books now, by name; `out`: the Undo of these was answered. */ readonly onTaken: (files: readonly string[], out?: boolean) => void }) {
   const t = useT('finance-money')
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -112,7 +112,9 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
     const came = cameNow(asked.rows, rows)
     if (came.length > 0) {
       const suppliers = newOnes(asked.rows.filter((row) => rows.some((now) => now.key === row.key && now.state === 'IN'))).length
-      onTaken()
+      const wasIn = new Set(inBooks(asked.rows))
+      const nowIn = inBooks(rows)
+      onTaken(nowIn)
       doneWithUndo({
         message: [t('file.done', { count: came.length }), ...(suppliers > 0 ? [t('file.doneNew', { count: suppliers })] : [])].join(' '),
         undo: async (undoKey) => {
@@ -125,7 +127,7 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
         },
         undone: t(suppliers > 0 ? 'file.undoneNew' : 'file.undone'),
         refusal: () => t('file.noBack'),
-        onAnswer: () => onTaken(true),
+        onAnswer: () => onTaken(nowIn.filter((name) => !wasIn.has(name) && rows.some((row) => row.name === name && row.state === 'IN')), true),
       })
     }
     // All that was to come in is in: the list behind the window says the rest. What stays out was read before the press.

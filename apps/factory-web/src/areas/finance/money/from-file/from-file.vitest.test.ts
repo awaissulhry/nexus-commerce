@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import type { FileRow } from './api'
-import { answered, cameNow, comesIn, countOf, hereAlready, joined, newOnes, notices, PART, partsOfFiles, staysOut, WHY_STAYS, whyWords } from './model'
+import { answered, cameNow, comesIn, countOf, hereAlready, inBooks, joined, newOnes, notices, PART, partsOfFiles, staysOut, WHY_STAYS, whyWords } from './model'
 import { FilesWindow, type FilesState } from './view/FilesWindow'
 
 // A window draws itself over the page only in a browser: here its name, its body and its button stand in the page.
@@ -48,6 +48,7 @@ describe('suppliers’ invoices from their files: what the window knows', () => 
     const second = answered(first, [row('A-1', { state: 'HERE', invoices: [invoice('A-1', { id: 'i1' })] }), row('A-2', { state: 'NO', why: 'SOFT_LOCKED' })])
     expect(second.map((one) => one.state)).toEqual(['IN', 'NO', 'IN'])
     expect(cameNow(before, second)).toEqual(['i1'])
+    expect(inBooks([row('a', { state: 'IN' }), row('b', { state: 'HERE' }), row('c', { state: 'NO' }), row('d')])).toEqual(['a.xml', 'b.xml'])
   })
 
   it('has words for every reason, in both languages, and never a code on the screen', () => {

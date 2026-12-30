@@ -127,4 +127,15 @@ describe('a mail put in by hand, on the customer’s side', { timeout: SLOW_TEST
     await deleteOfficeMessage(maker, put.messageId, 'EVERYONE')
     expect([await hidden(), await reads()]).toEqual([true, false])
   })
+
+  it('a group of theirs: the row they get back when they change it says nothing of a mail that was taken out', async () => {
+    const group = (await buyer.send('POST', '/portal/chat/groups', { name: 'Made-up Gloves', people: [world.people.viewer.id] })).body.group.key.recordId as string
+    expect((await buyer.send('POST', `/portal/threads/ChatGroup/${group}/messages`, { body: 'Made-up: a first word.' })).status).toBe(201)
+    const maker = office(PEOPLE.sales, [...READER, 'orders.view', 'threads.groups.manage'])
+    const mail = await putWordsIn(maker, { type: 'ChatGroup', id: group }, { text: 'Made-up: a mail for the group.', contactId: seeded.contact, at: new Date(Date.now() + 1000).toISOString() })
+    await deleteOfficeMessage(maker, mail.messageId, 'EVERYONE')
+    const renamed = await buyer.send('PATCH', `/portal/chat/groups/${group}`, { name: 'Made-up Mittens', version: 1 })
+    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200)
+    expect(renamed.body.row.last).toMatchObject({ excerpt: 'Made-up: a first word.', kind: 'TEXT' })
+  })
 })

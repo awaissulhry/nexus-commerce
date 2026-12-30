@@ -59,6 +59,9 @@ export const cameNow = (before: readonly FileRow[], after: readonly FileRow[]): 
   return isIn(after).flatMap((row) => (known.has(row.key) ? [] : row.invoices.flatMap((invoice) => (invoice.id ? [invoice.id] : []))))
 }
 
+/** The files whose invoices lie in the books after the press, by their names: brought in now, or there before. */
+export const inBooks = (rows: readonly FileRow[]): string[] => rows.flatMap((row) => (row.state === 'IN' || row.state === 'HERE' ? [row.name] : []))
+
 /** The reasons that have their own words. */
 export const WHY_STAYS: readonly string[] = [...NOT_READ.filter((why) => why !== 'NOTICE'), ...STAYS_OUT]
 /** Why a file stays out, as a key of `finance-money` with its words. `may`: who may add a new supplier. */
