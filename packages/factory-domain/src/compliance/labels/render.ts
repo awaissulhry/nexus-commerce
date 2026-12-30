@@ -839,10 +839,11 @@ export function activationProblems(template: LabelTemplateFacts, style: LabelSty
 
 /**
  * A label in use that has no room for all it should say in each of its languages, whatever garment it is printed for: said on its own page and in
- * the list, so that the office hears it whoever prints. Null: it has room, or it is not in use (then activation asks).
+ * the list, so that the office hears it whoever prints. Null: it has room, it is not in use (then activation asks), or it is too short for its old
+ * words too: then it prints nothing, and its problem says so.
  */
 export function roomWarning(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate): Issue | null {
-  if (template.status !== 'ACTIVE') return null
+  if (template.status !== 'ACTIVE' || activationProblems(template, style, date).some(({ path }) => path === 'heightMm')) return null
   const draft = { ...template, status: 'DRAFT' as const }
   const { fit } = builtFor(draft, usualLabel(draft, style, date))
   return fit.problems.some(({ path }) => path === 'heightMm') ? tooShort(template, heightFor(template, fit)) : null
