@@ -62,7 +62,7 @@
     "setAside": "Set aside: put it back first."
   },
   "record": {
-    "changed": "Changed at {time} by someone else · your open dialog is kept",
+    "changed": "This order changed at {time} · your open window is kept",
     "reload": "Reload",
     "more": "More actions",
     "not_found": {

@@ -225,4 +225,17 @@ describe('the pages that warn', () => {
     expect(silent, 'a page that says "somebody else changed this" asks change.own first').toEqual([])
     expect(warn).toBeGreaterThan(50)
   })
+
+  it('a record that the program goes on with by itself says that it changed, not that a person did it', () => {
+    // An order goes when the time for "Undo" is over, an invoice of the tax office is read in, a pack is built, a lot is held or let go.
+    const says = ['buying record', 'subcontract-order record', 'finance-payables record', 'compliance-techfiles record', 'warehouse-lots rec']
+    for (const place of says) {
+      const [list, group] = place.split(' ') as [string, string]
+      for (const locale of ['en', 'it']) {
+        const words = JSON.parse(readFileSync(new URL(`../messages/${locale}/${list}.json`, src), 'utf8'))[group].changed as string
+        expect(words, `${locale} ${place}`).toContain('{time}')
+        expect(words, `${locale} ${place}`).not.toMatch(/someone else|somebody|qualcun|altra persona|da un altro/i)
+      }
+    }
+  })
 })

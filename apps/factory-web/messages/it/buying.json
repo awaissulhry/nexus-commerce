@@ -62,7 +62,7 @@
     "setAside": "Messa da parte: rimettila prima tra le aperte."
   },
   "record": {
-    "changed": "Modificato alle {time} da un’altra persona · la finestra aperta resta",
+    "changed": "L’ordine è cambiato alle {time} · la finestra aperta resta",
     "reload": "Ricarica",
     "more": "Altre azioni",
     "not_found": {

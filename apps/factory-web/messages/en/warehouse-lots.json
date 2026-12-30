@@ -16,7 +16,7 @@
     "showMore": "Show more",
     "moreFailed": "Couldn’t load more · Try again",
     "shortcuts": "Keyboard shortcuts",
-    "changed": "Changed by someone else at {time}",
+    "changed": "This lot changed at {time}",
     "reload": "Reload"
   },
   "mv": {
