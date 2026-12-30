@@ -47,7 +47,7 @@ export async function changeStatus(caller: CommandCaller, machineId: string, bod
   if (early) refuse(early)
   const release = releasesDoNotUse(known.status as MachineStatus, body.to)
   if (release) {
-    if (!may(context, PLANT_SIGN_SAFE, known)) throw new ForbiddenError('Only a technician releases a machine marked do-not-use, as a sign-safe.', 'Una macchina da non usare la sblocca solo un tecnico, con la firma sicura.')
+    if (!may(context, PLANT_SIGN_SAFE, known)) throw new ForbiddenError('Only a technician releases a machine marked do-not-use, as a sign-safe.', 'Una macchina da non usare la sblocca solo un tecnico, firmandola di nuovo sicura.')
     await stepUp()
   }
   const reason = body.reason.trim()

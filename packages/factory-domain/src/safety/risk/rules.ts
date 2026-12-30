@@ -317,7 +317,7 @@ export function measureProblems(input: MeasureInput): Issue[] {
     const id = input.sourceRecordId ?? null
     if ((type === null) !== (id === null)) problems.push({ path: type === null ? 'sourceRecordType' : 'sourceRecordId', ...inWords('A source record is named by its type and its id together.', 'Un documento di origine si indica con il suo tipo e il suo codice insieme.') })
     else if (type !== null && !types.includes(type)) problems.push({ path: 'sourceRecordType', ...inWords(types.length === 0 ? 'A measure from the DVR names its version, not a record.' : `A measure from this source names a ${types.join(' or ')}.`, types.length === 0 ? 'Una misura dal DVR indica la sua versione, non un altro documento.' : 'Una misura con questa origine indica il documento da cui viene.') })
-    if (input.source === 'INCIDENT' && type === null) problems.push({ path: 'sourceRecordId', ...inWords('A measure from an incident names the incident.', 'Una misura da un infortunio indica l’infortunio.') })
+    if (input.source === 'INCIDENT' && type === null) problems.push({ path: 'sourceRecordId', ...inWords('A measure from an incident names the incident.', 'Una misura da un evento indica l’evento.') })
     if (input.source !== 'DVR' && input.versionId) problems.push({ path: 'versionId', ...inWords('Only a measure from the DVR names a version.', 'Solo una misura dal DVR indica una versione.') })
   }
   return problems

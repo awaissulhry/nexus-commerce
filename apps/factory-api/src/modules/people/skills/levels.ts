@@ -167,7 +167,7 @@ export async function signOffTrainee(caller: CommandCaller, levelId: string, bod
     const actorId = assertPersonDecides(tools.context, 'TRAINEE_SIGN_OFF')
     const { row, person } = await lockLevel(tools, levelId, body.version)
     refuseSelf(person, actorId)
-    if (person.status !== 'ACTIVE') refuse('EMPLOYEE_LEFT', said('This person has left: a trainee who left is not signed off.', 'Questa persona non lavora più qui: un apprendista andato via non si promuove.'))
+    if (person.status !== 'ACTIVE') refuse('EMPLOYEE_LEFT', said('This person has left: a trainee who left is not signed off.', 'Questa persona non lavora più qui: un apprendista andato via non si firma.'))
     const today = await siteDay(tx, person.siteId, now)
     const signedOffOn = body.signedOffOn ?? today
     const refusal = signOffRefusal(factsOf(row), signedOffOn, today)

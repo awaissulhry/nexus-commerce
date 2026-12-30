@@ -293,7 +293,7 @@ export async function backInUse(caller: CommandCaller, machineId: string, body: 
     const machine = (await lockMachine(tx, context, machineId))!
     assertVersion('machine', machine.version, body.version)
     if (machine.status !== 'RETIRED') throw new ConflictError(`Machine ${machine.assetNumber} is in use already.`, `La macchina ${machine.assetNumber} è già in uso.`)
-    if ((await locksOf(tx, [machine.id])).has(machine.id)) refused(lockedWords(machine.assetNumber, 'it comes back in use only after that'))
+    if ((await locksOf(tx, [machine.id])).has(machine.id)) refused(lockedWords(machine.assetNumber, 'it comes back in use only after that', 'torna in uso solo dopo'))
     const endedPlans = await tx.machineCheckPlan.count({ where: { machineId, status: 'ENDED', endedAt: { gte: machine.statusSince } } })
     await moveMachine(tools, machine, 'RUNNING', { reason: null, cause: 'RETIRE', recordType: 'Machine', recordId: machine.id, by: byOf(context) })
     const [view] = await machineViews(tx, [(await readMachine(tx, context, machine.id))!], context)

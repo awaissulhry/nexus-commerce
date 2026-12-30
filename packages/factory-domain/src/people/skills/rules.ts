@@ -197,25 +197,25 @@ export function levelPlan(current: LevelFacts | null, request: LevelRequest, tod
     changes.since = request.since
   }
   if (request.traineeUntil !== undefined && request.traineeUntil !== current.traineeUntil) {
-    if (current.signedOffOn !== null) return { kind: 'REFUSED', refusal: 'SIGNED_OFF', field: 'traineeUntil', message: said(`The trainee was signed off on ${current.signedOffOn}: the trainee period no longer changes.`, `L’apprendista è stato promosso il ${current.signedOffOn}: il periodo di apprendistato non cambia più.`) }
-    if (request.traineeUntil === null) return { kind: 'REFUSED', refusal: 'TRAINEE_OPEN', field: 'traineeUntil', message: said('A trainee stays a trainee until a person signs them off: sign the trainee off instead.', 'Un apprendista resta tale finché una persona non lo promuove: promuovi invece l’apprendista.') }
+    if (current.signedOffOn !== null) return { kind: 'REFUSED', refusal: 'SIGNED_OFF', field: 'traineeUntil', message: said(`The trainee was signed off on ${current.signedOffOn}: the trainee period no longer changes.`, `L’apprendista è stato firmato il ${current.signedOffOn}: il periodo di apprendistato non cambia più.`) }
+    if (request.traineeUntil === null) return { kind: 'REFUSED', refusal: 'TRAINEE_OPEN', field: 'traineeUntil', message: said('A trainee stays a trainee until a person signs them off: sign the trainee off instead.', 'Un periodo di apprendistato resta aperto finché una persona non lo firma: firma invece l’apprendista.') }
     changes.traineeUntil = request.traineeUntil
   }
   const since = changes.since ?? current.since
   const traineeUntil = changes.traineeUntil === undefined ? current.traineeUntil : changes.traineeUntil
   if (traineeUntil !== null && before(traineeUntil, since)) return { kind: 'REFUSED', refusal: 'TRAINEE_OPEN', field: 'traineeUntil', message: said('The trainee period ends on or after the day the level is held from.', 'Il periodo di apprendistato finisce il giorno da cui vale il livello, o dopo.') }
   if (current.signedOffOn !== null && changes.since !== undefined && before(current.signedOffOn, changes.since)) {
-    return { kind: 'REFUSED', refusal: 'SIGNED_OFF', field: 'since', message: said(`The trainee was signed off on ${current.signedOffOn}: the level is held from that day or earlier.`, `L’apprendista è stato promosso il ${current.signedOffOn}: il livello vale da quel giorno o da prima.`) }
+    return { kind: 'REFUSED', refusal: 'SIGNED_OFF', field: 'since', message: said(`The trainee was signed off on ${current.signedOffOn}: the level is held from that day or earlier.`, `L’apprendista è stato firmato il ${current.signedOffOn}: il livello vale da quel giorno o da prima.`) }
   }
   return Object.keys(changes).length === 0 ? { kind: 'NONE' } : { kind: 'UPDATE', changes, assessed }
 }
 
 /** Why a trainee cannot be signed off now (null: they can). */
 export function signOffRefusal(row: LevelFacts, signedOffOn: BusinessDate, today: BusinessDate): { readonly refusal: SkillRefusal; readonly field: string; readonly message: string } | null {
-  if (row.traineeUntil === null) return { refusal: 'NOT_A_TRAINEE', field: 'levelId', message: said('This level has no trainee period: there is nobody to sign off.', 'Questo livello non ha un periodo di apprendistato: non c’è nessuno da promuovere.') }
-  if (row.signedOffOn !== null) return { refusal: 'SIGNED_OFF', field: 'levelId', message: said(`The trainee was signed off on ${row.signedOffOn} already.`, `L’apprendista è già stato promosso il ${row.signedOffOn}.`) }
-  if (before(signedOffOn, row.since)) return { refusal: 'SIGN_OFF_BEFORE_START', field: 'signedOffOn', message: said(`The level is held from ${row.since}: the sign-off is on that day or later.`, `Il livello vale dal ${row.since}: la promozione è quel giorno o dopo.`) }
-  if (before(today, signedOffOn)) return { refusal: 'SIGN_OFF_IN_FUTURE', field: 'signedOffOn', message: said('A trainee is signed off today or on an earlier day, never ahead.', 'Un apprendista si promuove oggi o in un giorno passato, mai in anticipo.') }
+  if (row.traineeUntil === null) return { refusal: 'NOT_A_TRAINEE', field: 'levelId', message: said('This level has no trainee period: there is nobody to sign off.', 'Questo livello non ha un periodo di apprendistato: non c’è nessuno da firmare.') }
+  if (row.signedOffOn !== null) return { refusal: 'SIGNED_OFF', field: 'levelId', message: said(`The trainee was signed off on ${row.signedOffOn} already.`, `L’apprendista è già stato firmato il ${row.signedOffOn}.`) }
+  if (before(signedOffOn, row.since)) return { refusal: 'SIGN_OFF_BEFORE_START', field: 'signedOffOn', message: said(`The level is held from ${row.since}: the sign-off is on that day or later.`, `Il livello vale dal ${row.since}: la firma è quel giorno o dopo.`) }
+  if (before(today, signedOffOn)) return { refusal: 'SIGN_OFF_IN_FUTURE', field: 'signedOffOn', message: said('A trainee is signed off today or on an earlier day, never ahead.', 'Un apprendista si firma oggi o in un giorno passato, mai in anticipo.') }
   return null
 }
 
@@ -234,7 +234,7 @@ export function trainerRefusal(trainer: TrainerFacts, trainee: { readonly employ
   if (trainer.employeeId === trainee.employeeId) return { refusal: 'TRAINER_IS_TRAINEE', message: said('The trainer is another person than the trainee.', 'L’istruttore è un’altra persona, non l’apprendista.') }
   if (trainer.companyId !== trainee.companyId) return { refusal: 'TRAINER_OTHER_COMPANY', message: said("The trainer works for the trainee's company.", 'L’istruttore lavora per la società dell’apprendista.') }
   if (!trainer.active) return { refusal: 'TRAINER_LEFT', message: said('The trainer has left.', 'L’istruttore non lavora più qui.') }
-  if (trainer.level !== 'TRAINER' || trainer.trainee) return { refusal: 'TRAINER_NOT_TRAINER', message: said('The trainer holds this skill at Trainer level (signed off).', 'L’istruttore ha questa competenza a livello Istruttore (promosso).') }
+  if (trainer.level !== 'TRAINER' || trainer.trainee) return { refusal: 'TRAINER_NOT_TRAINER', message: said('The trainer holds this skill at Trainer level (signed off).', 'L’istruttore ha questa competenza a livello Istruttore (firmata).') }
   return null
 }
 

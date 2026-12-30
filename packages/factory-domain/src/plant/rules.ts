@@ -193,8 +193,8 @@ const refusal = (code: PlantRefusalCode, message: string, fix: string): PlantRef
 const LOCK_FIX = saidAlways('A technician checks the machine and signs it safe first (Owner answer H1; D.Lgs. 81/2008 art. 71).', 'Prima un tecnico controlla la macchina e la firma sicura (D.Lgs. 81/2008 art. 71).')
 
 /** A machine locked as unsafe: what the lock blocks, in words. */
-export const lockedWords = (assetNumber: string, what: string): PlantRefusal =>
-  refusal('LOCKED_UNSAFE', said(`Machine ${assetNumber} was marked unsafe and no technician has signed it safe yet: ${what}.`, `La macchina ${assetNumber} è segnata come non sicura e nessun tecnico l’ha ancora firmata sicura.`), LOCK_FIX)
+export const lockedWords = (assetNumber: string, what: string, whatIt: string): PlantRefusal =>
+  refusal('LOCKED_UNSAFE', said(`Machine ${assetNumber} was marked unsafe and no technician has signed it safe yet: ${what}.`, `La macchina ${assetNumber} è segnata come non sicura e nessun tecnico l’ha ancora firmata sicura: ${whatIt}.`), LOCK_FIX)
 
 // ---- a report from the station (QHS-178, H1) -------------------------------------------------------------------------
 
@@ -282,7 +282,7 @@ export function triageRefusal(facts: TriageFacts, move: RequestMove): PlantRefus
   const { request } = facts
   if (!isOpenRequest(request.status)) return refusal('ALREADY_TRIAGED', `This request is already ${request.status === 'JOB_MADE' ? 'in a job' : request.status === 'MERGED' ? 'merged into another' : 'closed'}.`, 'Read it again.')
   if (move === 'acknowledge' && request.status === 'ACKNOWLEDGED') return refusal('ALREADY_TRIAGED', 'This request is already acknowledged.', 'Make a job of it, or close it.')
-  if ((move === 'merge' || move === 'close') && request.unsafe && !request.signedSafe) return lockedWords(facts.assetNumber, `its request is ${move === 'merge' ? 'merged' : 'closed'} only after that`)
+  if ((move === 'merge' || move === 'close') && request.unsafe && !request.signedSafe) return lockedWords(facts.assetNumber, `its request is ${move === 'merge' ? 'merged' : 'closed'} only after that`, `la sua segnalazione si ${move === 'merge' ? 'unisce' : 'chiude'} solo dopo`)
   return null
 }
 
@@ -361,7 +361,7 @@ export function jobMoveRefusal(facts: JobMoveFacts, move: JobMove): PlantRefusal
     return refusal('NOT_YOUR_JOB', `Job ${job.number} is given to another technician.`, 'Work the jobs given to you or to nobody; the office reassigns it.')
   }
   if (move === 'start' && machine.status === 'RETIRED') return refusal('RETIRED', `Machine ${machine.assetNumber} is retired.`, 'Cancel the job.')
-  if (move === 'handBack' && facts.machineAfter === 'RUNNING' && machine.locked) return lockedWords(machine.assetNumber, 'it is handed back running only after that')
+  if (move === 'handBack' && facts.machineAfter === 'RUNNING' && machine.locked) return lockedWords(machine.assetNumber, 'it is handed back running only after that', 'si riconsegna in funzione solo dopo')
   return null
 }
 

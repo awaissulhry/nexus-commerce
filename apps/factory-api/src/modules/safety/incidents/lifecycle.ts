@@ -27,7 +27,7 @@ import { UNNAMED_HURT } from './store'
  * guard's own refusal would be a 500).
  */
 
-const MANAGE_WORDS = saidAlways('Incidents are kept by the safety roles.', 'Gli infortuni li tengono i ruoli della sicurezza.')
+const MANAGE_WORDS = saidAlways('Incidents are kept by the safety roles.', 'Gli eventi li tengono i ruoli della sicurezza.')
 
 const LOCK_SELECT = { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, version: true, seenAt: true, seenById: true, occurredAt: true, reportedAt: true, areaId: true, stationId: true, machineId: true, place: true, severity: true, what: true, immediateAction: true, maintenanceRequestId: true } as const
 

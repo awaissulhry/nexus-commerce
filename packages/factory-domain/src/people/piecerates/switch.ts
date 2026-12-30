@@ -128,7 +128,7 @@ export function preconditionsOf(facts: SwitchFacts): Precondition[] {
       facts.dpia === null
         ? said('Name the impact assessment that covers piece pay (Admin › Privacy & notices).', 'Indica la valutazione d’impatto che copre il cottimo (Sistema › Privacy e informative).')
         : facts.dpia.status !== 'STORED'
-          ? said(`Impact assessment version ${facts.dpia.versionNo} is ${facts.dpia.status.toLowerCase()}: name a stored one.`, `La versione ${facts.dpia.versionNo} della valutazione d’impatto non è archiviata: indicane una archiviata.`)
+          ? said(`Impact assessment version ${facts.dpia.versionNo} is ${facts.dpia.status.toLowerCase()}: name a stored one.`, `La versione ${facts.dpia.versionNo} della valutazione d’impatto non è quella conservata: indicane una conservata.`)
           : `Impact assessment version ${facts.dpia.versionNo} covers piece pay.`,
     ),
     item(

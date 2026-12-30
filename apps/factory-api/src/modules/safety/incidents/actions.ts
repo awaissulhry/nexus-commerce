@@ -29,7 +29,7 @@ import { assertVersion } from '../../people/employees/access'
  * locked for the command (actions are written only while it is OPEN: the guard holds it too); its version does not move.
  */
 
-const MANAGE_WORDS = saidAlways('An incident’s actions are kept by the safety roles.', 'Le azioni di un infortunio le tengono i ruoli della sicurezza.')
+const MANAGE_WORDS = saidAlways('An incident’s actions are kept by the safety roles.', 'Le azioni di un evento le tengono i ruoli della sicurezza.')
 
 export interface MakeJob {
   readonly into: 'MAINTENANCE_JOB'
