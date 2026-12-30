@@ -10,7 +10,8 @@ import { topWindow } from './calls-over'
  *          its own buttons say what is meant
  *
  * And when a card moved what stands in the window all the same (./keep-place.ts), a press in that moment takes nothing. That is for the
- * buttons that write work: what helps a person who is hurt (TO_HELP) goes at every moment.
+ * buttons that write work: what helps a person who is hurt (TO_HELP) goes at every moment. The same holds for a page into which a card came by
+ * itself ("All used?", ../basket/used/view/UsedCard.tsx).
  *
  * One listener for the whole floor (LeaveAsk, in FloorApp), before the window's own.
  */
@@ -37,6 +38,14 @@ const INSIDE_MS = 600
 /** What stands in the window has moved: the finger may be on its way to another place. */
 export const restInside = (now = Date.now()): void => {
   insideUntil = now + INSIDE_MS
+}
+
+let pageUntil = 0
+/** The page, and the card itself where it stands at the foot. */
+const PAGE = '.nds-floor-frame-main, .fw-bk-used'
+/** A card came into the page by itself, changed, or went: every row under it moved. */
+export const restPage = (now = Date.now()): void => {
+  pageUntil = now + INSIDE_MS
 }
 
 /** What a press on the ground does now. */
@@ -90,6 +99,7 @@ export function guardGround(ask: (close: () => void) => void, target: Window = w
       return
     }
     if (Date.now() < insideUntil && windowOf(element) && !element.closest(TO_HELP) && (event as MouseEvent).detail > 0) return stop(event)
+    if (Date.now() < pageUntil && !windowOf(element) && element.closest(PAGE) && !element.closest(TO_HELP) && (event as MouseEvent).detail > 0) return stop(event)
     if (element.closest(PICKS)) onWork(event)
   }
   const onKey = (event: KeyboardEvent) => {
