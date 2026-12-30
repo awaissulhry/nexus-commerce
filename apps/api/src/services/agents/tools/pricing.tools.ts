@@ -175,6 +175,8 @@ const setPricingRule: AgentTool = {
   category: 'pricing',
   riskTier: 'medium',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): prices, by a rule.
+  afterOutsideWords: 'person',
   requiresApprovalDefault: true,
   openWorld: false,
   reversibility: 'full',
@@ -360,6 +362,8 @@ const setPromotion: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a discount.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'partial',
@@ -515,6 +519,8 @@ const schedulePriceChange: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a price, later.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'full',
@@ -697,6 +703,8 @@ const setEbayPricePromotion: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a discount.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // A person ends it in Pricing › Sales and offers (on eBay too, 24 December 2026). Claude has no tool that ends it, so there

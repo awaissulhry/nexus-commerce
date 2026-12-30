@@ -49,6 +49,6 @@ describe('a file that was sent and cannot be opened', () => {
     expect(source('lib/undo/place.tsx')).toContain('onFileRefused(')
     expect(source('shell/office/OfficeShell.tsx')).toContain('<ToastPlace ')
     expect(source('portal/shell/PortalShell.tsx')).toContain('<ToastPlace ')
-    expect(source('app/(links)/layout.tsx')).toContain('<OwnToasts>')
+    expect(source('app/(links)/layout.tsx')).toContain('<OwnToasts byLink>')
   })
 })

@@ -163,11 +163,11 @@ export async function oneAbout(of: 'campaign' | 'portfolio', id: string, q: OneQ
   const numbers = await readNumbers(at.channel === 'AMAZON' ? 'amazon_campaign' : 'ebay_campaign', { ...w, within: { campaigns: rows.map((r) => r.id).sort() } })
   const cost = new Map(numbers.k.map((k, i) => [k, numbers.cost?.[i] ?? 0])), costOf = (r: (typeof rows)[number]) => cost.get(r.externalCampaignId ?? '') ?? 0
   const all = rows.reduce((n, r) => n + costOf(r), 0), mine = rows.filter((r) => (of === 'campaign' ? r.id === at.campaignId : r.portfolioId === id)).reduce((n, r) => n + costOf(r), 0)
-  const limits = known.flatMap((k) => over(k.id, at.place) ?? [])
+  const limits = known.flatMap((k) => over(k.id, at.place) ?? []).sort((a, b) => a.pct - b.pct), first = limits[0]
   return {
     product: product && { id: product.id, name: product.name },
     campaigns: rows.sort((a, b) => (rights.adSpend ? costOf(b) - costOf(a) : 0) || a.name.localeCompare(b.name)).map((r) => ({ id: r.id, name: r.name })),
-    sharePct: all > 0 ? round2((mine / all) * 100) : null, losesOver: limits.length ? { min: Math.min(...limits), max: Math.max(...limits) } : null,
+    sharePct: all > 0 ? round2((mine / all) * 100) : null, losesOver: first ? { min: first.pct, max: limits.at(-1)!.pct } : null, ...(first?.tax ? { losesOverTax: first.tax } : {}),
   }
 }
 
@@ -186,7 +186,7 @@ export async function portfolioProducts(id: string, q: OneQuery, rights: Manager
     currency: ads[0]?.currency ?? null, campaigns: new Set(ads.map((a) => a.campaign.id)).size,
     products: [...by].map(([key, list]) => {
       const a = list[0]!, spend = add(list, (x) => x.numbers.spendCents), sales = add(list, (x) => x.numbers.salesCents)
-      return { id: key, name: a.product?.name ?? a.name, sku: a.product?.sku ?? a.sku, shopItem: a.shopItem, imageUrl: a.product?.imageUrl ?? null, campaigns: new Set(list.map((x) => x.campaign.id)).size, spendCents: spend, salesCents: sales, acos: spend != null && sales ? round2((spend / sales) * 100) : null, orders: add(list, (x) => x.numbers.orders), stock: a.stock, losesOverPct: a.losesOverPct }
+      return { id: key, name: a.product?.name ?? a.name, sku: a.product?.sku ?? a.sku, shopItem: a.shopItem, imageUrl: a.product?.imageUrl ?? null, campaigns: new Set(list.map((x) => x.campaign.id)).size, spendCents: spend, salesCents: sales, acos: spend != null && sales ? round2((spend / sales) * 100) : null, orders: add(list, (x) => x.numbers.orders), stock: a.stock, losesOverPct: a.losesOverPct, ...(a.losesOverTax ? { losesOverTax: a.losesOverTax } : {}) }
     }).sort((x, y) => (rights.adSpend ? (y.spendCents ?? -1) - (x.spendCents ?? -1) : 0) || x.name.localeCompare(y.name)),
   }
 }

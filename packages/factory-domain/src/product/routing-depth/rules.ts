@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { workCentreCheck, type ReleaseCheck } from '../../production/work-orders/release'
 import type { MissingWorkCentre } from '../../production/work-orders/spec'
@@ -77,7 +77,7 @@ export interface MachineClassFacts {
 
 export type SettingsPlan = { readonly ok: true; readonly settings: readonly SettingData[] } | { readonly ok: false; readonly issues: readonly Issue[] }
 
-const said = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
+const typed = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 /**
  * The whole list as typed, numbered 1, 2, 3 … in the order sent. A machine class must exist; one switched off is kept only
@@ -85,30 +85,30 @@ const said = (value: string | null | undefined): string | null => (value === und
  */
 export function planSettings(inputs: readonly SettingInput[], classes: ReadonlyMap<string, MachineClassFacts>, kept: ReadonlySet<string> = new Set()): SettingsPlan {
   const issues: Issue[] = []
-  if (inputs.length > SETTING_LIMITS.perList) issues.push({ path: 'settings', message: `At most ${SETTING_LIMITS.perList} settings per operation (${inputs.length} sent).` })
+  if (inputs.length > SETTING_LIMITS.perList) issues.push({ path: 'settings', ...inWords(`At most ${SETTING_LIMITS.perList} settings per operation (${inputs.length} sent).`, `Al massimo ${SETTING_LIMITS.perList} impostazioni per operazione (ne hai ${inputs.length}).`) })
   const settings = inputs.map((input, index): SettingData => {
     const at = `settings/${index}`
     const machineClassId = input.machineClassId ?? null
     if (machineClassId !== null) {
       const found = classes.get(machineClassId)
-      if (!found) issues.push({ path: `${at}/machineClassId`, message: 'No such machine class.' })
-      else if (!found.active && !kept.has(machineClassId)) issues.push({ path: `${at}/machineClassId`, message: `Machine class ${found.code} is switched off: choose another.` })
+      if (!found) issues.push({ path: `${at}/machineClassId`, ...inWords('No such machine class.', 'Questo tipo di macchina non c’è.') })
+      else if (!found.active && !kept.has(machineClassId)) issues.push({ path: `${at}/machineClassId`, ...inWords(`Machine class ${found.code} is switched off: choose another.`, `Il tipo di macchina ${found.code} è spento: scegline un altro.`) })
     }
-    const stitches = said(input.stitchesPerCm)
-    if (stitches !== null && (!STITCHES.test(stitches) || new Dec(stitches).lte(0))) issues.push({ path: `${at}/stitchesPerCm`, message: `Stitches per cm: ${STITCHES_RULE}.` })
+    const stitches = typed(input.stitchesPerCm)
+    if (stitches !== null && (!STITCHES.test(stitches) || new Dec(stitches).lte(0))) issues.push({ path: `${at}/stitchesPerCm`, ...inWords(`Stitches per cm: ${STITCHES_RULE}.`, `Punti per cm: ${STITCHES_RULE}.`) })
     const setting: SettingData = {
       seq: index + 1,
       machineClassId,
-      stitchType: said(input.stitchType),
-      needle: said(input.needle),
-      thread: said(input.thread),
+      stitchType: typed(input.stitchType),
+      needle: typed(input.needle),
+      thread: typed(input.thread),
       stitchesPerCm: stitches === null || !STITCHES.test(stitches) ? stitches : decimalText(stitches),
-      tension: said(input.tension),
-      foot: said(input.foot),
-      notes: said(input.notes),
+      tension: typed(input.tension),
+      foot: typed(input.foot),
+      notes: typed(input.notes),
     }
     if (setting.machineClassId === null && setting.stitchesPerCm === null && [setting.stitchType, setting.needle, setting.thread, setting.tension, setting.foot, setting.notes].every((value) => value === null)) {
-      issues.push({ path: at, message: 'A setting says something: a machine class, a stitch type, a needle, a thread, stitches per cm, a tension, a foot or a note.' })
+      issues.push({ path: at, ...inWords('A setting says something: a machine class, a stitch type, a needle, a thread, stitches per cm, a tension, a foot or a note.', 'Un’impostazione dice qualcosa: un tipo di macchina, un punto, un ago, un filo, i punti per cm, una tensione, un piedino o una nota.') })
     }
     return setting
   })
@@ -161,24 +161,24 @@ export function planVariants(input: StepVariants, style: { readonly sizes: reado
   const once = (values: readonly string[], path: string, what: string) => {
     const seen = new Set<string>()
     values.forEach((value, index) => {
-      if (seen.has(value)) issues.push({ path: `${path}/${index}`, message: `${what} ${value} is named twice.` })
+      if (seen.has(value)) issues.push({ path: `${path}/${index}`, ...inWords(`${what} ${value} is named twice.`, `${value} c’è due volte.`) })
       seen.add(value)
     })
   }
   once(input.sizes, 'sizes', 'Size')
   once(input.colourwayIds, 'colourwayIds', 'Colourway')
   input.sizes.forEach((size, index) => {
-    if (!style.sizes.includes(size)) issues.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is not in the style's range (${sizeShown(style.sizes.join(', '))}).` })
+    if (!style.sizes.includes(size)) issues.push({ path: `sizes/${index}`, ...inWords(`Size ${sizeShown(size)} is not in the style's range (${sizeShown(style.sizes.join(', '))}).`, `La taglia ${sizeShown(size)} non è tra quelle del modello (${sizeShown(style.sizes.join(', '))}).`) })
   })
   input.colourwayIds.forEach((colourwayId, index) => {
-    if (!style.colourwayIds.includes(colourwayId)) issues.push({ path: `colourwayIds/${index}`, message: 'Not a colourway of this style.' })
+    if (!style.colourwayIds.includes(colourwayId)) issues.push({ path: `colourwayIds/${index}`, ...inWords('Not a colourway of this style.', 'Questo modello non ha questo colore.') })
   })
   const offered = style.optionValueIds ?? []
-  if (input.optionValueIds.length > 0 && offered.length === 0) issues.push({ path: 'optionValueIds', message: NO_OPTIONS_YET.en })
+  if (input.optionValueIds.length > 0 && offered.length === 0) issues.push({ path: 'optionValueIds', ...inWords(NO_OPTIONS_YET.en, NO_OPTIONS_YET.it) })
   else {
     once(input.optionValueIds, 'optionValueIds', 'Option')
     input.optionValueIds.forEach((valueId, index) => {
-      if (!offered.includes(valueId)) issues.push({ path: `optionValueIds/${index}`, message: 'Not an option the style offers (an active option of a group offered on the style).' })
+      if (!offered.includes(valueId)) issues.push({ path: `optionValueIds/${index}`, ...inWords('Not an option the style offers (an active option of a group offered on the style).', 'Il modello non offre questa opzione (serve un’opzione attiva di un gruppo offerto).') })
     })
   }
   if (issues.length > 0) return { ok: false, issues }
@@ -247,12 +247,12 @@ export function workCentresForCells(
   cellLabels: readonly string[],
 ): ReleaseCheck {
   if (routingSteps > 0 && leftOut.length > 0 && !kept.some((step) => step.scanRequired)) {
-    const message = `None of the routing's scanned steps is for this work order's cells (${cellLabels.join(', ')}): the floor would have nothing to report. Change which sizes or colours the steps are for in a new version, or the cells.`
+    const message = said(`None of the routing's scanned steps is for this work order's cells (${cellLabels.join(', ')}): the floor would have nothing to report. Change which sizes or colours the steps are for in a new version, or the cells.`, `Nessuna fase da scansionare è per le celle di questo ordine di lavoro (${cellLabels.join(', ')}): il reparto non avrebbe niente da segnare. Cambia in una versione nuova per quali taglie o colori sono le fasi, o cambia le celle.`)
     return {
       code: 'WORK_CENTRES',
       state: 'BLOCKED',
       message,
-      problems: leftOut.map((entry) => ({ path: `checks/WORK_CENTRES/steps/${entry.step.seq}`, message: `Step ${entry.step.seq} ${entry.step.code} (${entry.step.name}) is for other cells.` })),
+      problems: leftOut.map((entry) => ({ path: `checks/WORK_CENTRES/steps/${entry.step.seq}`, ...inWords(`Step ${entry.step.seq} ${entry.step.code} (${entry.step.name}) is for other cells.`, `La fase ${entry.step.seq} ${entry.step.code} (${entry.step.name}) è per altre celle.`) })),
     }
   }
   return workCentreCheck(siteCode, routingSteps, missing)
@@ -274,9 +274,9 @@ export const CHECKPOINT_STAGES: readonly PlanStage[] = Object.freeze(['CUTTING',
 
 /** Why a plan cannot be this step's checkpoint (null: it can). */
 export function checkpointRefusal(plan: { readonly code: string; readonly stage: PlanStage; readonly companyId: string }, styleCompanyId: string | null): string | null {
-  if (plan.stage === 'FINAL') return `Plan ${plan.code} is a final inspection: it is opened at the bench or at packing, not at a step. A step's checkpoint is a cutting, in-line or end-of-line plan.`
-  if (!CHECKPOINT_STAGES.includes(plan.stage)) return `Plan ${plan.code} is an ${STAGE_WORDS[plan.stage].en.toLowerCase()} plan: a step's checkpoint checks the work (a cutting, in-line or end-of-line plan).`
-  if (styleCompanyId !== null && plan.companyId !== styleCompanyId) return `Plan ${plan.code} belongs to another company than the style's.`
+  if (plan.stage === 'FINAL') return said(`Plan ${plan.code} is a final inspection: it is opened at the bench or at packing, not at a step. A step's checkpoint is a cutting, in-line or end-of-line plan.`, `Il piano ${plan.code} è un controllo finale: si fa al banco o all’imballo, non in una fase. Per una fase scegli un piano di taglio, in linea o di fine linea.`)
+  if (!CHECKPOINT_STAGES.includes(plan.stage)) return said(`Plan ${plan.code} is an ${STAGE_WORDS[plan.stage].en.toLowerCase()} plan: a step's checkpoint checks the work (a cutting, in-line or end-of-line plan).`, `Il piano ${plan.code} non controlla il lavoro: per una fase scegli un piano di taglio, in linea o di fine linea.`)
+  if (styleCompanyId !== null && plan.companyId !== styleCompanyId) return said(`Plan ${plan.code} belongs to another company than the style's.`, `Il piano ${plan.code} è di un’altra società rispetto al modello.`)
   return null
 }
 
@@ -395,7 +395,7 @@ export function endOfDays(previous: Pick<RevisionDays, 'effectiveFrom' | 'releas
 /** A revision takes effect on the day it is released: a draft planned for another day is refused at release, in words. */
 export function releaseDayRefusal(revision: number, planned: BusinessDate | null, today: BusinessDate): string | null {
   if (planned === null || planned === today) return null
-  return `Version ${revision} is planned to take effect on ${planned}; a version takes effect on the day it is released (${today}). Release it on that day, or clear the planned day.`
+  return said(`Version ${revision} is planned to take effect on ${planned}; a version takes effect on the day it is released (${today}). Release it on that day, or clear the planned day.`, `La versione ${revision} è pensata per il ${String(planned).split('-').reverse().join('/')}, ma vale dal giorno in cui si rilascia: rilasciala quel giorno, o togli il giorno pensato.`)
 }
 
 /** "Revision 4 applies to new work orders since 2026-11-09; 3 work orders made before keep revision 3's routing." */

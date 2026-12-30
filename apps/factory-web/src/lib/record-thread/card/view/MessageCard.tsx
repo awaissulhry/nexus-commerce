@@ -247,6 +247,20 @@ export function MessageCard({
   }
   // ── the office's own lines at the end (after what the reader may not open, which the row counts) ──
   const end: TailLine[] = []
+  // A mail of theirs that one of us put in by hand: their words, and for good who brought them.
+  if (message.broughtBy && !message.deleted) {
+    const by = message.broughtBy.name
+    end.push({
+      key: 'brought',
+      draw: (foot) => (
+        <p className="fw-rt-bline is-quiet" role="note">
+          <Mail size={13} aria-hidden />
+          <span>{message.broughtByMe ? t('brought.you') : by ? t('brought.by', { name: by }) : t('brought.nobody')}</span>
+          {foot}
+        </p>
+      ),
+    })
+  }
   // B-TH-255 (T3-F15): what an inbound mail brought that was not kept, by name and why (office only; never a signature logo).
   if (skipped) {
     end.push({

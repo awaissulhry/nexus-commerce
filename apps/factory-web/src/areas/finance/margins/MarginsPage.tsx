@@ -299,7 +299,7 @@ function Page() {
               setNotice(null)
               void load()
             },
-            onExport: () => void exportAll({ header: (column) => m(`csv.${column}`), status: (row) => m(`status.${row.order.status}`), stage: (row) => m(stagePhrase(row).key), floor: (row) => (row.belowFloor === true ? t('row.belowGoal') : '') }, `${m('csv.file', { day: companyToday() })}.csv`),
+            onExport: () => void exportAll({ header: (column) => m(`csv.${column}`), status: (row) => m(`status.${row.order.status}`), stage: (row) => [m(stagePhrase(row).key), ...(row.fromProduct ? [m('row.fromProduct')] : [])].join(' · '), floor: (row) => (row.belowFloor === true ? t('row.belowGoal') : '') }, `${m('csv.file', { day: companyToday() })}.csv`),
             onTable: () => go({ open: null }, 'table'),
           }}
         />

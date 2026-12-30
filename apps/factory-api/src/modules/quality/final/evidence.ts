@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
@@ -41,7 +41,7 @@ const day = (value: Date | null): string | null => (value ? value.toISOString().
 
 async function subjectOf(db: Reader, query: EvidenceQuery) {
   if ((query.serial === undefined) === (query.batch === undefined)) {
-    throw new ValidationError('Ask for one garment serial or one batch.', [{ path: 'querystring/serial', message: 'Exactly one of serial and batch.' }])
+    throw new ValidationError('Ask for one garment serial or one batch.', [{ path: 'querystring/serial', ...inWords('Exactly one of serial and batch.', 'Uno dei due: la matricola o il lotto.') }], 'Chiedi una sola matricola o un solo lotto.')
   }
   if (query.serial !== undefined) {
     const serial = await db.garmentSerial.findFirst({ where: { serial: query.serial.trim().toUpperCase() }, select: { id: true, serial: true, status: true, workOrderId: true, workOrderSizeId: true, releaseId: true, bundleId: true, shipmentLineId: true, createdAt: true } })
@@ -58,7 +58,7 @@ export async function evidenceTrail(caller: CommandCaller, query: EvidenceQuery)
   const context = officeOf(caller)
   return caller.withClient(async (db) => {
     const subject = await subjectOf(db, query)
-    const notFound = () => new NotFoundError(query.serial !== undefined ? 'Serial not found.' : 'Batch not found.')
+    const notFound = () => new NotFoundError(query.serial !== undefined ? 'Serial not found.' : 'Batch not found.', query.serial !== undefined ? 'Matricola non trovata.' : 'Lotto non trovato.')
     if (!subject) throw notFound()
     const header: LabelHeader = subject.header
     const allCells = await readCells(db, header.id)

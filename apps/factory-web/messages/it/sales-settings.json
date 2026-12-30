@@ -60,10 +60,10 @@
       "SALES_ORDER": "Ordini"
     },
     "link": "Sistema › Documenti e numerazioni",
-    "missing": "Nessuna serie: i documenti di questo tipo non si possono numerare",
+    "closed": "Chiusa: questi documenti non hanno un numero",
+    "first": "Il primo avvia i suoi numeri",
     "next": "{code} · prossimo {next}",
     "noRight": "Per vedere le serie serve il permesso numerazione.",
-    "none": "Ancora nessuna serie",
     "sub": "Le serie di offerte, ordini, RMA e riparazioni stanno in Sistema › Documenti e numerazioni.",
     "title": "Numerazione"
   },

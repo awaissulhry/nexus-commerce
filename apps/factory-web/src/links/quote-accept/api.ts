@@ -52,7 +52,7 @@ export const linkQuoteSchema = z.object({
       }),
     ),
     totals: z.object({ net: z.number(), vat: z.array(z.object({ rate: z.string().nullable(), nature: z.string().nullable(), taxable: z.number(), vat: z.number() })), gross: z.number() }).optional(),
-    deposit: z.object({ pct: z.string(), kind: z.enum(['ACCONTO', 'CAPARRA']), amount: z.number().optional() }).nullable(),
+    deposit: z.object({ pct: z.string(), kind: z.enum(['ACCONTO', 'CAPARRA', 'CAPARRA_PENITENZIALE']), amount: z.number().optional() }).nullable(),
     noWithdrawal: z.boolean(),
     terms: z.object({ termsVersion: z.string(), clauses: z.array(z.object({ code: z.string(), text: z.string() })) }),
     document: z.object({ fileId: z.string(), name: z.string(), sha256: z.string(), sizeBytes: z.number() }).nullable(),
@@ -67,7 +67,7 @@ export const linkQuoteSchema = z.object({
   deposit: z
     .object({
       id: z.string(),
-      kind: z.enum(['ACCONTO', 'CAPARRA']),
+      kind: z.enum(['ACCONTO', 'CAPARRA', 'CAPARRA_PENITENZIALE']),
       depositPct: z.string().nullable(),
       currency: z.string(),
       amount: z.number().optional(),

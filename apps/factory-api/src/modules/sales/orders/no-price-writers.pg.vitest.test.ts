@@ -196,7 +196,7 @@ describe('as Sales worker: an order without a price key is priced from the list;
     // owr-s4-ov4c (BLOCKS A19; pin moved: it was 400 `body/lines/1/unitPrice`): the override kit's 409 — type its price, or save the
     // line with its price to follow (the window asks why).
     expect(answer.status, JSON.stringify(answer.body)).toBe(409)
-    expect(answer.body.error.issues).toEqual([expect.objectContaining({ path: 'override/PRICE_TO_FOLLOW', message: expect.stringMatching(/^No price list prices SEED-JKT-02 in .+ for this customer: type its unit price, or save the line with its price to follow/) })])
+    expect(answer.body.error.issues).toMatchObject([expect.objectContaining({ path: 'override/PRICE_TO_FOLLOW', message: expect.stringMatching(/^No price list prices SEED-JKT-02 in .+ for this customer: type its unit price, or save the line with its price to follow/) })])
     expect(await ordersOf('PO-CP012-4')).toEqual([])
     // Sales cannot type it (the grain filter), the Owner does.
     expect(await refused('sales', 'POST', '/sales/orders/manual', manual('PO-CP012-4', [listed, { ...unpriced, unitPrice: '400' }]), 403)).toEqual(['lines/1/unitPrice'])

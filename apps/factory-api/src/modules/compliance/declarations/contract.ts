@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { BATCH_NUMBER_MAX } from '@nexus/factory-domain/compliance/declarations/batches'
 import { COVERAGE_KINDS, CELL_STATES } from '@nexus/factory-domain/compliance/declarations/coverage'
 import { NAME_MAX, NOTE_MAX, NUMBER_MAX, PLACE_MAX, REASON_MAX, TRANSLATION_STATES, WORDS_MAX } from '@nexus/factory-domain/compliance/declarations/rules'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { ppeGateView } from '../ppe-texts/contract'
 
@@ -19,7 +19,7 @@ const kind = z.enum(COVERAGE_KINDS)
 const status = z.enum(['DRAFT', 'ISSUED', 'SUPERSEDED', 'WITHDRAWN'])
 const origin = z.enum(['SIGNED', 'GENERATED'])
 const source = output({ kind: z.string(), recordType: z.string().optional(), recordId: z.string().optional() })
-const problem = output({ code: z.string(), point: z.string().nullable(), message: z.string() })
+const problem = output({ code: z.string(), point: z.string().nullable(), message: z.string(), words: bothWords().optional() })
 const wording = output({ key: z.string(), kind: z.enum(['PHRASE', 'TEMPLATE']), phraseId: z.string().optional(), revision: z.number().int().optional() })
 const value = output({ field: z.string(), value: z.string(), source, sourceWords: z.string() })
 const point = output({ point: z.string(), text: z.string(), source, sourceWords: z.string(), wording: wording.nullable(), values: z.array(value) })
@@ -239,7 +239,7 @@ const shipmentParams = input({ shipmentId: id() })
 
 export const recordShipmentContract = defineContract({
   params: shipmentParams,
-  response: { 200: output({ recorded: z.array(recordView), skipped: z.array(output({ batchNumber: z.string(), documentId: id(), message: z.string() })) }) },
+  response: { 200: output({ recorded: z.array(recordView), skipped: z.array(output({ batchNumber: z.string(), documentId: id(), message: z.string(), words: bothWords().optional() })) }) },
 })
 
 export const unrecordedContract = defineContract({
@@ -292,8 +292,8 @@ export const packContract = defineContract({
           }),
         ),
         contents: z.array(output({ title: z.string(), sha256: z.string(), recordType: z.string(), recordId: id(), fileId: id(), path: z.string() })),
-        refusals: z.array(output({ code: z.string(), message: z.string() })),
-        warnings: z.array(output({ code: z.string(), message: z.string() })),
+        refusals: z.array(output({ code: z.string(), message: z.string(), words: bothWords().optional() })),
+        warnings: z.array(output({ code: z.string(), message: z.string(), words: bothWords().optional() })),
         versions: z.array(packVersion),
         current: z.boolean().nullable(),
       }),

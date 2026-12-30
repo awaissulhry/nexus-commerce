@@ -162,6 +162,8 @@ export const confirmationSchema = z.object({
   number: z.string(),
   status: z.string(),
   orderVersion: z.number(),
+  /** The company's letterhead is not complete: no confirmation can be made. */
+  letterheadMissing: z.boolean().optional(),
   sentAt: instant.nullable(),
   sentVersion: z.number().nullable(),
   upToDate: z.boolean().nullable(),

@@ -127,7 +127,7 @@ export type DoneItem =
   | { readonly kind: 'CANCELLED' }
   | { readonly kind: 'LINES_CLOSED'; readonly seqs: readonly number[] }
   | { readonly kind: 'LINES_REOPENED'; readonly seqs: readonly number[] }
-  | { readonly kind: 'PROMISE'; readonly from: string | null; readonly to: string }
+  | { readonly kind: 'PROMISE'; readonly from: string | null; readonly to: string; /** Some of the order only: how many pieces. */ readonly pieces?: number }
   // B-SA-053b: `cells` are the work order's own cells AFTER the apply (from → what it makes now: Lower to the order never goes below
   // what is cut), and `extra` the pieces it keeps beyond the order's figure with their outcome (office only; never on the floor).
   | { readonly kind: 'WORK_ORDER_CHANGED'; readonly workOrder: WorkOrderLabel; readonly cells: readonly CellFigure[]; readonly extra?: ExtraKept | null }
@@ -261,8 +261,11 @@ function doneText(item: DoneItem, locale: NoteLocale): string {
       return it ? `${SEQ(item.seqs, locale)} ${item.seqs.length === 1 ? 'chiusa' : 'chiuse'}` : `${SEQ(item.seqs, locale)} closed`
     case 'LINES_REOPENED':
       return it ? `${SEQ(item.seqs, locale)} ${item.seqs.length === 1 ? 'riaperta' : 'riaperte'}` : `${SEQ(item.seqs, locale)} reopened`
-    case 'PROMISE':
-      return it ? `data promessa ${item.from ? `${dateText(item.from)} → ` : ''}${dateText(item.to)}` : `promise date ${item.from ? `${dateText(item.from)} → ` : ''}${dateText(item.to)}`
+    case 'PROMISE': {
+      const days = `${item.from ? `${dateText(item.from)} → ` : ''}${dateText(item.to)}`
+      if (!item.pieces) return it ? `data promessa ${days}` : `promise date ${days}`
+      return it ? `data promessa di ${item.pieces} ${item.pieces === 1 ? 'pezzo' : 'pezzi'} ${days}` : `promise date of ${item.pieces} ${item.pieces === 1 ? 'piece' : 'pieces'} ${days}`
+    }
     case 'WORK_ORDER_CHANGED': {
       // B-SA-053b: the work order's new cells, then the extra pieces it keeps and their outcome.
       const kept = item.extra && item.extra.count > 0 ? ` · ${extraText(item.extra, locale)}` : ''

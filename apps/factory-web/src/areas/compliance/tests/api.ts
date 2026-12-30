@@ -1,3 +1,4 @@
+import { readersOwnWords } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { CHECK_CODES, CR_VI_EVIDENCE, CR_VI_METHODS, EVIDENCE_RULES, LOT_DOCUMENT_KINDS, SETTING_SOURCES, type CrViEvidence, type EvidenceRule, type LotDocumentKind } from '@nexus/factory-domain/quality/lab/rules'
@@ -17,7 +18,7 @@ import { LOTS_BAR, type LotFilters, type LotTileCounts } from './model' // N33
  */
 
 // owr-ov-f2 (BLOCKS F25): `overridable` — an open check the release right passes with a reason (the incoming inspection still open).
-export const checkSchema = z.object({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), fix: z.string().nullable(), overridable: z.boolean().optional(), inspection: z.object({ id: z.string(), number: z.string() }).optional() })
+export const checkSchema = z.object({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), /** The same in Italian; absent: a server from before. */ wordsIt: z.string().optional(), fix: z.string().nullable(), fixIt: z.string().nullable().optional(), overridable: z.boolean().optional(), inspection: z.object({ id: z.string(), number: z.string() }).optional() })
 export type LotCheck = z.infer<typeof checkSchema>
 export const checklistSchema = z.object({ mode: z.enum(['RELEASE', 'UNBLOCK']), checks: z.array(checkSchema), open: z.array(checkSchema), ready: z.boolean(), words: z.string() })
 export type LotChecklist = z.infer<typeof checklistSchema>
@@ -97,7 +98,7 @@ export const workOrderUseSchema = z.object({
 })
 export type WorkOrderUse = z.infer<typeof workOrderUseSchema>
 
-export const registerAnswerSchema = z.object({ opened: z.boolean(), entryId: z.string().nullable(), reference: z.string().nullable(), shippedGoods: z.boolean().nullable(), words: z.string() })
+export const registerAnswerSchema = z.object({ opened: z.boolean(), entryId: z.string().nullable(), reference: z.string().nullable(), shippedGoods: z.boolean().nullable(), words: z.string(), wordsIt: z.string().optional() }).transform(readersOwnWords)
 export type RegisterAnswer = z.infer<typeof registerAnswerSchema>
 
 export const recordAnswerSchema = z.object({

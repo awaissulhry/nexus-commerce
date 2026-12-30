@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -152,16 +152,16 @@ export const seesPrice = (context: RequestContext): boolean => heldGrains(actorO
 
 export function assertMayManage(context: RequestContext, companyId: string | null, permission: typeof PRODUCT_OPTIONS_MANAGE | typeof PRODUCT_OPTIONS_PRICE = PRODUCT_OPTIONS_MANAGE): void {
   if (!mayWrite(actorOf(context), permission, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'An option group for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'An option group for every company is changed only by a role over every company.' : undefined, companyId === null ? 'Un gruppo di opzioni di tutte le società lo cambia solo chi lavora per tutte.' : undefined)
   }
 }
 
 /** The group as the caller may see it (product.styles.view over its company); else not found. */
 export async function readGroup(caller: CommandCaller, groupId: string): Promise<GroupRow> {
   const context = contextOf(caller)
-  if (!isUuid(groupId)) throw new NotFoundError('Option group not found.')
+  if (!isUuid(groupId)) throw new NotFoundError('Option group not found.', 'Il gruppo di opzioni non si trova.')
   const row = await caller.withClient((client) => client.optionGroup.findUnique({ where: { id: groupId }, select: GROUP_COLUMNS }))
-  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Option group not found.')
+  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Option group not found.', 'Il gruppo di opzioni non si trova.')
   return row
 }
 
@@ -181,7 +181,7 @@ export async function lockGroupShared(tx: CommandTx, groupId: string): Promise<L
     SELECT "id"::text AS "id", "code", "companyId"::text AS "companyId", "kind"::text AS "kind", "status"::text AS "status"
       FROM "OptionGroup" WHERE "id" = ${groupId}::uuid FOR SHARE`
   const row = rows[0]
-  if (!row) throw new NotFoundError('Option group not found.')
+  if (!row) throw new NotFoundError('Option group not found.', 'Il gruppo di opzioni non si trova.')
   return row
 }
 
@@ -197,7 +197,7 @@ export async function bumpValue(tx: CommandTx, groupId: string, valueId: string,
   const { count } = await tx.optionValue.updateMany({ where: { id: valueId, groupId, version: expected }, data: { version: expected + 1, updatedAt: now } })
   if (count === 1) return expected + 1
   const current = await tx.optionValue.findFirst({ where: { id: valueId, groupId }, select: { version: true } })
-  if (!current) throw new NotFoundError('Option value not found.')
+  if (!current) throw new NotFoundError('Option value not found.', 'Questa opzione non si trova.')
   throw new StaleVersionError('OptionValue', valueId, current.version, expected)
 }
 
@@ -219,15 +219,15 @@ export async function optionsGuarded<T>(work: () => Promise<T>, taken = 'This co
     const cause = known?.meta?.driverAdapterError?.cause
     if ((cause?.originalCode === '23514' || cause?.originalCode === '23001') && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('product: ')) {
       const words = cause.originalMessage.slice('product: '.length)
-      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the options again.`)
+      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the options again.`, 'Nel frattempo le opzioni sono cambiate: rileggile.')
     }
     if (known?.code === 'P2002' || cause?.originalCode === '23505') throw new ConflictError(taken)
     throw error
   }
 }
 
-export const invalid = (issues: readonly Issue[], what = 'option group'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues)
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
+export const invalid = (issues: readonly Issue[], what = 'option group'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues, 'Così non si può salvare: controlla ciò che hai scritto.')
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
 
 // ---- views ----------------------------------------------------------------------------------------------------------------
 
@@ -473,13 +473,13 @@ export async function groupViewOf(db: Db, row: GroupRow, context: RequestContext
 /** The record as the command left it (its answer). */
 export async function groupViewInTx(tx: CommandTx, groupId: string, context: RequestContext): Promise<GroupView> {
   const row = await tx.optionGroup.findUnique({ where: { id: groupId }, select: GROUP_COLUMNS })
-  if (!row) throw new NotFoundError('Option group not found.')
+  if (!row) throw new NotFoundError('Option group not found.', 'Il gruppo di opzioni non si trova.')
   return groupViewOf(tx, row, context)
 }
 
 /** A value of the group, read inside the command (after the group's lock). */
 export async function valueIn(tx: CommandTx, groupId: string, valueId: string): Promise<ValueRow> {
   const row = isUuid(valueId) ? await tx.optionValue.findFirst({ where: { id: valueId, groupId }, select: VALUE_COLUMNS }) : null
-  if (!row) throw new NotFoundError('Option value not found.')
+  if (!row) throw new NotFoundError('Option value not found.', 'Questa opzione non si trova.')
   return row
 }

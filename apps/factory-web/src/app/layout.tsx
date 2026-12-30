@@ -41,6 +41,7 @@ import { WholeText } from '../lib/whole-text/WholeText'
 import { GoingLine } from '../lib/i18n/GoingLine'
 import { SecondTap } from '../lib/second-tap/SecondTap'
 import { CallFirst } from '../lib/call-first/CallFirst'
+import { PaperTheme } from '../lib/theme/PaperTheme'
 import { THEME_COOKIE, THEME_SCRIPT, themeModeOf } from '../lib/theme/theme'
 
 export const metadata: Metadata = {
@@ -91,6 +92,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <DetailsBoxes />
         {/* A small table shows its words whole: beside each other when they fit its box, else as cards. */}
         <SmallTables />
+        {/* A page prints light, also from a dark screen. */}
+        <PaperTheme />
         {/* A second tap is no press on what came under the finger, on every page. */}
         <SecondTap />
         {/* A number to call asks nothing, whatever is not saved on the page. */}

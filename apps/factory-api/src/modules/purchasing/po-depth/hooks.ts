@@ -72,6 +72,6 @@ export async function confirmScheduleAsAsked(tools: Pick<CommandTools, 'tx'>, or
 export async function receiptPlaceOf(tools: Pick<CommandTools, 'tx'>, order: { readonly id: string; readonly number: string }, floor: boolean): Promise<{ readonly locationId: string | null; readonly shipsToThirdParty: boolean }> {
   const row = await tools.tx.purchaseOrder.findUnique({ where: { id: order.id }, select: { shipToPartyId: true, shipToLocationId: true } })
   if (!row?.shipToPartyId) return { locationId: null, shipsToThirdParty: false }
-  if (floor) throw new InvalidStateError(`Purchase order ${order.number} is delivered straight to a third party, not to this dock: the office records its receipt from the delivery note.`)
+  if (floor) throw new InvalidStateError(`Purchase order ${order.number} is delivered straight to a third party, not to this dock: the office records its receipt from the delivery note.`, `L’ordine d’acquisto ${order.number} va direttamente a un altro, non qui: l’ufficio segna l’arrivo dal documento di consegna.`)
   return { locationId: row.shipToLocationId, shipsToThirdParty: true }
 }

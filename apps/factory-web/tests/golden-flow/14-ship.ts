@@ -92,7 +92,7 @@ export default defineStage({
       return numbers
     })
 
-    const mails = await flow.step('handed over: the goods left; the worker attaches the DoC and leaflet and mails the customer the documents link', async () => {
+    const mails = await flow.step('handed over: the goods left; the worker attaches the DoC and leaflet, and one mail tells the customer', async () => {
       const before = await flow.mailsTo(CUSTOMER.orders.email)
       await warehouse.go(`/warehouse/shipments/${shipment.id}`)
       // The labels were printed after the inspection, so nobody has seen them on a garment yet: the goods do not leave before a person says it.
@@ -110,17 +110,45 @@ export default defineStage({
       await flow.shot(page, 'labels-looked-at')
       // Then "It left" is one press, with no reason to write; its message carries Undo, and the customer hears it once that time is over.
       await answerOf(page, 'POST', /\/ship$/, () => press(door.getByRole('button', { name: LEFT('act.left'), exact: true })))
-      await expect(page.getByText(LEFT('done.left', { count: 1, numbers: shipment.number })).first()).toBeVisible()
+      const said = page.locator('.fw-undo', { hasText: LEFT('done.left', { count: 1, numbers: shipment.number }) }).first()
+      await expect(said).toBeVisible()
+      // A person who is at the message, with the mouse or with the keyboard, is never hurried: its ten seconds stand still, and the customer hears nothing yet.
+      const undo = said.getByRole('button', { name: words('undo')('undo'), exact: true })
+      const kept = page.waitForResponse((answer) => answer.url().endsWith('/api/shell/undo-keep') && answer.request().method() === 'POST')
+      await said.hover()
+      expect(await (await kept).json(), 'the server waits with it').toEqual({ here: true })
+      await page.waitForTimeout(15_000)
+      await expect(undo, 'five seconds after its time, for the mouse is on it').toBeVisible()
+      await page.keyboard.press('Alt+z')
+      await expect(undo, 'one key brings the keyboard to it').toBeFocused()
+      await page.mouse.move(5, 5)
+      await page.waitForTimeout(12_000)
+      await expect(undo, 'and it stands for the keyboard too').toBeVisible()
+      expect(await flow.mailsTo(CUSTOMER.orders.email), 'nothing went to the customer meanwhile').toBe(before)
+      await flow.shot(page, 'left-undo-waits')
+      await page.keyboard.press('Escape')
+      await expect(said, 'then its seconds go on, and it goes').toBeHidden({ timeout: 20_000 })
       await flow.settle()
+      const { mails: all } = await flow.control<{ mails: { templateKey: string }[] }>('GET', `/mails?to=${encodeURIComponent(CUSTOMER.orders.email)}`)
+      expect(all.slice(before).map((mail) => mail.templateKey), 'and the customer hears it, in ONE mail').toEqual(['shipping.tracking_link'])
       await warehouse.go(`/warehouse/shipments/${shipment.id}?tab=documents`)
       await expect(page.getByText('Everything on file is attached for the customer').first()).toBeVisible()
       await flow.shot(page, 'shipped-documents')
       return before
     })
 
-    await flow.step('the customer opens the documents link on a phone: the DDT, the DoC and the user information; downloads the DoC', async () => {
+    const papers = await flow.step('the one mail has two doors: the first is the page of the parcel, with the number of the customer’s own order', async () => {
       const link = await flow.linkSentTo(CUSTOMER.orders.email, mails)
-      const customer = await flow.visitor('customer', link.url)
+      expect(link.beside, 'and the papers beside it').toHaveLength(1)
+      const { page: visitor } = await flow.visitor('customer', link.url)
+      await expect(visitor.getByRole('heading', { name: words('link-tracking')('title', { order: 'RFQ-GOLDEN-1' }), exact: true }).first()).toBeVisible({ timeout: 60_000 })
+      for (const ours of [shipment.number, order.number]) await expect(visitor.locator('body')).not.toContainText(ours)
+      await flow.shot(visitor, 'customer-parcel')
+      return link.beside[0]!
+    })
+
+    await flow.step('the customer opens the documents link on a phone: the DDT, the DoC and the user information; downloads the DoC', async () => {
+      const customer = await flow.visitor('customer', papers)
       const visitor = customer.page
       // The delivery is named by its delivery note and by the customer's own number of the order; no number of ours stands anywhere.
       const heading = visitor.getByRole('heading', { name: startsWith(words('document-link')('title', { named: '' })) }).first()

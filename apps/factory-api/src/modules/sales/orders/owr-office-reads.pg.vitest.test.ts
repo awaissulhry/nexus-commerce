@@ -124,7 +124,7 @@ describe('O16 "This order is with sales."', () => {
     const error = answer.json().error
     expect(error.code).toBe('forbidden')
     expect(error.message).toBe(ORDER_WITH_SALES.en)
-    expect(error.issues).toEqual([{ path: NOT_ON_ORDER_ISSUE, message: ORDER_WITH_SALES.en }])
+    expect(error.issues).toMatchObject([{ path: NOT_ON_ORDER_ISSUE, message: ORDER_WITH_SALES.en }])
   }
 
   it('the designer opening an order or a Draft/Sent order of its scope it is not on: 403 with its issue, no field of it', async () => {

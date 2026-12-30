@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { creditFacts, CREDIT_OVERRIDE_FIELDS, findingsOf, FINDING_WORDS, OVERRIDE_CHANGES, STEP_WORDS, type CreditReading, type CreditStep } from '@nexus/factory-domain/sales/credit/credit'
 import { SALES_CREDIT_VIEW } from '@nexus/factory-domain/sales/credit/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -84,7 +85,7 @@ async function readSubject(client: Reader, checkId: string): Promise<ApprovalSub
   const overridden = await client.creditCheck.findFirst({ where: { overridesCheckId: check.id }, select: { id: true } })
   const reading: CreditReading = { currency: check.currency, openOrders: check.openOrdersAmount, openInvoices: check.openInvoicesAmount, overdue: check.overdueAmount, subject: check.subjectAmount, limit: check.limitAmount, onHold: check.onHold }
   const step = check.step as CreditStep
-  const found = findingsOf(reading).map((finding) => FINDING_WORDS[finding].en).join(', ') || 'held for credit'
+  const found = findingsOf(reading).map((finding) => said(FINDING_WORDS[finding].en, FINDING_WORDS[finding].it)).join(', ') || 'held for credit'
   const code = party?.code ?? 'customer'
   const held =
     check.result !== 'HOLD' || check.overridesCheckId !== null

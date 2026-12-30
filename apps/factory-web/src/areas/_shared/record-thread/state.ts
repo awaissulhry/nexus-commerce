@@ -46,6 +46,8 @@ export interface ServerThread {
   /** The talk before this order, and the order a sent order is now (lib/record-thread/talk): each only where it is so. */
   before?: TalkBefore
   now?: NowOrder
+  /** Nobody of the customer can sign in to the portal now, as the newest read said. */
+  noPortal?: true
   /** The reader's own messages for the customer that have not gone (./waiting.ts). */
   waiting?: readonly WaitingMessage[]
 }
@@ -70,7 +72,7 @@ const byTime = (a: ApiMessage, b: ApiMessage) => (a.at === b.at ? a.id.localeCom
  * The newest page read again (on arrival, after a send, on a live hint): the newest messages are replaced, the older pages the
  * person already loaded stay; the work is not part of it.
  */
-export function applyNewest(server: ServerThread, page: { thread: ServerThread['thread']; messages: readonly OfficeMessage[]; nextCursor: string | null; reading?: Reading | null; head?: ThreadHead; /* B-TH-255 */ waitingMail?: WaitingMail | null; /* the designer's wall */ contact?: ContactStep; /* B-TH-288 */ done?: ThreadDone | null; /* F-SA-244 */ place?: { type: string; id: string } | null; floorWork?: ServerThread['floorWork']; before?: TalkBefore | undefined; now?: NowOrder | undefined; waiting?: readonly WaitingMessage[] }): ServerThread {
+export function applyNewest(server: ServerThread, page: { thread: ServerThread['thread']; messages: readonly OfficeMessage[]; nextCursor: string | null; noPortal?: true | undefined; reading?: Reading | null; head?: ThreadHead; /* B-TH-255 */ waitingMail?: WaitingMail | null; /* the designer's wall */ contact?: ContactStep; /* B-TH-288 */ done?: ThreadDone | null; /* F-SA-244 */ place?: { type: string; id: string } | null; floorWork?: ServerThread['floorWork']; before?: TalkBefore | undefined; now?: NowOrder | undefined; waiting?: readonly WaitingMessage[] }): ServerThread {
   const fresh = new Map(page.messages.map((message) => [message.id, message]))
   const oldestFresh = page.messages.length > 0 ? [...page.messages].sort(byTime)[0].at : null
   const kept = server.status === 'ready' && oldestFresh !== null ? server.messages.filter((message) => !fresh.has(message.id) && message.at < oldestFresh) : []
@@ -95,6 +97,7 @@ export function applyNewest(server: ServerThread, page: { thread: ServerThread['
     ...(page.floorWork ? { floorWork: page.floorWork } : {}),
     ...(page.before ? { before: page.before } : {}),
     ...(page.now ? { now: page.now } : {}),
+    ...(page.noPortal ? { noPortal: page.noPortal } : {}),
     // The newest page says them all: one it no longer names went, or was taken back.
     waiting: page.waiting ?? [],
   }

@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { editRefusal } from '@nexus/factory-domain/product/lifecycle/rules'
@@ -117,10 +117,10 @@ export async function textsViewOf(db: Reader, styleId: string, language: string 
   const rows = await db.styleText.findMany({ where: { styleId }, select: TEXT_COLUMNS, orderBy: { language: 'asc' } })
   const companyLanguage = await companyLanguageOf(db, style)
   const rule = await editRuleOf(db, styleId)
-  const refusal = style.status === 'ARCHIVED' ? { code: 'STYLE_ARCHIVED', message: `Style ${style.code} is archived: reactivate it before changing its texts.` } : editRefusal(rule.rule, 'DETAILS', rule.facts)
+  const refusal = style.status === 'ARCHIVED' ? { code: 'STYLE_ARCHIVED', ...inWords(`Style ${style.code} is archived: reactivate it before changing its texts.`, `Il modello ${style.code} è archiviato: prima riattivalo, poi cambia i suoi testi.`) } : editRefusal(rule.rule, 'DETAILS', rule.facts)
   const names = Object.fromEntries(Object.entries((style.nameI18n as Record<string, unknown> | null) ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
   const asked = language === undefined ? null : normaliseLanguage(language)
-  if (language !== undefined && asked === null) throw new ValidationError('The language is not valid.', [{ path: 'query/language', message: 'A language tag: "it", "en", "de-CH".' }])
+  if (language !== undefined && asked === null) throw new ValidationError('The language is not valid.', [{ path: 'query/language', ...inWords('A language tag: "it", "en", "de-CH".', 'Una lingua si scrive così: "it", "en", "de-CH".') }], 'Questa lingua non va bene.')
   return {
     style: { id: style.id, code: style.code, name: style.name, companyId: style.companyId, version: style.version },
     companyLanguage,
@@ -139,14 +139,14 @@ export async function readTexts(caller: CommandCaller, styleId: string, query: {
 
 function languageOf(value: string): string {
   const tag = normaliseLanguage(value)
-  if (tag === null) throw new ValidationError('The language is not valid.', [{ path: 'params/language', message: 'A language tag: "it", "en", "de-CH" (2 or 3 letters, then subtags).' }])
+  if (tag === null) throw new ValidationError('The language is not valid.', [{ path: 'params/language', ...inWords('A language tag: "it", "en", "de-CH" (2 or 3 letters, then subtags).', 'Una lingua si scrive così: "it", "en", "de-CH" (2 o 3 lettere, poi il resto).') }], 'Questa lingua non va bene.')
   return tag
 }
 
 /** The style locked, open and its DETAILS allowed by its edit rule (inside a command). */
 async function lockForText(tx: CommandTx, styleId: string): Promise<{ code: string; companyId: string | null }> {
   const locked = await lockStyle(tx, styleId)
-  if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing its texts.`)
+  if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing its texts.`, `Il modello ${locked.code} è archiviato: prima riattivalo, poi cambia i suoi testi.`)
   await requireEditRule(tx, styleId, 'DETAILS')
   return locked
 }
@@ -161,7 +161,7 @@ export async function putText(caller: CommandCaller, styleId: string, rawLanguag
   const language = languageOf(rawLanguage)
   const text = { name: body.name.trim(), shortDescription: blank(body.shortDescription), longDescription: body.longDescription === undefined || body.longDescription === null || body.longDescription.trim() === '' ? null : body.longDescription.replace(/\s+$/, '') }
   const problems = textProblems(text)
-  if (problems.length > 0) throw new ValidationError(`The ${language} text is not valid.`, problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+  if (problems.length > 0) throw new ValidationError(`The ${language} text is not valid.`, problems.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) })), `Il testo in ${language} così non va bene.`)
 
   const { result } = await command(caller, { name: 'product.styles.putText', idempotencyKey, input: { styleId, language, ...body } }, async (tools) => {
     const { tx, now, context: actor } = tools
@@ -170,13 +170,13 @@ export async function putText(caller: CommandCaller, styleId: string, rawLanguag
     const before = current ? { name: current.name, shortDescription: current.shortDescription, longDescription: current.longDescription } : null
     let rowId: string
     if (current) {
-      if (body.version === undefined) throw new ConflictError(`Style ${style.code} has a ${language} text already: load it and change it (send its version).`)
+      if (body.version === undefined) throw new ConflictError(`Style ${style.code} has a ${language} text already: load it and change it (send its version).`, `Il modello ${style.code} ha già un testo in ${language}: rileggilo e cambialo.`)
       if (body.version !== current.version) throw new StaleVersionError('StyleText', current.id, current.version, body.version)
       const { count } = await tx.styleText.updateMany({ where: { id: current.id, version: current.version }, data: { ...text, version: current.version + 1, updatedAt: now } })
       if (count !== 1) throw new StaleVersionError('StyleText', current.id, current.version + 1, body.version)
       rowId = current.id
     } else {
-      if (body.version !== undefined) throw new ConflictError(`The ${language} text of style ${style.code} was removed meanwhile: load the style again.`)
+      if (body.version !== undefined) throw new ConflictError(`The ${language} text of style ${style.code} was removed meanwhile: load the style again.`, `Nel frattempo il testo in ${language} del modello ${style.code} è stato tolto: rileggi il modello.`)
       rowId = newId()
       await tx.styleText.create({ data: { id: rowId, styleId, language, ...text, createdAt: now, updatedAt: now, createdById: actor.audience === 'office' ? actor.actorId : null }, select: { id: true } })
     }
@@ -192,7 +192,7 @@ export async function putText(caller: CommandCaller, styleId: string, rawLanguag
     tools.emit({ type: 'style.texts_changed', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, language, change: 'SET' } })
     return textsViewOf(tx, styleId, language)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError(`Another ${language} text of this style was written at the same time: load the style again.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`Another ${language} text of this style was written at the same time: load the style again.`, `Un altro testo in ${language} di questo modello è stato scritto nello stesso momento: rileggi il modello.`)
     throw error
   })
   return result
@@ -208,7 +208,7 @@ export async function removeText(caller: CommandCaller, styleId: string, rawLang
     const { tx } = tools
     const style = await lockForText(tx, styleId)
     const current = await tx.styleText.findFirst({ where: { styleId, language }, select: TEXT_COLUMNS })
-    if (!current) throw new NotFoundError(`Style ${style.code} has no ${language} text.`)
+    if (!current) throw new NotFoundError(`Style ${style.code} has no ${language} text.`, `Il modello ${style.code} non ha un testo in ${language}.`)
     if (current.version !== body.version) throw new StaleVersionError('StyleText', current.id, current.version, body.version)
     await tx.styleText.delete({ where: { id: current.id }, select: { id: true } })
     tools.audit({

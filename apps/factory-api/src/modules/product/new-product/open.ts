@@ -1,9 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { LABELS_MANAGE } from '@nexus/factory-domain/compliance/labels/permissions'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { DECLARATIONS_MANAGE, STYLE_COMPLIANCE_READERS } from '@nexus/factory-domain/product/compliance/permissions'
 import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
-import { emptyParts, openThings, type OpenSolver } from '@nexus/factory-domain/product/new-product/open'
+import { emptyParts, openThings, papersOpen, type OpenCode, type OpenSolver } from '@nexus/factory-domain/product/new-product/open'
 import { releaseGate } from '@nexus/factory-domain/product/release/gate'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import { PRICE_LISTS_MANAGE } from '@nexus/factory-domain/sales/pricelists/permissions'
@@ -14,6 +15,7 @@ import { ownDay } from '../../../core/today'
 import { holderNamed } from '../../../platform/tasks/ask-holder'
 import { ownLabelOf } from '../../compliance/labels/own-label'
 import { REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
+import { styleCompliance } from '../compliance/read'
 import { mayDesign } from '../drafts/may-edit'
 import { mayWrite } from '../materials/store'
 import { loadGate } from '../release/facts'
@@ -34,13 +36,27 @@ const SOLVERS: Readonly<Record<OpenSolver, { readonly permission: Permission; re
   RELEASE: { permission: PRODUCT_BOM_RELEASE, roleFirst: 'production_manager', ask: 'RELEASE' },
   CERTIFICATE: { permission: CERTIFICATES_MANAGE, roleFirst: 'quality_inspector', ask: 'CERTIFICATE' },
   LABEL: { permission: LABELS_MANAGE, roleFirst: 'quality_inspector', ask: null },
+  PAPER: { permission: DECLARATIONS_MANAGE, roleFirst: 'quality_inspector', ask: null },
   PRICE: { permission: PRICE_LISTS_MANAGE, roleFirst: 'finance', ask: null },
+}
+
+/**
+ * The papers of the version in use that a finished garment will wait for: the same answer as the product's documents give, for who may read
+ * those. Said while the product is set up, for else the first one hears it when the garment is sewn.
+ */
+async function papersMissing(caller: CommandCaller, style: { readonly id: string; readonly companyId: string | null; readonly brandPartyId: string | null }): Promise<readonly OpenCode[]> {
+  const actor = actorOf(contextOf(caller))
+  const scope = { ...(style.companyId ? { companyId: style.companyId } : {}), ...(style.brandPartyId ? { partyId: style.brandPartyId } : {}) }
+  if (!STYLE_COMPLIANCE_READERS.some((permission) => can(actor, permission, scope))) return []
+  const view = await styleCompliance(caller, style.id, {})
+  return view.revision?.isReleased ? papersOpen(view.blockers.map((blocker) => blocker.code)) : []
 }
 
 export async function stillOpen(caller: CommandCaller, styleId: string) {
   const context = contextOf(caller)
   const actor = actorOf(context)
   const seen = await readStyle(caller, styleId)
+  const papers = await papersMissing(caller, seen)
   const facts = await caller.withClient(async (db: FactoryClient) => {
     const style = await db.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
     const revisions = await db.styleRevision.findMany({ where: { styleId, status: { in: ['DRAFT', 'RELEASED'] } }, select: REVISION_COLUMNS, orderBy: { revision: 'desc' } })
@@ -73,6 +89,7 @@ export async function stillOpen(caller: CommandCaller, styleId: string) {
         empty: emptyParts((now?.blockers ?? []).map((blocker) => blocker.code)),
         certificateMissing: certificate !== null && certificate.required && (certificate.cells.length === 0 || certificate.cells.some((cell) => cell.status !== 'COVERED' && cell.status !== 'NOT_REQUIRED')),
         label,
+        papers,
         pictures,
         priced,
         materials,

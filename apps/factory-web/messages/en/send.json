@@ -28,6 +28,8 @@
   },
   "recipientCan": "What the recipient can do",
   "checks": {
+    "first_one": "One thing is missing before it can go",
+    "first_other": "{count} things are missing before it can go",
     "title": "Checks before sending",
     "loading": "Checking…",
     "state": {
@@ -74,7 +76,7 @@
       "settled": "Done"
     },
     "linkNote": "The link is only in the recipient's mail: nobody here sees its address.",
-      "noMailTitle": "Marked as sent — no e-mail went",
+    "noMailTitle": "Marked as sent — no e-mail went",
     "newLink": "Send a new link"
   },
   "outside": {

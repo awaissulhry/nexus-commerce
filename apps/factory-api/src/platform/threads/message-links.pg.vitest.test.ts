@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { createHash } from 'node:crypto' // tw-s: the made-up files of a quote
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -225,7 +226,7 @@ describe('B-SA-061: a message says which part of its order it is about', { timeo
   // SEED-SO-0002 (customer A) and SEED-WO-0001, the work order that makes its lines (seed/production.ts).
   const order = seedUuid(NS, 'production:sales-order:SO-0002')
   const part = { line: '', otherOrderLine: '', otherCustomerLine: '', otherCustomerWorkOrder: '', mixedWorkOrder: '' }
-  const NOT_PART = [{ path: 'body/about', message: ABOUT_WORDS.NOT_PART.en }]
+  const NOT_PART = [{ path: 'body/about', ...inWords(ABOUT_WORDS.NOT_PART.en, ABOUT_WORDS.NOT_PART.it) }]
   const as = (who: string, method: 'GET' | 'POST', url: string, payload?: unknown) =>
     app.inject({ method, url, headers: { 'x-test-session': who, ...(method === 'GET' ? {} : { 'idempotency-key': `sa061-key-${++run}` }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
   const issuesOf = (response: { statusCode: number; body: string; json: () => unknown }): Json[] => {
@@ -303,7 +304,7 @@ describe('B-SA-061: a message says which part of its order it is about', { timeo
   it('a reply to the customer is never about a work order: refused in words, nothing written', async () => {
     const [workOrder] = await admin<{ id: string }>("SELECT id FROM \"WorkOrder\" WHERE \"tenantId\" = $1 AND number = 'SEED-WO-0001'", [T])
     const body = 'Made-up: your work order is cut.'
-    expect(issuesOf(await as('writer', 'POST', `/threads/SalesOrder/${order}/replies`, { body, about: { kind: 'WorkOrder', id: workOrder!.id } }))).toEqual([{ path: 'body/about/kind', message: ABOUT_WORDS.OFFICE_ONLY.en }])
+    expect(issuesOf(await as('writer', 'POST', `/threads/SalesOrder/${order}/replies`, { body, about: { kind: 'WorkOrder', id: workOrder!.id } }))).toEqual([{ path: 'body/about/kind', ...inWords(ABOUT_WORDS.OFFICE_ONLY.en, ABOUT_WORDS.OFFICE_ONLY.it) }])
     expect(await stored(body)).toBe(0)
     // A reply's about is on a sales order's reply only.
     expect(issuesOf(await as('writer', 'POST', `/threads/Party/${partyA}/replies`,{ body: 'Made-up: about a line.', about: { kind: 'SalesOrderLine', id: part.line } }))).toEqual(NOT_PART)

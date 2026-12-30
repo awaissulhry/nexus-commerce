@@ -20,9 +20,9 @@ export function GoesTo({ look, before, noPrices = null, onBefore }: { readonly l
   const cannotMail = look.mail.contacts.length === 0 || look.mail.problem === 'NO_RIGHT'
   return (
     <div className="fw-ivd-ticks">
-      <Checkbox checked={before.mail && !cannotMail} disabled={cannotMail} onChange={(event) => onBefore?.({ ...before, mail: event.target.checked })} label={<><Mail size={14} aria-hidden /> <b>{contact ? t('mail.to', { name: contact.name }) : t('mail.nobody')}</b> <span className="fw-fin-hint">{!cannotMail ? t('mail.withPdf') : held ? null : t(mailProblemKey(look.mail.contacts.length === 0 ? 'NO_CONTACT' : look.mail.problem))}</span></>} />
+      {look.mail.problem === 'OUR_OWN' ? <p className="fw-fin-hint">{t('mail.why.OUR_OWN')}</p> : <Checkbox checked={before.mail && !cannotMail} disabled={cannotMail} onChange={(event) => onBefore?.({ ...before, mail: event.target.checked })} label={<><Mail size={14} aria-hidden /> <b>{contact ? t('mail.to', { name: contact.name }) : t('mail.nobody')}</b> <span className="fw-fin-hint">{!cannotMail ? t('mail.withPdf') : held ? null : t(mailProblemKey(look.mail.contacts.length === 0 ? 'NO_CONTACT' : look.mail.problem))}</span></>} />}
       {before.mail && look.mail.contacts.length > 0 && people.length > 1 && <WhoSelect people={people} value={contact?.id ?? ''} onPick={(contactId) => onBefore?.({ ...before, contactId })} />}
-      {held && noPrices && (before.mail || cannotMail) && look.mail.problem !== 'NO_RIGHT' && <NoPricesStop person={held} noPrices={noPrices} others={look.mail.contacts} onPick={(contactId) => onBefore?.({ ...before, contactId })} />}
+      {held && noPrices && (before.mail || cannotMail) && look.mail.problem !== 'NO_RIGHT' && look.mail.problem !== 'OUR_OWN' && <NoPricesStop person={held} noPrices={noPrices} others={look.mail.contacts} onPick={(contactId) => onBefore?.({ ...before, contactId })} />}
       {before.mail && !cannotMail && look.mail.problem === 'NO_MAILBOX' && <p className="fw-fin-hint">{t('mail.noMailbox')}</p>}
       {look.taxOffice === 'none' || look.taxOffice === 'accountant' ? (
         <p className="fw-fin-hint">{t(look.taxOffice === 'none' ? 'tax.none' : 'tax.accountant')}</p>

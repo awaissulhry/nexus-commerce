@@ -1,3 +1,4 @@
+import { inWords } from '../core/errors'
 import type { MinorUnits } from '../core/money'
 import type { ViesState } from '../parties/vies'
 import { ORDER_STOP_WORDS } from '../sales/orders/order-stops'
@@ -14,7 +15,7 @@ export interface Said {
 }
 
 /** A check's problem with its sentence in both languages. */
-export const problemSaid = (code: string, path: string, said: Said): { readonly code: string; readonly path: string; readonly message: string; readonly said: Said } => ({ code, path, message: said.en, said })
+export const problemSaid = (code: string, path: string, said: Said): { readonly code: string; readonly path: string; readonly message: string; readonly said: Said } => ({ code, path, ...inWords(said.en, said.it), said })
 
 /** The document in an Italian sentence, with its article. */
 const DOC_IT: Readonly<Record<InvoiceDocType, string>> = Object.freeze({

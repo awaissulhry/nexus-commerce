@@ -2,11 +2,12 @@
 
 import { AlertTriangle, CircleCheck, Hourglass, Info, Lock, Send } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
-import { Input, Spinner } from '@nexus/ui/primitives'
+import { Button, Input, Spinner } from '@nexus/ui/primitives'
 import { Textarea } from '../../i18n/ds-parts'
 import { WindowShell } from '../../window-shell/view/WindowShell'
-import { reviewPointsOf, reviewSendHeldOf, type ReviewDraft } from '../review-send'
-import { DraftDoorProvider, useDraftWords } from '../words'
+import { sendHoldsOf } from '../model'
+import { refusedWordsOf, reviewPointsOf, reviewSendHeldOf, type ReviewDraft } from '../review-send'
+import { DraftDoorProvider, useDraftWords, type DraftWords } from '../words'
 import '../order-draft.css'
 import { formatMoney } from '../../i18n/format'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
@@ -16,7 +17,7 @@ import type { PictureSource } from '../../record-picture/model'
 /**
  * owb-po3.4 — the window "Review and send" (design § 5h; prototype sheet.js `sendModal`) for ONE or MANY drafts: each draft's lines and
  * pieces, its price (agreed, agreed for a part, or "the factory answers"; money only), its open points as WARNINGS (nothing here stops
- * you), a note to the factory (one draft), ONE button. A colleague who may not order reads who may (the button waits and says why).
+ * you), what does stop it with its line (the server would refuse it), a note to the factory (one draft), ONE button. A colleague who may not order reads who may (the button waits and says why).
  * After a send of many: how many went and each refused one with why (the server's words). The orders sheet (po7) and the order band
  * (web B) open it; on the base's WindowShell.
  */
@@ -43,6 +44,10 @@ export interface ReviewSendModel {
   readonly noSend?: { readonly names: string | null } | null
   /** owr-portal-fa (L6; sheet.js:138 `data-sendsub`): the subject typed for a draft that has none, by its id (saved at Send). */
   readonly subjects?: Readonly<Record<string, string>>
+  /** The press did not send it: the error as it came. Why is said here, where the person looks. */
+  readonly refused?: unknown
+  /** Today's prices could not be taken: the error as it came. */
+  readonly pricesRefused?: unknown
 }
 
 export interface ReviewSendActions {
@@ -51,7 +56,20 @@ export interface ReviewSendActions {
   /** owr-portal-fa (L6): a subject typed on the card of a draft that has none. */
   readonly onSubject?: (id: string, text: string) => void
   readonly onSend?: () => void
+  /** A price changed since it was shown: today's prices are taken, and it can be sent. */
+  readonly onTakePrices?: (draft: ReviewDraft) => void
+  /** The draft's own page, where a line is taken away or a day is changed. Absent: this is that page. */
+  readonly onOpenDraft?: (draft: ReviewDraft) => void
 }
+
+type Money = (amount: string) => string
+const moneyOf = (currency: string, locale: DraftWords['locale']): Money => (amount) => {
+  const number = Number(amount)
+  return Number.isFinite(number) ? formatMoney(number, currency, locale) : amount
+}
+/** What stops a draft, in words. */
+const stopsOf = (draft: ReviewDraft, { t, locale }: Pick<DraftWords, 't' | 'locale'>, money: Money) =>
+  draft.holds ? sendHoldsOf(draft.holds, { t, locale, price: (value) => (value === null || value === undefined ? null : money(value)) }) : { words: [], prices: false }
 
 export function ReviewSendWindow({ model, actions }: { model: ReviewSendModel; actions: ReviewSendActions }) {
   return (
@@ -62,12 +80,16 @@ export function ReviewSendWindow({ model, actions }: { model: ReviewSendModel; a
 }
 
 function ReviewSendFrame({ model, actions }: { model: ReviewSendModel; actions: ReviewSendActions }) {
-  const { t } = useDraftWords()
+  const words = useDraftWords()
+  const { t } = words
+  const stops = model.drafts.map((draft) => stopsOf(draft, words, moneyOf(model.currency, words.locale)).words)
+  // Of many, those that can go do go; the server says why the others did not.
+  const stopped = stops.length > 0 && stops.every((all) => all.length > 0) ? (stops[0]![0] ?? null) : null
   // PR-22 (video helper 12-21): while the drafts are still being read (none yet) the window says so — never "Review and send 0 orders".
   const reading = reviewReadingOf(model)
   const one = reading || model.drafts.length === 1
   // owr-portal-fa (the lead's fix; prototype sheet.js:144): a reader who may not order never gets a live Send — `reviewSendHeldOf`.
-  const act = model.results ? null : { words: one ? t('window.send') : t('review.sendMany', { n: model.drafts.length }), onAct: () => actions.onSend?.(), held: reading ? t('review.reading') : reviewSendHeldOf(model, t('review.cantTitle')), busy: model.busy }
+  const act = model.results ? null : { words: one ? t('window.send') : t('review.sendMany', { n: model.drafts.length }), onAct: () => actions.onSend?.(), held: reading ? t('review.reading') : reviewSendHeldOf(model, t('review.cantTitle')) ?? stopped, busy: model.busy }
   // owr-portal-fa (L6; prototype sheet.js:146 mfoot `<span class="small muted grow">ⓘ Ctrl + Enter sends</span>`): the foot's left.
   const hint = act ? (
     <span className="fw-od-quiet">
@@ -84,14 +106,19 @@ function ReviewSendFrame({ model, actions }: { model: ReviewSendModel; actions: 
 /** PR-22: the drafts are still being read — no draft yet and no answer (a door opens the window first, then reads each draft). */
 export const reviewReadingOf = (model: Pick<ReviewSendModel, 'drafts' | 'results'>): boolean => model.results === null && model.drafts.length === 0
 
+const Reasons = ({ all }: { readonly all: readonly string[] }) => (
+  <ul className="fw-od-notes">
+    {all.map((words) => (
+      <li key={words}>{words}</li>
+    ))}
+  </ul>
+)
+
 /** The window's body (exported for the tests: a server render draws no dialog). */
 export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; actions: ReviewSendActions }) {
   const words = useDraftWords()
   const { t } = words
-  const money = (amount: string) => {
-    const number = Number(amount)
-    return Number.isFinite(number) ? formatMoney(number, model.currency, words.locale) : amount
-  }
+  const money = moneyOf(model.currency, words.locale)
   if (reviewReadingOf(model)) {
     return (
       <div className="fw-odw">
@@ -108,6 +135,12 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
     return t(point.key, point.key === 'review.wanted' && params ? { ...params, day: words.day(String(params.day)) } : params)
   }
   if (model.results) {
+    // The draft's own reasons, each with its line; else what the server said of it.
+    const whyNot = (row: { readonly id: string; readonly words: string }): string => {
+      const draft = model.drafts.find((one) => one.id === row.id)
+      const own = draft ? stopsOf(draft, words, money).words : []
+      return own.length > 0 ? own.join(' ') : row.words
+    }
     return (
       <div className="fw-odw">
         {model.results.sent > 0 ? <Banner tone="success" icon={<CircleCheck size={16} aria-hidden />} title={t('review.sentMany', { count: model.results.sent })} /> : null}
@@ -116,7 +149,7 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
             <ul className="fw-od-notes">
               {model.results.refused.map((row) => (
                 <li key={row.id}>
-                  <strong>{row.title}</strong>: {row.words}
+                  <strong>{row.title}</strong>: {whyNot(row)}
                 </li>
               ))}
             </ul>
@@ -125,9 +158,22 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
       </div>
     )
   }
+  const stops = model.drafts.map((draft) => stopsOf(draft, words, money))
+  const stopped = stops.some((all) => all.words.length > 0)
+  const kit = { t, locale: words.locale, price: (value: string | null | undefined) => (value ? money(value) : null) }
+  const facts = model.drafts.length === 1 ? (model.drafts[0]!.holds ?? null) : null
+  // The no of the send says what the draft says itself by now, once is enough; the no of the prices is always said, for the price goes on stopping it.
+  const refused = refusedWordsOf(model.pricesRefused, facts, kit, 'PRICES') ?? (stopped ? null : refusedWordsOf(model.refused, facts, kit, 'SEND'))
   return (
     <div className="fw-odw">
-      {model.drafts.map((draft) => (
+      {refused === null ? null : refused.length === 1 ? (
+        <Banner tone="danger" title={refused[0]!} />
+      ) : (
+        <Banner tone="danger" title={t('review.stops', { count: refused.length })}>
+          <Reasons all={refused} />
+        </Banner>
+      )}
+      {model.drafts.map((draft, index) => (
         <Card key={draft.id} padded>
           <section className="fw-od-section" aria-label={draft.title}>
             <div className="fw-od-parthead">
@@ -164,6 +210,26 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
                 </li>
               ))}
             </ul>
+            {stops[index]!.words.length > 0 ? (
+              <Banner
+                tone="warning"
+                icon={<AlertTriangle size={16} aria-hidden />}
+                title={t('review.stops', { count: stops[index]!.words.length })}
+                action={
+                  stops[index]!.prices && actions.onTakePrices ? (
+                    <Button size="sm" variant="secondary" disabled={model.busy} heldReason={model.held} onClick={() => actions.onTakePrices?.(draft)}>
+                      {t('window.holdPrices')}
+                    </Button>
+                  ) : actions.onOpenDraft ? (
+                    <Button size="sm" variant="secondary" disabled={model.busy} onClick={() => actions.onOpenDraft?.(draft)}>
+                      {t('review.openDraft')}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <Reasons all={stops[index]!.words} />
+              </Banner>
+            ) : null}
           </section>
         </Card>
       ))}
@@ -179,6 +245,8 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
         </Banner>
       ) : model.held ? (
         <Banner tone="warning" icon={<Lock size={16} aria-hidden />} title={model.held} />
+      ) : stopped ? (
+        stops.some((all) => all.words.length === 0) ? <p className="fw-od-quiet">{t('review.othersGo')}</p> : null
       ) : (
         <p className="fw-od-quiet">
           <Info size={14} aria-hidden /> {t('review.nothingStops')}

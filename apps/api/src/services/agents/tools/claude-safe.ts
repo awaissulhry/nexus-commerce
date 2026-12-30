@@ -13,6 +13,7 @@
  *   · a string that LOOKS like a credential (an eBay user token, an Amazon LWA token, a Shopify admin token, a JWT,
  *     a bearer header) is replaced wherever it appears, under any key;
  *   · an e-mail address anywhere is masked to its first letter and domain;
+ *   · a fault of the database loses the data it repeats;
  *   · strings are clipped and nesting is capped, so a large blob cannot flood the conversation.
  *
  * Money is not handled here: the door (call-tool.ts `visibleTo`) strips every money key, at any depth, for a person
@@ -36,9 +37,22 @@ const CREDENTIAL_TEXT = /(v\^1\.1#[^\s"',;]+|Atz[ar]\|[^\s"',;]+|shp(?:at|ca|ss|
 
 const EMAIL = /([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g
 
-/** A text as Claude may read it: credentials removed, e-mail addresses masked, at most `cap` characters. */
+/**
+ * A fault of the database repeats what it was about to write, and that can be a chat or the note of a buyer. Prisma says it as "Invalid
+ * `prisma.x.create()` invocation … { the data } … what was wrong": what was asked and what was wrong stay, the data goes. When the text
+ * was cut before its end, nobody can say where the data stops: everything after the call goes.
+ */
+const FAULT = /(Invalid `prisma\.[\w$.()]+` invocation)[\s\S]*$/
+const withoutData = (text: string): string => (!FAULT.test(text) ? text : text.replace(FAULT, (whole, call: string) => {
+  const paragraphs = whole.trim().split(/\n\s*\n/)
+  const last = paragraphs.length > 1 ? paragraphs[paragraphs.length - 1].trim() : ''
+  // The data is a block in braces, or the marks under it: a sentence is neither.
+  return last && !/[{}\n]|^[→+\-~]/.test(last) ? `${call}: ${last}` : call
+}).trim())
+
+/** A text as Claude may read it: credentials removed, e-mail addresses masked, no data of a database fault, at most `cap` characters. */
 export function safeText(text: string, cap = 300): string {
-  const cleaned = text.replace(CREDENTIAL_TEXT, HIDDEN).replace(EMAIL, '$1***@$2')
+  const cleaned = withoutData(text).replace(CREDENTIAL_TEXT, HIDDEN).replace(EMAIL, '$1***@$2')
   return cleaned.length > cap ? `${cleaned.slice(0, cap - 1)}…` : cleaned
 }
 

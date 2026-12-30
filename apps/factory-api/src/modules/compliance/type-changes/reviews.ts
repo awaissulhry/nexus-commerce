@@ -4,6 +4,7 @@ import { CERTIFICATES_MANAGE, CERTIFICATES_VIEW } from '@nexus/factory-domain/co
 import {
   answerRefusal,
   approvedBaseOf,
+  asksExamined,
   HOLDING_STATUSES,
   holdsLabel,
   labelHoldWords,
@@ -17,7 +18,7 @@ import {
   type ReviewStatus,
   type TypeChange,
 } from '@nexus/factory-domain/compliance/type-changes/rules'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -102,11 +103,41 @@ const certificateScope = (certificate: Pick<CertificateRefRow, 'companyId' | 'ho
 const certificateRef = (row: CertificateRefRow) => ({ id: row.id, number: row.number, standard: row.standard, status: row.status, notifiedBodyName: row.notifiedBodyName, notifiedBodyNumber: row.notifiedBodyNumber })
 const answerFilesWhere = (reviewIds: readonly string[]) => ({ recordType: 'TypeChangeReview', recordId: { in: [...reviewIds] }, status: 'AVAILABLE' as const, contentType: PDF })
 
+/** The open reviews of which a person is asked which version the notified body examined (the rule: asksExamined). */
+async function examinedAsked(db: Reader, rows: readonly ReviewRow[]): Promise<ReadonlySet<string>> {
+  const open = rows.filter((row) => row.status === 'OPEN' && row.revision.status === 'RELEASED' && row.comparedRevisionId !== null)
+  if (open.length === 0) return new Set()
+  const styleId = { in: [...new Set(open.map((row) => row.styleId))] }
+  const version = { styleId: true, styleRevision: { select: { revision: true } } } as const
+  const [works, samples, firsts, registered, answered] = await Promise.all([
+    db.workOrder.findMany({ where: { styleId, releasedAt: { not: null } }, select: version, distinct: ['styleId', 'styleRevisionId'] }),
+    db.sampleRound.findMany({ where: { styleId, stage: { not: 'CANCELLED' } }, select: { styleId: true, revision: { select: { revision: true } } }, distinct: ['styleId', 'revisionId'] }),
+    db.firstPiece.findMany({ where: { styleId }, select: version, distinct: ['styleId', 'styleRevisionId'] }),
+    db.ppeRegisterEntry.findMany({ where: { styleId }, select: version, distinct: ['styleId', 'styleRevisionId'] }),
+    db.typeChangeReview.findMany({ where: { styleId, certificateId: { in: [...new Set(open.map((row) => row.certificateId))] }, status: { not: 'OPEN' } }, select: { styleId: true, certificateId: true, revision: { select: { revision: true } } } }),
+  ])
+  // Of an entry that does not say which version it was, any may be the one.
+  const made = [...[...works, ...firsts, ...registered].map((row) => ({ styleId: row.styleId, revision: row.styleRevision?.revision ?? 0 })), ...samples.map((row) => ({ styleId: row.styleId, revision: row.revision.revision }))]
+  const asked = open.filter((row) => {
+    const own = made.filter((entry) => entry.styleId === row.styleId).map((entry) => entry.revision)
+    return asksExamined({
+      status: row.status,
+      revision: row.revision.revision,
+      inUse: row.revision.status === 'RELEASED',
+      comparedRevisionId: row.comparedRevisionId,
+      lowestMade: own.length === 0 ? null : Math.min(...own),
+      answered: answered.filter((entry) => entry.styleId === row.styleId && entry.certificateId === row.certificateId).map((entry) => entry.revision.revision),
+    })
+  })
+  return new Set(asked.map((row) => row.id))
+}
+
 /** The reviews as the screens read them (names and answer files read once for all). */
 export async function reviewViews(db: Reader, rows: readonly ReviewRow[]): Promise<ReviewView[]> {
   if (rows.length === 0) return []
   const deciders = [...new Set(rows.map((row) => row.decidedById).filter((id): id is string => id !== null))]
   const names = new Map(deciders.length ? (await db.user.findMany({ where: { id: { in: deciders } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]) : [])
+  const asked = await examinedAsked(db, rows)
   const files = await db.storedFile.findMany({ where: answerFilesWhere(rows.map((row) => row.id)), orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, createdAt: true } })
   return rows.map((row) => ({
     id: row.id,
@@ -114,6 +145,7 @@ export async function reviewViews(db: Reader, rows: readonly ReviewRow[]): Promi
     style: row.style,
     revision: row.revision,
     comparedRevision: row.comparedRevision,
+    asksExamined: asked.has(row.id),
     certificate: certificateRef(row.certificate),
     changes: readChanges(row.changes),
     status: row.status,
@@ -258,14 +290,14 @@ export interface AnswerUpload {
 async function uploadable(caller: CommandCaller, reviewId: string): Promise<ReviewRow> {
   const row = await decidable(caller, reviewId)
   if (!can(actorOf(officeOf(caller)), FILES_UPLOAD, { companyId: row.certificate.companyId })) throw new ForbiddenError()
-  if (row.status !== 'NOTIFIED') throw new DecisionRefusedError({ code: 'NOT_NOTIFIED', message: `The review is ${row.status}: the notified body's answer is filed once it was told, before the answer is recorded.` })
+  if (row.status !== 'NOTIFIED') throw new DecisionRefusedError({ code: 'NOT_NOTIFIED', ...inWords(`The review is ${row.status}: the notified body's answer is filed once it was told, before the answer is recorded.`, 'La risposta dell’organismo notificato si aggiunge dopo averlo avvisato e prima di registrarla.') })
   return row
 }
 
 /** POST …/answer-file: announce the notified body's answer (a PDF) on the review. */
 export async function announceAnswer(caller: CommandCaller, reviewId: string, body: AnswerUpload, idempotencyKey?: string) {
   const row = await uploadable(caller, reviewId)
-  if (normaliseContentType(body.contentType) !== PDF) throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', message: "The notified body's answer is filed as a PDF (application/pdf)." }])
+  if (normaliseContentType(body.contentType) !== PDF) throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', ...inWords("The notified body's answer is filed as a PDF (application/pdf).", 'La risposta dell’organismo notificato è un PDF.') }], 'Il caricamento non è valido.')
   return requestUpload(processFiles(), caller, { companyId: row.certificate.companyId, recordType: 'TypeChangeReview', recordId: reviewId, kind: 'DOCUMENT', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, idempotencyKey, { viaModule: true })
 }
 
@@ -288,7 +320,7 @@ export async function styleChanges(caller: CommandCaller, styleId: string, revis
     if (!style || !can(actor, CERTIFICATES_VIEW, { companyId: style.companyId }) || !can(actor, CERTIFICATES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.') // fix-pr-8: by brand too
     const revisions = await db.styleRevision.findMany({ where: { styleId }, orderBy: { revision: 'desc' }, select: REVISION_REF })
     const inView = revisionId ? revisions.find((entry) => entry.id === revisionId) : (revisions.find((entry) => entry.status === 'DRAFT') ?? revisions.find((entry) => entry.status === 'RELEASED') ?? revisions[0])
-    if (revisionId && !inView) throw new ValidationError('Not a version of the style.', [{ path: 'querystring/revisionId', message: 'Pick a version of this style.' }])
+    if (revisionId && !inView) throw new ValidationError('Not a version of the style.', [{ path: 'querystring/revisionId', ...inWords('Pick a version of this style.', 'Scegli una versione di questo modello.') }], 'Non è una versione del modello.')
     if (!inView) return { changes: { styleId, revision: null, certificates: [] } }
     const released = revisions.find((entry) => entry.status === 'RELEASED' && entry.id !== inView.id) ?? null
     const certificates = (await coveringCertificates(db, styleId)).filter((certificate) => can(actor, CERTIFICATES_VIEW, certificateScope(certificate)))

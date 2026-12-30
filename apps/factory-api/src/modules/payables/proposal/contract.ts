@@ -61,6 +61,10 @@ export const proposalView = output({
   totals: notMoney(output({ amount: money.cost(z.number().int()), discount: money.cost(z.number().int()), lines: z.number().int(), held: z.number().int(), suppliers: z.number().int() })),
   approval: output({
     fourEyes: words,
+    /** Their own list, and they are alone: the yes is theirs (MAY), or would be with the company's switch (SWITCH). */
+    alone: z.enum(['MAY', 'SWITCH']).nullable(),
+    /** The person who made it said the yes: nobody else in the company could. */
+    saidAlone: z.boolean(),
     dual: output({ needed: z.boolean(), threshold: money.cost(z.number().int()), decided: z.boolean(), words, first: output({ by: person.nullable(), at: instant(), standing: z.boolean() }).nullable(), waiting: words.nullable() }),
   }),
   remittance,

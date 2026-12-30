@@ -30,7 +30,7 @@ vi.mock('../lib/queue.js', () => {
 vi.mock('../services/advertising/ads-cache.js', () => ({ cached: async (_k: string, _t: number, work: () => Promise<unknown>) => work(), peekCached: async () => undefined, putCached: () => undefined, flushAdsCache: async () => undefined }))
 vi.mock('../services/advertising/today/shared-read.js', () => ({ sharedRead: async (_k: string, _s: number, work: () => Promise<unknown>) => work() }))
 
-const FILES = ['manager', 'one', 'places', 'place-picks', 'bids', 'bid-rules', 'harvest', 'hourly-plans', 'rule-maker', 'money-pages', 'waste', 'top-bar', 'press'] as const
+const FILES = ['manager', 'one', 'places', 'place-picks', 'bids', 'bid-rules', 'harvest', 'hourly-plans', 'rule-maker', 'money-pages', 'waste', 'top-bar', 'press', 'tax-switch'] as const
 const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/money-pages/budgets': [['money', '']],
   '/advertising/money-pages/runs-out': [['none', '']],
@@ -51,6 +51,9 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/waste/rules/starters': [['none', '']],
   '/advertising/waste/rules/:id/history': [['none', 'r-waste']],
   '/advertising/top-bar': [['none', '']],
+  '/advertising/automation/tax-out': [['none', '']],
+  // Shares and rates in percent, no amounts: who sees which of them stands in advertising-tax-switch.routes.vitest.test.ts.
+  '/advertising/automation/tax-out/:shop/look': [['none', 'amazon'], ['none', 'ebay']],
   '/advertising/one/campaign/:id': [['money', 'words']],
   '/advertising/one/portfolio/:id': [['money', 'PF-1']],
   '/advertising/one/group/:id': [['money', 'g-words']],
@@ -219,11 +222,12 @@ describe('the lists of the ads', () => {
     expect([...new Set(first)].filter((r) => !ELSEWHERE.test(r)).sort()).toEqual([...own].sort())
     for (const r of reads(READS)) expect([r.route, [FEATURES.adsView, FEATURES.adsExport]]).toEqual([r.route, expect.arrayContaining([permissionForRoute('GET', `/api${r.url.split('?')[0]}`)])])
   })
-  it('every key asks for one right, and only what two numbers give together for the rights of both', async () => {
+  it('every key asks for one right, and only what gives another number away for the rights of both: a share of two, and what a sale leaves beside the profit', async () => {
     const { ADS_ONE_MONEY } = await import('./advertising-one.routes.js'), { RESTRICTED_FIELDS } = await import('../lib/auth/financial-fields.js')
     expect(Object.entries(ADS_ONE_MONEY).filter(([, v]) => typeof v !== 'string').map(([k]) => k).sort())
-      // The ads cost of all sales; and what a sale leaves, with the sales, the costs and the tax of a market that loses money: from two of them the third can be counted.
-      .toEqual(['costsCents', 'leavesPct', 'leavesTax', 'previousTacos', 'soldCents', 'tacos', 'taxCents']); expect(Object.values(RESTRICTED_FIELDS).every((v) => typeof v === 'string')).toBe(true)
+      // The ads cost of all sales; what a sale leaves, with the sales, the costs and the tax of a market that loses money: from two of them the third can be counted;
+      // and over which ACoS money is lost, beside the profit and the ads cost.
+      .toEqual(['costsCents', 'leavesPct', 'leavesTax', 'losesOver', 'losesOverPct', 'losesOverTax', 'previousTacos', 'profitAfterAdsTax', 'soldCents', 'tacos', 'taxCents']); expect(Object.values(RESTRICTED_FIELDS).every((v) => typeof v === 'string')).toBe(true)
   })
   it('who may see the money of the ads sees every change as it was: the same answer as the owner', async () => {
     for (const a of reads(CHANGES)) expect([a.url, (await ask(a.url, SPEND)).body]).toEqual([a.url, (await ask(a.url, OWNER)).body])
@@ -247,6 +251,9 @@ describe('the answers that the pages are drawn with', () => {
   /** The ids that the database makes are others in each run. */
   const steady = (text: string, seen: Map<string, string>) => text.replace(/\bc[a-z0-9]{24}\b/g, (id) => { if (!seen.has(id)) seen.set(id, `made-${seen.size + 1}`); return seen.get(id)! })
   it('are the ones of today', async () => {
+    // The parts of the Brain load each other when they are asked for the first time, several at once, and one of them can then get the true database
+    // module in place of the one of this test: the first answer of the Control room said "could not be read". So they are asked once before.
+    expect(await inside(async () => (await (await import('../services/advertising/brain/engine-levers.js')).brainEngineFacts()).length)).toBeGreaterThan(0)
     const kept = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, unknown>, now: Record<string, unknown> = {}
     for (const key of Object.keys(kept)) {
       const [, method, url, body] = /^(GET|POST) (\S+)(?: (.*))?$/.exec(key)!, seen = new Map<string, string>(), asked = async (as: typeof OWNER) => { const r = await ask(url!.replace(/^\/api/, ''), as, method === 'POST' ? JSON.parse(body!) as object : undefined); return { status: r.status, json: r.json == null ? null : JSON.parse(steady(JSON.stringify(r.json), seen)) as unknown } }

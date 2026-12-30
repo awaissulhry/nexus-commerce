@@ -241,16 +241,16 @@ describe('a BOM built through the API (PRD-076, PRD-100)', () => {
     const url = `${bomUrl(jacket2, draft2)}/bom/lines`
     const version = (await getBom(jacket2, draft2)).revision.version
     const issues = async (body: Json) => (await refused('companyA', 'POST', url, { version, ...body }, 400)).issues
-    expect(await issues({ itemId: archivedMaterial, qty: '1' })).toEqual([{ path: 'body/itemId', message: 'OLD-TRIM-1 is archived: choose an active material.' }])
-    expect(await issues({ itemId: companyBMaterial, qty: '1' })).toEqual([{ path: 'body/itemId', message: "This material belongs to another company than the style's." }])
-    expect(await issues({ itemId: newId(), qty: '1' })).toEqual([{ path: 'body/itemId', message: 'No such material.' }])
-    expect(await issues({ itemId: lining, uom: 'FT2', qty: '1', wastagePct: '61', itemColourId: liningGRY })).toEqual([
+    expect(await issues({ itemId: archivedMaterial, qty: '1' })).toMatchObject([{ path: 'body/itemId', message: 'OLD-TRIM-1 is archived: choose an active material.' }])
+    expect(await issues({ itemId: companyBMaterial, qty: '1' })).toMatchObject([{ path: 'body/itemId', message: "This material belongs to another company than the style's." }])
+    expect(await issues({ itemId: newId(), qty: '1' })).toMatchObject([{ path: 'body/itemId', message: 'No such material.' }])
+    expect(await issues({ itemId: lining, uom: 'FT2', qty: '1', wastagePct: '61', itemColourId: liningGRY })).toMatchObject([
       { path: 'body/uom', message: 'SEED-LIN-200 does not convert ft² to its base unit m: use m, cm, mm, rolls.' },
       { path: 'body/wastagePct', message: 'Wastage is 0 to 60 %.' },
     ])
-    expect(await issues({ itemId: leather, sizeDependent: true, sizes: [{ size: '56', qty: '50' }], colourDependent: true })).toEqual([{ path: 'body/sizes/56', message: "Size 56 is not in the style's range (50, 52, 54)." }])
-    expect(await issues({ itemId: lining, qty: '1', itemColourId: leatherBLK })).toEqual([{ path: 'body/itemColourId', message: 'Not a colour of SEED-LIN-200.' }])
-    expect(await issues({ itemId: protector, qty: '1', supplierId: brandP1 })).toEqual([{ path: 'body/supplierId', message: 'This party is not a supplier.' }])
+    expect(await issues({ itemId: leather, sizeDependent: true, sizes: [{ size: '56', qty: '50' }], colourDependent: true })).toMatchObject([{ path: 'body/sizes/56', message: "Size 56 is not in the style's range (50, 52, 54)." }])
+    expect(await issues({ itemId: lining, qty: '1', itemColourId: leatherBLK })).toMatchObject([{ path: 'body/itemColourId', message: 'Not a colour of SEED-LIN-200.' }])
+    expect(await issues({ itemId: protector, qty: '1', supplierId: brandP1 })).toMatchObject([{ path: 'body/supplierId', message: 'This party is not a supplier.' }])
     expect((await refused('companyA', 'POST', url, { version, itemId: protector, qty: '1', seq: 10 }, 409)).message).toBe('Place 10 is taken by another line of this BOM: choose another.')
     const stale = await refused('companyA', 'POST', url, { version: version - 1, itemId: protector, qty: '1' }, 409)
     expect(stale).toMatchObject({ code: 'conflict', issues: [{ path: 'version', message: `The current version is ${version}.` }] })
@@ -265,7 +265,7 @@ describe('the release check of the BOM view (B-W1-14)', () => {
   it('is the release\'s own: a complete BOM without a routing is not releasable, and the view lists the routing\'s issue the release refuses', async () => {
     const bom = await getBom(jacket2, draft2)
     expect(bom.lines.map((line: Json) => line.item.id)).toEqual([leather, lining, protector])
-    expect(bom.issues).toEqual([{ code: 'NO_STEPS', lineId: null, size: null, colourwayId: null, stepId: null, message: 'The routing has no operation yet.' }])
+    expect(bom.issues).toMatchObject([{ code: 'NO_STEPS', lineId: null, size: null, colourwayId: null, stepId: null, message: 'The routing has no operation yet.' }])
     expect(bom.releasable).toBe(false)
     const refusal = await refused('companyA', 'POST', `${bomUrl(jacket2, draft2)}/release`, { version: bom.revision.version }, 409)
     // owr-s4-ea (BLOCKS.md E1; the override kit): a stop that may be passed — the kit's 409 asks for a reason ("Release as is").
@@ -279,7 +279,7 @@ describe('the colour grid and the quantity per size before a release (PRD-043, P
     let bom = await getBom(jacket2, draft2)
     const leatherLine = lineOf(bom, leather).id
     expect(bom.releasable).toBe(false)
-    expect(bom.issues).toEqual([{ code: 'COLOUR_MISSING', lineId: leatherLine, size: null, colourwayId: green, stepId: null, message: 'Line 10 (SEED-LEA-100): no SEED-LEA-100 colour for colourway GRN.' }, { code: 'NO_STEPS', lineId: null, size: null, colourwayId: null, stepId: null, message: 'The routing has no operation yet.' }])
+    expect(bom.issues).toMatchObject([{ code: 'COLOUR_MISSING', lineId: leatherLine, size: null, colourwayId: green, stepId: null, message: 'Line 10 (SEED-LEA-100): no SEED-LEA-100 colour for colourway GRN.' }, { code: 'NO_STEPS', lineId: null, size: null, colourwayId: null, stepId: null, message: 'The routing has no operation yet.' }])
     expect(bom.requirements.find((entry: Json) => entry.colourwayId === green).materials.map((entry: Json) => entry.code)).toEqual(['SEED-LIN-200', 'SEED-PRO-300'])
     const refusal = await refused('companyA', 'POST', `${bomUrl(jacket2, draft2)}/release`, { version: bom.revision.version }, 409)
     // Every blocker at once: the BOM's and the routing's (it has no step yet).

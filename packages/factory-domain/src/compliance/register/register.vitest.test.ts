@@ -42,7 +42,7 @@ describe('closing a register entry (Reg. (EU) 2016/425 art. 8(4), 8(8))', () => 
 
   it('asks the distributors informed when garments it concerns have left, naming the shipments', () => {
     const problems = closeProblems({ entry: done, reason: 'x', shippedGoods: true, shipmentNumbers: ['SH-0001', 'SH-0004'] })
-    expect(problems).toEqual([{ code: 'DISTRIBUTORS_NOT_INFORMED', message: expect.stringContaining('(SH-0001, SH-0004)') }])
+    expect(problems).toMatchObject([{ code: 'DISTRIBUTORS_NOT_INFORMED', message: expect.stringContaining('(SH-0001, SH-0004)') }])
     expect(closeProblems({ entry: { ...done, distributorsInformedAt: NOW }, reason: 'x', shippedGoods: true })).toEqual([])
   })
 
@@ -76,7 +76,7 @@ describe('writing an entry', () => {
   it('needs a description and a past report time; a recall names what it calls back', () => {
     expect(entryProblems(entry, NOW)).toEqual([])
     expect(entryProblems({ ...entry, description: ' ', reportedAt: at('2026-12-01T00:00:00.000Z') }, NOW).map((issue) => issue.path)).toEqual(['body/description', 'body/reportedAt'])
-    expect(entryProblems({ ...entry, kind: 'RECALL' }, NOW)).toEqual([{ path: 'body/batchNumbers', message: expect.stringContaining('A recall names what it calls back') }])
+    expect(entryProblems({ ...entry, kind: 'RECALL' }, NOW)).toMatchObject([{ path: 'body/batchNumbers', message: expect.stringContaining('A recall names what it calls back') }])
     expect(entryProblems({ ...entry, kind: 'RECALL', batchNumbers: ['BT-1'] }, NOW)).toEqual([])
   })
 
@@ -90,8 +90,8 @@ describe('writing an entry', () => {
   it('dates a duty no later than now and no earlier than the day it was reported', () => {
     const reported = at('2026-11-21T10:00:00.000Z')
     expect(dutyDateProblems(at('2026-11-21T07:00:00.000Z'), reported, NOW, 'body/at')).toEqual([])
-    expect(dutyDateProblems(at('2026-11-20T10:00:00.000Z'), reported, NOW, 'body/at')).toEqual([{ path: 'body/at', message: 'This is before the entry was reported (2026-11-21).' }])
-    expect(dutyDateProblems(at('2026-12-01T10:00:00.000Z'), reported, NOW, 'body/at')).toEqual([{ path: 'body/at', message: 'This date is in the future.' }])
+    expect(dutyDateProblems(at('2026-11-20T10:00:00.000Z'), reported, NOW, 'body/at')).toMatchObject([{ path: 'body/at', message: 'This is before the entry was reported (2026-11-21).' }])
+    expect(dutyDateProblems(at('2026-12-01T10:00:00.000Z'), reported, NOW, 'body/at')).toMatchObject([{ path: 'body/at', message: 'This date is in the future.' }])
   })
 })
 
@@ -188,7 +188,7 @@ describe('the trace from batches, serials and lots to shipments and customers', 
       ['SH-0002', 1],
       ['SH-0003', 1],
     ])
-    expect(trace.problems).toEqual([{ path: 'concern/shipmentIds/1', code: 'UNKNOWN_SHIPMENT', message: 'No shipment of this company has this id.' }])
+    expect(trace.problems).toMatchObject([{ path: 'concern/shipmentIds/1', code: 'UNKNOWN_SHIPMENT', message: 'No shipment of this company has this id.' }])
     const other = buildTrace({ ...base, concern: { ...base.concern, styleId: 'style-b', shipmentIds: ['sh-1'] } })
     expect(other.problems.map((problem) => problem.code)).toEqual(['SHIPMENT_OTHER_STYLE'])
     expect(other.workOrders).toEqual([])

@@ -11,7 +11,7 @@ import { allocationsOf, dayInstant, knownName, leftToPlace, money, placementProb
 import { DialogFrame } from '../../_shared/parts'
 import { Placement, planOf } from '../../_shared/placement'
 import { WRITE_OFF_REASONS, type BankLine, type WriteOffReason } from '../api'
-import { maskIban, type BankCan, type Phrase } from '../model'
+import { maskIban, takesAsCredit, type BankCan, type Phrase } from '../model'
 import type { WriteOffDraft } from './MatchPanel'
 
 /** "Choose another / Split" (design sec:match "choose another · split"; s): the container keeps it. */
@@ -75,12 +75,13 @@ export function ChooseDialog({ model, can, actions }: { model: ChooseModel; can:
   const left = leftToPlace(amount, plan)
   const takes = takesAhead(model.orders ?? [], left)
   const ahead = takes.find((order) => order.id === model.order) ?? null
+  const credit = takesAsCredit(model) && !ahead
   const phrase = (entry: Phrase) => t(entry.key, entry.params)
   const held = model.busy
     ? t('held.busy')
     : !model.customer
       ? t('choose.held.customer')
-      : allocations.length === 0 && !ahead
+      : allocations.length === 0 && !ahead && !credit
         ? t('choose.held.items')
         : Object.keys(placement.items).length > 0 || placement.total
           ? t('choose.held.amounts')
@@ -95,7 +96,7 @@ export function ChooseDialog({ model, can, actions }: { model: ChooseModel; can:
       title={t('choose.title')}
       held={held}
       go={() => actions?.onSubmit?.()}
-      goLabel={model.busy ? t('common.working') : allocations.length > 1 ? t('choose.goSplit', { count: allocations.length }) : t('choose.go')}
+      goLabel={model.busy ? t('common.working') : credit ? t('choose.goCredit') : allocations.length > 1 ? t('choose.goSplit', { count: allocations.length }) : t('choose.go')}
       onClose={() => actions?.onClose?.()}
       problem={model.problems && model.problems.length > 0 ? { key: `finance-bank:${model.problems[0]!.key}`, params: model.problems[0]!.params } : null}
       size="lg"

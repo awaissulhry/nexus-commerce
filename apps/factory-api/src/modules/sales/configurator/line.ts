@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4a (A41)
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions' // owr-s4-ov4a (A41)
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov4a (A41)
@@ -166,7 +166,7 @@ async function assertExtras(db: Reader, companyId: string, picks: readonly LineP
 /** A refused combination, in the rule's words (CF1:01). */
 function refusedIn(check: Awaited<ReturnType<typeof checkStyleOptions>>): DomainError {
   const blocks = check.check.blocks
-  return new DomainError('conflict', blocks[0]!.message.en, blocks.map((finding) => ({ path: `body/${finding.path}`, message: finding.message.en })))
+  return new DomainError('conflict', blocks[0]!.message.en, blocks.map((finding) => ({ path: `body/${finding.path}`, ...inWords(finding.message.en, finding.message.it) })), { en: blocks[0]!.message.en, it: blocks[0]!.message.it })
 }
 
 /**
@@ -372,7 +372,7 @@ export async function applyQuoteLinePicks(
   await assertPicksTake(tx, picks, at)
   const ctx = await priceContextOf(tx, current, version, [line], now)
   const { restart, frozen } = await quoteSurcharges(tx, version, line, ctx, check.check.chosen)
-  if (!frozen.ok) throw new DomainError('conflict', frozen.message.en, [{ path: at, message: frozen.message.en }])
+  if (!frozen.ok) throw new DomainError('conflict', frozen.message.en, [{ path: at, ...inWords(frozen.message.en, frozen.message.it) }], { en: frozen.message.en, it: frozen.message.it })
   const before = await quoteOptions(tx, line.id)
   const surcharges = kept && restart.kind === 'HELD' ? orderSurcharges(kept, frozen.rows) : frozen.rows
   const rows = rowsToWrite(check.check.chosen, picks, surcharges)
@@ -647,7 +647,7 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
     const line = await orderLineOf(tx, order.id, lineId)
     if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no options.')
     const refusal = orderOptionsRefusal(locked.status, await workOrderCells(tx, line.id))
-    if (refusal) throw new InvalidStateError(refusal.en)
+    if (refusal) throw new InvalidStateError(refusal.en, refusal.it)
     const check = await checkStyleOptions(tx, line.styleId, body.picks, { useDefaults: true })
     if (!check.check.ok) await passOptionRules(tools, check, body.override) // owr-s4-ov4a (A41): "Use anyway", else refused as before
     await assertExtras(tx, order.companyId, body.picks)
@@ -657,7 +657,7 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
     const reserved = await leatherReservedProblem(tx, line, current, check.check.chosen) // gh-s4 (AP-2)
     if (reserved) throw new DomainError('conflict', reserved, [{ path: 'refusal/LEATHER_RESERVED', message: reserved }])
     const surcharges = await orderSurchargesOf(tx, order, line, current, check.check.chosen)
-    if (!surcharges.ok) throw new DomainError('conflict', surcharges.message.en, [{ path: 'body/picks', message: surcharges.message.en }])
+    if (!surcharges.ok) throw new DomainError('conflict', surcharges.message.en, [{ path: 'body/picks', ...inWords(surcharges.message.en, surcharges.message.it) }], { en: surcharges.message.en, it: surcharges.message.it })
     // ── B-CP-026 (Owner answer A): what the options add moves on an accepted order — keeping the accepted price (keepPrice) gives
     // the surcharge away, and the amendment's words below name the amount: both a price decision the person cannot see. Held in
     // words, nothing changed; a price holder does it.

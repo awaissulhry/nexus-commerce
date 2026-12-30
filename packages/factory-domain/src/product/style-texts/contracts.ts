@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output } from '../../core/contracts'
+import { bothWords, id, input, instant, output } from '../../core/contracts'
 import { DECLARATION_SENDERS, EVERY_CUSTOMER_STOPS, PRIVATE_LABEL_SHOWN_TO } from './private-label'
 import { TEXT_LIMITS, TEXT_SOURCES } from './rules'
 
@@ -56,7 +56,7 @@ const resolved = output({
   longDescription: z.string().nullable(),
 })
 
-const refusal = output({ code: z.string(), message: z.string() })
+const refusal = output({ code: z.string(), message: z.string(), words: bothWords().optional() })
 
 /** A style's texts: every language written, W1's own names, the company's language and, asked, what a reader gets. */
 export const textsView = output({
@@ -109,6 +109,6 @@ export const privateLabelView = output({
    * but the portal offers it to its brand only). Counts of the records the person may read.
    */
   otherCustomers: output({ openQuotes: z.number().int(), openOrders: z.number().int(), parties: z.array(party) }),
-  warnings: z.array(output({ code: z.string(), message: z.string() })),
+  warnings: z.array(output({ code: z.string(), message: z.string(), words: bothWords().optional() })),
 })
 export type PrivateLabelView = z.infer<typeof privateLabelView>

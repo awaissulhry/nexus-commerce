@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Partial returns by bundle (B-W2b-331; SCM-145; design floor.kits "Receive back": "Bundle by bundle: out, back, rejected";
@@ -39,9 +39,9 @@ export function bundleBackProblems(
   bundle: { readonly code: string; readonly garments: number },
   facts: { readonly onRecord: boolean; readonly sent: boolean; readonly earlier: number; readonly now: number; readonly operationSeq: number },
 ): Issue[] {
-  if (facts.onRecord && !facts.sent) return [{ path: `${at}/bundleId`, message: `Bundle ${bundle.code} did not go out with this order: only the bundles it sent come back from the workshop.` }]
+  if (facts.onRecord && !facts.sent) return [{ path: `${at}/bundleId`, ...inWords(`Bundle ${bundle.code} did not go out with this order: only the bundles it sent come back from the workshop.`, `Il fascio ${bundle.code} non è uscito con questo ordine: dal terzista tornano solo i fasci mandati.`) }]
   if (facts.earlier + facts.now > bundle.garments) {
-    return [{ path: `${at}/good`, message: `Bundle ${bundle.code} went out with ${bundle.garments} garment(s); ${facts.earlier} came back already on line ${facts.operationSeq}, so at most ${Math.max(0, bundle.garments - facts.earlier)} more.` }]
+    return [{ path: `${at}/good`, ...inWords(`Bundle ${bundle.code} went out with ${bundle.garments} garment(s); ${facts.earlier} came back already on line ${facts.operationSeq}, so at most ${Math.max(0, bundle.garments - facts.earlier)} more.`, `Il fascio ${bundle.code} è uscito con ${bundle.garments} capi; ${facts.earlier} sono già tornati per la riga ${facts.operationSeq}: ne possono tornare al massimo ${Math.max(0, bundle.garments - facts.earlier)}.`) }]
   }
   return []
 }

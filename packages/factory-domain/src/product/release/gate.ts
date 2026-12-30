@@ -1,3 +1,4 @@
+import { saidAlways, said, type BothWords } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides'
 import { withSaid } from './said'
 import { ROUTING_ISSUE_CODES } from '../routing/rules'
@@ -113,6 +114,7 @@ export interface GateFinding {
   readonly code: GateFindingCode
   readonly severity: BomCheckSeverity
   readonly message: string
+  readonly words?: BothWords | undefined
   readonly cell: GateCell
 }
 
@@ -124,6 +126,7 @@ export interface GateItem {
   readonly fix: GateFix
   /** One sentence for the person: what holds, or what is in place. */
   readonly message: string
+  readonly words?: BothWords | undefined
   readonly findings: readonly GateFinding[]
 }
 
@@ -165,6 +168,7 @@ export interface GateCertificateCell {
   readonly label: string
   readonly status: CellStatus
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 export interface GateCertificate {
@@ -207,7 +211,7 @@ export interface GateFacts {
   readonly attributes: { readonly typeCode: string | null; readonly required: number; readonly missing: readonly string[] }
   readonly changeOrders: {
     /** The live change order that proposes this revision, and why it refuses the release now (null: it allows it). */
-    readonly proposing: (GateOrder & { readonly refusal: { readonly code: 'NOT_APPROVED' | 'NOT_YET_EFFECTIVE'; readonly message: string } | null }) | null
+    readonly proposing: (GateOrder & { readonly refusal: { readonly code: 'NOT_APPROVED' | 'NOT_YET_EFFECTIVE'; readonly message: string; readonly words?: BothWords | undefined } | null }) | null
     readonly others: readonly GateOrder[]
   }
   readonly scope: {
@@ -325,7 +329,7 @@ function materialsItem(lines: readonly GateLine[], fromChecks: readonly GateFind
   const findings = [
     ...fromChecks,
     ...pending.map((line) =>
-      finding('MATERIAL_PENDING', 'WARNING', `Line ${line.seq} (${line.code}): the material is not approved for use yet. Approve it in Products › Materials, or take another.`, {
+      finding('MATERIAL_PENDING', 'WARNING', said(`Line ${line.seq} (${line.code}): the material is not approved for use yet. Approve it in Products › Materials, or take another.`, `Riga ${line.seq} (${line.code}): il materiale non è ancora approvato. Approvalo in Prodotti › Materiali, o prendine un altro.`), {
         lineId: line.lineId,
         column: 'itemId',
         recordId: line.itemId,
@@ -447,7 +451,7 @@ export const RELEASE_OVERRIDABLE: ReadonlySet<string> = new Set([
 /** owr-s4-eb (BLOCKS.md E10): the release's stops whose override is product.changes.override's (the others: product.release.override). */
 export const CHANGE_ORDER_RELEASE_CODES: ReadonlySet<string> = new Set(['CHANGE_ORDER_NOT_APPROVED', 'CHANGE_ORDER_NOT_EFFECTIVE'])
 /** The release's stops as the kit's checks (the first finding of each code; its words as today). */
-export function releaseChecksOf(stops: readonly { readonly code: string; readonly message: string }[]): CheckResult[] {
+export function releaseChecksOf(stops: readonly { readonly code: string; readonly message: string; readonly words?: BothWords | undefined }[]): CheckResult[] {
   const seen = new Map<string, CheckResult>()
   for (const stop of stops) if (!seen.has(stop.code)) seen.set(stop.code, withSaid({ code: stop.code, words: stop.message, overridable: RELEASE_OVERRIDABLE.has(stop.code) }))
   return [...seen.values()]
@@ -462,8 +466,8 @@ export const inReleaseScope = (cell: { readonly size: string | null; readonly co
 export const releasableAnyway = (blockers: readonly { readonly code: string }[]): boolean => blockers.length > 0 && blockers.every((entry) => RELEASE_OVERRIDABLE.has(entry.code))
 
 /** owr-s4-f10 (W3): the gate's words for a product made as PPE without its CE class (the screens: "No CE class is chosen"). */
-export const PROTECTION_NOT_SAID_MESSAGE = 'Nobody said yet if this product protects its rider: say it before a version is released.'
-export const NO_CE_CLASS_MESSAGE = 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.'
+export const PROTECTION_NOT_SAID_MESSAGE = saidAlways('Nobody said yet if this product protects its rider: say it before a version is released.', 'Nessuno ha ancora detto se questo prodotto protegge chi lo porta: scrivilo, poi rilascia la versione.')
+export const NO_CE_CLASS_MESSAGE = saidAlways('No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.', 'La classe CE non è ancora scelta: il prodotto non si può rilasciare. Sceglila in Conformità.')
 
 /**
  * owr-s4-f10 (finish walk W3, the lead 2026-12-03; design prod.js:35 prodGaps "No CE class is chosen", prod.js:173 a gap refuses the
@@ -608,7 +612,7 @@ export function releaseGate(facts: GateFacts): ReleaseGate {
     warnings: all.filter((entry) => entry.severity === 'WARNING'),
     completenessPct: completenessOf(items),
     releasable: facts.revision.status === 'DRAFT' && facts.styleStatus !== 'ARCHIVED' && blockers.length === 0,
-    heldBy: facts.styleStatus === 'ARCHIVED' ? 'The style is archived: reactivate it before a release.' : (blockers[0]?.message ?? null),
+    heldBy: facts.styleStatus === 'ARCHIVED' ? said('The style is archived: reactivate it before a release.', 'Il modello è archiviato: prima riattivalo, poi rilascia.') : (blockers[0]?.message ?? null),
     suggestedScope,
   }
 }

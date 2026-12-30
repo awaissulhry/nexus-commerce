@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { foldWord } from './cells'
 
 /**
@@ -82,10 +82,10 @@ export function mapHeaders(
 
   for (const [header, column] of Object.entries(overrides)) {
     if (column !== null && !Object.hasOwn(columns, column)) {
-      issues.push({ path: `mapping/${header}`, message: `This import has no column ${column}.` })
+      issues.push({ path: `mapping/${header}`, ...inWords(`This import has no column ${column}.`, `Questa importazione non ha la colonna ${column}.`) })
     }
     if (!headers.some((text) => normaliseHeader(text) === normaliseHeader(header))) {
-      issues.push({ path: `mapping/${header}`, message: 'The sheet has no column with this header.' })
+      issues.push({ path: `mapping/${header}`, ...inWords('The sheet has no column with this header.', 'Il foglio non ha una colonna con questo titolo.') })
     }
   }
 
@@ -113,11 +113,11 @@ export function mapHeaders(
     if (feeding.length > 1) {
       issues.push({
         path: `column/${name}`,
-        message: `The headers ${feeding.map((entry) => `"${entry.header}"`).join(' and ')} both mean ${columns[name]!.label}; map one of them to another column or ignore it.`,
+        ...inWords(`The headers ${feeding.map((entry) => `"${entry.header}"`).join(' and ')} both mean ${columns[name]!.label}; map one of them to another column or ignore it.`, `I titoli ${feeding.map((entry) => `"${entry.header}"`).join(' e ')} vogliono dire tutti e due «${columns[name]!.aliases?.[0] ?? columns[name]!.label}»: collega uno a un’altra colonna, o ignoralo.`),
       })
     }
     if (columns[name]!.required && feeding.length === 0) {
-      issues.push({ path: `column/${name}`, message: `The sheet has no column for ${columns[name]!.label}, which is required.` })
+      issues.push({ path: `column/${name}`, ...inWords(`The sheet has no column for ${columns[name]!.label}, which is required.`, `Il foglio non ha la colonna «${columns[name]!.aliases?.[0] ?? columns[name]!.label}», che serve.`) })
     }
   }
   return { columns: mapped, ignored, issues }

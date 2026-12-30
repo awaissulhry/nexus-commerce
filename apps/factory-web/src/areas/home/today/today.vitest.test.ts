@@ -299,8 +299,12 @@ describe('where a row opens (one detail rule; lib/records/record-links.ts)', () 
     const quote = queueItem(item('q', { kind: 'QUOTE_APPROVAL', decide: 'REVIEW', record: { type: 'Quote', id: 'q1', label: 'Q-1' } }), '/w/DEMO')
     expect(quote).toMatchObject({ href: '/w/DEMO/sales/quotes/q1', reviewHref: null })
     const proposal = queueItem(item('p', { kind: 'PO_PROPOSAL', decide: 'REVIEW', siteId: 's1', record: { type: 'PurchaseOrder', id: 'po1', label: 'PO-1' } }), '/w/DEMO')
-    // The PO studio is built (SCR-059): a supplier's proposal opens there, and is reviewed there by the buyer.
-    expect(proposal).toMatchObject({ href: '/w/DEMO/purchasing/orders/po1', reviewHref: '/w/DEMO/purchasing/orders/po1' })
+    // What a supplier answered to our order is read and decided on that tab of the order.
+    expect(proposal).toMatchObject({ href: '/w/DEMO/purchasing/orders/po1?tab=answer', reviewHref: '/w/DEMO/purchasing/orders/po1?tab=answer' })
+    // A note that names me opens at its message, in the chat of its record; an old row that does not say where opens the record.
+    const mention = { kind: 'MENTION', record: { type: 'SalesOrder', id: 'so1', label: 'SO-1' } } as const
+    expect(queueItem(item('m', { ...mention, anchor: 'message:m1' }), '/w/DEMO').href).toBe('/w/DEMO/sales/orders/so1?message=m1')
+    expect(queueItem(item('m', mention), '/w/DEMO').href).toBe('/w/DEMO/sales/orders/so1')
   })
 })
 
@@ -388,6 +392,7 @@ describe('navigation, pages, words and the design fixtures', () => {
     used.add('today.kind.SUPPLIER_INVOICE_YES')
     used.add('today.kind.CUSTOMER_LATE')
     used.add('today.kind.SUPPLIER_INVOICES')
+    used.add('today.kind.SELF_INVOICE_DUE')
     // B-W2b-386: shipments at risk of missing their promise.
     used.add('today.kind.SHIPMENT_AT_RISK')
     for (const severity of ['HIGH', 'MEDIUM', 'LOW']) used.add(`today.severity.${severity}`)

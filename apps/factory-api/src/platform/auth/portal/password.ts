@@ -4,7 +4,7 @@ import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { portalAccessProblem, type PortalAccessProblem } from '@nexus/factory-domain/auth/portal/access'
 import { portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
 import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token'
-import { DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { clientAddressOf } from '../../../core/client-address'
 import type { OfficeContext } from '../../../core/context'
@@ -42,7 +42,7 @@ import { portalTermsInForce } from './terms'
  * partner role cannot read. The database refuses a hash on any person but a customer's (…_portal_password_guards).
  */
 
-export const WRONG_PASSWORD = 'The e-mail or the password is wrong. After 5 wrong tries the login waits for a minute or longer.'
+export const WRONG_PASSWORD = saidAlways('The e-mail or the password is wrong. After 5 wrong tries the login waits for a minute or longer.', 'L’e-mail o la password non è giusta. Dopo 5 tentativi sbagliati si aspetta un minuto o di più.')
 
 /** The own count of a known browser, and of a session's "Confirm it's you": this many wrong ones in this time. */
 export const OWN_TRIES = Object.freeze({ most: 5, windowMs: 60 * 60_000 })

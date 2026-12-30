@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -73,7 +73,7 @@ async function targetOf(tx: CommandTx, siteId: string, operation: OperationRow, 
     const row = (await stationOf(tx, station!.id))!
     return { target: { stationId: row.id, lineId: row.lineId, workerId: null, unplaced: false }, station: row }
   }
-  if (!keep || (!workerId && !to.clearWorker)) throw new ValidationError('Name where it goes: a station, a line or an operator.', [{ path: 'body/to', message: 'Give a station or a line; an operator alone only for work that has a place.' }])
+  if (!keep || (!workerId && !to.clearWorker)) throw new ValidationError('Name where it goes: a station, a line or an operator.', [{ path: 'body/to', ...inWords('Give a station or a line; an operator alone only for work that has a place.', 'Indica una postazione o una linea; il solo operatore basta quando il lavoro ha già un posto.') }], 'Indica dove va: una postazione, una linea o un operatore.')
   const station = keep.stationId ? await stationOf(tx, keep.stationId) : null
   return { target: { stationId: keep.stationId, lineId: keep.lineId, workerId, unplaced: false, clearWorker: to.clearWorker }, station }
 }

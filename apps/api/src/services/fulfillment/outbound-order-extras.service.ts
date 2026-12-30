@@ -18,6 +18,7 @@
  * COST (bounded): 7 queries, whatever the number of lines and parcels. READ ONLY.
  */
 import prisma from '../../db.js'
+import { likeEscaped } from '../../lib/like-pattern.js'
 import { rowDisplay, type OrderFlags } from './row-display.js'
 import type { LineProduct } from '../supply/inbound-line-product.js'
 
@@ -62,7 +63,7 @@ export async function outboundOrderExtras(order: OutboundOrderSource, opts: { ac
     prisma.orderTag.findMany({ where: { orderId: order.id }, select: { tag: { select: { id: true, name: true, color: true } } } }),
     prisma.fiscalInvoice.findUnique({ where: { orderId: order.id }, select: { id: true, invoiceNumber: true, issuedAt: true, sdiStatus: true } }),
     email
-      ? prisma.order.count({ where: { customerEmail: { equals: email, mode: 'insensitive' }, deletedAt: null, id: { not: order.id }, replacesReturnId: null } })
+      ? prisma.order.count({ where: { customerEmail: { equals: likeEscaped(email), mode: 'insensitive' }, deletedAt: null, id: { not: order.id }, replacesReturnId: null } })
       : Promise.resolve(null),
     userIds.length
       ? prisma.userProfile.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })

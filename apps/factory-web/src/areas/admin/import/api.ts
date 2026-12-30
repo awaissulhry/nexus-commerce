@@ -27,7 +27,7 @@ export type RowAction = (typeof ROW_ACTIONS)[number]
 export const NUMBER_FORMATS = ['it', 'en'] as const
 export type NumberFormat = (typeof NUMBER_FORMATS)[number]
 
-const issue = z.object({ path: z.string(), message: z.string() })
+const issue = z.object({ path: z.string(), message: z.string(), words: z.object({ en: z.string(), it: z.string() }).optional() })
 // owr-b-67 (BLOCKS.md A7): a warning carries its code and `overridable: true` (platform/imports contract rowIssue).
 const rowIssue = z.object({ column: z.string().optional(), message: z.string(), words: z.object({ en: z.string(), it: z.string() }).optional(), code: z.string().optional(), overridable: z.boolean().optional() })
 

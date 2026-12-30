@@ -6,7 +6,7 @@ import { sayNewVersion } from '#word-lists'
 import { watchMade, wouldLose } from '../../areas/production/calls/alarm/leaving'
 import { followFoot } from './foot'
 import { hearPresses } from './presses'
-import { partMissing, watchVersion } from './watch'
+import { PART_GONE, partMissing, watchVersion } from './watch'
 
 /**
  * Once around every page (the root layout): the page hears of a new version of the app and says it in its one line (lib/i18n/WordsLine.tsx). The line's press
@@ -31,6 +31,8 @@ export function NewVersion({ version }: { /** The version this page was made wit
     const missed = (event: Event) => {
       if (partMissing('reason' in event ? event.reason : (event as ErrorEvent).error)) void watch?.look(true)
     }
+    const gone = () => void watch?.look(true)
+    addEventListener(PART_GONE, gone)
     document.addEventListener('visibilitychange', seen)
     addEventListener('error', missed)
     addEventListener('unhandledrejection', missed)
@@ -39,6 +41,7 @@ export function NewVersion({ version }: { /** The version this page was made wit
       away()
       watch?.stop()
       document.removeEventListener('click', presses.press, true)
+      removeEventListener(PART_GONE, gone)
       document.removeEventListener('visibilitychange', seen)
       removeEventListener('error', missed)
       removeEventListener('unhandledrejection', missed)

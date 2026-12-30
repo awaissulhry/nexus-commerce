@@ -60,7 +60,7 @@ describe('alternates (PRD-083)', () => {
     expect(alternateProblems(lining, draft(), material({ units: pieces }), [], fresh)[0]!.message).toContain('does not convert m (line 20\'s unit) to its base unit pcs')
     expect(paths(alternateProblems(lining, draft({ itemColourId: 'blu' }), material(), [], fresh))).toEqual(['itemColourId'])
     expect(alternateProblems(lining, draft({ itemColourId: 'red' }), material(), [], fresh)[0]!.message).toBe('Colour RED of LIN-210 is archived.')
-    expect(alternateProblems(lining, draft(), undefined, [], fresh)).toEqual([{ path: 'itemId', message: 'No such material.' }])
+    expect(alternateProblems(lining, draft(), undefined, [], fresh)).toEqual([{ path: 'itemId', message: 'No such material.', words: { en: 'No such material.', it: 'Questo materiale non c’è.' } }])
     expect(alternateProblems(lining, draft(), material({ kind: 'FINISHED' }), [], fresh)[0]!.message).toBe('LIN-210 is a finished garment, not a material: it is no alternate.')
   })
 
@@ -75,7 +75,7 @@ describe('alternates (PRD-083)', () => {
     expect(certificateCheckRequired(lining, material())).toBe(false)
     expect(certificateCheckRequired(lining, protector)).toBe(true)
     expect(alternateProblems(protectorLine, draft({ itemId: 'pro-310' }), protector, [], fresh)).toEqual([
-      { path: 'certificateCheck', message: "line 30's PRO-300 is a PPE component, so the alternate needs a certificate check before it is used (the notified body may have to agree)." },
+      { path: 'certificateCheck', message: "line 30's PRO-300 is a PPE component, so the alternate needs a certificate check before it is used (the notified body may have to agree).", words: { en: "line 30's PRO-300 is a PPE component, so the alternate needs a certificate check before it is used (the notified body may have to agree).", it: 'È un componente di un DPI: prima di usare l’alternativa serve il controllo del certificato (forse deve dire di sì l’organismo notificato).' } },
     ])
     expect(alternateProblems(protectorLine, draft({ itemId: 'pro-310', certificateCheck: true }), protector, [], fresh)).toEqual([])
     expect(alternateProblems(lining, draft({ itemId: 'pro-310' }), { ...protector, units: metres }, [], fresh)[0]!.message).toBe(
@@ -88,10 +88,10 @@ describe('alternates (PRD-083)', () => {
     expect(nextPriority([{ priority: 1 }, { priority: 2 }])).toBe(3)
     const current = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
     expect(orderProblems(current, ['c', 'a', 'b'])).toEqual([])
-    expect(orderProblems(current, ['c', 'a'])).toEqual([{ path: 'alternateIds', message: 'Name every alternate of the line in its new order (1 left out).' }])
+    expect(orderProblems(current, ['c', 'a'])).toEqual([{ path: 'alternateIds', message: 'Name every alternate of the line in its new order (1 left out).', words: { en: 'Name every alternate of the line in its new order (1 left out).', it: 'Metti nel nuovo ordine tutte le alternative della riga (ne mancano 1).' } }])
     expect(orderProblems(current, ['c', 'c', 'x', 'a', 'b'])).toEqual([
-      { path: 'alternateIds/1', message: 'Each alternate once.' },
-      { path: 'alternateIds/2', message: 'Not an alternate of this line.' },
+      { path: 'alternateIds/1', message: 'Each alternate once.', words: { en: 'Each alternate once.', it: 'Ogni alternativa una volta sola.' } },
+      { path: 'alternateIds/2', message: 'Not an alternate of this line.', words: { en: 'Not an alternate of this line.', it: 'Questa non è un’alternativa di questa riga.' } },
     ])
     expect([...prioritiesOf(['c', 'a', 'b'])]).toEqual([
       ['c', 1],
@@ -135,7 +135,7 @@ describe('customer-supplied material (PRD-084)', () => {
     expect(customerProblems(line, { ...brand, companyId: 'company-b' }, context)[0]!.message).toBe("P1 belongs to another company than the style's.")
     expect(customerProblems({ ...line, supplier: { id: 's1', code: 'S1' } }, brand, context)[0]!.message).toBe('Line 50 is bought from S1: clear its supplier first (a material the customer sends is not bought).')
     expect(customerProblems({ ...line, subAssembly: true }, brand, context)[0]!.message).toBe('Line 50 is a sub-assembly we make: the customer does not send it. Clear the sub-assembly first.')
-    expect(customerProblems(line, undefined, context)).toEqual([{ path: 'customerSuppliedByPartyId', message: 'No such party.' }])
+    expect(customerProblems(line, undefined, context)).toEqual([{ path: 'customerSuppliedByPartyId', message: 'No such party.', words: { en: 'No such party.', it: 'Questo cliente o fornitore non c’è.' } }])
     expect(setSupplyBody.safeParse({ version: 1 }).success).toBe(false)
     expect(setSupplyBody.safeParse({ version: 1, customerSuppliedByPartyId: null }).success).toBe(true)
   })
@@ -145,10 +145,10 @@ describe('the output (PRD-099)', () => {
   it('makes one piece, pair or set; more than one unit is refused in words for now', () => {
     expect(outputProblems(1, 'PAIR')).toEqual([])
     expect(outputProblems(1, 'SET')).toEqual([])
-    expect(outputProblems(1, 'M')).toEqual([{ path: 'outputUom', message: 'A BOM makes pieces, pairs or sets.' }])
+    expect(outputProblems(1, 'M')).toEqual([{ path: 'outputUom', message: 'A BOM makes pieces, pairs or sets.', words: { en: 'A BOM makes pieces, pairs or sets.', it: 'Una distinta fa pezzi, paia o set.' } }])
     expect(outputProblems(0, 'PCS')[0]!.message).toBe('A BOM makes 1 to 1000 units.')
     expect(outputProblems(10, 'SET')).toEqual([
-      { path: 'outputQuantity', message: 'A BOM for more than one unit (here 10 set) is not counted by work orders, costing and planning yet: write its lines for 1 set.' },
+      { path: 'outputQuantity', message: 'A BOM for more than one unit (here 10 set) is not counted by work orders, costing and planning yet: write its lines for 1 set.', words: { en: 'A BOM for more than one unit (here 10 set) is not counted by work orders, costing and planning yet: write its lines for 1 set.', it: 'Una distinta per più di un’unità (qui 10 set) non si conta ancora negli ordini di lavoro, nei costi e nella pianificazione: scrivi le righe per 1 set.' } },
     ])
     expect(setOutputBody.safeParse({ version: 1, outputQuantity: 1, outputUom: 'M' }).success).toBe(false)
   })

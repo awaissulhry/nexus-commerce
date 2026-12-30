@@ -1,10 +1,11 @@
 import { claimsLeftOff } from '@nexus/factory-domain/payables/to-pay/claims'
+import { needsSecondApproval } from '@nexus/factory-domain/payables/proposal/approvals'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PAYABLES_APPROVE, PAYABLES_DIFFERENCES_ACCEPT, PAYABLES_MANAGE, PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
-import { actionProblems, approvalProblems, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
+import { actionProblems, approvalProblems, isOwnWork, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../core/command'
@@ -12,6 +13,7 @@ import { serverClock } from '../../core/time'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { acceptMoneyOut } from '../payments/matching/accept'
+import { isAloneFor } from '../../platform/approvals/alone'
 import { followInCommand } from '../../platform/threads/followers'
 import { ensureThread, mentionProblems, writeMessage } from '../../platform/threads/threads'
 import { detailInCommand, RefusedError } from './invoices'
@@ -53,13 +55,18 @@ export async function approveInvoice(caller: CommandCaller, invoiceId: string, i
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     // B-W2b-21 (Z8:03): the payables settings' rule for what SDI delivered (LISTED approvers, not the buyer) after the four eyes.
     const problems = [...approvalProblems(await approvalFactsOf(tools.tx, invoice), context.actorId), ...(await sdiRuleRefusals(tools.tx, invoice, context.actorId)), ...(await receiverRefusals(tools.tx, invoice, context.actorId, 'APPROVE')), ...(await newSupplierRefusals(tools.tx, invoice, context.actorId, tools.now, input.knowsSupplier === true))]
-    if (problems.length > 0) throw new RefusedError(problems)
+    // Alone in the company (approvals/alone): what they did themselves stops them no more, and one yes is all there can be. The record says so.
+    const own = problems.some(isOwnWork)
+    const two = invoice.kind === 'INVOICE' && needsSecondApproval(invoice.grossTotal, invoice.currency)
+    const alone = (own || two) && (await isAloneFor(tools.tx, { companyId: invoice.companyId, personId: context.actorId, permission: PAYABLES_APPROVE }))
+    const stops = alone ? problems.filter((problem) => !isOwnWork(problem)) : problems
+    if (stops.length > 0) throw new RefusedError(stops)
     // B-W2b-403 (FIN-142): the first of two yeses leaves the invoice to approve (approve.ts); the second approves it.
-    const dualApproval = await dualApprovalInCommand(tools, invoice, context.actorId)
+    const dualApproval = alone && two ? ({ step: 'SINGLE', firstById: null } as const) : await dualApprovalInCommand(tools, invoice, context.actorId)
     if (dualApproval.step === 'FIRST') return { invoice: await detailInCommand(tools, invoiceId), dualApproval }
     const note = input.note?.trim() || null
-    await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: note }, select: { id: true } })
-    tools.audit({ action: 'payables.approve', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, before: { status: invoice.status }, after: { status: 'APPROVED', matchStatus: invoice.matchStatus, ...(input.knowsSupplier ? { knowsSupplier: true } : {}), note } })
+    await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvedAlone: alone, approvalNote: note }, select: { id: true } })
+    tools.audit({ action: 'payables.approve', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, before: { status: invoice.status }, after: { status: 'APPROVED', ...(alone ? { alone: true } : {}), matchStatus: invoice.matchStatus, ...(input.knowsSupplier ? { knowsSupplier: true } : {}), note } })
     tools.emit({ type: 'supplier_invoice.approved', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: 'APPROVED', matchStatus: invoice.matchStatus } })
     // Supplier, order and sum are those of one claim: it is for that one, and nobody has to say so.
     await tieByItself(tools, invoiceId)
@@ -105,7 +112,7 @@ export async function withdrawApproval(caller: CommandCaller, invoiceId: string,
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: 'Only an approved invoice not paid yet has its approval withdrawn.' }])
     await keptByApprovedList(tools.tx, invoice)
-    await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'RECEIVED', approvedAt: null, approvedById: null, approvalNote: null }, select: { id: true } })
+    await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'RECEIVED', approvedAt: null, approvedById: null, approvedAlone: false, approvalNote: null }, select: { id: true } })
     if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
     tools.audit({ action: 'payables.withdrawApproval', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, reason: input.reason.trim(), before: { status: 'APPROVED', approvedById: invoice.approvedById }, after: { status: 'RECEIVED' } })
     tools.emit({ type: 'supplier_invoice.approval_withdrawn', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: 'RECEIVED', matchStatus: invoice.matchStatus } })

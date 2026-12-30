@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, type BothWords } from '../../core/errors'
 import { businessDate } from '../../core/time'
 import { defineMachine } from '../../state/machine'
 
@@ -119,6 +119,7 @@ export interface RegisterEntryState extends RegisterConcern {
 export interface RegisterProblem {
   readonly code: string
   readonly message: string
+  readonly words?: BothWords
 }
 
 const blank = (value: string | null | undefined): boolean => value === null || value === undefined || value.trim() === ''
@@ -150,8 +151,8 @@ export function entryProblems(
   now: Date,
 ): Issue[] {
   const problems: Issue[] = []
-  if (blank(entry.description)) problems.push({ path: 'body/description', message: 'Say what happened.' })
-  if (entry.reportedAt.getTime() > now.getTime()) problems.push({ path: 'body/reportedAt', message: 'The report time is in the future.' })
+  if (blank(entry.description)) problems.push({ path: 'body/description', ...inWords('Say what happened.', 'Scrivi che cosa è successo.') })
+  if (entry.reportedAt.getTime() > now.getTime()) problems.push({ path: 'body/reportedAt', ...inWords('The report time is in the future.', 'La segnalazione è in un momento che deve ancora venire.') })
   for (const [field, limit] of [
     ['batchNumbers', REGISTER_LIMITS.batchNumbers],
     ['serials', REGISTER_LIMITS.serials],
@@ -159,22 +160,22 @@ export function entryProblems(
     ['workOrderIds', REGISTER_LIMITS.workOrderIds],
     ['shipmentIds', REGISTER_LIMITS.shipmentIds],
   ] as const) {
-    if (entry[field].length > limit) problems.push({ path: `body/${field}`, message: `At most ${limit}.` })
+    if (entry[field].length > limit) problems.push({ path: `body/${field}`, ...inWords(`At most ${limit}.`, `Al massimo ${limit}.`) })
   }
   for (const [field, list] of [
     ['batchNumbers', entry.batchNumbers],
     ['serials', entry.serials],
   ] as const) {
     list.forEach((value, index) => {
-      if (value.length > REGISTER_LIMITS.code) problems.push({ path: `body/${field}/${index}`, message: `At most ${REGISTER_LIMITS.code} characters.` })
+      if (value.length > REGISTER_LIMITS.code) problems.push({ path: `body/${field}/${index}`, ...inWords(`At most ${REGISTER_LIMITS.code} characters.`, `Al massimo ${REGISTER_LIMITS.code} caratteri.`) })
     })
   }
   if (entry.kind === 'RECALL' && !namesGarments(entry)) {
-    problems.push({ path: 'body/batchNumbers', message: 'A recall names what it calls back: batch numbers, serials, material lots, work orders or shipments.' })
+    problems.push({ path: 'body/batchNumbers', ...inWords('A recall names what it calls back: batch numbers, serials, material lots, work orders or shipments.', 'Un richiamo indica che cosa richiama: lotti, matricole, lotti di materiale, ordini di lavoro o spedizioni.') })
   }
   // B-W2b-260: a withdrawal names what it takes off the market, as a recall names what it calls back.
   if (entry.kind === 'WITHDRAWAL' && !namesGarments(entry)) {
-    problems.push({ path: 'body/batchNumbers', message: 'A withdrawal names what it takes off the market: batch numbers, serials, material lots, work orders or shipments.' })
+    problems.push({ path: 'body/batchNumbers', ...inWords('A withdrawal names what it takes off the market: batch numbers, serials, material lots, work orders or shipments.', 'Un ritiro indica che cosa toglie dal mercato: lotti, matricole, lotti di materiale, ordini di lavoro o spedizioni.') })
   }
   return problems
 }
@@ -182,9 +183,9 @@ export function entryProblems(
 /** Editing an OPEN entry: once the corrective action is marked done, its text stays as it was done. */
 export function editProblems(before: Pick<RegisterEntryState, 'status' | 'actionTaken' | 'actionCompletedAt'>, after: Pick<RegisterEntryState, 'actionTaken'>): RegisterProblem[] {
   const problems: RegisterProblem[] = []
-  if (before.status !== 'OPEN') problems.push({ code: 'CLOSED', message: 'A closed register entry never changes.' })
+  if (before.status !== 'OPEN') problems.push({ code: 'CLOSED', ...inWords('A closed register entry never changes.', 'Una voce chiusa non cambia più.') })
   if (before.actionCompletedAt !== null && (after.actionTaken ?? '') !== (before.actionTaken ?? '')) {
-    problems.push({ code: 'ACTION_DONE', message: 'The corrective action is recorded as done; add a note to the entry instead of rewriting it.' })
+    problems.push({ code: 'ACTION_DONE', ...inWords('The corrective action is recorded as done; add a note to the entry instead of rewriting it.', 'L’azione correttiva è già segnata come fatta: aggiungi una nota invece di riscriverla.') })
   }
   return problems
 }
@@ -194,16 +195,16 @@ export function editProblems(before: Pick<RegisterEntryState, 'status' | 'action
  * and not before the business day the entry was reported.
  */
 export function dutyDateProblems(at: Date, reportedAt: Date, now: Date, path: string, /** The clock of its company. */ zone?: string): Issue[] {
-  if (at.getTime() > now.getTime()) return [{ path, message: 'This date is in the future.' }]
-  if (businessDate(at, zone) < businessDate(reportedAt, zone)) return [{ path, message: `This is before the entry was reported (${businessDate(reportedAt, zone)}).` }]
+  if (at.getTime() > now.getTime()) return [{ path, ...inWords('This date is in the future.', 'Questa data è nel futuro.') }]
+  if (businessDate(at, zone) < businessDate(reportedAt, zone)) return [{ path, ...inWords(`This is before the entry was reported (${businessDate(reportedAt, zone)}).`, `È prima della segnalazione (${businessDate(reportedAt, zone)}).`) }]
   return []
 }
 
 /** Marking the corrective action done: there is one, and it is not done yet. */
 export function completeActionProblems(entry: Pick<RegisterEntryState, 'status' | 'actionTaken' | 'actionCompletedAt'>): RegisterProblem[] {
-  if (entry.status !== 'OPEN') return [{ code: 'CLOSED', message: 'A closed register entry never changes.' }]
-  if (blank(entry.actionTaken)) return [{ code: 'NO_CORRECTIVE_ACTION', message: 'Record the corrective action taken (or why none is needed) first.' }]
-  if (entry.actionCompletedAt !== null) return [{ code: 'ACTION_DONE', message: 'The corrective action is already marked done.' }]
+  if (entry.status !== 'OPEN') return [{ code: 'CLOSED', ...inWords('A closed register entry never changes.', 'Una voce chiusa non cambia più.') }]
+  if (blank(entry.actionTaken)) return [{ code: 'NO_CORRECTIVE_ACTION', ...inWords('Record the corrective action taken (or why none is needed) first.', 'Prima scrivi l’azione correttiva fatta (o perché non serve).') }]
+  if (entry.actionCompletedAt !== null) return [{ code: 'ACTION_DONE', ...inWords('The corrective action is already marked done.', 'L’azione correttiva è già segnata come fatta.') }]
   return []
 }
 
@@ -245,26 +246,26 @@ const listed = (numbers: readonly string[] | undefined): string => {
  */
 export function closeProblems(facts: CloseFacts): RegisterProblem[] {
   const { entry } = facts
-  if (entry.status !== 'OPEN') return [{ code: 'CLOSED', message: 'This register entry is already closed.' }]
+  if (entry.status !== 'OPEN') return [{ code: 'CLOSED', ...inWords('This register entry is already closed.', 'Questa voce è già chiusa.') }]
   const problems: RegisterProblem[] = []
-  if (blank(facts.reason)) problems.push({ code: 'NO_REASON', message: 'Say why the entry is closed.' })
-  if (entry.risk === 'ASSESSING') problems.push({ code: 'RISK_NOT_ASSESSED', message: 'Decide whether the PPE may present a risk (yes or no) before closing.' })
-  if (blank(entry.actionTaken)) problems.push({ code: 'NO_CORRECTIVE_ACTION', message: `Record the corrective action taken, or why none is needed (${REGISTER_LAW.correctiveAction}).` })
-  else if (entry.actionCompletedAt === null) problems.push({ code: 'CORRECTIVE_ACTION_NOT_DONE', message: 'Mark the corrective action as done before closing.' })
+  if (blank(facts.reason)) problems.push({ code: 'NO_REASON', ...inWords('Say why the entry is closed.', 'Scrivi perché chiudi la voce.') })
+  if (entry.risk === 'ASSESSING') problems.push({ code: 'RISK_NOT_ASSESSED', ...inWords('Decide whether the PPE may present a risk (yes or no) before closing.', 'Prima di chiudere decidi se il DPI può presentare un rischio (sì o no).') })
+  if (blank(entry.actionTaken)) problems.push({ code: 'NO_CORRECTIVE_ACTION', ...inWords(`Record the corrective action taken, or why none is needed (${REGISTER_LAW.correctiveAction}).`, `Scrivi l’azione correttiva fatta, o perché non serve (${REGISTER_LAW.correctiveAction}).`) })
+  else if (entry.actionCompletedAt === null) problems.push({ code: 'CORRECTIVE_ACTION_NOT_DONE', ...inWords('Mark the corrective action as done before closing.', 'Prima di chiudere segna l’azione correttiva come fatta.') })
   if (facts.shippedGoods && entry.distributorsInformedAt === null) {
     problems.push({
       code: 'DISTRIBUTORS_NOT_INFORMED',
-      message: `Garments this entry concerns have left for customers${listed(facts.shipmentNumbers)}: keep the distributors informed first (${REGISTER_LAW.distributors}).`,
+      ...inWords(`Garments this entry concerns have left for customers${listed(facts.shipmentNumbers)}: keep the distributors informed first (${REGISTER_LAW.distributors}).`, `Dei capi di questa voce sono già partiti${listed(facts.shipmentNumbers)}: prima avvisa i distributori (${REGISTER_LAW.distributors}).`),
     })
   }
   if (entry.risk === 'YES') {
     if (entry.authorityNotifiedAt === null) {
       problems.push({
         code: 'AUTHORITY_NOT_NOTIFIED',
-        message: `The PPE may present a risk: tell the market surveillance authorities where it was made available, and record the date and their reference (${REGISTER_LAW.authority}).`,
+        ...inWords(`The PPE may present a risk: tell the market surveillance authorities where it was made available, and record the date and their reference (${REGISTER_LAW.authority}).`, `Il DPI può presentare un rischio: avvisa le autorità dei Paesi dove è stato messo a disposizione (venduto, prestato o regalato), e scrivi la data e il loro riferimento (${REGISTER_LAW.authority}).`),
       })
     } else if (blank(entry.authorityReference)) {
-      problems.push({ code: 'AUTHORITY_REFERENCE_MISSING', message: "Record the authority's reference of the notice." })
+      problems.push({ code: 'AUTHORITY_REFERENCE_MISSING', ...inWords("Record the authority's reference of the notice.", 'Scrivi il riferimento dell’autorità.') })
     }
   }
   return problems

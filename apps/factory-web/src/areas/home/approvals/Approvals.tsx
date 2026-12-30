@@ -38,6 +38,7 @@ import { REQUEST_INBOX_KIND } from './requests/model' // cq fx2 W-10
 // F-SA-245: a work-order change's row "Work order change · WO-…" opens its decide window here.
 import { useWorkOrderChangeReview } from './work-order-changes/use-work-order-change'
 import type { ChangeNotice } from './work-order-changes/model'
+import { Alone } from '../../../lib/alone/Alone'
 
 // F-PR-08: a customer's request asked, answered, countered or withdrawn reads the inbox again too.
 // F-SA-245: and a work-order change proposed, applied, declined or made stale.
@@ -506,7 +507,7 @@ export function Approvals() {
     quoteReview: openId && quoteRow ? (quoteReview && quoteReview.id === openId ? quoteReview : { id: openId, quote: { status: 'loading' } }) : null,
     quoteRejecting,
     // F-PR-08: an id nobody knows (or another customer's request, PW-H01b) opens the window's neutral "not there any more".
-    taskReview: openId && isTask ? { id: openId, detail: target === 'none' ? { status: 'not_found' } : detail && detail.id === openId ? detail.value : { status: 'loading' }, history: history.model, comment, tab, recordHref: task ? subjectAddress(task, prefix, OFFICE_PAGES) : null } : null,
+    taskReview: openId && isTask ? { id: openId, detail: target === 'none' ? { status: 'not_found' } : detail && detail.id === openId ? detail.value : { status: 'loading' }, history: history.model, comment, tab, recordHref: task ? subjectAddress(task, prefix, OFFICE_PAGES) : null, alone: task?.alone ? <Alone says={task.alone} companyId={task.companyId} onSwitched={() => void Promise.all([load(), readTask()])} /> : null } : null,
     dialog,
     requestReview: requestReview.model,
     followUpDialog,

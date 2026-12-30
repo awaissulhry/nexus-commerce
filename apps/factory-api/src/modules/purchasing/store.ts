@@ -230,7 +230,7 @@ export async function officeOrder(caller: CommandCaller, orderId: string, permis
   const context = officeContextOf(caller)
   const order = await caller.withClient((client) => readOrder(client, orderId))
   assertMay(context, permission, order)
-  if (!(await caller.withClient((client) => orderReached(client, actorOf(context), order!)))) throw new NotFoundError('Purchase order not found.') // gh-c WS-PU-4, WS-PU-6
+  if (!(await caller.withClient((client) => orderReached(client, actorOf(context), order!)))) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.') // gh-c WS-PU-4, WS-PU-6
   return order!
 }
 

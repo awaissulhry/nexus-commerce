@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { idempotencyKeyFrom, IDEMPOTENCY_KEY_HEADER } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { deviceCookieOf } from '../../../platform/auth/floor/cookies'
@@ -81,7 +81,7 @@ export default defineRoutes('production.cutting', manifest, async (app) => {
   app.post('/production/cutting/work-orders/:workOrderId/cuts/anyway', { schema: cutAnywayContract, config: perDevice }, async (request, reply) => {
     const header = idempotencyKeyFrom(request)
     if (header !== undefined && header !== request.body.cut.clientEventId) {
-      throw new ValidationError('The Idempotency-Key is the cut’s clientEventId: send the same value.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, message: 'Must equal body.cut.clientEventId.' }])
+      throw new ValidationError('The Idempotency-Key is the cut’s clientEventId: send the same value.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, ...inWords('Must equal body.cut.clientEventId.', 'Deve essere uguale a body.cut.clientEventId.') }], 'La chiave dell’invio (Idempotency-Key) è il clientEventId del taglio: manda lo stesso valore.')
     }
     const result = await cutAnyway(request, request.params.workOrderId, request.body, header)
     return reply.code(result.replayed ? 200 : 201).send(result)

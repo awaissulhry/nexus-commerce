@@ -14,7 +14,7 @@ import { documentTitle, hasRightOne, linkDocuments, linkRecipients, LINK_EXPIRY_
 import { countsNoMore, documentsLinkMail } from '@nexus/factory-domain/shipping/documents/mail'
 import type { DOCUMENT_LINK_REASONS } from '@nexus/factory-domain/shipping/events'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
-import type { CommandCaller } from '../../../core/command'
+import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type RequestContext } from '../../../core/context'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { deliverOutbound, sendingIdentity, type ClaimedOutbound } from '../../../platform/email-out/outbound'
@@ -48,6 +48,8 @@ import { doorWords } from '@nexus/factory-domain/email/doors'
  *             never in an answer, a command's result (receipts keep results), an audit row, an event or a log.
  *             The office's send replaces the address's older live link (revoked); the automatic send when the goods
  *             leave sends once per address (a repeated event finds the link and sends nothing).
+ *             Who is told that the goods left by the mail of the parcel's page (its orders contacts) has this link in that
+ *             same mail (papersInTheirMail): one mail for one parcel; the others get the papers' own mail.
  *   renew     "Ask for a new link" (public; the token in x-factory-link): ONE answer, at once, whatever the token; the
  *             work runs after the answer (officeAuth afterAnswer), so neither content nor time tells anything. A new
  *             link goes only to the address the old one was sent to, only while it is an ACTIVE contact of the party,
@@ -134,6 +136,96 @@ export function addressesOf(to: Recipients, contacts: readonly ContactFacts[]): 
 
 export const linkUrl = (email: Pick<EmailRuntime, 'webOrigin'>, token: string): string => `${email.webOrigin}/l#token=${encodeURIComponent(token)}`
 
+/** The papers a link of this shipment shows now, by title, in the language asked: one that counts no more stays on their page, marked, and is said the same way. */
+export async function papersListed(client: Parameters<typeof readDocuments>[0], shipment: ShipmentHeader): Promise<{ readonly language: string | null; readonly titlesIn: (locale: 'it' | 'en') => string[] }> {
+  const read = await readDocuments(client, shipment)
+  const listed = linkDocuments(read.facts.shared, read.documents.documents, await annulledNotesOf(client, shipment.id), await replacedPapersOf(client, shipment.id))
+  return {
+    language: read.order?.language ?? null,
+    titlesIn: (locale) =>
+      listed.map((entry) => {
+        const title = entry.kind === 'OTHER' ? entry.title : documentTitle({ kind: entry.kind, number: entry.number, style: entry.style ? { id: '', ...entry.style } : null, language: entry.language }, locale)
+        return countsNoMore(title, entry, locale, hasRightOne(listed, entry))
+      }),
+  }
+}
+
+type LinkTools = Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit'>
+
+/** The papers' links of these addresses, and one given by hand (it names no address). */
+const linksOf = (tx: CommandTx, shipmentId: string, addresses: readonly string[]) =>
+  tx.oneOffLink.findMany({
+    where: { recordType: 'Shipment', recordId: shipmentId, purpose: 'DOCUMENT_VIEW', OR: [{ email: { in: [...addresses] } }, { email: null }] },
+    select: { id: true, email: true, createdAt: true, revokedAt: true, expiresAt: true, uses: true, maxUses: true },
+  })
+
+/** It told this leaving already: not withdrawn, and made after the last leaving that was taken back. */
+const tellsLeaving = (link: { readonly revokedAt: Date | null; readonly createdAt: Date }, takenBackAt: Date | null): boolean => link.revokedAt === null && (takenBackAt === null || link.createdAt.getTime() > takenBackAt.getTime())
+
+async function endLinks(tools: LinkTools, shipment: ShipmentHeader, links: readonly { readonly id: string; readonly email: string | null }[], actorId: string): Promise<void> {
+  for (const link of links) {
+    await tools.tx.oneOffLink.updateMany({ where: { id: link.id, revokedAt: null }, data: { revokedAt: tools.now, revokedById: actorId } })
+    tools.audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: link.id, companyId: shipment.companyId, after: { revokedAt: toUtcIso(tools.now) }, reason: link.email === null ? 'Given by hand while nobody had an address; the papers go by mail now.' : 'Replaced by a new link to the same address.' })
+  }
+}
+
+async function addDocumentLink(tools: LinkTools, shipment: ShipmentHeader, link: { readonly id: string; readonly token: string; readonly address: string; readonly expiresAt: Date; readonly reason: DocumentLinkReason; readonly renewalOf: string | null; readonly actorId: string }): Promise<void> {
+  await tools.tx.oneOffLink.createMany({
+    data: [
+      {
+        id: link.id,
+        companyId: shipment.companyId,
+        partyId: shipment.partyId,
+        purpose: 'DOCUMENT_VIEW',
+        recordType: 'Shipment',
+        recordId: shipment.id,
+        tokenHash: linkTokenHash(link.token),
+        email: link.address,
+        note: link.reason === 'SHIPPED' ? 'Sent when the goods left.' : link.reason === 'ASKED_AGAIN' ? 'The party asked for a new link.' : null,
+        expiresAt: link.expiresAt,
+        maxUses: LINK_MAX_USES,
+        createdAt: tools.now,
+        updatedAt: tools.now,
+        createdById: link.actorId,
+      },
+    ],
+  })
+  tools.audit({
+    action: 'links.create',
+    recordType: 'OneOffLink',
+    recordId: link.id,
+    companyId: shipment.companyId,
+    after: { purpose: 'DOCUMENT_VIEW', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId, email: link.address, expiresAt: toUtcIso(link.expiresAt), maxUses: LINK_MAX_USES, reason: link.reason, renewalOf: link.renewalOf },
+  })
+}
+
+const emitLinksSent = (tools: LinkTools, shipment: ShipmentHeader, links: number, reason: DocumentLinkReason): void =>
+  tools.emit({
+    type: 'shipment.documents_link_sent',
+    subject: shipment.id,
+    companyId: shipment.companyId,
+    siteId: shipment.siteId,
+    payload: { shipmentId: shipment.id, number: shipment.number, links, reason, partyId: shipment.partyId /* B-SA-004 */ },
+  })
+
+/**
+ * The papers' links that ride in another mail to the same people, the one that says that the goods left (../tracking-link/make): made in ITS command,
+ * exactly as this file's own send makes them. Who has the link of this leaving already gets no second one. Which addresses got one.
+ */
+export async function papersInTheirMail(tools: LinkTools, tenantId: string, shipment: ShipmentHeader, minted: ReadonlyMap<string, { readonly id: string; readonly token: string }>): Promise<{ readonly to: readonly string[]; readonly expiresAt: Date }> {
+  const expiresAt = new Date(tools.now.getTime() + LINK_EXPIRY_DAYS * DAY_MS)
+  if (minted.size === 0 || attachStateProblem(shipment.status)) return { to: [], expiresAt }
+  await lockShipmentDocuments(tools.tx, tenantId, shipment.id)
+  const existing = await linksOf(tools.tx, shipment.id, [...minted.keys()])
+  const takenBackAt = await lastTakenBack(tools.tx, shipment.id)
+  const to = [...minted.keys()].filter((address) => !existing.some((link) => link.email === address && tellsLeaving(link, takenBackAt)))
+  if (to.length === 0) return { to, expiresAt }
+  await endLinks(tools, shipment, existing.filter((link) => link.email === null && linkState(link, tools.now) === 'LIVE'), SYSTEM_ACTOR_ID)
+  for (const address of to) await addDocumentLink(tools, shipment, { ...minted.get(address)!, address, expiresAt, reason: 'SHIPPED', renewalOf: null, actorId: SYSTEM_ACTOR_ID })
+  emitLinksSent(tools, shipment, to.length, 'SHIPPED')
+  return { to, expiresAt }
+}
+
 /** Sends the shipment's documents link to each address (see the file's comment). */
 export async function sendDocumentLinks(request: SendRequest): Promise<SendResult> {
   const { caller, shipment, email } = request
@@ -146,12 +238,10 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
     const contacts = await contactsOf(client, shipment.partyId)
     const addresses = addressesOf(request.to, contacts)
     const suppressed = addresses.length > 0 ? await client.suppression.findMany({ where: { address: { in: addresses }, liftedAt: null }, select: { address: true } }) : []
-    const read = await readDocuments(client, shipment)
+    const papers = await papersListed(client, shipment)
     // B-OP-042 (order page N6): the mail names every order it carries (all the customer's own), the first first.
     const orders = await orderRefsOfShipment(client, shipment)
-    // A paper that counts no more stays on their page, marked: the mail says it the same way.
-    const [annulled, replaced] = [await annulledNotesOf(client, shipment.id), await replacedPapersOf(client, shipment.id)]
-    return { addresses, suppressed: new Set(suppressed.map((row) => row.address)), read, orders, annulled, replaced, deliveryNote: (await liveDdts(client, [shipment.id])).get(shipment.id)?.number ?? null }
+    return { addresses, suppressed: new Set(suppressed.map((row) => row.address)), papers, orders, deliveryNote: (await liveDdts(client, [shipment.id])).get(shipment.id)?.number ?? null }
   })
   const addresses = facts.addresses.filter((address) => !facts.suppressed.has(address))
   const skipped: { email: string; reason: 'SUPPRESSED' | 'ALREADY_SENT' | 'ASKED_RECENTLY' }[] = facts.addresses.filter((address) => facts.suppressed.has(address)).map((address) => ({ email: address, reason: 'SUPPRESSED' as const }))
@@ -164,13 +254,8 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
   }
 
   // The documents the link shows now, for the mail's list (the copies already on the shipment).
-  const { read } = facts
-  const locale = localeOf(read.order?.language)
-  const listed = linkDocuments(read.facts.shared, read.documents.documents, facts.annulled, facts.replaced)
-  const titles = listed.map((entry) => {
-    const title = entry.kind === 'OTHER' ? entry.title : documentTitle({ kind: entry.kind, number: entry.number, style: entry.style ? { id: '', ...entry.style } : null, language: entry.language }, locale)
-    return countsNoMore(title, entry, locale, hasRightOne(listed, entry))
-  })
+  const locale = localeOf(facts.papers.language)
+  const titles = facts.papers.titlesIn(locale)
   const days = request.expiresInDays ?? LINK_EXPIRY_DAYS
   // Minted here, outside the command: only their hashes enter the transaction.
   const minted = new Map(addresses.map((address) => {
@@ -198,17 +283,14 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
         const stateProblem = attachStateProblem(current.status)
         if (stateProblem) throw new InvalidStateError(stateProblem)
         const actorId = context.audience === 'office' ? context.actorId : SYSTEM_ACTOR_ID
-        const existing = await tx.oneOffLink.findMany({
-          where: { recordType: 'Shipment', recordId: current.id, purpose: 'DOCUMENT_VIEW', OR: [{ email: { in: addresses } }, { email: null }] },
-          select: { id: true, email: true, createdAt: true, revokedAt: true, expiresAt: true, uses: true, maxUses: true },
-        })
+        const existing = await linksOf(tx, current.id, addresses)
         // A link that told a leaving which was taken back: the next leaving is news again, and its papers may be new ones.
         const takenBackAt = request.reason === 'SHIPPED' ? await lastTakenBack(tx, current.id) : null
         const skippedNow: typeof skipped = []
         const sending: string[] = []
         for (const address of addresses) {
           const own = existing.filter((link) => link.email === address)
-          if (request.reason === 'SHIPPED' && own.some((link) => link.revokedAt === null && (takenBackAt === null || link.createdAt.getTime() > takenBackAt.getTime()))) skippedNow.push({ email: address, reason: 'ALREADY_SENT' })
+          if (request.reason === 'SHIPPED' && own.some((link) => tellsLeaving(link, takenBackAt))) skippedNow.push({ email: address, reason: 'ALREADY_SENT' })
           else if (request.reason === 'ASKED_AGAIN' && own.some((link) => link.createdAt.getTime() > now.getTime() - RENEW_COALESCE_MS)) skippedNow.push({ email: address, reason: 'ASKED_RECENTLY' })
           else sending.push(address)
         }
@@ -218,10 +300,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
         // address (it names none) ends too: from now on the papers go by mail.
         const ends = (email: string | null) => email === null || (request.reason === 'OFFICE' && sending.includes(email))
         if (sending.length > 0) {
-          for (const link of existing.filter((entry) => ends(entry.email) && linkState(entry, now) === 'LIVE')) {
-            await tx.oneOffLink.updateMany({ where: { id: link.id, revokedAt: null }, data: { revokedAt: now, revokedById: actorId } })
-            tools.audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: link.id, companyId: current.companyId, after: { revokedAt: toUtcIso(now) }, reason: link.email === null ? 'Given by hand while nobody had an address; the papers go by mail now.' : 'Replaced by a new link to the same address.' })
-          }
+          await endLinks(tools, current, existing.filter((entry) => ends(entry.email) && linkState(entry, now) === 'LIVE'), actorId)
         }
 
         // Goods that left while no mail could go had made a task of it: it is done with this sending.
@@ -236,33 +315,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
         const links: SentLink[] = []
         for (const address of sending) {
           const { linkId, outboundId, token } = minted.get(address)!
-          await tx.oneOffLink.createMany({
-            data: [
-              {
-                id: linkId,
-                companyId: current.companyId,
-                partyId: current.partyId,
-                purpose: 'DOCUMENT_VIEW',
-                recordType: 'Shipment',
-                recordId: current.id,
-                tokenHash: linkTokenHash(token),
-                email: address,
-                note: request.reason === 'SHIPPED' ? 'Sent when the goods left.' : request.reason === 'ASKED_AGAIN' ? 'The party asked for a new link.' : null,
-                expiresAt,
-                maxUses: LINK_MAX_USES,
-                createdAt: now,
-                updatedAt: now,
-                createdById: actorId,
-              },
-            ],
-          })
-          tools.audit({
-            action: 'links.create',
-            recordType: 'OneOffLink',
-            recordId: linkId,
-            companyId: current.companyId,
-            after: { purpose: 'DOCUMENT_VIEW', recordType: 'Shipment', recordId: current.id, partyId: current.partyId, email: address, expiresAt: toUtcIso(expiresAt), maxUses: LINK_MAX_USES, reason: request.reason, renewalOf: request.renewalOf ?? null },
-          })
+          await addDocumentLink(tools, current, { id: linkId, token, address, expiresAt, reason: request.reason, renewalOf: request.renewalOf ?? null, actorId })
           const mail = mailFor(expiresAt, null)
           const emailMessageId = messageIdFor(outboundId, identity.domain)
           const message = await writeMessage(tools, thread, { direction: 'OUTBOUND', channel: 'EMAIL', author, bodyText: cleanBody(mail.body), emailMessageId })
@@ -301,13 +354,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
           })
           links.push({ linkId, email: address, expiresAt: toUtcIso(expiresAt), maxUses: LINK_MAX_USES, outboundId, delivery: 'QUEUED', url: null })
         }
-        tools.emit({
-          type: 'shipment.documents_link_sent',
-          subject: current.id,
-          companyId: current.companyId,
-          siteId: current.siteId,
-          payload: { shipmentId: current.id, number: current.number, links: links.length, reason: request.reason, partyId: current.partyId /* B-SA-004 */ },
-        })
+        emitLinksSent(tools, current, links.length, request.reason)
         return { links, skipped: skippedNow }
       },
     )
@@ -339,12 +386,25 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
   return { links: sent, skipped: [...skipped, ...result.skipped] }
 }
 
+/** Whether everybody the papers go to by themselves has their link of this leaving already (and somebody has): no mail and no task is needed for it. */
+export async function papersReached(caller: CommandCaller, shipment: ShipmentHeader): Promise<boolean> {
+  return caller.withClient(async (client) => {
+    const addresses = addressesOf({ kind: 'default' }, await contactsOf(client, shipment.partyId))
+    if (addresses.length === 0) return false
+    const blocked = new Set((await client.suppression.findMany({ where: { address: { in: addresses }, liftedAt: null }, select: { address: true } })).map((row) => row.address))
+    const links = await client.oneOffLink.findMany({ where: { recordType: 'Shipment', recordId: shipment.id, purpose: 'DOCUMENT_VIEW', email: { in: addresses } }, select: { email: true, createdAt: true, revokedAt: true } })
+    const takenBackAt = await lastTakenBack(client as unknown as CommandTx, shipment.id)
+    const has = (address: string) => links.some((link) => link.email === address && tellsLeaving(link, takenBackAt))
+    return addresses.some(has) && addresses.every((address) => has(address) || blocked.has(address))
+  })
+}
+
 /** The MIME of a link mail: its text WITH the link (in memory only), the sender's signature, the footer, the thread's reply address. */
-async function linkMailMime(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, said: { readonly body: string; readonly link: string }, sender: Sender | null): Promise<string> {
+export async function linkMailMime(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, said: { readonly body: string; readonly link: string; /** Further links of ours in it, each a row of a list. */ readonly ways?: readonly string[]; /** What its button says (email/doors). */ readonly door?: Parameters<typeof doorWords>[0] }, sender: Sender | null): Promise<string> {
   const thread = await caller.withClient((client) => client.thread.findUniqueOrThrow({ where: { id: row.threadId! }, select: { replyToken: true } }))
   const company = await companyLegalOf(caller, row.companyId)
   const mail = compose(
-    { template: 'thread.message', body: cleanBody(said.body), link: said.link, linkLabel: doorWords('paper.shipment_documents', localeOf(row.locale)), senderName: sender?.name ?? null, companyName: row.identity.displayName, attachmentNames: [] },
+    { template: 'thread.message', body: cleanBody(said.body), link: said.link, ways: said.ways, linkLabel: doorWords(said.door ?? 'paper.shipment_documents', localeOf(row.locale)), senderName: sender?.name ?? null, companyName: row.identity.displayName, attachmentNames: [] },
     { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) },
   )
   return buildMime({

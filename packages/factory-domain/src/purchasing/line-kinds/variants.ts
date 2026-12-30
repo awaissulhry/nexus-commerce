@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 
 /**
  * Colour and size variants of one material (B-W2b-328; SCM-186: "W1 treats each trim colour and size as its own material";
@@ -64,13 +64,13 @@ export function normalVariant(draft: VariantDraft, material: { readonly code: st
 /** Why the variant cannot be written (paths under `at`); empty when it can. */
 export function variantProblems(variant: NormalVariant, at = 'body/'): Issue[] {
   const problems: Issue[] = []
-  if (variant.itemColourId === null && variant.size === null) problems.push({ path: `${at}size`, message: 'A variant is a colour of the material, a size, or both: name at least one.' })
-  if (variant.size !== null && (variant.size.length > VARIANT_LIMITS.size || CONTROL.test(variant.size))) problems.push({ path: `${at}size`, message: `The size as the supplier sells it, at most ${VARIANT_LIMITS.size} characters.` })
+  if (variant.itemColourId === null && variant.size === null) problems.push({ path: `${at}size`, ...inWords('A variant is a colour of the material, a size, or both: name at least one.', 'Una variante è un colore del materiale, una taglia, o tutti e due: scrivine almeno uno.') })
+  if (variant.size !== null && (variant.size.length > VARIANT_LIMITS.size || CONTROL.test(variant.size))) problems.push({ path: `${at}size`, ...inWords(`The size as the supplier sells it, at most ${VARIANT_LIMITS.size} characters.`, `La taglia come la vende il fornitore, al massimo ${VARIANT_LIMITS.size} caratteri.`) })
   if (variant.code.length < 1 || variant.code.length > VARIANT_LIMITS.code || /[\s\u0000-\u001f\u007f]/.test(variant.code)) {
-    problems.push({ path: `${at}code`, message: `A code of 1 to ${VARIANT_LIMITS.code} characters without spaces.` })
+    problems.push({ path: `${at}code`, ...inWords(`A code of 1 to ${VARIANT_LIMITS.code} characters without spaces.`, `Un codice da 1 a ${VARIANT_LIMITS.code} caratteri, senza spazi.`) })
   }
   if (variant.supplierCode !== null && (variant.supplierCode.length > VARIANT_LIMITS.supplierCode || CONTROL.test(variant.supplierCode))) {
-    problems.push({ path: `${at}supplierCode`, message: `The supplier's code, at most ${VARIANT_LIMITS.supplierCode} characters.` })
+    problems.push({ path: `${at}supplierCode`, ...inWords(`The supplier's code, at most ${VARIANT_LIMITS.supplierCode} characters.`, `Il codice del fornitore, al massimo ${VARIANT_LIMITS.supplierCode} caratteri.`) })
   }
   return problems
 }
@@ -84,9 +84,9 @@ export interface VariantFacts {
 
 /** Why a line (or a lot) of this colour may not name the variant, in words; null when it may. */
 export function lineVariantProblem(variant: VariantFacts | null, code: string, itemCode: string, lineColourId: string | null): string | null {
-  if (!variant) return `${itemCode} has no variant ${code}.`
-  if (variant.status !== 'ACTIVE') return `Variant ${code} of ${itemCode} is archived: choose an active one.`
-  if (variant.itemColourId !== null && variant.itemColourId !== lineColourId) return `Variant ${code} of ${itemCode} is of another colour than the line.`
+  if (!variant) return said(`${itemCode} has no variant ${code}.`, `${itemCode} non ha la variante ${code}.`)
+  if (variant.status !== 'ACTIVE') return said(`Variant ${code} of ${itemCode} is archived: choose an active one.`, `La variante ${code} di ${itemCode} è archiviata: scegline una attiva.`)
+  if (variant.itemColourId !== null && variant.itemColourId !== lineColourId) return said(`Variant ${code} of ${itemCode} is of another colour than the line.`, `La variante ${code} di ${itemCode} è di un altro colore rispetto alla riga.`)
   return null
 }
 

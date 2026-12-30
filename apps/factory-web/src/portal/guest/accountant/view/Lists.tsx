@@ -90,9 +90,9 @@ export function ExportsList({ model, actions }: { model: ListsModel; actions?: L
     return [
       { colId: 'number', headerName: t('col.export'), flex: 0.8, minWidth: 140, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-gacc-mono' },
       { colId: 'journal', headerName: t('col.journal'), flex: 1, minWidth: 170, sortable: false, valueGetter: ({ data }) => (data ? t(`package.${data.journal}`) : '') },
+      { colId: 'standing', headerName: t('col.standing'), flex: 1, minWidth: 190, sortable: false, cellRenderer: Standing, valueGetter: ({ data }) => (data ? (data.amendedBy ? t('standing.amendedBy', { number: data.amendedBy }) : t('standing.final')) : '') },
       { colId: 'period', headerName: t('col.period'), flex: 0.7, minWidth: 130, sortable: false, valueGetter: ({ data }) => (data ? periodWords(data.month, locale) : '') },
       { colId: 'created', headerName: t('col.created'), flex: 0.6, minWidth: 116, sortable: false, valueGetter: ({ data }) => (data ? dayWords(data.exportedAt, locale) : '') },
-      { colId: 'standing', headerName: t('col.standing'), flex: 1, minWidth: 190, sortable: false, cellRenderer: Standing, valueGetter: ({ data }) => (data ? (data.amendedBy ? t('standing.amendedBy', { number: data.amendedBy }) : t('standing.final')) : '') },
       { colId: 'file', headerName: t('col.file'), flex: 1.4, minWidth: 220, sortable: false, cellRenderer: FileCell, valueGetter: ({ data }) => data?.name ?? '' },
       actionsColumn<ExportFileRow>({
         primary: {
@@ -158,10 +158,10 @@ export function InvoicesList({ model, actions }: { model: ListsModel; actions?: 
     const State = ({ data }: ICellRendererParams<InvoiceRow>) => (data ? <Pill tone={stateTone(data.state)}>{t(`state.${data.state}`)}</Pill> : null)
     return [
       { colId: 'number', headerName: t('col.number'), flex: 0.8, minWidth: 150, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-gacc-mono' },
+      { colId: 'state', headerName: t('col.state'), flex: 1, minWidth: 200, sortable: false, cellRenderer: State, valueGetter: ({ data }) => (data ? t(`state.${data.state}`) : '') },
       { colId: 'date', headerName: t('col.date'), flex: 0.6, minWidth: 116, sortable: false, valueGetter: ({ data }) => (data ? dayWords(data.date, locale) : '') },
       { colId: 'party', headerName: t('col.party'), flex: 1.4, minWidth: 200, sortable: false, valueGetter: ({ data }) => data?.party ?? '' },
       { colId: 'kind', headerName: t('col.kind'), flex: 0.9, minWidth: 160, sortable: false, cellRenderer: Kind, valueGetter: ({ data }) => (data ? `${t(`kind.${data.kind}`)} · ${t(`side.${data.side}`)}` : '') },
-      { colId: 'state', headerName: t('col.state'), flex: 1, minWidth: 200, sortable: false, cellRenderer: State, valueGetter: ({ data }) => (data ? t(`state.${data.state}`) : '') },
       // N12: the XML and the PDF are the row's two verbs (the design system's actionsColumn); a file not kept is held and says so.
       actionsColumn<InvoiceRow>({
         primary: [
@@ -256,9 +256,9 @@ export function RegistersList({ model, actions }: { model: ListsModel; actions?:
       ) : null
     return [
       { colId: 'register', headerName: t('col.register'), flex: 1.1, minWidth: 190, sortable: false, valueGetter: ({ data }) => (data ? t(`package.${data.register}`) : '') },
+      { colId: 'standing', headerName: t('col.standing'), flex: 0.9, minWidth: 180, sortable: false, cellRenderer: Standing, valueGetter: ({ data }) => (data ? (data.current ? t('registers.current') : t('registers.replacedBy', { number: data.replacedBy ?? '' })) : '') },
       { colId: 'period', headerName: t('col.period'), flex: 0.7, minWidth: 130, sortable: false, valueGetter: ({ data }) => (data ? periodWords(data.month, locale) : '') },
       { colId: 'number', headerName: t('col.export'), flex: 0.7, minWidth: 140, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-gacc-mono' },
-      { colId: 'standing', headerName: t('col.standing'), flex: 0.9, minWidth: 180, sortable: false, cellRenderer: Standing, valueGetter: ({ data }) => (data ? (data.current ? t('registers.current') : t('registers.replacedBy', { number: data.replacedBy ?? '' })) : '') },
       { colId: 'file', headerName: t('col.file'), flex: 1.4, minWidth: 220, sortable: false, cellRenderer: FileCell, valueGetter: ({ data }) => data?.name ?? '' },
       actionsColumn<RegisterRow>({
         primary: {

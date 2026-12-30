@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -193,11 +193,11 @@ export async function getScale(caller: CommandCaller, scaleId: string): Promise<
 
 // ---- writes -------------------------------------------------------------------------------------------------------------
 
-const codeConflict = (code: string) => new ConflictError(`The size scale code ${code} is taken.`)
+const codeConflict = (code: string) => new ConflictError(`The size scale code ${code} is taken.`, `Il codice ${code} è già di un’altra scala taglie.`)
 const audited = (size: SizeFields) => ({ code: size.code, label: size.label, bodyMeasures: size.bodyMeasures })
 
 function openScale(status: MasterStatus): void {
-  if (status !== 'ACTIVE') throw new InvalidStateError('This size scale is archived: reactivate it before changing it.')
+  if (status !== 'ACTIVE') throw new InvalidStateError('This size scale is archived: reactivate it before changing it.', 'Questa scala taglie è archiviata: prima riattivala, poi cambiala.')
 }
 
 function changed(tools: CommandTools, scale: { id: string; code: string; companyId: string | null }): void {
@@ -258,7 +258,7 @@ export async function createScale(caller: CommandCaller, body: CreateScaleBody, 
   const { result } = await command(caller, { name: 'product.styles.createScale', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) {
-      throw invalid([{ path: 'body/companyId', message: 'No such company.' }], SCALE_NOUN)
+      throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }], SCALE_NOUN)
     }
     if (await tx.sizeScale.findFirst({ where: { code: fields.code }, select: { id: true } })) throw codeConflict(fields.code)
     return viewWith(tx, await writeScaleInCommand(tools, { companyId, fields, dimensions: body.dimensions, sizes, fits }))
@@ -318,11 +318,11 @@ export async function updateScale(caller: CommandCaller, scaleId: string, body: 
       openScale(row.status)
       if (next.code !== row.code) {
         const styles = await styleCountOf(tx, scaleId)
-        if (styles > 0) throw new ConflictError(`${styles} style(s) use this scale: its code stays ${row.code}.`)
+        if (styles > 0) throw new ConflictError(`${styles} style(s) use this scale: its code stays ${row.code}.`, `${styles} modelli usano questa scala: il suo codice resta ${row.code}.`)
         if (await tx.sizeScale.findFirst({ where: { code: next.code, id: { not: scaleId } }, select: { id: true } })) throw codeConflict(next.code)
       }
       const filled = body.usualMeasures === 'FILL_IN' ? await fillUsualMeasures(tools, row) : 0
-      if (body.usualMeasures === 'FILL_IN' && filled === 0) throw new ConflictError('The usual body measures are not for the sizes of this list: write their own.')
+      if (body.usualMeasures === 'FILL_IN' && filled === 0) throw new ConflictError('The usual body measures are not for the sizes of this list: write their own.', 'Le misure usuali del corpo non sono per le taglie di questa lista: scrivi le sue.')
       const usualMeasures = body.usualMeasures === undefined ? row.usualMeasures : body.usualMeasures !== 'ARE_RIGHT'
       await tx.sizeScale.update({ where: { id: scaleId }, data: { ...next, usualMeasures }, select: { id: true } })
       tools.audit({ recordType: 'SizeScale', recordId: scaleId, companyId: row.companyId, before: { code: row.code, name: row.name, usualMeasures: row.usualMeasures }, after: { ...next, usualMeasures } })
@@ -356,7 +356,7 @@ export async function addSizes(caller: CommandCaller, scaleId: string, body: Add
       openScale(row.status)
       const current = await readSizes(tx, scaleId)
       const archived = sizes.filter((size) => current.some((entry) => entry.code === size.code && entry.status === 'ARCHIVED'))
-      if (archived.length > 0) throw new ConflictError(`The scale had size ${archived.map((size) => sizeShown(size.code)).join(', ')}; restore it instead.`)
+      if (archived.length > 0) throw new ConflictError(`The scale had size ${archived.map((size) => sizeShown(size.code)).join(', ')}; restore it instead.`, `La scala aveva già la taglia ${archived.map((size) => sizeShown(size.code)).join(', ')}: ripristina quella.`)
       const problems = prefixed(sizeListProblems(sizes, { taken: current.map((entry) => entry.code), units: measureUnitsOf(current.map((entry) => ({ bodyMeasures: (entry.bodyMeasures as BodyMeasures | null) ?? null }))) }))
       const order = insertSizes(current, sizes.map((size) => size.code), body.before)
       if (!order.ok) problems.push(...prefixed(order.issues))
@@ -372,7 +372,7 @@ export async function addSizes(caller: CommandCaller, scaleId: string, body: Add
       return viewWith(tx, scaleId)
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('A size of this code was added at the same time: load the scale again.')
+    if (isUniqueViolation(error)) throw new ConflictError('A size of this code was added at the same time: load the scale again.', 'Una taglia con questo codice è stata aggiunta nello stesso momento: rileggi la scala.')
     throw error
   })
   return result
@@ -393,7 +393,7 @@ export async function reorderSizes(caller: CommandCaller, scaleId: string, body:
       const row = await tx.sizeScale.findUniqueOrThrow({ where: { id: scaleId }, select: SCALE_COLUMNS })
       openScale(row.status)
       const styles = await styleCountOf(tx, scaleId)
-      if (styles > 0) throw new ConflictError(`${styles} style(s) use this scale: its order stays (their ranges keep it). Add sizes before a size instead.`)
+      if (styles > 0) throw new ConflictError(`${styles} style(s) use this scale: its order stays (their ranges keep it). Add sizes before a size instead.`, `${styles} modelli usano questa scala: il suo ordine resta. Aggiungi invece le taglie prima di un’altra.`)
       const current = await readSizes(tx, scaleId)
       const problems = reorderProblems(scaleOrder(current), body.codes)
       if (problems.length > 0) throw invalid(prefixed(problems), SCALE_NOUN)
@@ -419,14 +419,14 @@ export async function updateSize(caller: CommandCaller, scaleId: string, sizeId:
   const seen = await readScale(caller, scaleId)
   assertMayWrite(context, PRODUCT_STYLES_MANAGE, seen.companyId, SCALE_NOUN)
   openScale(seen.status)
-  if (!isUuid(sizeId)) throw new NotFoundError('Size not found.')
+  if (!isUuid(sizeId)) throw new NotFoundError('Size not found.', 'La taglia non si trova.')
   const found = await caller.withClient((client) => client.size.findUnique({ where: { id: sizeId }, select: { scaleId: true } }))
-  if (!found || found.scaleId !== scaleId) throw new NotFoundError('Size not found.')
+  if (!found || found.scaleId !== scaleId) throw new NotFoundError('Size not found.', 'La taglia non si trova.')
 
   const { result } = await command(caller, { name: 'product.styles.updateSize', idempotencyKey, input: { scaleId, sizeId, ...body } }, async (tools) => {
     const { tx } = tools
     const scale = await lockScale(tx, scaleId, 'update')
-    if (!scale) throw new NotFoundError('Size scale not found.')
+    if (!scale) throw new NotFoundError('Size scale not found.', 'La scala taglie non si trova.')
     openScale(scale.status)
     await bumpVersion(tx, 'size', sizeId, body.version)
     const sizes = await readSizes(tx, scaleId)
@@ -449,14 +449,14 @@ export async function updateSize(caller: CommandCaller, scaleId: string, sizeId:
     if (next.code !== current.code) {
       const refusal = sizeCodeChangeRefusal(current.code, await sizeCodesInUse(tx, scaleId))
       if (refusal) throw new ConflictError(refusal)
-      if (others.some((entry) => entry.code === next.code)) throw new ConflictError(`The scale has size ${next.code} already.`)
+      if (others.some((entry) => entry.code === next.code)) throw new ConflictError(`The scale has size ${next.code} already.`, `La scala ha già la taglia ${next.code}.`)
     }
     // B-W2b-224 (PRD-049): the fit, as the code, only while nothing names the size; one on a two-dimension scale, none on one.
     const fit = body.fitCode === undefined ? current.fitCode : normaliseFit(body.fitCode)
     if (fit !== current.fitCode) {
       const fitIssues = fitProblems(seen.dimensions, [{ code: next.code, fitCode: fit }], 'body', `Size scale ${scale.code}`).map((issue) => ({ ...issue, path: 'body/fitCode' }))
       if (fitIssues.length > 0) throw invalid(fitIssues, 'size')
-      if ((await sizeCodesInUse(tx, scaleId)).has(current.code)) throw new ConflictError(`Size ${current.code} is in use (a style's range, a SKU, a BOM, a certificate or an order names it): its fit never changes.`)
+      if ((await sizeCodesInUse(tx, scaleId)).has(current.code)) throw new ConflictError(`Size ${current.code} is in use (a style's range, a SKU, a BOM, a certificate or an order names it): its fit never changes.`, `La taglia ${current.code} è in uso (in un modello, uno SKU, una distinta, un certificato o un ordine): la sua vestibilità non cambia mai.`)
     }
     const move = body.status !== undefined && body.status !== current.status ? body.status : undefined
     if (move) assertTransition(sizeMachine, current.status, move)
@@ -473,7 +473,7 @@ export async function updateSize(caller: CommandCaller, scaleId: string, sizeId:
     changed(tools, { id: scaleId, code: scale.code, companyId: scale.companyId })
     return viewWith(tx, scaleId)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('The scale has a size with this code already.')
+    if (isUniqueViolation(error)) throw new ConflictError('The scale has a size with this code already.', 'La scala ha già una taglia con questo codice.')
     throw error
   })
   return result

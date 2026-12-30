@@ -104,19 +104,24 @@ async function preview(args: Record<string, unknown>): Promise<ToolResult> {
   }
 }
 
-/** Put the snapshot back, as the person who approved it (the write gate judges each write). Also set-ads-brain op leave's give-back. */
+/**
+ * Put the snapshot back, as the person who approved it (the write gate judges each write). Also set-ads-brain op leave's give-back.
+ * While a stop is on, a bid is only remembered and goes out when it ends (`asNormalBid`): `afterTheStop` counts those.
+ */
 export async function putBack(campaignId: string, plan: Awaited<ReturnType<typeof giveBackPlan>>, run: { actor: `user:${string}` | `automation:${string}`; reason: string; changeSetId: string; manual: boolean; confirmOwnLimits: boolean }) {
-  let sent = 0
+  let sent = 0, afterTheStop = 0
   const refused: string[] = []
   const common = { actor: run.actor, reason: `bid brain give-back — ${run.reason}`.slice(0, 480), changeSetId: run.changeSetId, manual: run.manual, confirmOwnLimits: run.confirmOwnLimits, applyImmediately: true }
   for (const t of plan.targets) {
-    const r = await orNotSent(updateAdTargetWithSync({ adTargetId: t.id, patch: { bidCents: t.toCents }, force: true, ...common }))
-    if (r.ok) sent++
+    const r = await orNotSent(updateAdTargetWithSync({ adTargetId: t.id, patch: { bidCents: t.toCents }, force: true, asNormalBid: true, ...common }))
+    if (r.ok && r.keptForAfterStop) afterTheStop++
+    else if (r.ok) sent++
     else if (refused.length < 3) refused.push(r.error ?? 'refused')
   }
   for (const g of plan.adGroups) {
-    const r = await orNotSent(updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: g.toCents }, force: true, ...common }))
-    if (r.ok) sent++
+    const r = await orNotSent(updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: g.toCents }, force: true, asNormalBid: true, ...common }))
+    if (r.ok && r.keptForAfterStop) afterTheStop++
+    else if (r.ok) sent++
     else if (refused.length < 3) refused.push(r.error ?? 'refused')
   }
   let placementsRefused: string | null = null
@@ -135,8 +140,11 @@ export async function putBack(campaignId: string, plan: Awaited<ReturnType<typeo
   const memory = await giveBackStopMemory(campaignId, { actor: run.actor, reason: common.reason, changeSetId: run.changeSetId, manual: run.manual, confirmOwnLimits: run.confirmOwnLimits, lanes: placementsRefused ? 'keep' : false })
   sent += memory.sent
   for (const r of memory.refused) if (refused.length < 3) refused.push(r)
-  return { sent, refused, ...(placementsRefused ? { placementsNotRestored: `placements not restored: ${placementsRefused} — the lanes a stop saved are kept; run give-back again` } : {}) }
+  return { sent, refused, ...(afterTheStop ? { afterTheStop } : {}), ...(placementsRefused ? { placementsNotRestored: `placements not restored: ${placementsRefused} — the lanes a stop saved are kept; run give-back again` } : {}) }
 }
+
+/** The bids of a give-back that only wait. */
+export const afterTheStopWords = (n: number): string => `a stop is on, so ${plural(n, 'bid')} of the give-back ${n === 1 ? 'goes' : 'go'} out when it has ended`
 
 const setBidBrainEnrollment: AgentTool = {
   name: TOOL,
@@ -255,6 +263,7 @@ const setBidBrainEnrollment: AgentTool = {
       const snapshot = readSnapshot(row?.snapshot)
       if (snapshot) gaveBack = await putBack(p.campaign.id, await giveBackPlan(p.campaign.id, snapshot), run)
       if (gaveBack?.placementsNotRestored) warnings.push(`${p.campaign.name}: ${gaveBack.placementsNotRestored}.`)
+      if (gaveBack?.afterTheStop) warnings.push(`${p.campaign.name}: ${afterTheStopWords(gaveBack.afterTheStop)}.`)
     }
     return {
       ok: true,

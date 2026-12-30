@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { ITEM_KINDS } from '@nexus/factory-domain/product/materials/rules'
 import { WORK_CENTRE_KINDS } from '@nexus/factory-domain/product/routing/operations'
 import { SEND_CHECK_CODES } from '@nexus/factory-domain/purchasing/orders'
@@ -155,7 +155,7 @@ const complianceView = output({
   requirements: z.array(requirementView),
   /** Each line's held compliance mark ("Chromium VI test for A12 expired 2 Oct — this PO can't be sent"). */
   lines: z.array(output({ lineId: id(), seq: z.number().int(), held: z.boolean(), kinds: z.array(z.enum(REQUIREMENT_KINDS)), words: z.array(z.string()) })),
-  checks: z.array(output({ code: z.enum(SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string() })),
+  checks: z.array(output({ code: z.enum(SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string(), words: bothWords().optional() })),
   ready: z.boolean(),
   overridden: z.boolean(),
   /** Lines the gate could not check: the supplier's kinds do not say it is a tannery or a protector maker. */

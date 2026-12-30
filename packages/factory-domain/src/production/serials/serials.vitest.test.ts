@@ -1,3 +1,4 @@
+import { bothOf } from '../../core/errors'
 import { describe, expect, it } from 'vitest'
 import { parseScanId, tenantTag } from '../../numbering/scan-id'
 import type { FloorReadiness } from '../../privacy/readiness'
@@ -255,5 +256,34 @@ describe('serials and their bundles (MES-076)', () => {
         ['c52', { printed: 1, reprinted: 0 }],
       ]),
     )
+  })
+})
+
+describe('why a label does not print, in Italian too', () => {
+  it('says what is wrong and what to do, in both languages', () => {
+    const cell = { cellId: 'c1', colourwayCode: 'BLK', size: '52', quantity: 5, finished: 3, labelled: 1 }
+    const serial = { serial: 'SN-1', status: 'VOID', workOrderSizeId: 'c1' } as const
+    const plan = (cells: readonly (typeof cell)[], asks: Parameters<typeof planLabels>[0]['asks'], tracking: 'BATCH' | 'SERIAL' = 'BATCH') => {
+      const answer = planLabels({ workOrder: WO, tracking, cells, asks })
+      return answer.ok ? null : answer.refusal
+    }
+    const reprint = (extra: object) => batchReprintRefusal({ workOrder: WO, tracking: 'BATCH', cell, cellId: 'c1', count: 1, ...extra })
+    const many = { ...cell, finished: 9_999, labelled: 0 }
+    const refusals = [
+      workOrderRefusal({ ...WO, status: 'CLOSED' }), workOrderRefusal({ ...WO, labelTemplateId: null }), workOrderRefusal({ ...WO, batchNumber: null }), workOrderRefusal({ ...WO, finalOperation: null }),
+      plan([{ ...cell, finished: 0, labelled: 0 }], null), plan([{ ...cell, labelled: 3 }], null), plan([cell], [{ cellId: 'x' }]), plan([cell], [{ cellId: 'c1' }, { cellId: 'c1' }]),
+      plan([{ ...cell, finished: 0, labelled: 0 }], [{ cellId: 'c1' }]), plan([{ ...cell, labelled: 3 }], [{ cellId: 'c1' }]), plan([cell], [{ cellId: 'c1', count: 0 }]), plan([cell], [{ cellId: 'c1', count: 9 }]),
+      plan([many], null), plan([many], null, 'SERIAL'),
+      gateRefusal(cell, { printable: false, problems: [{ path: 'status', message: 'x' }] }), gateRefusal(cell, { printable: false, problems: [{ path: 'y', message: 'x' }] }),
+      printerTooSmall([], { widthMm: '50', heightMm: '80' }),
+      reprint({ workOrder: { ...WO, status: 'DRAFT' } }), reprint({ tracking: 'SERIAL' }), reprint({ cell: undefined }), reprint({ cell: { ...cell, labelled: 0 } }), reprint({ count: 2 }),
+      serialReprintRefusal({ workOrder: WO, serial }), serialReprintRefusal({ workOrder: WO, serial: { ...serial, status: 'SHIPPED' } }),
+      voidRefusal(serial), voidRefusal({ ...serial, status: 'SHIPPED' }), voidRefusal({ ...serial, status: 'RELEASED' }), labelsReadyRefusal(null),
+    ]
+    for (const refusal of refusals) {
+      expect(refusal).not.toBeNull()
+      expect(bothOf(refusal!.message)?.it, refusal!.message).toMatch(/\w/)
+      expect(bothOf(refusal!.fix)?.it, refusal!.fix).toMatch(/\w/)
+    }
   })
 })

@@ -117,7 +117,9 @@ async function messageCountOf(reader: ChatReader, threadId: string | null): Prom
          AND m."authorKind" <> 'SYSTEM'
          AND (${portal}::boolean = false OR m."audience" = 'PARTNER')
          AND (${held}::boolean = false OR m."audience" = 'OFFICE') -- the designer's wall
-         AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${reader.userId}::uuid)`
+         AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${reader.userId}::uuid)
+         -- a mail of theirs that the office took out again is not on their page at all (./deleted.ts noTakenOutMail)
+         AND NOT (${portal}::boolean AND m."direction" = 'INBOUND' AND m."channel" = 'EMAIL' AND EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id"))`
   })
   return rows[0]?.n ?? 0
 }
@@ -171,7 +173,7 @@ export async function chatInfo(request: CommandCaller, record: { readonly type: 
   const opened = await openChat(reader, chatKeyOf(record.type, record.id))
   // The chat as the chat list draws it (server A's row: title facts, picture, life, people count, the office's customer).
   const [row] = await chatRowsOf(reader, [{ recordType: opened.key.type, recordId: opened.key.id, threadId: opened.threadId, lastMessageId: null }])
-  if (!row) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+  if (!row) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
   const { items } = await chatFiles(reader, opened.threadId)
   const counts = { photos: 0, files: 0, voice: 0 }
   for (const item of items) {
@@ -228,10 +230,10 @@ export async function personProfile(request: CommandCaller, personKey: string): 
   const reader = chatReaderOf(request)
   if (isHiddenKey(personKey)) return { face: factoryFace(reader), chats: [], mayFindMessages: false }
   const userId = personKey.startsWith('u:') ? personKey.slice(2) : ''
-  if (!isUuid(userId)) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+  if (!isUuid(userId)) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
   const face = (await facesFor(reader, [userId])).of(userId)
   // Someone of another customer or a floor person (no face at all), or an office person the portal may not name (hidden): never met.
-  if (!face || face.hidden) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+  if (!face || face.hidden) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
   // The chats the reader may read (server A's chat list scope) that this person is in by name.
   const theirs = await inTenant(reader, (client) => chatsOfPerson(client, userId))
   const scope = await chatThreadsOf(reader, { max: PERSON_SCOPE_MAX })
@@ -253,7 +255,7 @@ export async function personProfile(request: CommandCaller, personKey: string): 
   const shared = ordered.slice(0, PERSON_CHATS_MAX)
   // Met: a chat shared, a colleague (the office: another office person), the pool or the own party (the portal: the face names them).
   const colleague = reader.door === 'office' ? face.side === 'FACTORY' : true
-  if (shared.length === 0 && !colleague) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+  if (shared.length === 0 && !colleague) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
   return { face, chats: await chatRowsOf(reader, shared), mayFindMessages: true }
 }
 

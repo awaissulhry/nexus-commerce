@@ -10,6 +10,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { siteZone } from '../../../core/zones'
 import { assertMay, assertMayWrite, assertVersion, may, officeOf, problemsError } from '../access'
+import { machineWordsFor } from '../said'
 import { lockMachine, locksOf, machineViews, readMachine } from '../store'
 import { refuse } from './depth-access'
 
@@ -86,12 +87,12 @@ export async function changeStatus(caller: CommandCaller, machineId: string, bod
 }
 
 const EVENT_SELECT = { id: true, at: true, fromStatus: true, toStatus: true, reason: true } as const
-const eventView = (row: { id: string; at: Date; fromStatus: string | null; toStatus: string; reason: string | null }) => ({
+const eventView = (row: { id: string; at: Date; fromStatus: string | null; toStatus: string; reason: string | null }, said: (text: string) => string) => ({
   id: row.id,
   at: toUtcIso(row.at),
   from: (row.fromStatus as MachineStatus | null) ?? null,
   to: row.toStatus as MachineStatus,
-  reason: row.reason,
+  reason: row.reason === null ? null : said(row.reason),
 })
 
 export async function statusHistory(caller: CommandCaller, machineId: string, query: { readonly from: BusinessDate; readonly days: number }) {
@@ -106,16 +107,18 @@ export async function statusHistory(caller: CommandCaller, machineId: string, qu
     const events = await client.machineStatusEvent.findMany({ where: { machineId: machine.id, at: { gte: from, lt: to } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: EVENT_SELECT })
     const before = await client.machineStatusEvent.findFirst({ where: { machineId: machine.id, at: { lt: from } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: EVENT_SELECT })
     const latest = await client.machineStatusEvent.findMany({ where: { machineId: machine.id }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 20, select: EVENT_SELECT })
+    const said = await machineWordsFor(client, context)
+    const reasonOf = (reason: string | null) => (reason === null ? null : said(reason))
     return {
       timeZone: zone,
       from: toUtcIso(from),
       to: toUtcIso(to),
       now: toUtcIso(serverClock.now()),
       registeredAt: toUtcIso(machine.createdAt),
-      before: before ? { status: before.toStatus as MachineStatus, reason: before.reason } : null,
-      current: { status: machine.status as MachineStatus, reason: machine.statusReason, since: toUtcIso(machine.statusSince) },
-      events: events.map(eventView),
-      latest: latest.map(eventView),
+      before: before ? { status: before.toStatus as MachineStatus, reason: reasonOf(before.reason) } : null,
+      current: { status: machine.status as MachineStatus, reason: reasonOf(machine.statusReason), since: toUtcIso(machine.statusSince) },
+      events: events.map((row) => eventView(row, said)),
+      latest: latest.map((row) => eventView(row, said)),
     }
   })
 }

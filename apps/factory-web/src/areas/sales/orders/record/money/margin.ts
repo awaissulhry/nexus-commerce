@@ -105,7 +105,7 @@ export function marginOf(input: { readonly detail: OrderMargin; readonly order: 
     based === undefined
       ? word('moneyTab.margin.basedOn.quote')
       : based === null || (based.pricedOn === null && based.revision === null)
-        ? word('moneyTab.margin.basedOn.none')
+        ? word(detail.fromProduct ? 'moneyTab.margin.basedOn.product' : 'moneyTab.margin.basedOn.none')
         : based.pricedOn && based.revision !== null
           ? word('moneyTab.margin.basedOn.both', { days: { date: based.pricedOn }, params: { revision: based.revision } })
           : based.pricedOn
@@ -117,12 +117,12 @@ export function marginOf(input: { readonly detail: OrderMargin; readonly order: 
   // ---- the tiles ----
   const points = pointsBetween(detail.quotedMarginPct, detail.estimateMarginPct)
   const tiles: MarginTile[] = [
-    { id: 'quoted', label: word('moneyTab.margin.tile.quoted'), value: pctWord(detail.quotedMarginPct), hint: word(detail.quotedCost === null ? 'moneyTab.margin.tile.noQuotedCost' : 'moneyTab.margin.tile.asSold') },
+    { id: 'quoted', label: word('moneyTab.margin.tile.quoted'), value: pctWord(detail.quotedMarginPct), hint: word(detail.quotedCost === null ? (detail.fromProduct ? 'moneyTab.margin.tile.soldWithoutCost' : 'moneyTab.margin.tile.noQuotedCost') : 'moneyTab.margin.tile.asSold') },
     {
       id: 'now',
       label: word('moneyTab.margin.tile.now'),
       value: pctWord(detail.estimateMarginPct),
-      hint: !detail.started ? word('moneyTab.margin.tile.noWorkOrder') : points === null || points === 0 ? word('moneyTab.margin.tile.sameAsQuote') : null,
+      hint: detail.fromProduct ? word('moneyTab.margin.tile.fromProduct') : !detail.started ? word('moneyTab.margin.tile.noWorkOrder') : points === null || points === 0 ? word('moneyTab.margin.tile.sameAsQuote') : null,
       ...(detail.started && points !== null && points !== 0 ? { points } : {}),
     },
     {

@@ -25,6 +25,6 @@ export async function releaseOpenInCommand(tools: CommandTools, styleId: string,
   const stops = gate.blockers.filter((blocker) => !mayStayEmpty(blocker.code)).map((blocker) => ({ code: blocker.code as string, words: blocker.message }))
   if (stops.length > 0) return { released: false, stops: stops.filter((stop, index) => stops.findIndex((one) => one.code === stop.code) === index) }
   const view = await releaseRevisionInCommand(tools, styleId, revisionId, { version: revision.version, override: { reason: '', codes: [...NOTHING_STOPS], ticked: [...NOTHING_STOPS] } })
-  if (view.revision.status !== 'RELEASED') throw new ConflictError('The product was changed at the same time: load it again.')
+  if (view.revision.status !== 'RELEASED') throw new ConflictError('The product was changed at the same time: load it again.', 'Il prodotto è cambiato nello stesso momento: rileggilo.')
   return { released: true, stops: [] }
 }

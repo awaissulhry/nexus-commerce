@@ -100,6 +100,13 @@ export function approvalProblems(invoice: InvoiceFacts, approverId: string): Ref
   return problems
 }
 
+/**
+ * The refusals of an invoice's yes that only say "you did a part of it yourself": who entered it, mapped it, accepted a difference, received
+ * its goods or sent its order. A person who is alone may give the yes over them (approvals/alone); every other refusal stands.
+ */
+export const OWN_WORK_CODES: readonly string[] = Object.freeze(['OWN_INVOICE', 'OWN_MAPPING', 'OWN_ACCEPTANCE', 'RECEIVED_THE_GOODS', 'OWN_ORDER'])
+export const isOwnWork = (refusal: { readonly code: string }): boolean => OWN_WORK_CODES.includes(refusal.code)
+
 /** The audit actions on an invoice that prepare it for approval (payables API: invoices.ts, approval.ts). */
 export const PREPARING_ACTIONS = ['payables.addLine', 'payables.changeLine', 'payables.withoutOrder', 'payables.acceptDifference'] as const
 

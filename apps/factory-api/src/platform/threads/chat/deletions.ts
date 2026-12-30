@@ -1,3 +1,6 @@
+import { removeContent } from '../../files/gone'
+import { processFiles } from '../../files/service'
+import { takeFilesOut } from '../brought-files'
 import type { FastifyRequest } from 'fastify'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -39,7 +42,7 @@ import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
  */
 
 const messageDeleted = threadEvents.find((event) => event.type === 'thread.message_deleted')!
-const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 
 // The read side (deletionsOf, notHiddenFor, maskedMessage) lives in ./deleted.ts — free of the write side's imports, so every read
 // (threads.ts, the portal, pins, the timeline, the lists) imports it without a loop; exported here too under the brief's name.
@@ -62,6 +65,7 @@ interface DeletedRow {
   readonly audience: 'OFFICE' | 'PARTNER'
   readonly authorKind: string
   readonly authorId: string | null
+  readonly broughtById?: string | null
   readonly eventKey: string | null
   readonly partyId: string | null
   readonly thread: { readonly recordType: string; readonly recordId: string; readonly companyId: string | null; readonly siteId: string | null; readonly partyId: string | null }
@@ -70,7 +74,7 @@ interface DeletedRow {
 /** The delete, in ONE command of the caller's own scope: the mark once (a second call writes nothing), its audit row, the event. */
 async function deleteInCommand(caller: CommandCaller, row: DeletedRow, deleteFor: DeleteFor, byId: string, door: 'OFFICE' | 'PORTAL', scope: WallScope, idempotencyKey?: string): Promise<DeleteAnswer> {
   const mailed = row.channel === 'EMAIL' && row.direction === 'OUTBOUND'
-  await command(caller, { name: deleteFor === 'EVERYONE' ? 'threads.messageDeleted' : 'threads.messageHidden', idempotencyKey, input: { messageId: row.id, for: deleteFor } }, async (tools) => {
+  const { result } = await command<{ readonly files: readonly string[] } | null>(caller, { name: deleteFor === 'EVERYONE' ? 'threads.messageDeleted' : 'threads.messageHidden', idempotencyKey, input: { messageId: row.id, for: deleteFor } }, async (tools) => {
     const shared = row.audience === 'PARTNER' ? row.partyId : null
     if (deleteFor === 'EVERYONE') {
       const done = await tools.tx.messageErasure.findFirst({ where: { messageId: row.id }, select: { id: true } })
@@ -82,7 +86,8 @@ async function deleteInCommand(caller: CommandCaller, row: DeletedRow, deleteFor
       // "Message deleted for everyone": whose message (its kind and, in the office, its writer), never its words.
       tools.audit({ action: 'threads.messageDeleted', recordType: 'Message', recordId: row.id, companyId: row.thread.companyId, siteId: row.thread.siteId, after: { for: 'EVERYONE', threadId: row.threadId, whose: { kind: row.authorKind, ...(door === 'OFFICE' ? { id: row.authorId } : {}) }, mailed, byId } })
       tools.emit(eventFor(messageDeleted, { subject: row.thread.recordId, companyId: row.thread.companyId, siteId: row.thread.siteId, payload: { threadId: row.threadId, messageId: row.id, recordType: row.thread.recordType, recordId: row.thread.recordId, partyId: livePartyOf(scope) } }))
-      return null
+      // A mail put in by hand takes its files with it (../brought-files.ts).
+      return { files: await takeFilesOut(tools, row) }
     }
     const done = await tools.tx.messageHide.findFirst({ where: { messageId: row.id, userId: byId }, select: { id: true } })
     if (done) {
@@ -93,6 +98,7 @@ async function deleteInCommand(caller: CommandCaller, row: DeletedRow, deleteFor
     tools.audit({ action: 'threads.messageHidden', recordType: 'Message', recordId: row.id, companyId: row.thread.companyId, siteId: row.thread.siteId, after: { for: 'ME', threadId: row.threadId } })
     return null
   })
+  if (result && result.files.length > 0) await removeContent(processFiles(), caller, result.files)
   return { messageId: row.id, for: deleteFor, mailed, words: mailed ? MAILED_WORDS : null }
 }
 
@@ -112,13 +118,14 @@ export async function deleteOfficeMessage(caller: CommandCaller, messageId: stri
   const actor = actorOf(office)
   if (!isUuid(messageId)) throw notFound()
   const { row, scope } = await caller.withClient(async (client) => {
-    const found = await client.message.findUnique({ where: { id: messageId }, select: { id: true, threadId: true, direction: true, channel: true, audience: true, authorKind: true, authorId: true, eventKey: true, partyId: true, thread: THREAD_PLACE } })
+    const found = await client.message.findUnique({ where: { id: messageId }, select: { id: true, threadId: true, direction: true, channel: true, audience: true, authorKind: true, authorId: true, broughtById: true, eventKey: true, partyId: true, thread: THREAD_PLACE } })
     if (!found) throw notFound()
     const wall = await wallScopeOf(client, found.thread)
     if (!mayOnThread(actor, THREADS_READ, found.thread.recordType, wall) || !(await orderWallHolds(client, office, { type: found.thread.recordType, id: found.thread.recordId }, wall))) throw notFound()
     return { row: found as DeletedRow, scope: wall }
   })
-  refuse(messageDeleteAnswer(actor, scope, row, row.authorId === office.actorId, deleteFor), OFFICE_DOOR)
+  // Whoever put a mail of the customer in by hand takes it away again, as their own word.
+  refuse(messageDeleteAnswer(actor, scope, row, row.authorId === office.actorId || row.broughtById === office.actorId, deleteFor), OFFICE_DOOR)
   return deleteInCommand(caller, row, deleteFor, office.actorId, 'OFFICE', scope, idempotencyKey)
 }
 

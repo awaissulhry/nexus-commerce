@@ -22,6 +22,7 @@ export const WAYS: readonly Way[] = ['TOGETHER', 'EACH', 'WAREHOUSE']
 export interface PackOrder {
   readonly id: string
   readonly number: string
+  readonly partyId: string
   readonly lines: NewShipmentBody['lines']
 }
 export type PackFor = { readonly kind: 'shipment'; readonly shipmentId: string; readonly name?: string } | { readonly kind: 'orders'; readonly orders: readonly PackOrder[] }

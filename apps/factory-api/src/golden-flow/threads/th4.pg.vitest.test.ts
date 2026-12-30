@@ -259,7 +259,7 @@ describe('B-TH-064 golden flow TH-4: the customer sheet — a column for one cus
     const onB = await ok(P.sales, 'PUT', `/fields/values/ORDER/${G.orderB.id}`, { values: [{ code: COLUMN.beta.code, value: VALUE.beta, version: null }, { code: COLUMN.shared.code, value: FINISH.beta.code, version: null }] })
     expect(onB.set).toEqual([COLUMN.beta.code, COLUMN.shared.code])
     const refused = await ok(P.sales, 'PUT', `/fields/values/ORDER/${G.orderA.id}`, { values: [{ code: COLUMN.beta.code, value: 'Made-up: not theirs', version: null }] }, 400)
-    expect(refused.error.issues[0]).toEqual({ path: 'body/values/0/code', message: `No custom field ${COLUMN.beta.code} on this order.` })
+    expect(refused.error.issues[0]).toMatchObject({ path: 'body/values/0/code', message: `No custom field ${COLUMN.beta.code} on this order.` })
     expect(await valueOf(G.orderA.id, COLUMN.beta.code)).toBeNull()
   })
 

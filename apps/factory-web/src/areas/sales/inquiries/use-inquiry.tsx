@@ -437,6 +437,14 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
   }, [api, busy, prefix, router, after, refused, load])
   // ---- end owr-s2-ov1c
 
+  const readScales = useCallback(
+    (companyId: string) => {
+      listScales(api, companyId)
+        .then((value) => setDialog((open) => (open?.kind === 'styleDraft' ? { ...open, scales: { status: 'ready', value } } : open)))
+        .catch((error: unknown) => setDialog((open) => (open?.kind === 'styleDraft' ? { ...open, scales: { status: 'error', problem: readProblem(error) } } : open)))
+    },
+    [api],
+  )
   const onVerb = useCallback(
     (verb: RecordVerb) => {
       const now = viewRef.current
@@ -459,9 +467,7 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
       else if (verb === 'order') void startDraft()
       else if (verb === 'styleDraft') {
         setDialog({ kind: 'styleDraft', draft: styleDraftOf(now), scales: { status: 'loading' }, busy: false, notice: null })
-        listScales(api, now.companyId)
-          .then((value) => setDialog((open) => (open?.kind === 'styleDraft' ? { ...open, scales: { status: 'ready', value } } : open)))
-          .catch((error: unknown) => setDialog((open) => (open?.kind === 'styleDraft' ? { ...open, scales: { status: 'error', problem: readProblem(error) } } : open)))
+        readScales(now.companyId)
       }
       // ---- end B-TH-228
       else if (verb === 'askInfo') {
@@ -478,7 +484,7 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
       else if (verb === 'reopen') void reopen() // owr-s2-ov1b
       else void runSimple(verb)
     },
-    [readPeople, runSimple, api, readCheck, startDecline, reopen, startDraft],
+    [readPeople, runSimple, api, readCheck, startDecline, reopen, startDraft, readScales],
   )
 
   // A row's verb from the list, once the inquiry is read.
@@ -685,6 +691,9 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
       onReopen: (override) => void reopen(override), // owr-s2-ov1b
       onRef: (customerRef) => setDialog((open) => (open?.kind === 'quote' ? { ...open, customerRef } : open)),
       // B-TH-228
+      onScales: () => {
+        if (view) readScales(view.companyId)
+      },
       onStyleDraft: (patch) => setDialog((open) => (open?.kind === 'styleDraft' ? { ...open, draft: { ...open.draft, ...patch } } : open)),
       // B-TH-234
       onCustomer: (patch) => setDialog((open) => (open?.kind === 'customer' ? { ...open, ...(patch.choice !== undefined ? { choice: patch.choice, confirmed: false } : {}), ...(patch.confirmed !== undefined ? { confirmed: patch.confirmed } : {}) } : open)),

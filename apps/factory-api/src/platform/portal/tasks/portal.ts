@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { KIND_RULES } from '@nexus/factory-domain/portal/tasks/kinds'
 import { badgesOf, byDue, DAY_MS, dueStateOf, isTaskFor, undoProblem } from '@nexus/factory-domain/portal/tasks/rules'
@@ -211,12 +211,12 @@ export async function assignTask(app: FastifyInstance, request: FastifyRequest, 
     // The partner scope reads its own party's people only: another party's person is as unknown as a wrong id.
     const colleague = await request.withClient((client) => client.user.findUnique({ where: { id: colleagueId }, select: { id: true, partyId: true, audience: true, status: true, displayName: true } }))
     if (!colleague || colleague.partyId !== session.partyId || colleague.audience !== 'PARTNER') throw new NotFoundError('Colleague not found.', 'Questa persona non si trova.')
-    if (colleague.status !== 'ACTIVE') throw notAssignable('INACTIVE', `${colleague.displayName} is not active in the portal: hand it to an active colleague.`)
+    if (colleague.status !== 'ACTIVE') throw notAssignable('INACTIVE', said(`${colleague.displayName} is not active in the portal: hand it to an active colleague.`, `${colleague.displayName} non è una persona attiva del portale: scegliete un collega attivo.`))
     const p = portalOf(app)
     const readers = await p.auth.inTenant(session.tenantId, session.userId, (client) => partyReaders(client, session.tenantId, session.partyId, session.company.id, now))
     const reader = readers.find((entry) => entry.personId === colleague.id)
-    if (!reader) throw notAssignable('NO_ACCESS', `${colleague.displayName} cannot use the portal now (their access ended or is paused): hand it to someone else.`)
-    if (!isTaskFor(reader.actor, task)) throw notAssignable('CANNOT_ACT', `${colleague.displayName} cannot ${KIND_RULES[task.kind].verb.en.toLowerCase()} this: their role does not allow it.`)
+    if (!reader) throw notAssignable('NO_ACCESS', said(`${colleague.displayName} cannot use the portal now (their access ended or is paused): hand it to someone else.`, `${colleague.displayName} adesso non può usare il portale: scegliete un’altra persona.`))
+    if (!isTaskFor(reader.actor, task)) throw notAssignable('CANNOT_ACT', said(`${colleague.displayName} cannot ${KIND_RULES[task.kind].verb.en.toLowerCase()} this: their role does not allow it.`, `${colleague.displayName} non può farlo: il suo ruolo non lo permette.`))
   }
   const why: AssignWhy = body.assigneeId === null ? 'RELEASED' : body.assigneeId === session.userId ? 'TAKEN' : 'GIVEN'
   // The partner role only marks a task done: the move runs in the tenant's office scope as the person, after the checks above.

@@ -79,7 +79,7 @@ import { SD_ATTRIBUTION_NOTE, sdMetricsByLocalId, sdMetricsOf } from '../../adve
 import { resolveRange } from '../../ads-core/date-range.js'
 import { amountLabel, campaignCurrency, checkLiveReach, suppressionOf, type AdWriteIntent, type LiveReach } from './ads-tool-guards.js'
 import {
-  adWriteRefusalOf, alsoChangedBy, approvedRun, BY_RULE_WORDS, canonical, notRun, queuedNote, reachNote, reachRefusal, recheck, requesterOf, ruleFactsFor, ruleRefusal,
+  adWriteRefusalOf, alsoChangedBy, approvedRun, BY_RULE_WORDS, canonical, notRun, queuedNote, savedNote, reachNote, reachRefusal, recheck, requesterOf, ruleFactsFor, ruleRefusal,
   spOnlyRefusal, stepClampWords, bidStepOf, withStepPast, type RuleWrite, type StoredReach,
 } from './ads-change-kit.js'
 import { adKitLimits, LIMIT_FACTS_MONEY, limitFactsOf, STEP_PCT_LIMITS, type KitItem } from './ads-autonomy-kit.js'
@@ -1563,7 +1563,7 @@ async function runSet(args: Record<string, unknown>, ctx: ToolContext): Promise<
     const after = await setStateNow(p.adGroup.id, 'edit')
     return {
       ok: true,
-      data: { adGroupId: p.adGroup.id, defaultBidCents: after.defaultBidCents, name: after.name, reach: p.reach, changeSetId: run.changeSetId, outboundQueueId: out.outboundQueueId, note: out.outboundQueueId ? queuedNote(run, 'it', 'it') : 'Nothing was queued: the ad group already had these values.' },
+      data: { adGroupId: p.adGroup.id, defaultBidCents: after.defaultBidCents, name: after.name, reach: p.reach, changeSetId: run.changeSetId, outboundQueueId: out.outboundQueueId, note: [out.outboundQueueId ? queuedNote(run, 'it', 'it') : null, savedNote([out])].filter(Boolean).join(' ') || 'Nothing was queued: the ad group already had these values.' },
       ...(out.error === 'no_changes' ? {} : { change: { before, after } }),
     }
   }

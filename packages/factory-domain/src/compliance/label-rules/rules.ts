@@ -1,24 +1,11 @@
+import { italianOf } from '../../core/words-it'
+import { inWords, type BothWords, bothOf, said as inIt } from '../../core/errors'
 import { classificationOf } from '../../product/compliance/rules'
 import type { PpeCategory, ProductType } from '../../product/styles/rules'
 import type { LabelQr } from '../labels/render'
 import { mmText, type LabelField, type LabelKind, type LabelQrTarget } from '../labels/rules'
 import type { LawReference } from '../textile-rules/rules'
-import {
-  certificateGloveLevel,
-  gloveLevelOf,
-  gloveLevelText,
-  hasElectronicAddress,
-  hasPostalAddress,
-  localOrigin,
-  namesSender,
-  suggestedContact,
-  WARNING_PHRASE_KEYS,
-  WARNING_WORDS,
-  warningsAsked,
-  type ExpectedSender,
-  type GloveLevel,
-  type WarningReason,
-} from './marking'
+import { certificateGloveLevel, gloveLevelOf, gloveLevelText, hasElectronicAddress, hasPostalAddress, localOrigin, namesSender, suggestedContact, WARNING_PHRASE_KEYS, WARNING_WORDS, warningsAsked, type ExpectedSender, type GloveLevel, type WarningReason, WARNING_WORDS_IT } from './marking'
 
 /**
  * What a PPE label must say (B-W2b-253; PRD-333, PRD-335, PRD-336, PRD-346, PRD-349; design compliance.labels ›
@@ -61,6 +48,7 @@ export const FINDING_SEVERITIES = ['FAIL', 'WARN', 'WAITING'] as const
 export interface LabelFinding {
   readonly path: string
   readonly message: string
+  readonly words?: BothWords
   readonly severity: (typeof FINDING_SEVERITIES)[number]
 }
 
@@ -73,6 +61,8 @@ export interface LabelRuleCheck {
   readonly blocks: boolean
   /** The check's sentence (with findings: the first of them). */
   readonly words: string
+  /** The same in Italian, where it is known. */
+  readonly wordsIt?: string
   readonly law: readonly LawReference[]
   readonly findings: readonly LabelFinding[]
 }
@@ -211,12 +201,15 @@ export const ppeTextsApprovedFor = (facts: Pick<LabelRuleFacts, 'ppeTextsApprove
 // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
 const CATEGORY_WORDS: Readonly<Record<PpeCategory, string>> = { NOT_PPE: 'not PPE', CATEGORY_I: 'category I PPE', CATEGORY_II: 'category II PPE', CATEGORY_III: 'category III PPE' }
+const CATEGORY_WORDS_IT: typeof CATEGORY_WORDS = { NOT_PPE: 'capo che non è un DPI', CATEGORY_I: 'DPI di categoria I', CATEGORY_II: 'DPI di categoria II', CATEGORY_III: 'DPI di categoria III' }
+const KIND_WORDS_IT: Readonly<Record<LabelKind, string>> = { PPE_GARMENT: 'L’etichetta DPI del capo', GLOVE_MARKING: 'La marcatura di un guanto', FIBRE_CARE: 'Un’etichetta di fibre e manutenzione', PACKAGING: 'Un’etichetta dell’imballo' }
 const KIND_WORDS: Readonly<Record<LabelKind, string>> = { PPE_GARMENT: 'PPE garment label', GLOVE_MARKING: 'glove marking', FIBRE_CARE: 'fibre and care label', PACKAGING: 'packaging label' }
 
 function checkOf(key: LabelRuleKey, findings: readonly LabelFinding[], passWords: string): LabelRuleCheck {
   const outcome: LabelRuleOutcome = findings.some((entry) => entry.severity === 'FAIL') ? 'FAIL' : findings.some((entry) => entry.severity === 'WAITING') ? 'WAITING' : findings.some((entry) => entry.severity === 'WARN') ? 'WARN' : 'PASS'
   const first = findings.find((entry) => entry.severity === (outcome === 'PASS' ? 'WARN' : outcome)) ?? findings[0]
   const more = findings.length > 1 ? ` (${findings.length - 1} more below)` : ''
+  const it = outcome === 'PASS' || !first ? bothOf(passWords)?.it : first.words && `${first.words.it}${findings.length > 1 ? ` (altri ${findings.length - 1} sotto)` : ''}`
   return {
     key,
     gateKey: GATE_CHECK_KEYS[key],
@@ -224,6 +217,7 @@ function checkOf(key: LabelRuleKey, findings: readonly LabelFinding[], passWords
     outcome,
     blocks: BLOCKING_OUTCOMES.includes(outcome),
     words: outcome === 'PASS' || !first ? passWords : `${first.message}${more}`,
+    ...(it ? { wordsIt: it } : {}),
     law: LABEL_RULE_WORDS[key].law,
     findings,
   }
@@ -236,12 +230,14 @@ const notApplicable = (key: LabelRuleKey, words: string): LabelRuleCheck => ({
   outcome: 'NOT_APPLICABLE',
   blocks: false,
   words,
+  ...italianOf(words),
   law: LABEL_RULE_WORDS[key].law,
   findings: [],
 })
 
-const fail = (path: string, message: string): LabelFinding => ({ path, message, severity: 'FAIL' })
-const warn = (path: string, message: string): LabelFinding => ({ path, message, severity: 'WARN' })
+const said = (message: string, it: string | undefined) => (it === undefined ? { message } : inWords(message, it))
+const fail = (path: string, message: string, it?: string): LabelFinding => ({ path, ...said(message, it), severity: 'FAIL' })
+const warn = (path: string, message: string, it?: string): LabelFinding => ({ path, ...said(message, it), severity: 'WARN' })
 
 /** The languages a check covers: the label's, then those the market adds. */
 export const languagesOf = (template: Pick<RuleTemplate, 'languages'>, market: Pick<RuleMarket, 'labelLanguages'> | null): string[] => [...new Set([...template.languages, ...(market?.labelLanguages ?? [])])]
@@ -257,49 +253,63 @@ export function printedClass(style: RuleStyle, certificate: RuleCertificate | nu
 export function ceMarking(facts: LabelRuleFacts, market: RuleMarket | null): LabelRuleCheck {
   const { template, style, certificate } = facts
   const classification = classificationOf(style)
-  if (template.kind === 'FIBRE_CARE') return notApplicable('ceMarking', 'A fibre and care label carries no CE marking: the PPE garment label does.')
-  if (template.kind === 'PACKAGING') return notApplicable('ceMarking', 'A packaging label carries the CE marking only where the PPE itself cannot (Reg. (EU) 2016/425 art. 17): the PPE label is checked for it.')
+  if (template.kind === 'FIBRE_CARE') return notApplicable('ceMarking', inIt('A fibre and care label carries no CE marking: the PPE garment label does.', 'Un’etichetta di fibre e manutenzione non ha la marcatura CE: ce l’ha l’etichetta DPI del capo.'))
+  if (template.kind === 'PACKAGING') return notApplicable('ceMarking', inIt('A packaging label carries the CE marking only where the PPE itself cannot (Reg. (EU) 2016/425 art. 17): the PPE label is checked for it.', 'Un’etichetta dell’imballo ha la marcatura CE solo se non può averla il DPI (Reg. (EU) 2016/425 art. 17): si controlla sull’etichetta del DPI.'))
   if (!classification.isPpe) {
     return template.notifiedBodyNumber === null
-      ? notApplicable('ceMarking', `Style ${style.code} is not PPE: its label carries no CE marking.`)
-      : checkOf('ceMarking', [fail('layout/notifiedBodyNumber', `Style ${style.code} is not PPE: its label carries no CE marking and no notified-body number. Remove it.`)], '')
+      ? notApplicable('ceMarking', inIt(`Style ${style.code} is not PPE: its label carries no CE marking.`, `Il modello ${style.code} non è un DPI: la sua etichetta non ha la marcatura CE.`))
+      : checkOf('ceMarking', [fail('layout/notifiedBodyNumber', `Style ${style.code} is not PPE: its label carries no CE marking and no notified-body number. Remove it.`, `Il modello ${style.code} non è un DPI: la sua etichetta non ha la marcatura CE né il numero di un organismo notificato. Toglili.`)], '')
   }
   const findings: LabelFinding[] = []
   const said: string[] = []
-  if (!template.printed.includes('ceMark')) findings.push(fail('layout/fields', `Label ${template.code} does not print the CE marking: PPE carries it (Reg. (EU) 2016/425 art. 17).`))
-  if (template.ceHeight < 500) findings.push(fail('layout/preset', `The CE marking prints ${mmText(template.ceHeight)} mm high: at least 5 mm (Reg. (EC) 765/2008 Annex II).`))
-  else said.push(`prints ${mmText(template.ceHeight)} mm high (at least 5 mm)`)
+  const saidIt: string[] = []
+  if (!template.printed.includes('ceMark')) findings.push(fail('layout/fields', `Label ${template.code} does not print the CE marking: PPE carries it (Reg. (EU) 2016/425 art. 17).`, `L’etichetta ${template.code} non stampa la marcatura CE: un DPI deve averla.`))
+  if (template.ceHeight < 500) findings.push(fail('layout/preset', `The CE marking prints ${mmText(template.ceHeight)} mm high: at least 5 mm (Reg. (EC) 765/2008 Annex II).`, `La marcatura CE è alta ${mmText(template.ceHeight)} mm: servono almeno 5 mm.`))
+  else {
+    said.push(`prints ${mmText(template.ceHeight)} mm high (at least 5 mm)`)
+    saidIt.push(`è alta ${mmText(template.ceHeight)} mm (almeno 5 mm)`)
+  }
 
   const nb = template.notifiedBodyNumber
   if (style.ppeCategory === 'CATEGORY_III') {
     if (nb === null) {
-      findings.push(fail('layout/notifiedBodyNumber', `Style ${style.code} is category III PPE: the CE marking is followed by the number of the notified body that checks production (Annex VII or VIII). Type it in the label.`))
+      findings.push(fail('layout/notifiedBodyNumber', `Style ${style.code} is category III PPE: the CE marking is followed by the number of the notified body that checks production (Annex VII or VIII). Type it in the label.`, `Il modello ${style.code} è un DPI di categoria III: dopo la marcatura CE va il numero dell’organismo che controlla la produzione. Scrivilo sull’etichetta.`))
     } else if (!/^\d{4}$/.test(nb)) {
-      findings.push(fail('layout/notifiedBodyNumber', "A notified body's identification number has four digits (NANDO)."))
+      findings.push(fail('layout/notifiedBodyNumber', "A notified body's identification number has four digits (NANDO).", 'Il numero di un organismo notificato ha quattro cifre (NANDO).'))
     } else {
       const active = facts.bodies.find((body) => body.number === nb && body.status === 'ACTIVE')
       const known = facts.bodies.find((body) => body.number === nb)
-      if (active) said.push(`is followed by ${nb}, ${active.name} in the notified body directory`)
-      else if (known) findings.push(fail('layout/notifiedBodyNumber', `Notified body ${nb} is in the directory only as archived (no longer notified): the CE marking names the body that checks production now.`))
-      else if (facts.bodiesRead === false) said.push(`is followed by ${nb}`)
-      else {
-        said.push(`is followed by ${nb}`)
-        findings.push(warn('layout/notifiedBodyNumber', `Notified body ${nb} is not in the notified body directory: add it there (with its NANDO entry) so the number after the CE marking is checked.`))
+      if (active) {
+        said.push(`is followed by ${nb}, ${active.name} in the notified body directory`)
+        saidIt.push(`è seguita da ${nb}, nell’elenco degli organismi notificati ${active.name}`)
       }
-      if (certificate && certificate.notifiedBodyNumber !== nb) said.push(`(the type was examined by ${certificate.notifiedBodyNumber}; the number after the CE marking is the body that checks production)`)
+      else if (known) findings.push(fail('layout/notifiedBodyNumber', `Notified body ${nb} is in the directory only as archived (no longer notified): the CE marking names the body that checks production now.`, `L’organismo notificato ${nb} è solo archiviato nell’elenco: la marcatura CE indica quello che controlla la produzione adesso.`))
+      else if (facts.bodiesRead === false) {
+        said.push(`is followed by ${nb}`)
+        saidIt.push(`è seguita da ${nb}`)
+      } else {
+        said.push(`is followed by ${nb}`)
+        saidIt.push(`è seguita da ${nb}`)
+        findings.push(warn('layout/notifiedBodyNumber', `Notified body ${nb} is not in the notified body directory: add it there (with its NANDO entry) so the number after the CE marking is checked.`, `L’organismo notificato ${nb} non è nell’elenco: aggiungilo (con la sua voce NANDO), così si controlla il numero dopo la marcatura CE.`))
+      }
+      if (certificate && certificate.notifiedBodyNumber !== nb) {
+        said.push(`(the type was examined by ${certificate.notifiedBodyNumber}; the number after the CE marking is the body that checks production)`)
+        saidIt.push(`(il tipo l’ha esaminato ${certificate.notifiedBodyNumber}; il numero dopo la marcatura CE è dell’organismo che controlla la produzione)`)
+      }
     }
   } else if (nb !== null) {
-    findings.push(fail('layout/notifiedBodyNumber', `No notified-body number after the CE mark: style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]}, and only category III carries one (Reg. (EU) 2016/425 art. 17). Remove it.`))
+    findings.push(fail('layout/notifiedBodyNumber', `No notified-body number after the CE mark: style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]}, and only category III carries one (Reg. (EU) 2016/425 art. 17). Remove it.`, `Dopo la marcatura CE non va il numero di un organismo: solo la categoria III ce l’ha, e il modello ${style.code} non lo è. Toglilo.`))
   } else {
     said.push(`has no notified-body number after it (${CATEGORY_WORDS[style.ppeCategory]}: only category III carries one)`)
+    saidIt.push('non ha dopo di sé il numero di un organismo notificato (ce l’ha solo la categoria III)')
   }
 
   if (market) {
     for (const mark of market.markings.filter((entry) => entry !== 'CE')) {
-      findings.push(fail(`markets/${market.code}/markings/${mark}`, `Market ${market.code} asks for the ${mark} marking (Rules & markets › Markets); this label prints the CE marking only: a label with ${mark} is a template of its own.`))
+      findings.push(fail(`markets/${market.code}/markings/${mark}`, `Market ${market.code} asks for the ${mark} marking (Rules & markets › Markets); this label prints the CE marking only: a label with ${mark} is a template of its own.`, `Il mercato ${market.code} chiede la marcatura ${mark} (Regole e mercati › Mercati); questa etichetta stampa solo la CE: per ${mark} serve un’altra etichetta.`))
     }
   }
-  return checkOf('ceMarking', findings, `Style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]}: the CE marking ${said.join(', ')}.`)
+  return checkOf('ceMarking', findings, inIt(`Style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]}: the CE marking ${said.join(', ')}.`, `Il modello ${style.code} è un ${CATEGORY_WORDS_IT[style.ppeCategory]}: la marcatura CE ${saidIt.join(', ')}.`))
 }
 
 // ---- class warnings (PRD-335) ---------------------------------------------------------------------------------------------------
@@ -307,24 +317,24 @@ export function ceMarking(facts: LabelRuleFacts, market: RuleMarket | null): Lab
 export function classWarnings(facts: LabelRuleFacts, market: RuleMarket | null): LabelRuleCheck {
   const { template, style, certificate } = facts
   const classification = classificationOf(style)
-  if (template.kind !== 'PPE_GARMENT') return notApplicable('classWarnings', `A ${KIND_WORDS[template.kind]} carries no EN 17092 class warning: the PPE garment label does.`)
-  if (!classification.isPpe || classification.standardCode !== 'EN 17092') return notApplicable('classWarnings', `Style ${style.code} is not made to EN 17092: no class warning.`)
+  if (template.kind !== 'PPE_GARMENT') return notApplicable('classWarnings', inIt(`A ${KIND_WORDS[template.kind]} carries no EN 17092 class warning: the PPE garment label does.`, `${KIND_WORDS_IT[template.kind]} non ha l’avvertenza sulla classe EN 17092: ce l’ha l’etichetta DPI del capo.`))
+  if (!classification.isPpe || classification.standardCode !== 'EN 17092') return notApplicable('classWarnings', inIt(`Style ${style.code} is not made to EN 17092: no class warning.`, `Il modello ${style.code} non segue la EN 17092: nessuna avvertenza sulla classe.`))
   const ppeClass = printedClass(style, certificate)
   const asked = warningsAsked({ standardCode: classification.standardCode, ppeClass, protectorPockets: facts.protectorPockets })
-  if (asked.length === 0) return notApplicable('classWarnings', `Style ${style.code} is class ${ppeClass ?? '(none)'} with no impact protector in a pocket: no class warning.`)
+  if (asked.length === 0) return notApplicable('classWarnings', inIt(`Style ${style.code} is class ${ppeClass ?? '(none)'} with no impact protector in a pocket: no class warning.`, `Il modello ${style.code} è di classe ${ppeClass ?? '(nessuna)'} e non ha protezioni in una tasca: nessuna avvertenza sulla classe.`))
 
   const languages = languagesOf(template, market)
   const findings: LabelFinding[] = []
   for (const reason of asked) {
     const key = WARNING_PHRASE_KEYS[reason]
     if (!facts.phraseKeys.has(key)) {
-      findings.push(fail(`phrases/${key}`, `Add the phrase ${key} (a warning) to the phrase library: the label prints ${WARNING_WORDS[reason]}.`))
+      findings.push(fail(`phrases/${key}`, `Add the phrase ${key} (a warning) to the phrase library: the label prints ${WARNING_WORDS[reason]}.`, `Aggiungi alla libreria la frase ${key} (un’avvertenza): l’etichetta la deve stampare.`))
       continue
     }
     for (const language of languages) {
       if ((facts.texts.get(key)?.get(language) ?? null) === null) {
         const who = template.languages.includes(language) ? `the label prints ${language}` : `market ${market?.code ?? ''} needs ${language}`
-        findings.push(fail(`phrases/${key}/${language}`, `The phrase ${key} has no approved ${language} text: ${who}.`))
+        findings.push(fail(`phrases/${key}/${language}`, `The phrase ${key} has no approved ${language} text: ${who}.`, `La frase ${key} non ha un testo approvato in ${language}.`))
       }
     }
   }
@@ -334,14 +344,13 @@ export function classWarnings(facts: LabelRuleFacts, market: RuleMarket | null):
     const waiting = facts.ppeTextLanguages ? languages.filter((language) => !facts.ppeTextLanguages!.includes(language)) : languages
     findings.push({
       path: 'gate/GATE-PPE-TEXTS',
-      message:
-        waiting.length < languages.length
+      ...inWords(waiting.length < languages.length
           ? `The texts of ${words} are approved by a PPE consultant in ${languages.filter((language) => !waiting.includes(language)).join(', ')}, not yet in ${waiting.join(', ')} (record the yes for label ${template.code} version ${template.revision} in Compliance › Rules & markets › Templates). Until then the label does not carry them.`
-          : `The texts of ${words} are ready in ${languages.join(', ')}; they print once a PPE consultant has said yes to this label's texts. Until then the label does not carry them.`,
+          : `The texts of ${words} are ready in ${languages.join(', ')}; they print once a PPE consultant has said yes to this label's texts. Until then the label does not carry them.`, waiting.length < languages.length ? `Un consulente DPI ha approvato questi testi in ${languages.filter((language) => !waiting.includes(language)).join(', ')}, non ancora in ${waiting.join(', ')}: registra il suo sì per l’etichetta ${template.code} versione ${template.revision} in Conformità › Regole e mercati › Modelli. Fino ad allora l’etichetta non li ha.` : `Questi testi sono pronti in ${languages.join(', ')}: si stampano dopo il sì di un consulente DPI. Fino ad allora l’etichetta non li ha.`),
       severity: 'WAITING',
     })
   }
-  return checkOf('classWarnings', findings, `The label carries ${words}, in ${languages.join(', ')}.`)
+  return checkOf('classWarnings', findings, inIt(`The label carries ${words}, in ${languages.join(', ')}.`, `L’etichetta ha ${asked.map((reason) => WARNING_WORDS_IT[reason]).join('; ')}, in ${languages.join(', ')}.`))
 }
 
 // ---- glove marking (PRD-336) ------------------------------------------------------------------------------------------------------
@@ -352,25 +361,25 @@ export function gloveMarking(facts: LabelRuleFacts): LabelRuleCheck {
   const glove = style.productType === 'GLOVES' || classification.standardCode === 'EN 13594'
   if (!glove) {
     return template.kind === 'GLOVE_MARKING'
-      ? checkOf('gloveMarking', [fail('kind', `A glove marking on style ${style.code}, which is not a glove: choose the kind of label the garment carries.`)], '')
-      : notApplicable('gloveMarking', `Style ${style.code} is not a glove.`)
+      ? checkOf('gloveMarking', [fail('kind', `A glove marking on style ${style.code}, which is not a glove: choose the kind of label the garment carries.`, `Una marcatura da guanto sul modello ${style.code}, che non è un guanto: scegli il tipo di etichetta giusto.`)], '')
+      : notApplicable('gloveMarking', inIt(`Style ${style.code} is not a glove.`, `Il modello ${style.code} non è un guanto.`))
   }
-  if (!classification.isPpe) return notApplicable('gloveMarking', `Glove ${style.code} is not PPE: no EN 13594 marking.`)
+  if (!classification.isPpe) return notApplicable('gloveMarking', inIt(`Glove ${style.code} is not PPE: no EN 13594 marking.`, `Il guanto ${style.code} non è un DPI: nessuna marcatura EN 13594.`))
   const findings: LabelFinding[] = []
-  if (template.kind !== 'GLOVE_MARKING') findings.push(warn('kind', `Style ${style.code} is a glove: its label is a glove marking, not a ${KIND_WORDS[template.kind]}.`))
-  if (classification.standardCode !== 'EN 13594') findings.push(fail('style/ppeStandard', `A motorcycle rider's glove is marked to EN 13594: style ${style.code} names ${style.ppeStandard ?? 'no standard'}.`))
+  if (template.kind !== 'GLOVE_MARKING') findings.push(warn('kind', `Style ${style.code} is a glove: its label is a glove marking, not a ${KIND_WORDS[template.kind]}.`, `Il modello ${style.code} è un guanto: la sua etichetta è la marcatura del guanto, e questa non lo è.`))
+  if (classification.standardCode !== 'EN 13594') findings.push(fail('style/ppeStandard', `A motorcycle rider's glove is marked to EN 13594: style ${style.code} names ${style.ppeStandard ?? 'no standard'}.`, `Un guanto da moto si marca secondo EN 13594: il modello ${style.code} indica ${style.ppeStandard ?? 'nessuna norma'}.`))
   const level: GloveLevel | null = gloveLevelOf(printedClass(style, certificate))
   if (level === null) {
-    findings.push(fail('style/ppeClass', `Style ${style.code} names no EN 13594 level (1, 2, 1KP or 2KP): the glove's pictogram prints it.`))
+    findings.push(fail('style/ppeClass', `Style ${style.code} names no EN 13594 level (1, 2, 1KP or 2KP): the glove's pictogram prints it.`, `Il modello ${style.code} non indica un livello EN 13594 (1, 2, 1KP o 2KP): serve per il pittogramma.`))
   } else if (certificate) {
     const granted = certificateGloveLevel(certificate.levels)
-    if (granted === null) findings.push(warn('certificate/performanceLevels', `Certificate ${certificate.number} gives no EN 13594 levels: record them (Compliance › Certificates) so the marking is checked against what it grants.`))
+    if (granted === null) findings.push(warn('certificate/performanceLevels', `Certificate ${certificate.number} gives no EN 13594 levels: record them (Compliance › Certificates) so the marking is checked against what it grants.`, `Il certificato ${certificate.number} non dà livelli EN 13594: scrivili (Conformità › Certificati), così si controlla la marcatura.`))
     else if (granted.level !== level.level || granted.knuckle !== level.knuckle) {
-      findings.push(fail('style/ppeClass', `Certificate ${certificate.number} grants level ${gloveLevelText(granted)}; the label prints ${gloveLevelText(level)}: it prints what the certificate grants, so correct the style or the certificate first.`))
+      findings.push(fail('style/ppeClass', `Certificate ${certificate.number} grants level ${gloveLevelText(granted)}; the label prints ${gloveLevelText(level)}: it prints what the certificate grants, so correct the style or the certificate first.`, `Il certificato ${certificate.number} dà il livello ${gloveLevelText(granted)}; l’etichetta stampa ${gloveLevelText(level)}: prima correggi il modello o il certificato.`))
     }
   }
-  if (!template.printed.includes('pictogram')) findings.push(fail('layout/fields', `Label ${template.code} does not print the glove's pictogram with its level.`))
-  return checkOf('gloveMarking', findings, `The glove's pictogram prints EN 13594 level ${level ? gloveLevelText(level) : ''}${certificate ? `, as certificate ${certificate.number} grants` : ''}.`)
+  if (!template.printed.includes('pictogram')) findings.push(fail('layout/fields', `Label ${template.code} does not print the glove's pictogram with its level.`, `L’etichetta ${template.code} non stampa il pittogramma del guanto con il suo livello.`))
+  return checkOf('gloveMarking', findings, inIt(`The glove's pictogram prints EN 13594 level ${level ? gloveLevelText(level) : ''}${certificate ? `, as certificate ${certificate.number} grants` : ''}.`, `Il pittogramma del guanto stampa il livello EN 13594 ${level ? gloveLevelText(level) : ''}${certificate ? `, come dà il certificato ${certificate.number}` : ''}.`))
 }
 
 // ---- GPSR identifier and contact (PRD-346) -------------------------------------------------------------------------------------------
@@ -381,31 +390,36 @@ export function gpsrContact(facts: LabelRuleFacts, market: RuleMarket | null, se
   if (classification.isPpe && !(market?.gpsrContactNeeded ?? false)) {
     return notApplicable(
       'gpsr',
-      `Style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]}: its label names the maker with the postal address, the type and the batch (Reg. (EU) 2016/425 art. 8(5)(6)). Whether the GPSR contact applies to PPE too is Owner question Q37${market ? `; market ${market.code} does not ask for it` : ''}.`,
+      inIt(`Style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]}: its label names the maker with the postal address, the type and the batch (Reg. (EU) 2016/425 art. 8(5)(6)). Whether the GPSR contact applies to PPE too is Owner question Q37${market ? `; market ${market.code} does not ask for it` : ''}.`, `Il modello ${style.code} è un ${CATEGORY_WORDS_IT[style.ppeCategory]}: la sua etichetta dice il fabbricante con l’indirizzo postale, il tipo e il lotto (Reg. (EU) 2016/425 art. 8(5)(6)). Se il contatto GPSR serve anche per i DPI è una domanda ancora aperta${market ? `; il mercato ${market.code} non lo chiede` : ''}.`),
     )
   }
   const findings: LabelFinding[] = []
   const said: string[] = []
-  if (template.printed.includes('model') && template.printed.includes('batchOrSerial')) said.push('the type (the style code) and the batch or serial number')
-  else findings.push(fail('layout/fields', 'The label prints the type and the batch or serial number of the product (Reg. (EU) 2023/988 art. 9(5)).'))
+  const saidIt: string[] = []
+  if (template.printed.includes('model') && template.printed.includes('batchOrSerial')) {
+    said.push('the type (the style code) and the batch or serial number')
+    saidIt.push('il tipo (il codice del modello) e il numero di lotto o la matricola')
+  }
+  else findings.push(fail('layout/fields', 'The label prints the type and the batch or serial number of the product (Reg. (EU) 2023/988 art. 9(5)).', 'L’etichetta stampa il tipo e il numero di lotto o la matricola del prodotto.'))
 
   const whoWords = sender.who === 'BRAND' ? 'the brand, which sells the style under its own name' : 'our company'
   const contact = template.gpsrContact?.trim() ?? ''
   if (contact === '') {
-    findings.push(fail('gpsrContact', `Type the GPSR contact: the name of ${whoWords}, its postal address and an electronic address (an e-mail or a web address) (Reg. (EU) 2023/988 art. 9(6)).`))
+    findings.push(fail('gpsrContact', `Type the GPSR contact: the name of ${whoWords}, its postal address and an electronic address (an e-mail or a web address) (Reg. (EU) 2023/988 art. 9(6)).`, 'Scrivi il contatto GPSR: il nome, l’indirizzo postale e un indirizzo elettronico (e-mail o sito).'))
   } else {
-    if (!hasPostalAddress(contact)) findings.push(fail('gpsrContact', 'The GPSR contact gives no postal address: street and number, postal code and town (Reg. (EU) 2023/988 art. 9(6)).'))
-    if (!hasElectronicAddress(contact)) findings.push(fail('gpsrContact', 'The GPSR contact gives no electronic address: an e-mail or a web address (Reg. (EU) 2023/988 art. 9(6)).'))
+    if (!hasPostalAddress(contact)) findings.push(fail('gpsrContact', 'The GPSR contact gives no postal address: street and number, postal code and town (Reg. (EU) 2023/988 art. 9(6)).', 'Nel contatto GPSR manca l’indirizzo postale: via e numero, CAP e città.'))
+    if (!hasElectronicAddress(contact)) findings.push(fail('gpsrContact', 'The GPSR contact gives no electronic address: an e-mail or a web address (Reg. (EU) 2023/988 art. 9(6)).', 'Nel contatto GPSR manca un indirizzo elettronico: un’e-mail o un sito.'))
     if (sender.name !== null && !namesSender(contact, sender.name) && !namesSender(template.makerName, sender.name)) {
-      findings.push(warn('gpsrContact', `For style ${style.code} the GPSR contact names ${whoWords}, "${sender.name}" (Owner 11-09); the label names "${contact.split(/\r?\n/)[0]}".`))
+      findings.push(warn('gpsrContact', `For style ${style.code} the GPSR contact names ${whoWords}, "${sender.name}" (Owner 11-09); the label names "${contact.split(/\r?\n/)[0]}".`, `Per il modello ${style.code} il contatto GPSR deve indicare ${sender.who === 'BRAND' ? 'il marchio' : 'la nostra società'}, “${sender.name}”; l’etichetta indica “${contact.split(/\r?\n/)[0]}”.`))
     }
     said.push(`the contact with a postal and an electronic address`)
+    saidIt.push('il contatto con un indirizzo postale e uno elettronico')
   }
-  if (sender.operatorId === null) findings.push(warn('operators', `No manufacturer is named for style ${style.code}${market ? ` in market ${market.code}` : ''} (Rules & markets › Operators): the contact is not checked against it.`))
+  if (sender.operatorId === null) findings.push(warn('operators', `No manufacturer is named for style ${style.code}${market ? ` in market ${market.code}` : ''} (Rules & markets › Operators): the contact is not checked against it.`, `Per il modello ${style.code} non è indicato nessun fabbricante${market ? ` nel mercato ${market.code}` : ''} (Regole e mercati › Operatori): il contatto non si può controllare.`))
   if (sender.who === 'COMPANY' && style.brandPartyId !== null && template.makerPartyId === style.brandPartyId) {
-    findings.push(warn('makerPartyId', `Style ${style.code} is sold under our name: the label names our company as the maker and the contact, not the brand (Owner 11-09).`))
+    findings.push(warn('makerPartyId', `Style ${style.code} is sold under our name: the label names our company as the maker and the contact, not the brand (Owner 11-09).`, `Il modello ${style.code} si vende con il nostro nome: l’etichetta indica come fabbricante e contatto la nostra società, non il marchio.`))
   }
-  return checkOf('gpsr', findings, `The label prints ${said.join(', and ')} of ${whoWords}.`)
+  return checkOf('gpsr', findings, inIt(`The label prints ${said.join(', and ')} of ${whoWords}.`, `L’etichetta stampa ${saidIt.join(', e ')} ${sender.who === 'BRAND' ? 'del marchio, che vende il modello con il suo nome' : 'della nostra società'}.`))
 }
 
 // ---- the QR to the public DoC (PRD-349) ---------------------------------------------------------------------------------------------
@@ -417,20 +431,20 @@ export function qrCode(facts: LabelRuleFacts): LabelRuleCheck {
     return notApplicable(
       'qrCode',
       classification.isPpe
-        ? 'The label carries no QR: the declaration of conformity travels with the goods. A QR to the batch’s public DoC page can be added (QR target: the batch).'
-        : `Style ${style.code} is not PPE: no public DoC page, no QR.`,
+        ? inIt('The label carries no QR: the declaration of conformity travels with the goods. A QR to the batch’s public DoC page can be added (QR target: the batch).', 'L’etichetta non ha un QR: la dichiarazione di conformità viaggia con la merce. Si può aggiungere un QR alla pagina pubblica della dichiarazione del lotto (destinazione del QR: il lotto).')
+        : inIt(`Style ${style.code} is not PPE: no public DoC page, no QR.`, `Il modello ${style.code} non è un DPI: nessuna pagina pubblica della dichiarazione, nessun QR.`),
     )
   }
-  if (!classification.isPpe) return checkOf('qrCode', [fail('qrTarget', `Style ${style.code} is not PPE: it has no public DoC page, so its label carries no QR to one. Set the QR target to none.`)], '')
+  if (!classification.isPpe) return checkOf('qrCode', [fail('qrTarget', `Style ${style.code} is not PPE: it has no public DoC page, so its label carries no QR to one. Set the QR target to none.`, `Il modello ${style.code} non è un DPI: non ha una pagina pubblica della dichiarazione, quindi l’etichetta non ha un QR. Togli la destinazione del QR.`)], '')
   const findings: LabelFinding[] = []
   const qr = facts.qr.qr
   if (template.qrTarget === 'STYLE_DOC' && (template.kind === 'PPE_GARMENT' || template.kind === 'GLOVE_MARKING')) {
-    findings.push(warn('qrTarget', "A garment's QR names its batch (QR target: the batch): the style's page shows its newest declaration, which may be of a later version than the garment."))
+    findings.push(warn('qrTarget', "A garment's QR names its batch (QR target: the batch): the style's page shows its newest declaration, which may be of a later version than the garment.", 'Il QR di un capo indica il suo lotto (destinazione del QR: il lotto): la pagina del modello mostra la dichiarazione più nuova, che può essere di una versione successiva al capo.'))
   }
   if (localOrigin(facts.qr.origin)) {
-    findings.push(warn('qr/origin', `The QR leads to ${facts.qr.origin}: a printed QR is read for ten years, so the public web address is set before the first live label (B-W2b-166).`))
+    findings.push(warn('qr/origin', `The QR leads to ${facts.qr.origin}: a printed QR is read for ten years, so the public web address is set before the first live label (B-W2b-166).`, `Il QR porta a ${facts.qr.origin}: un QR stampato si legge per dieci anni, quindi l’indirizzo pubblico va deciso prima della prima etichetta vera.`))
   }
-  if (!template.printed.includes('qr')) findings.push(fail('layout/fields', `Label ${template.code} does not print its QR.`))
+  if (!template.printed.includes('qr')) findings.push(fail('layout/fields', `Label ${template.code} does not print its QR.`, `L’etichetta ${template.code} non stampa il suo QR.`))
   if (qr !== null && qr.address !== null && facts.qr.live === false) {
     findings.push(
       warn(
@@ -438,11 +452,15 @@ export function qrCode(facts: LabelRuleFacts): LabelRuleCheck {
         qr.kind === 'BATCH'
           ? `The page of ${qr.reference ? `work order ${qr.reference}'s` : 'this'} batch answers once the work order is released.`
           : `Style ${style.code} has no published declaration yet: its page says it is not published here yet.`,
+        qr.kind === 'BATCH'
+          ? `La pagina ${qr.reference ? `del lotto dell’ordine di lavoro ${qr.reference}` : 'di questo lotto'} risponde quando l’ordine di lavoro è rilasciato.`
+          : `Il modello ${style.code} non ha ancora una dichiarazione pubblicata: la sua pagina dice che qui non c’è ancora.`,
       ),
     )
   }
   const where = qr?.address ? `${qr.address}, with the code ${qr.printed} printed under it` : "each garment's batch page, given at the work order's release, with its code printed under it"
-  return checkOf('qrCode', findings, `The QR leads to the public DoC page: ${where}.`)
+  const whereIt = qr?.address ? `${qr.address}, con il codice ${qr.printed} stampato sotto` : 'quella del lotto di ogni capo, data al rilascio dell’ordine di lavoro, con il suo codice stampato sotto'
+  return checkOf('qrCode', findings, inIt(`The QR leads to the public DoC page: ${where}.`, `Il QR porta alla pagina pubblica della dichiarazione: ${whereIt}.`))
 }
 
 // ---- all of them -------------------------------------------------------------------------------------------------------------------

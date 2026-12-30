@@ -1,4 +1,4 @@
-import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { RoutingView, SaveRouteStepsBody } from '@nexus/factory-domain/product/routing/contracts'
 import { minutesOf, sameMinutes } from '@nexus/factory-domain/product/routing/operations'
@@ -66,7 +66,7 @@ const typedMinutes = (value: string): string => {
 }
 
 function ruleRefusal(codes: readonly string[]): ValidationError {
-  const issues = codes.map((code) => ({ path: `refusal/${code}`, message: ROUTE_RULE_WORDS[code as keyof typeof ROUTE_RULE_WORDS].en }))
+  const issues = codes.map((code) => ({ path: `refusal/${code}`, ...inWords(ROUTE_RULE_WORDS[code as keyof typeof ROUTE_RULE_WORDS].en, ROUTE_RULE_WORDS[code as keyof typeof ROUTE_RULE_WORDS].it) }))
   return new ValidationError(issues.map((issue) => issue.message).join(' '), issues)
 }
 
@@ -80,7 +80,7 @@ export async function saveRouteSteps(caller: CommandCaller, styleId: string, rev
     await saveRouteStepsInCommand(tools, styleId, revisionId, body)
     return routingViewInTx(tools.tx, styleId, revisionId, actorOf(context))
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new DomainError('conflict', 'Another change took a place in the routing at the same time: load it again.')
+    if (isUniqueViolation(error)) throw new DomainError('conflict', 'Another change took a place in the routing at the same time: load it again.', undefined, { en: 'Another change took a place in the routing at the same time: load it again.', it: 'Un’altra modifica ha preso un posto nel ciclo nello stesso momento: rileggilo.' })
     throw error
   })
   return result
@@ -88,7 +88,7 @@ export async function saveRouteSteps(caller: CommandCaller, styleId: string, rev
 
 /** The whole route written, inside the caller's command (its right is the caller's business: ../save-and-use). */
 export async function saveRouteStepsInCommand(tools: CommandTools, styleId: string, revisionId: string, body: SaveRouteStepsBody): Promise<void> {
-  if (body.steps.length > MAX_ROUTING_STEPS) throw new ValidationError('The route is too long.', [{ path: 'body/steps', message: `A route has at most ${MAX_ROUTING_STEPS} steps.` }])
+  if (body.steps.length > MAX_ROUTING_STEPS) throw new ValidationError('The route is too long.', [{ path: 'body/steps', ...inWords(`A route has at most ${MAX_ROUTING_STEPS} steps.`, `Un percorso ha al massimo ${MAX_ROUTING_STEPS} fasi.`) }], 'Il percorso è troppo lungo.')
   {
     const { tx, now } = tools
     const draft = await lockDraft(tools, styleId, revisionId, body.version)
@@ -103,16 +103,16 @@ export async function saveRouteStepsInCommand(tools: CommandTools, styleId: stri
     body.steps.forEach((entry, index) => {
       const at = `body/steps/${index}`
       if (entry.stepId !== undefined) {
-        if (!byId.has(entry.stepId)) issues.push({ path: `${at}/stepId`, message: 'Not a step of this routing.' })
-        else if (named.has(entry.stepId)) issues.push({ path: `${at}/stepId`, message: 'This step is named twice.' })
+        if (!byId.has(entry.stepId)) issues.push({ path: `${at}/stepId`, ...inWords('Not a step of this routing.', 'Questa fase non è di questo ciclo.') })
+        else if (named.has(entry.stepId)) issues.push({ path: `${at}/stepId`, ...inWords('This step is named twice.', 'Questa fase c’è due volte.') })
         named.add(entry.stepId)
       }
       const department = departmentOf.get(entry.departmentId)
-      if (!department) issues.push({ path: `${at}/departmentId`, message: 'No such department.' })
-      else if (department.companyId !== null && department.companyId !== draft.style.companyId) issues.push({ path: `${at}/departmentId`, message: `Department ${department.number} belongs to another company than the style's.` })
+      if (!department) issues.push({ path: `${at}/departmentId`, ...inWords('No such department.', 'Questo reparto non c’è.') })
+      else if (department.companyId !== null && department.companyId !== draft.style.companyId) issues.push({ path: `${at}/departmentId`, ...inWords(`Department ${department.number} belongs to another company than the style's.`, `Il reparto ${department.number} è di un’altra società rispetto al modello.`) })
       if (entry.minutes !== undefined) {
         const minutes = minutesOf(entry.minutes)
-        if (!minutes.ok) issues.push({ path: `${at}/minutes`, message: minutes.message })
+        if (!minutes.ok) issues.push({ path: `${at}/minutes`, ...saidOf(minutes) })
       }
     })
     if (issues.length > 0) throw invalid(issues, 'route')
@@ -143,16 +143,16 @@ export async function saveRouteStepsInCommand(tools: CommandTools, styleId: stri
       const operation = defaultOf.get(entry.departmentId)
       const department = departmentOf.get(entry.departmentId)!
       if (!operation) {
-        issues.push({ path: `${at}/departmentId`, message: `Department ${department.number} has no default operation in the library: add the department again in the route builder.` })
+        issues.push({ path: `${at}/departmentId`, ...inWords(`Department ${department.number} has no default operation in the library: add the department again in the route builder.`, `Il reparto ${department.number} non ha la sua operazione nella libreria: aggiungi di nuovo il reparto nel percorso.`) })
         return
       }
       if (!fitsStyle(operation, draft.style.companyId)) {
-        issues.push({ path: `${at}/departmentId`, message: `The default operation ${operation.code} of department ${department.number} belongs to another company than the style's.` })
+        issues.push({ path: `${at}/departmentId`, ...inWords(`The default operation ${operation.code} of department ${department.number} belongs to another company than the style's.`, `L’operazione ${operation.code} del reparto ${department.number} è di un’altra società rispetto al modello.`) })
         return
       }
       const plan = planNewStep({ ...operation, departmentId: entry.departmentId }, { ...(entry.minutes !== undefined ? { standardMinutes: entry.minutes } : {}) }, seq)
       if (plan.ok) planned.push({ id: newId(), ...plan.step })
-      else issues.push(...plan.issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message })))
+      else issues.push(...plan.issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) })))
     })
     if (issues.length > 0) throw invalid(issues, 'route')
     const removed = current.filter((step) => !named.has(step.id))

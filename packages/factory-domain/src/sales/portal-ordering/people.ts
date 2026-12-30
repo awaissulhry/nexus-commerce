@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { Words } from './rules'
 
 /**
@@ -40,17 +41,17 @@ const blank = (value: string | null | undefined): boolean => value === undefined
 export function personShapeProblems(person: PersonInput): string[] {
   const out: string[] = []
   const name = person.name.trim()
-  if (name === '' || name.length > PEOPLE_LIMITS.name) out.push(`A name is 1 to ${PEOPLE_LIMITS.name} characters.`)
-  if (!blank(person.number) && person.number!.trim().length > PEOPLE_LIMITS.number) out.push(`A number is at most ${PEOPLE_LIMITS.number} characters.`)
-  if (!blank(person.note) && person.note!.trim().length > PEOPLE_LIMITS.note) out.push(`A note is at most ${PEOPLE_LIMITS.note} characters.`)
+  if (name === '' || name.length > PEOPLE_LIMITS.name) out.push(said(`A name is 1 to ${PEOPLE_LIMITS.name} characters.`, `Un nome ha da 1 a ${PEOPLE_LIMITS.name} caratteri.`))
+  if (!blank(person.number) && person.number!.trim().length > PEOPLE_LIMITS.number) out.push(said(`A number is at most ${PEOPLE_LIMITS.number} characters.`, `Un numero ha al massimo ${PEOPLE_LIMITS.number} caratteri.`))
+  if (!blank(person.note) && person.note!.trim().length > PEOPLE_LIMITS.note) out.push(said(`A note is at most ${PEOPLE_LIMITS.note} characters.`, `Una nota ha al massimo ${PEOPLE_LIMITS.note} caratteri.`))
   if (person.measureBy === 'SIZE') {
-    if (blank(person.size) || person.size!.trim().length > PEOPLE_LIMITS.size) out.push(`Give the size (1 to ${PEOPLE_LIMITS.size} characters).`)
-    if (!blank(person.measurementFileId)) out.push('A person measured by a size names no measurement sheet.')
+    if (blank(person.size) || person.size!.trim().length > PEOPLE_LIMITS.size) out.push(said(`Give the size (1 to ${PEOPLE_LIMITS.size} characters).`, `Serve la taglia (da 1 a ${PEOPLE_LIMITS.size} caratteri).`))
+    if (!blank(person.measurementFileId)) out.push(said('A person measured by a size names no measurement sheet.', 'Una persona con una taglia non ha un foglio delle misure.'))
   } else if (person.measureBy === 'SHEET') {
-    if (blank(person.measurementFileId)) out.push('Choose the measurement sheet of this draft that holds the measures.')
-    if (!blank(person.size)) out.push('A person measured by a sheet names no size.')
+    if (blank(person.measurementFileId)) out.push(said('Choose the measurement sheet of this draft that holds the measures.', 'Scegliete il foglio delle misure di questa bozza con le sue misure.'))
+    if (!blank(person.size)) out.push(said('A person measured by a sheet names no size.', 'Una persona con un foglio delle misure non ha una taglia.'))
   } else if (!blank(person.size) || !blank(person.measurementFileId)) {
-    out.push('A person whose measures come later names no size and no sheet.')
+    out.push(said('A person whose measures come later names no size and no sheet.', 'Una persona con le misure in arrivo non ha una taglia né un foglio.'))
   }
   return out
 }

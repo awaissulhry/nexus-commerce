@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { W1_SCAN_REASONS } from '../../production/scans/reasons'
@@ -250,9 +250,9 @@ export type DateDecision = (typeof DATE_DECISIONS)[number]
 
 /** Why the office cannot answer the workshop's proposed date now (null: it may). */
 export function dateDecisionProblem(job: { readonly status: SubcontractOrderStatus; readonly proposedDate: BusinessDate | null; readonly decided: boolean }): string | null {
-  if (job.proposedDate === null) return 'The workshop proposed no other date.'
-  if (job.decided) return 'The proposed date was answered already.'
-  if (job.status === 'DRAFT' || job.status === 'CLOSED' || job.status === 'CANCELLED') return `The order is ${job.status.toLowerCase()}: its dates no longer change.`
+  if (job.proposedDate === null) return said('The workshop proposed no other date.', 'Il laboratorio non ha proposto un’altra data.')
+  if (job.decided) return said('The proposed date was answered already.', 'La data proposta ha già una risposta.')
+  if (job.status === 'DRAFT' || job.status === 'CLOSED' || job.status === 'CANCELLED') return said(`The order is ${job.status.toLowerCase()}: its dates no longer change.`, 'Le date di questo ordine non si cambiano più.')
   return null
 }
 

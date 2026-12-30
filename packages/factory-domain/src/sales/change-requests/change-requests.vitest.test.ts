@@ -637,7 +637,7 @@ describe('B-PR-26: what the office may answer, the counter-offer as the customer
     for (const locale of ['it', 'en'] as const) expect(JSON.stringify(counterFactsOf({ kind: 'RUSH', orderNumber: 'SO-1', askedOn: '2026-11-05', requestedDate: null, counter: COUNTER_B26 }, locale))).not.toMatch(/2500|25[.,]00|€/)
     expect(counterFactsOf({ kind: 'HOLD', orderNumber: 'SO-1', askedOn: '2026-11-05', requestedDate: null, counter: { date: null, fee: 0, note: null } }, 'it')).toContainEqual({ label: 'Costo', value: 'Nessun costo' })
     expect(counterGoneWords('en')).toBe('This counter-offer no longer waits: the request moved on since.')
-    expect(ASKED_ONLY_FROM_COUNTER).toMatch(/Home › Approvals/)
+    expect(ASKED_ONLY_FROM_COUNTER).toMatch(/Today › Approvals/)
   })
 
   it('a partly shipped order: a cancel of what is left (a line shipped in full is not asked); the cut-offs and cut lines still hold', () => {

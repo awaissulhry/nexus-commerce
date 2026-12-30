@@ -11,6 +11,7 @@ import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testi
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { ASKED_AGAIN_HEADER } from '../../../core/only-tell-hook'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -199,6 +200,25 @@ describe('the look at a Confirm', () => {
     expect((await admin(`SELECT status::text AS status, version FROM "PortalOrderRequest" WHERE id = $1`, [draft.id]))[0]).toEqual({ status: 'DRAFT', version: draft.version })
     // No price and no amount in the answer: Sales has no price right.
     expect(JSON.stringify(look)).not.toMatch(/amount|unitPrice/i)
+  })
+  it('the answer of a Confirm was lost: the same press and the program’s question get the first answer, one order; another press is told that it is accepted already', async () => {
+    const draft = await draftWith(jackets([{ size: '50', quantity: 2 }]))
+    const body = { version: draft.version, as: 'ORDER', promiseDate: '2099-03-01' }
+    const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, body)
+    const press = newId()
+    const pressed = (more: Record<string, string> = {}, session = 'sales') => app.inject({ method: 'POST', url: `${requestUrl(draft.id)}/confirm`, headers: { 'x-test-session': session, 'idempotency-key': press, ...more }, payload: { ...body, ...answersOf(look) } })
+    expect((await pressed({ [ASKED_AGAIN_HEADER]: '1' })).statusCode).toBe(425)
+    const first = await pressed()
+    expect(first.statusCode, first.body).toBe(200)
+    for (const more of [{ [ASKED_AGAIN_HEADER]: '1' }, {}] as Record<string, string>[]) {
+      const again = await pressed(more)
+      expect(again.statusCode, again.body).toBe(200)
+      expect(again.json().made).toEqual(first.json().made)
+    }
+    expect(await admin('SELECT count(*)::int AS n FROM "AuditLog" WHERE "idempotencyKey" = $1 AND action = $2', [press, 'portalOrdering.confirm'])).not.toEqual([{ n: 0 }])
+    // Another press is told how it stands.
+    const other = await refused('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { ...body, ...answersOf(look) }, 409)
+    expect(other.message).toBe('This request was already accepted.')
   })
   it('a line without its pieces is held in words, never an error; who may not confirm gets no look', async () => {
     const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up something', styleId: G.style, colourwayId: G.black })

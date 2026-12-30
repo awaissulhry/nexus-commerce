@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { CreateEffectBody, GroupView, PriceBody, UpdateEffectBody } from '@nexus/factory-domain/product/options/contracts'
@@ -48,10 +48,10 @@ import {
 async function openValue(tools: CommandTools, groupId: string, valueId: string, version: number): Promise<{ group: LockedGroup; value: ValueRow }> {
   const { tx, now } = tools
   const group = await lockGroupShared(tx, groupId)
-  if (group.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${group.code} is archived: restore it before changing what its options do.`)
+  if (group.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${group.code} is archived: restore it before changing what its options do.`, `Il gruppo di opzioni ${group.code} è archiviato: prima ripristinalo, poi cambia che cosa fanno le sue opzioni.`)
   const value = await valueIn(tx, groupId, valueId)
   await bumpValue(tx, groupId, valueId, version, now)
-  if (value.status === 'ARCHIVED') throw new InvalidStateError(`Option ${value.code} is archived: restore it before changing what it does.`)
+  if (value.status === 'ARCHIVED') throw new InvalidStateError(`Option ${value.code} is archived: restore it before changing what it does.`, `L’opzione ${value.code} è archiviata: prima ripristinala, poi cambia che cosa fa.`)
   return { group, value }
 }
 
@@ -65,30 +65,30 @@ async function namedProblems(tx: CommandTx, group: LockedGroup, effect: EffectIn
   if (itemIds.length > 0) await tx.$queryRaw`SELECT "id" FROM "Item" WHERE "id" = ANY(${itemIds}::uuid[]) ORDER BY "id" FOR SHARE`
   if (effect.itemId !== null && (newly.has('itemId') || newly.has('itemColourId'))) {
     const item = await tx.item.findUnique({ where: { id: effect.itemId }, select: { code: true, companyId: true, status: true, approval: true } })
-    if (!item) issues.push({ path: 'body/itemId', message: 'No such material.' })
+    if (!item) issues.push({ path: 'body/itemId', ...inWords('No such material.', 'Questo materiale non c’è.') })
     else {
-      if (newly.has('itemId') && item.status !== 'ACTIVE') issues.push({ path: 'body/itemId', message: `Material ${item.code} is archived.` })
-      if (newly.has('itemId') && item.approval === 'BLOCKED') issues.push({ path: 'body/itemId', message: `Material ${item.code} is blocked: no option puts it in.` })
-      if (newly.has('itemId') && !fits(item.companyId, group.companyId)) issues.push({ path: 'body/itemId', message: `Material ${item.code} is not of ${whose}.` })
+      if (newly.has('itemId') && item.status !== 'ACTIVE') issues.push({ path: 'body/itemId', ...inWords(`Material ${item.code} is archived.`, `Il materiale ${item.code} è archiviato.`) })
+      if (newly.has('itemId') && item.approval === 'BLOCKED') issues.push({ path: 'body/itemId', ...inWords(`Material ${item.code} is blocked: no option puts it in.`, `Il materiale ${item.code} è bloccato: nessuna opzione lo mette.`) })
+      if (newly.has('itemId') && !fits(item.companyId, group.companyId)) issues.push({ path: 'body/itemId', ...inWords(`Material ${item.code} is not of ${whose}.`, `Il materiale ${item.code} è di un’altra società.`) })
       if (effect.itemColourId !== null) {
         const colour = await tx.itemColour.findFirst({ where: { id: effect.itemColourId, itemId: effect.itemId }, select: { code: true, status: true } })
-        if (!colour) issues.push({ path: 'body/itemColourId', message: `Not a colour of ${item.code}.` })
-        else if (newly.has('itemColourId') && colour.status !== 'ACTIVE') issues.push({ path: 'body/itemColourId', message: `Colour ${colour.code} of ${item.code} is archived.` })
+        if (!colour) issues.push({ path: 'body/itemColourId', ...inWords(`Not a colour of ${item.code}.`, `${item.code} non ha questo colore.`) })
+        else if (newly.has('itemColourId') && colour.status !== 'ACTIVE') issues.push({ path: 'body/itemColourId', ...inWords(`Colour ${colour.code} of ${item.code} is archived.`, `Il colore ${colour.code} di ${item.code} è archiviato.`) })
       }
     }
   }
   if (effect.targetItemId !== null && newly.has('targetItemId')) {
     const target = await tx.item.findUnique({ where: { id: effect.targetItemId }, select: { code: true, companyId: true } })
-    if (!target) issues.push({ path: 'body/targetItemId', message: 'No such material.' })
-    else if (!fits(target.companyId, group.companyId)) issues.push({ path: 'body/targetItemId', message: `Material ${target.code} is not of ${whose}.` })
+    if (!target) issues.push({ path: 'body/targetItemId', ...inWords('No such material.', 'Questo materiale non c’è.') })
+    else if (!fits(target.companyId, group.companyId)) issues.push({ path: 'body/targetItemId', ...inWords(`Material ${target.code} is not of ${whose}.`, `Il materiale ${target.code} è di un’altra società.`) })
   }
   if (effect.operationId !== null && newly.has('operationId')) {
     const rows = await tx.$queryRaw<{ code: string; companyId: string | null; status: string }[]>`
       SELECT "code", "companyId"::text AS "companyId", "status"::text AS "status" FROM "Operation" WHERE "id" = ${effect.operationId}::uuid FOR SHARE`
     const operation = rows[0]
-    if (!operation) issues.push({ path: 'body/operationId', message: 'No such operation.' })
-    else if (operation.status !== 'ACTIVE') issues.push({ path: 'body/operationId', message: `Operation ${operation.code} is archived.` })
-    else if (!fits(operation.companyId, group.companyId)) issues.push({ path: 'body/operationId', message: `Operation ${operation.code} is not of ${whose}.` })
+    if (!operation) issues.push({ path: 'body/operationId', ...inWords('No such operation.', 'Questa operazione non c’è.') })
+    else if (operation.status !== 'ACTIVE') issues.push({ path: 'body/operationId', ...inWords(`Operation ${operation.code} is archived.`, `L’operazione ${operation.code} è archiviata.`) })
+    else if (!fits(operation.companyId, group.companyId)) issues.push({ path: 'body/operationId', ...inWords(`Operation ${operation.code} is not of ${whose}.`, `L’operazione ${operation.code} è di un’altra società.`) })
   }
   return issues
 }
@@ -146,12 +146,12 @@ const audited = (effect: EffectInput & { kind: OptionEffectKind }): Record<strin
 
 async function effectIn(tx: CommandTx, valueId: string, effectId: string): Promise<EffectRow> {
   const row = isUuid(effectId) ? await tx.optionEffect.findFirst({ where: { id: effectId, valueId }, select: EFFECT_COLUMNS }) : null
-  if (!row) throw new NotFoundError('Option effect not found.')
+  if (!row) throw new NotFoundError('Option effect not found.', 'Questo effetto dell’opzione non si trova.')
   return row
 }
 
 const notPrice = (row: EffectRow): void => {
-  if (row.kind === 'PRICE') throw new ConflictError("This is the option's price surcharge: change it with …/price (the price grain).")
+  if (row.kind === 'PRICE') throw new ConflictError("This is the option's price surcharge: change it with …/price (the price grain).", 'Questo è il supplemento di prezzo dell’opzione: si cambia dove si scrivono i prezzi.')
 }
 
 /** POST …/values/:valueId/effects */
@@ -179,7 +179,7 @@ export async function addEffect(caller: CommandCaller, groupId: string, valueId:
     command(caller, { name: 'product.options.addEffect', idempotencyKey, input: { groupId, valueId, ...body } }, async (tools) => {
       const { tx, now } = tools
       const { group } = await openValue(tools, groupId, valueId, body.version)
-      if ((await tx.optionEffect.count({ where: { valueId } })) >= OPTION_LIMITS.effects) throw new ConflictError(`An option has at most ${OPTION_LIMITS.effects} effects.`)
+      if ((await tx.optionEffect.count({ where: { valueId } })) >= OPTION_LIMITS.effects) throw new ConflictError(`An option has at most ${OPTION_LIMITS.effects} effects.`, `Un’opzione ha al massimo ${OPTION_LIMITS.effects} effetti.`)
       const issues = prefixed(effectProblems(effect))
       if (issues.length === 0) issues.push(...(await namedProblems(tx, group, effect, new Set(INPUT_FIELDS))))
       if (issues.length > 0) throw invalid(issues, 'option effect')
@@ -265,7 +265,7 @@ export async function setPrice(caller: CommandCaller, groupId: string, valueId: 
   const context = contextOf(caller)
   const seen = await readGroup(caller, groupId)
   assertMayManage(context, seen.companyId, PRODUCT_OPTIONS_PRICE)
-  if (!seesPrice(context)) throw new ForbiddenError('A price surcharge is set only with the right to see prices.')
+  if (!seesPrice(context)) throw new ForbiddenError('A price surcharge is set only with the right to see prices.', 'Un supplemento di prezzo lo scrive solo chi può vedere i prezzi.')
   const priceDelta = (body.priceDelta as string | undefined) ?? null
   const pricePct = (body.pricePct as string | undefined) ?? null
   const currency = body.currency ?? null

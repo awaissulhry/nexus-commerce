@@ -1246,7 +1246,7 @@ describe('owr-s4-32 — the gallery’s Front / Back mark is the design sheet’
   it('a priced file is refused at the mark and never read; another company’s file, marked, never reaches this work order’s floor', async () => {
     const priced = await unmarked({ priced: true })
     const refused = await mark(priced.imageId, 'FRONT', 400)
-    expect(refused.error.issues).toEqual([{ path: 'body/view', message: expect.stringContaining('carries prices: it is never the front or the back') }])
+    expect(refused.error.issues).toMatchObject([{ path: 'body/view', message: expect.stringContaining('carries prices: it is never the front or the back') }])
     const read = await ok('worker', 'GET', design)
     expect(read.front).toBeNull()
     expect(JSON.stringify(read)).not.toContain(priced.fileId)

@@ -1,3 +1,4 @@
+import { saidOf, inWords } from '../../core/errors'
 import { cell, foldWord, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import {
@@ -218,11 +219,11 @@ function substanceRowIssues(values: RowValues): RowIssue[] {
   const issues: RowIssue[] = []
   if (typeof values.lists === 'string') {
     const { unknown } = readValues(values.lists, SUBSTANCE_LISTS, LIST_ALIASES)
-    if (unknown.length > 0) issues.push({ column: 'lists', message: `Not a list: ${unknown.join(', ')}. Write REACH_ANNEX_XVII, SVHC, POPS, AFIRM_RSL or CUSTOMER_RSL.` })
+    if (unknown.length > 0) issues.push({ column: 'lists', ...inWords(`Not a list: ${unknown.join(', ')}. Write REACH_ANNEX_XVII, SVHC, POPS, AFIRM_RSL or CUSTOMER_RSL.`, `Questi elenchi non esistono: ${unknown.join(', ')}. Scrivi REACH_ANNEX_XVII, SVHC, POPS, AFIRM_RSL o CUSTOMER_RSL.`) })
   }
   if (typeof values.annexXviiEntries === 'string') {
     const { unknown } = entriesOf(values.annexXviiEntries)
-    if (unknown.length > 0) issues.push({ column: 'annexXviiEntries', message: `Not an Annex XVII entry: ${unknown.join(', ')} (write "43", "46a").` })
+    if (unknown.length > 0) issues.push({ column: 'annexXviiEntries', ...inWords(`Not an Annex XVII entry: ${unknown.join(', ')} (write "43", "46a").`, `Non sono voci dell’allegato XVII: ${unknown.join(', ')} (scrivi "43", "46a").`) })
   }
   return issues
 }
@@ -253,7 +254,7 @@ const substanceIssues = (fields: Omit<ImportedSubstance, 'status' | 'foreign'>):
   substanceProblems({ ...fields, svhcListVersionId: fields.svhcAddedOn ? 'given' : null }).map((issue) => {
     const head = issue.path.split('/')[1] ?? ''
     const column = head === 'nameI18n' ? 'nameIt' : (SUBSTANCE_COLUMN_OF[head] ?? head)
-    return Object.hasOwn(substancesImporter.columns, column) ? { column, message: issue.message } : { message: issue.message }
+    return Object.hasOwn(substancesImporter.columns, column) ? { column, ...saidOf(issue) } : saidOf(issue)
   })
 
 /** What one substance row does (the importer's `plan`): see the module comment. */
@@ -261,18 +262,18 @@ export function planSubstanceRow(values: RowValues, existing: ExistingRecord | n
   if (existing === null) {
     const fields = substanceFromRow(values, null)
     const missing: RowIssue[] = []
-    if (fields.casNumber !== null && values.name === undefined) missing.push({ column: 'name', message: 'Name is needed for a new substance.' })
-    if (values.lists === undefined) missing.push({ column: 'lists', message: 'Lists is needed for a new substance (REACH_ANNEX_XVII, SVHC, …).' })
+    if (fields.casNumber !== null && values.name === undefined) missing.push({ column: 'name', ...inWords('Name is needed for a new substance.', 'A una sostanza nuova serve il nome.') })
+    if (values.lists === undefined) missing.push({ column: 'lists', ...inWords('Lists is needed for a new substance (REACH_ANNEX_XVII, SVHC, …).', 'A una sostanza nuova serve almeno un elenco (REACH_ANNEX_XVII, SVHC, …).') })
     if (missing.length > 0) return refused(missing)
     const problems = substanceIssues(fields)
     return problems.length > 0 ? refused(problems) : { action: 'CREATE', after: values }
   }
   const record = recordOf<ImportedSubstance>(existing, 'substances')
-  if (record.foreign) return refused([{ column: 'identifier', message: "This substance is another company's (or one for every company): import it with that company." }])
+  if (record.foreign) return refused([{ column: 'identifier', ...inWords("This substance is another company's (or one for every company): import it with that company.", 'Questa sostanza è di un’altra società (o di tutte): importala con quella società.') }])
   if (record.status !== 'ACTIVE') return refused([{ message: 'This substance is archived: restore it on the substance list (or add the right one) before importing changes.' }])
   const next = substanceFromRow(values, record)
   const problems = substanceIssues(next)
-  if (record.ecNumber !== null && next.ecNumber !== record.ecNumber) problems.push({ column: 'ecNumber', message: `The EC number is given once (${record.ecNumber}): archive the substance and add the right one.` })
+  if (record.ecNumber !== null && next.ecNumber !== record.ecNumber) problems.push({ column: 'ecNumber', ...inWords(`The EC number is given once (${record.ecNumber}): archive the substance and add the right one.`, `Il numero CE si scrive una volta sola (${record.ecNumber}): archivia la sostanza e aggiungi quella giusta.`) })
   if (problems.length > 0) return refused(problems)
   return changes(substanceColumns(record), { ...substanceColumns(next), identifier: null })
 }
@@ -400,20 +401,20 @@ export function ruleRecordValues(record: RuleRecord): RecordValues {
 
 function ruleRowIssues(values: RowValues): RowIssue[] {
   const issues: RowIssue[] = []
-  if (typeof values.key === 'string' && !RULE_KEY.test(values.key)) issues.push({ column: 'key', message: 'A rule key is a letter or digit, then letters, digits, ".", "_" or "-", up to 80.' })
+  if (typeof values.key === 'string' && !RULE_KEY.test(values.key)) issues.push({ column: 'key', ...inWords('A rule key is a letter or digit, then letters, digits, ".", "_" or "-", up to 80.', 'Il codice di una regola inizia con una lettera o una cifra, poi lettere, cifre, ".", "_" o "-", fino a 80.') })
   if (typeof values.materialKinds === 'string') {
     const { unknown } = readValues(values.materialKinds, RULE_MATERIAL_KINDS, KIND_ALIASES)
-    if (unknown.length > 0) issues.push({ column: 'materialKinds', message: `Not a kind of material: ${unknown.join(', ')}.` })
+    if (unknown.length > 0) issues.push({ column: 'materialKinds', ...inWords(`Not a kind of material: ${unknown.join(', ')}.`, `Non è un tipo di materiale: ${unknown.join(', ')}.`) })
   }
   if (typeof values.productTypes === 'string') {
     const { unknown } = readValues(values.productTypes, RULE_PRODUCT_TYPES, TYPE_ALIASES)
-    if (unknown.length > 0) issues.push({ column: 'productTypes', message: `Not a product type: ${unknown.join(', ')}.` })
+    if (unknown.length > 0) issues.push({ column: 'productTypes', ...inWords(`Not a product type: ${unknown.join(', ')}.`, `Non è un tipo di prodotto: ${unknown.join(', ')}.`) })
   }
   if (typeof values.markets === 'string') {
     const { unknown } = marketsOf(values.markets)
-    if (unknown.length > 0) issues.push({ column: 'markets', message: `Not a market code: ${unknown.join(', ')} (write "FR", "US-CA").` })
+    if (unknown.length > 0) issues.push({ column: 'markets', ...inWords(`Not a market code: ${unknown.join(', ')} (write "FR", "US-CA").`, `Non è un codice di mercato: ${unknown.join(', ')} (scrivi "FR", "US-CA").`) })
   }
-  if (values.substance !== undefined && values.group !== undefined) issues.push({ column: 'group', message: 'Give the substance or the group, not both.' })
+  if (values.substance !== undefined && values.group !== undefined) issues.push({ column: 'group', ...inWords('Give the substance or the group, not both.', 'Indica la sostanza o il gruppo, non tutti e due.') })
   return issues
 }
 
@@ -479,21 +480,21 @@ const ruleIssues = (rule: ImportedRule): RowIssue[] =>
   ruleProblems({ ...rule, substanceId: rule.substance ? 'named' : null, customerPartyId: rule.customer ? 'named' : null }).map((issue) => {
     const head = issue.path.split('/')[1] ?? ''
     const column = RULE_COLUMN_OF[head] ?? head
-    return Object.hasOwn(substanceRulesImporter.columns, column) ? { column, message: issue.message } : { message: issue.message }
+    return Object.hasOwn(substanceRulesImporter.columns, column) ? { column, ...saidOf(issue) } : saidOf(issue)
   })
 
 /** What one rule row does (the importer's `plan`): see the module comment. */
 export function planRuleRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['code', 'name', 'evidence', 'legalReference'] as const).filter((name) => values[name] === undefined)
-    const issues: RowIssue[] = missing.map((name) => ({ column: name, message: `${substanceRulesImporter.columns[name].label} is needed for a new rule.` }))
-    if (values.substance === undefined && values.group === undefined) issues.push({ column: 'substance', message: 'Name the substance (CAS number) or the group the new rule restricts.' })
+    const issues: RowIssue[] = missing.map((name) => ({ column: name, ...inWords(`${substanceRulesImporter.columns[name].label} is needed for a new rule.`, `A una regola nuova serve ${substanceRulesImporter.columns[name].label}.`) }))
+    if (values.substance === undefined && values.group === undefined) issues.push({ column: 'substance', ...inWords('Name the substance (CAS number) or the group the new rule restricts.', 'Indica la sostanza (numero CAS) o il gruppo che la nuova regola limita.') })
     if (issues.length > 0) return refused(issues)
     const problems = ruleIssues(ruleFromRow(values, null))
     return problems.length > 0 ? refused(problems) : { action: 'CREATE', after: values }
   }
   const record = recordOf<RuleRecord>(existing, 'substance rules')
-  if (record.foreign) return refused([{ column: 'key', message: "This key is another company's rule (or one for every company): import it with that company." }])
+  if (record.foreign) return refused([{ column: 'key', ...inWords("This key is another company's rule (or one for every company): import it with that company.", 'Questo codice è di una regola di un’altra società (o di tutte): importala con quella società.') }])
   if (record.status !== 'ACTIVE') return refused([{ message: 'This rule is archived: restore it before importing changes.' }])
   const next = ruleFromRow(values, record)
   const problems = ruleIssues(next)

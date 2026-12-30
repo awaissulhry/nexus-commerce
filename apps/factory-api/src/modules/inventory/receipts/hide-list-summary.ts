@@ -14,7 +14,7 @@ import { baseAreaOf, orderOf, text, type OrderFacts } from './hide-list'
  */
 export async function hideListSummary(caller: CommandCaller, importId: string) {
   const job = await getImport(caller, importId)
-  if (job.importerKey !== HIDE_LIST_IMPORTER_KEY || job.companyId === null) throw new NotFoundError('Hide list not found.')
+  if (job.importerKey !== HIDE_LIST_IMPORTER_KEY || job.companyId === null) throw new NotFoundError('Hide list not found.', 'La lista delle pelli non si trova.')
   const companyId = job.companyId
   return caller.withClient(async (client) => {
     const rows = await client.importRow.findMany({ where: { jobId: job.id }, select: { rowNumber: true, action: true, key: true, after: true, outcome: true, recordId: true }, orderBy: { rowNumber: 'asc' } })

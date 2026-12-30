@@ -14,7 +14,7 @@ import {
 } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import type { LabelBodyMeasures } from '@nexus/factory-domain/compliance/labels/render'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, bothOf } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { BodyMeasures as SizeMeasures } from '@nexus/factory-domain/product/sizes/rules'
@@ -119,12 +119,12 @@ export function measurementsOf(value: unknown): Measurements {
   return measurements
 }
 
-const invalid = (path: string, message: string) => new ValidationError('The gate question is not valid.', [{ path: `body/${path}`, message }])
+const invalid = (path: string, message: string, it?: string) => new ValidationError('The gate question is not valid.', [{ path: `body/${path}`, ...(it === undefined ? { message } : inWords(message, it)) }], 'La domanda del controllo non è valida.')
 
 /** The gate's request, read with this client (a request's, or a command's transaction). */
 export async function gateRequestFor(client: Reader, question: GateQuestion, date: BusinessDate): Promise<{ request: GateRequest; companyId: string | null }> {
   if ((question.size === undefined) === (question.measurementProfileId === undefined)) {
-    throw invalid('size', 'Ask about a standard size or a made-to-measure profile: exactly one of size and measurementProfileId.')
+    throw invalid('size', 'Ask about a standard size or a made-to-measure profile: exactly one of size and measurementProfileId.', 'Indica una taglia standard oppure un profilo su misura, uno dei due.')
   }
   const style = await client.style.findUnique({
     where: { id: question.styleId },
@@ -132,7 +132,7 @@ export async function gateRequestFor(client: Reader, question: GateQuestion, dat
   })
   if (!style) throw new NotFoundError('Style not found.')
   const colourway = await client.colourway.findFirst({ where: { id: question.colourwayId, styleId: style.id }, select: { id: true } })
-  if (!colourway) throw invalid('colourwayId', 'Not a colourway of the style.')
+  if (!colourway) throw invalid('colourwayId', 'Not a colourway of the style.', 'Non è un colore del modello.')
 
   const coverages = await client.certificateCoverage.findMany({
     where: { styleId: style.id, status: 'ACTIVE' },
@@ -206,6 +206,7 @@ export function answerOf(question: GateQuestion, date: BusinessDate, result: Gat
     certificate: result.outcome === 'covered' ? result.certificate : null,
     coverageId: result.outcome === 'covered' ? result.coverageId : null,
     message: result.outcome === 'not_required' ? result.message : null,
+    ...(result.outcome === 'not_required' && bothOf(result.message) ? { messageIt: bothOf(result.message)!.it } : {}),
     reasons: result.outcome === 'refused' ? [...result.reasons] : [],
     ...(result.outcome === 'covered' && result.compared ? { compared: result.compared } : {}),
   }

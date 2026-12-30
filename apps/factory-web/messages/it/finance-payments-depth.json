@@ -438,6 +438,7 @@
       "DRAFT": "Bozza",
       "PAID": "Pagata"
     },
+    "saidAlone": "Ha fatto tutto una sola persona: nell’azienda nessun altro poteva.",
     "stepUpSaid": "L'approvazione chiede un nuovo codice dell'autenticatore.",
     "title": "Proposta di pagamento",
     "titleWeek": "Proposta di pagamento — settimana {week}",

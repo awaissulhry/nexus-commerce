@@ -36,7 +36,7 @@ const typedOn = (lines: readonly NewLine[], typed: Record<string, Partial<LineEn
   return { ...start, lines: Object.fromEntries(Object.entries(start.lines).map(([id, entry]) => [id, { ...entry, ...typed[id] }])) }
 }
 const bodyOf = (lines: readonly NewLine[], typed: Record<string, Partial<LineEntry>> = {}, seesPrices = true) => newLinesBodyOf(lines, newLinesAsked(lines), typedOn(lines, typed), FACTS, seesPrices)
-const ORDER = { number: 'SEED-SO-0112', currency: 'EUR', priceBasis: 'NET', netAmount: 369_000, vatAmount: 0 } as Pick<Order, 'number' | 'currency' | 'netAmount' | 'vatAmount' | 'priceBasis'>
+const ORDER = { lines: [], number: 'SEED-SO-0112', currency: 'EUR', priceBasis: 'NET', netAmount: 369_000, vatAmount: 0 } as Pick<Order, 'number' | 'currency' | 'netAmount' | 'vatAmount' | 'priceBasis' | 'lines'>
 
 describe('what the window asks', () => {
   it('only the lines it was opened for that still wait', () => {

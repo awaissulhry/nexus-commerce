@@ -144,8 +144,8 @@ describe('F-OC T.1: the Changes tab cases the seed lacks', () => {
     // else "Waiting on <customer>"), no longer the sum of its groups.
     expect(flow).toContain("expect(tab.number, `the Changes tab's Waiting says the card's number: ${tab.heads.join(' | ')}`).toBe(changes)")
     const stack = readFileSync(new URL('../../../../../../tests/golden-flow/_harness/stack.ts', import.meta.url), 'utf8')
-    expect(stack).toContain('const CHANGES_TAB_HANDLERS = [brandKeeperHandler()]')
-    expect(stack).toContain('/* F-OC T.2 */ ...CHANGES_TAB_HANDLERS')
+    // The walk's server runs the worker's whole list, the brand keeper among them.
+    expect(stack).toMatch(/handlers: await everyWorkerHandler\(/)
   })
 })
 

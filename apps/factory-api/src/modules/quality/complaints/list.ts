@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -92,9 +92,9 @@ const hiddenMatchesFor = (client: Reader, caller: CommandCaller, q: string | und
  */
 function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'status' | 'cursor' | 'limit'>, hidden: HiddenMatches, clock: GroupToday): Prisma.ComplaintWhereInput {
   const context = officeOf(caller)
-  if (query.category && !(COMPLAINT_CATEGORIES as readonly string[]).includes(query.category)) throw new ValidationError('Not a category.', [{ path: 'querystring/category', message: COMPLAINT_CATEGORIES.join(', ') }])
-  if (query.severity && !(COMPLAINT_SEVERITIES as readonly string[]).includes(query.severity)) throw new ValidationError('Not a severity.', [{ path: 'querystring/severity', message: COMPLAINT_SEVERITIES.join(', ') }])
-  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
+  if (query.category && !(COMPLAINT_CATEGORIES as readonly string[]).includes(query.category)) throw new ValidationError('Not a category.', [{ path: 'querystring/category', message: COMPLAINT_CATEGORIES.join(', ') }], 'Non è una categoria.')
+  if (query.severity && !(COMPLAINT_SEVERITIES as readonly string[]).includes(query.severity)) throw new ValidationError('Not a severity.', [{ path: 'querystring/severity', message: COMPLAINT_SEVERITIES.join(', ') }], 'Non è una gravità.')
+  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', ...inWords("A person's id, or me.", 'Il codice di una persona, oppure "me".') }], 'Non è un responsabile.')
   const q = (query.q ?? '').trim()
   return {
     AND: [
@@ -126,7 +126,7 @@ function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'stat
 function whereOf(caller: CommandCaller, query: ListQuery, clock: GroupToday, hidden: HiddenMatches): Prisma.ComplaintWhereInput {
   const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = statuses.find((status) => !(COMPLAINT_STATUSES as readonly string[]).includes(status))
-  if (bad) throw new ValidationError('Not a complaint status.', [{ path: 'querystring/status', message: `One or more of ${COMPLAINT_STATUSES.join(', ')}.` }])
+  if (bad) throw new ValidationError('Not a complaint status.', [{ path: 'querystring/status', ...inWords(`One or more of ${COMPLAINT_STATUSES.join(', ')}.`, `Uno o più di: ${COMPLAINT_STATUSES.join(', ')}.`) }], 'Non è uno stato dei reclami.')
   return { AND: [askedWhere(caller, query, hidden, clock), statuses.length > 0 ? { status: { in: statuses as ComplaintStatus[] } } : viewWhere(query.view ?? 'open', clock)] }
 }
 
@@ -136,7 +136,7 @@ function afterCursor(cursor: string | undefined): Prisma.ComplaintWhereInput {
   if (!cursor) return {}
   const [at, id] = cursor.split('|')
   const when = at ? new Date(at) : null
-  if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) throw new ValidationError('Not a cursor of this list.', [{ path: 'querystring/cursor', message: 'The nextCursor of the page before.' }])
+  if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) throw new ValidationError('Not a cursor of this list.', [{ path: 'querystring/cursor', ...inWords('The nextCursor of the page before.', 'Manca il segno della pagina precedente: riapri l’elenco.') }], 'Questa pagina dell’elenco non esiste più: riapri l’elenco.')
   return { OR: [{ receivedAt: { lt: when } }, { receivedAt: when, id: { lt: id } }] }
 }
 

@@ -163,7 +163,8 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
           </p>
         )}
       </section>
-      {detail && (
+      {review.alone}
+      {detail && !review.alone && (
         <p className="fw-apv-hint">{detail.deciders.length > 0 ? t('review.deciders', { names: detail.deciders.slice(0, 5).map((person) => person.name).join(', ') }) : t('review.noDeciders')}</p>
       )}
       {task.status === 'PENDING' && !heldText && (

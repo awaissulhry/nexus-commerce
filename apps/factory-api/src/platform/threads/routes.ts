@@ -1,4 +1,8 @@
+import type { ZodTypeProvider } from 'fastify-type-provider-zod'
+import { BROUGHT_MAIL_MAX_BYTES } from '@nexus/factory-domain/threads/brought-mail'
 import { idempotencyKeyFrom } from '../../core/command'
+import { lookAtMail, putMailIn, putWordsIn } from './brought-mail'
+import { lookAtMailContract, putMailInContract, putWordsInContract } from './contract'
 import { defineRoutes } from '../../core/manifest'
 import { serverClock } from '../../core/time'
 import { addFollowerContract, followersContract, mentionablePeopleContract, postNoteContract, readThreadContract, setMyFollowContract, setStatusContract, timelineContract } from './contract'
@@ -140,6 +144,20 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.post('/threads/:recordType/:recordId/replies/waiting', { schema: waitingReplyContract }, async (request, reply) => reply.code(201).send(await writeToCustomer(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
   app.post('/threads/waiting/:waitId/undo', { schema: waitingActContract }, async (request) => undoWaiting(request, request.params.waitId, idempotencyKeyFrom(request)))
   app.post('/threads/waiting/:waitId/send', { schema: waitingActContract }, async (request) => sendWaiting(request, request.params.waitId))
+
+  // "They wrote a mail…": the words as JSON; a dropped file as its bytes, in a scope of its own.
+  app.post('/threads/:recordType/:recordId/mails', { schema: putWordsInContract }, async (request, reply) => reply.code(201).send(await putWordsIn(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
+  await app.register(async (instance) => {
+    // Named like every other one: the walls' test finds a route by it (production/testing/two-brands.ts).
+    const app = instance.withTypeProvider<ZodTypeProvider>()
+    app.removeAllContentTypeParsers()
+    app.addContentTypeParser('*', { parseAs: 'buffer', bodyLimit: BROUGHT_MAIL_MAX_BYTES }, (_request, body, done) => done(null, body))
+    const bytesOf = (body: unknown): Buffer => (Buffer.isBuffer(body) ? body : Buffer.alloc(0))
+    app.post('/threads/:recordType/:recordId/mails/read', { schema: lookAtMailContract, bodyLimit: BROUGHT_MAIL_MAX_BYTES }, async (request) => lookAtMail(request, { type: request.params.recordType, id: request.params.recordId }, bytesOf(request.body)))
+    app.post('/threads/:recordType/:recordId/mails/file', { schema: putMailInContract, bodyLimit: BROUGHT_MAIL_MAX_BYTES }, async (request, reply) =>
+      reply.code(201).send(await putMailIn(request, { type: request.params.recordType, id: request.params.recordId }, bytesOf(request.body), { ...request.query, sure: request.query.sure === 'true' }, idempotencyKeyFrom(request))),
+    )
+  })
 
   app.get('/threads/:recordType/:recordId/people', { schema: mentionablePeopleContract }, async (request) => {
     const { recordType, recordId } = request.params

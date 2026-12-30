@@ -100,6 +100,7 @@
   .ads-i-steps .big { font-size: var(--nds-font-size-xl); }
   .ads-i-setrow { flex-wrap: wrap; }
   .ads-i-setrow .w { flex-basis: 200px; }
+  .ads-i-setrow .c { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
   .ads-i-grp { flex-wrap: wrap; }
   .ads-i-grp .ads-two-line { flex: 1 0 calc(100% - 60px); }
   .ads-i-grp .ads-two-line b, .ads-i-grp .ads-two-line em { white-space: normal; }

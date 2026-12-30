@@ -219,7 +219,7 @@ describe("the seed jacket's cost per size (FIN-001, FIN-002, FIN-004)", () => {
       { colourwayId: RED, size: '54', quantity: null, complete: true, missing: [], minutes: '122', materialCost: '242.299', labourCost: '59.9', overheadCost: '30.2199', knownUnitCost: '332.4189', unitCost: '332.4189', quantityMinutes: null, amount: null },
     ])
     const refusal = await refused('finance', 'POST', '/costing/cells', { styleId: jacket, revisionId: revision1, cells: [{ colourwayId: BLK, size: '56' }, { colourwayId: newId(), size: '52' }] }, 400)
-    expect(refusal.issues).toEqual([
+    expect(refusal.issues).toMatchObject([
       { path: 'body/cells/0/size', message: "Not a size of this style's range (50, 52, 54)." },
       { path: 'body/cells/1/colourwayId', message: 'Not an active colourway of this style.' },
     ])
@@ -328,7 +328,7 @@ describe('who sees what (A1 §2.6; PLT-034, PLT-035)', () => {
     try {
       expect((await refused('companyB', 'GET', sheetUrl(revision1), undefined, 404)).message).toBe('Style not found.')
       expect((await getSheet('finance')).companyId).toBe(companyA)
-      expect((await refused('finance', 'GET', sheetUrl(revision1, `?companyId=${companyB}`), undefined, 400)).issues).toEqual([
+      expect((await refused('finance', 'GET', sheetUrl(revision1, `?companyId=${companyB}`), undefined, 400)).issues).toMatchObject([
         { path: 'querystring/companyId', message: "This style belongs to one company: its cost is that company's." },
       ])
     } finally {
@@ -461,7 +461,7 @@ describe('labour rates and the overhead setting (FIN-004, FIN-005)', () => {
       [{ plannedEfficiencyPct: '250' }, 'body/plannedEfficiencyPct'],
       [{ costPerMinute: '-0.1' }, 'body/costPerMinute'],
     ] as const) {
-      expect((await refused('finance', 'POST', '/costing/rates', { workCentreKind: 'ASSEMBLY', costPerMinute: '0.4', validFrom: '2026-06-01', ...body }, 400)).issues).toEqual([{ path, message: expect.any(String) }])
+      expect((await refused('finance', 'POST', '/costing/rates', { workCentreKind: 'ASSEMBLY', costPerMinute: '0.4', validFrom: '2026-06-01', ...body }, 400)).issues).toMatchObject([{ path, message: expect.any(String) }])
     }
     await expect(admin(`UPDATE "LabourRate" SET "plannedEfficiencyPct" = 0 WHERE id = $1`, [sewing])).rejects.toThrow('the planned efficiency of the labour rate')
     await expect(admin(`UPDATE "LabourRate" SET "costPerMinute" = -1 WHERE id = $1`, [sewing])).rejects.toThrow('the cost per minute of the labour rate')

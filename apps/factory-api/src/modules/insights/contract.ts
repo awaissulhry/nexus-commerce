@@ -63,6 +63,8 @@ const item = output({
   severityWord: z.string(),
   group: z.enum(GROUPS),
   record,
+  /** Where the row opens on its record, as a notification says it (`message:<id>`); absent: the record itself. */
+  anchor: z.string().optional(),
   companyId: id().nullable(),
   siteId: id().nullable(),
   partyId: id().nullable(),

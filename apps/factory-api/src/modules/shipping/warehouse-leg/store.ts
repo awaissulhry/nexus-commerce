@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { postalAddressOf } from '@nexus/factory-domain/shipping/ddt'
 import { LEG_WORDS, legRefusalPath, warehouseShipTo, type LabelFileFacts, type LegRefusalCode } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
@@ -56,7 +56,7 @@ export function refuseFirst(codes: readonly LegRefusalCode[], locale: 'en' | 'it
 }
 
 /** A refusal of a field of the plan (400 at the field, in words). */
-const fieldRefusal = (code: LegRefusalCode, path: string): ValidationError => new ValidationError(LEG_WORDS[code].en, [{ path, message: LEG_WORDS[code].en }])
+const fieldRefusal = (code: LegRefusalCode, path: string): ValidationError => new ValidationError(LEG_WORDS[code].en, [{ path, ...inWords(LEG_WORDS[code].en, LEG_WORDS[code].it) }], LEG_WORDS[code].it)
 
 /**
  * The warehouse a new shipment goes to first (POST /shipping/shipments, destination OUR_WAREHOUSE): an ACTIVE WAREHOUSE site of the

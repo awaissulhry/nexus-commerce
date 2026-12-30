@@ -1,5 +1,5 @@
 import { ARRIVED_PATH, type BothWords } from '@nexus/factory-domain/core/errors'
-import { isApiError, issuePath } from './errors'
+import { ApiError, issuePath } from './errors'
 
 /**
  * "Did you do it?" The answer of an act was lost. One second later the program asks once by itself: the very same request, under the same id, with a sign. The server
@@ -41,11 +41,16 @@ export function onArrived(listener: (words: BothWords) => void): () => void {
   listeners.add(listener)
   return () => void listeners.delete(listener)
 }
-/** The error as it came; the page says at its foot that the press arrived. */
-export function tellArrived<Failure>(error: Failure): Failure {
-  const words = isApiError(error) ? error.issues.find((issue) => issuePath(issue) === ARRIVED_PATH)?.words : undefined
-  if (words) for (const listener of listeners) listener(words)
-  return error
+/**
+ * The foot of the page says that the press arrived. The page's own code gets the no without that: many pages list the issues of a no as what is still to be put
+ * right ("not confirmed yet: one point"), and this is none.
+ */
+export function tellArrived(error: ApiError): ApiError {
+  const words = error.issues.find((issue) => issuePath(issue) === ARRIVED_PATH)?.words
+  if (!words) return error
+  for (const listener of listeners) listener(words)
+  const { kind, status, code, message, requestId, issues, retryAfterMs, english } = error
+  return new ApiError(kind, status, code, message, requestId, issues.filter((issue) => issuePath(issue) !== ARRIVED_PATH), retryAfterMs, english)
 }
 
 /** `ask`: sends it with the sign. Null: nobody knows. */

@@ -23,9 +23,9 @@ describe('a claim in the supplier’s portal', () => {
     expect(PORTAL_CLAIM_ANSWERS.map(outcomeOf)).toEqual([{ outcome: 'ACCEPTED', remedy: 'CREDIT' }, { outcome: 'ACCEPTED', remedy: 'REPLACEMENT' }, { outcome: 'REJECTED', remedy: null }])
     for (const answer of PORTAL_CLAIM_ANSWERS) expect(saidOf(outcomeOf(answer).outcome, outcomeOf(answer).remedy)).toBe(answer)
     expect(saidOf(null, 'CREDIT')).toBeNull()
-    const problems = (input: Parameters<typeof portalAnswerProblems>[0]) => portalAnswerProblems(input, '2026-12-23', 'en')
+    const problems = (input: Parameters<typeof portalAnswerProblems>[0]) => portalAnswerProblems(input, '2026-12-23')
     expect(problems({ answer: 'CREDIT', words: '  ' })).toEqual([])
-    expect(problems({ answer: 'NO', words: '  ' })).toEqual([{ path: 'body/words', message: 'Say why not: a few words are enough.' }])
+    expect(problems({ answer: 'NO', words: '  ' })).toEqual([{ path: 'body/words', message: 'Say why not: a few words are enough.', words: { en: 'Say why not: a few words are enough.', it: 'Diteci perché no: bastano poche parole.' } }])
     expect(problems({ answer: 'NO', words: 'It was good when it left (made-up).' })).toEqual([])
     expect(problems({ answer: 'CREDIT', words: 'x'.repeat(CLAIM_LIMITS.answer + 1) })[0]?.path).toBe('body/words')
     // New goods come by a day, today at the earliest.

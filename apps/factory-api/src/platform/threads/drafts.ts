@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { PORTAL_COMMENT } from '@nexus/factory-domain/auth/partners/permissions'
 import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -104,7 +104,7 @@ function checked(body: DraftBody, portal: boolean): { audience: MessageAudience 
   const attachments = [...new Set(body.attachments ?? [])]
   if (attachments.length > DRAFT_LIMITS.attachments) problems.push({ path: 'body/attachments', message: `A draft keeps up to ${DRAFT_LIMITS.attachments} files.` })
   const audience = body.audience ?? null
-  if (portal && audience === 'OFFICE') problems.push({ path: 'body/audience', message: DRAFT_WORDS.OFFICE_FOR_PORTAL.en })
+  if (portal && audience === 'OFFICE') problems.push({ path: 'body/audience', ...inWords(DRAFT_WORDS.OFFICE_FOR_PORTAL.en, DRAFT_WORDS.OFFICE_FOR_PORTAL.it) })
   if (problems.length > 0) throw new ValidationError('The draft cannot be kept like this.', problems)
   return { audience, bodyText, fields, attachments }
 }

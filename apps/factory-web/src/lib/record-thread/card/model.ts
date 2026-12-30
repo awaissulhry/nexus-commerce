@@ -83,6 +83,9 @@ export interface CardMessage {
   /** ISO instant (UTC). */
   at: string
   body: string
+  /** A mail of the customer that one of us put in by hand: who (a null name: gone), and whether it was the reader. */
+  broughtBy?: { readonly id: string; readonly name: string | null }
+  broughtByMe?: boolean
   /** The tablets of the work order read this note too (B-W2b-F5). */
   forFloor?: boolean
   /** The people a note mentioned (null: someone the reader does not know). owr-s1-7b: a message the customer reads names people too. */
@@ -452,7 +455,7 @@ export function repliesPrivately(message: Pick<CardMessage, 'kind' | 'outbox'> &
  */
 export function cardActions(
   message: Pick<CardMessage, 'kind' | 'outbox'> &
-    Partial<Pick<CardMessage, 'channel' | 'authorKind' | 'mine' | 'email' | 'pinned' | 'body' | 'erased' | 'ask' | 'deleted' | 'deletedText' | 'event'>> & { files?: readonly Pick<CardFile, 'status'>[] },
+    Partial<Pick<CardMessage, 'channel' | 'authorKind' | 'mine' | 'email' | 'pinned' | 'body' | 'erased' | 'ask' | 'deleted' | 'deletedText' | 'event' | 'broughtBy' | 'broughtByMe'>> & { files?: readonly Pick<CardFile, 'status'>[] },
   context: Pick<CardContext, 'canReply' | 'canTask' | 'canUseOn' | 'canCorrect' | 'canPin' | 'replyWays' | 'canRemind'> & { readonly canReadFiles?: boolean; readonly canDelete?: DeleteRight | undefined },
 ): CardAction[] {
   if (message.outbox) return []
@@ -471,10 +474,10 @@ export function cardActions(
   if (message.ask?.answer) offered.add('answer') // F-SA-244: the customer's ask, when the reader may answer it now
   // B-TH-236 (B-TH-050): Correct on one's own message, by the way it went (never an edit: a new message linked to the old one).
   if (correctionWay(message, context) !== null) offered.add('correct')
-  if (message.channel === 'EMAIL' && (message.kind === 'theirs' || (message.kind === 'ours' && message.email))) offered.add('emailDetails')
+  if (message.channel === 'EMAIL' && ((message.kind === 'theirs' && !message.broughtBy) || (message.kind === 'ours' && message.email))) offered.add('emailDetails')
   // B-TH-231: "Use on another record…" when the message has a file the reader opens and may add files elsewhere (files.upload).
   if (context.canUseOn && context.canReadFiles && (message.files ?? []).some((file) => file.status === 'AVAILABLE')) offered.add('useOn')
-  if (!message.event && mayDelete(context.canDelete, message.mine === true)) offered.add('delete') // owr-s1-5 (5.4): never a quiet line
+  if (!message.event && mayDelete(context.canDelete, message.mine === true || message.broughtByMe === true)) offered.add('delete') // owr-s1-5 (5.4): never a quiet line
   return MENU_ORDER.filter((action) => offered.has(action))
 }
 
@@ -666,6 +669,7 @@ export function cardDepth(message: {
   readonly erased?: boolean | undefined
   readonly skippedAttachments?: readonly SkippedFile[] | undefined
   readonly mail?: CardInboundMail | null | undefined
+  readonly broughtBy?: { readonly id: string; readonly name: string | null } | undefined
   /** owb-f1d: a quiet line (its key, args, count and — office only — who). */
   readonly event?: OfficeQuietEvent | null | undefined
   // owr-s1-5: deleted for everyone (+ the owner's old text), a floor note, the writer's profile key.
@@ -674,7 +678,7 @@ export function cardDepth(message: {
   readonly floor?: { readonly workOrderId: string; readonly workOrderNumber: string; readonly basketCode: string | null } | null | undefined
   readonly authorFaceKey?: string | null | undefined
   readonly floorKind?: FloorKind | null | undefined // session 5 N24
-}): Pick<CardMessage, 'erased' | 'skipped' | 'mail' | 'event' | 'deleted' | 'deletedText' | 'floor' | 'authorFaceKey' | 'floorKind'> {
+}): Pick<CardMessage, 'erased' | 'skipped' | 'mail' | 'broughtBy' | 'event' | 'deleted' | 'deletedText' | 'floor' | 'authorFaceKey' | 'floorKind'> {
   return {
     ...(message.floorKind ? { floorKind: message.floorKind } : {}),
     ...(message.deleted ? { deleted: message.deleted } : {}),
@@ -684,6 +688,7 @@ export function cardDepth(message: {
     ...(message.erased ? { erased: true } : {}),
     ...(message.event ? { event: message.event } : {}),
     ...(message.mail ? { mail: message.mail } : {}),
+    ...(message.broughtBy ? { broughtBy: message.broughtBy } : {}),
     ...(message.skippedAttachments && message.skippedAttachments.length > 0 ? { skipped: message.skippedAttachments.map((file) => ({ name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, reason: file.reason })) } : {}),
   }
 }

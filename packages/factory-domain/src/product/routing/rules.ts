@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type BothWords, saidOf, inWords, type Issue } from '../../core/errors'
 import type { LocalisedNames } from '../materials/rules'
 import type { StyleStatus } from '../styles/rules'
 import type { RevisionStatus } from '../styles/revisions'
@@ -97,11 +97,11 @@ function changedFields(change: StepChange, base: Pick<StepFields, 'standardMinut
   if (change.standardMinutes !== undefined) {
     const minutes = minutesOf(change.standardMinutes)
     if (minutes.ok) standardMinutes = minutes.minutes
-    else issues.push({ path: 'standardMinutes', message: minutes.message })
+    else issues.push({ path: 'standardMinutes', ...saidOf(minutes) })
   }
   const instructions = change.instructions === undefined ? base.instructions : change.instructions
   if (instructions !== null && (instructions.trim() !== instructions || instructions === '' || instructions.length > MAX_INSTRUCTIONS)) {
-    issues.push({ path: 'instructions', message: `Expected text of 1 to ${MAX_INSTRUCTIONS} characters without leading or trailing spaces.` })
+    issues.push({ path: 'instructions', ...inWords(`Expected text of 1 to ${MAX_INSTRUCTIONS} characters without leading or trailing spaces.`, `Un testo da 1 a ${MAX_INSTRUCTIONS} caratteri, senza spazi all’inizio e alla fine.`) })
   }
   const parallelGroup = change.parallelGroup === undefined ? (base.parallelGroup ?? null) : change.parallelGroup
   const badGroup = parallelGroupProblem(parallelGroup)
@@ -119,7 +119,7 @@ export function planNewStep(operation: LibraryOperation, change: StepChange, seq
   if (refusal) issues.push({ path: 'operationId', message: refusal })
   const { fields, issues: problems } = changedFields(change, { standardMinutes: operation.standardMinutes, scanRequired: true, instructions: operation.instructions, parallelGroup: null })
   issues.push(...problems)
-  if (!Number.isInteger(seq) || seq < 1 || seq > MAX_SEQ) issues.push({ path: 'seq', message: `The place is a whole number from 1 to ${MAX_SEQ}.` })
+  if (!Number.isInteger(seq) || seq < 1 || seq > MAX_SEQ) issues.push({ path: 'seq', ...inWords(`The place is a whole number from 1 to ${MAX_SEQ}.`, `Il posto è un numero intero da 1 a ${MAX_SEQ}.`) })
   if (issues.length > 0) return { ok: false, issues }
   return {
     ok: true,
@@ -147,12 +147,12 @@ export function orderProblems(stepIds: readonly string[], order: readonly string
   const known = new Set(stepIds)
   const seen = new Set<string>()
   order.forEach((id, index) => {
-    if (seen.has(id)) issues.push({ path: `stepIds/${index}`, message: 'This step is named twice.' })
-    else if (!known.has(id)) issues.push({ path: `stepIds/${index}`, message: 'Not a step of this routing.' })
+    if (seen.has(id)) issues.push({ path: `stepIds/${index}`, ...inWords('This step is named twice.', 'Questa fase c’è due volte.') })
+    else if (!known.has(id)) issues.push({ path: `stepIds/${index}`, ...inWords('Not a step of this routing.', 'Questa fase non è di questo ciclo.') })
     seen.add(id)
   })
   const missing = stepIds.filter((id) => !seen.has(id))
-  if (missing.length > 0) issues.push({ path: 'stepIds', message: `Name every step of the routing once: ${missing.length} missing.` })
+  if (missing.length > 0) issues.push({ path: 'stepIds', ...inWords(`Name every step of the routing once: ${missing.length} missing.`, `Metti nel nuovo ordine ogni fase del ciclo: ne mancano ${missing.length}.`) })
   return issues
 }
 
@@ -202,6 +202,7 @@ export interface RoutingIssue {
   readonly code: RoutingIssueCode
   readonly stepId: string | null
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 export interface RoutingCheck {
@@ -219,33 +220,33 @@ export function routingIssues(steps: readonly StepData[], operations: ReadonlyMa
   const blockers: RoutingIssue[] = []
   const warnings: RoutingIssue[] = []
   const ordered = inOrder(steps)
-  if (ordered.length === 0) blockers.push({ code: 'NO_STEPS', stepId: null, message: 'The routing has no operation yet.' })
+  if (ordered.length === 0) blockers.push({ code: 'NO_STEPS', stepId: null, ...inWords('The routing has no operation yet.', 'Il ciclo non ha ancora un’operazione.') })
   for (const step of ordered) {
     const name = `Step ${step.seq} (${step.code})`
-    if (!decimalOf(step.standardMinutes, 'standardMinutes').gt(0)) blockers.push({ code: 'MINUTES_NOT_POSITIVE', stepId: step.id, message: `${name}: its standard minutes are above 0.` })
+    if (!decimalOf(step.standardMinutes, 'standardMinutes').gt(0)) blockers.push({ code: 'MINUTES_NOT_POSITIVE', stepId: step.id, ...inWords(`${name}: its standard minutes are above 0.`, `${name.replace('Step', 'Fase')}: i suoi minuti standard sono sopra 0.`) })
     if (operations.get(step.operationId)?.status === 'ARCHIVED') {
-      warnings.push({ code: 'OPERATION_ARCHIVED', stepId: step.id, message: `${name}: operation ${step.code} is archived in the library; the step keeps its copy.` })
+      warnings.push({ code: 'OPERATION_ARCHIVED', stepId: step.id, ...inWords(`${name}: operation ${step.code} is archived in the library; the step keeps its copy.`, `${name.replace('Step', 'Fase')}: l’operazione ${step.code} è archiviata nella libreria; la fase tiene la sua copia.`) })
     }
   }
   if (ordered.length > 0 && !ordered.some((step) => step.scanRequired)) {
-    blockers.push({ code: 'NO_SCAN_POINT', stepId: null, message: 'No step is scanned: the floor could not report a garment. Mark at least the final operation as scanned.' })
+    blockers.push({ code: 'NO_SCAN_POINT', stepId: null, ...inWords('No step is scanned: the floor could not report a garment. Mark at least the final operation as scanned.', 'Nessuna fase si scansiona: in reparto nessuno potrebbe segnare un capo. Segna almeno l’ultima operazione.') })
   }
   const last = ordered.at(-1)
   if (last && !last.scanRequired && ordered.some((step) => step.scanRequired)) {
-    warnings.push({ code: 'LAST_STEP_NOT_SCANNED', stepId: last.id, message: `Step ${last.seq} (${last.code}) is not scanned: the batch or serial is given at the last scanned step, ${finalStepOf(ordered)!.code}.` })
+    warnings.push({ code: 'LAST_STEP_NOT_SCANNED', stepId: last.id, ...inWords(`Step ${last.seq} (${last.code}) is not scanned: the batch or serial is given at the last scanned step, ${finalStepOf(ordered)!.code}.`, `La fase ${last.seq} (${last.code}) non si scansiona: il lotto o il numero di serie si dà all’ultima fase che si scansiona, ${finalStepOf(ordered)!.code}.`) })
   }
   // B-W2b-88 (MES-025): side by side steps follow each other; the final operation, where garments finish, runs alone.
   const groups = groupProblems(ordered)
   const stepAt = (seq: number) => ordered.find((step) => step.seq === seq)!
   for (const entry of groups.split) {
-    blockers.push({ code: 'PARALLEL_GROUP_SPLIT', stepId: stepAt(entry.seqs[0]!).id, message: `Parallel group ${entry.group} (steps ${entry.seqs.join(', ')}) is split by other steps: side by side steps follow each other. Move them together.` })
+    blockers.push({ code: 'PARALLEL_GROUP_SPLIT', stepId: stepAt(entry.seqs[0]!).id, ...inWords(`Parallel group ${entry.group} (steps ${entry.seqs.join(', ')}) is split by other steps: side by side steps follow each other. Move them together.`, `Il gruppo ${entry.group} (fasi ${entry.seqs.join(', ')}) è diviso da altre fasi: le fasi che si fanno insieme stanno una dopo l’altra. Mettile vicine.`) })
   }
   for (const entry of groups.alone) {
-    warnings.push({ code: 'PARALLEL_GROUP_ALONE', stepId: stepAt(entry.seq).id, message: `Step ${entry.seq} is alone in parallel group ${entry.group}: it runs like any step until another step joins it.` })
+    warnings.push({ code: 'PARALLEL_GROUP_ALONE', stepId: stepAt(entry.seq).id, ...inWords(`Step ${entry.seq} is alone in parallel group ${entry.group}: it runs like any step until another step joins it.`, `La fase ${entry.seq} è sola nel gruppo ${entry.group}: si fa come le altre, finché non arriva un’altra fase.`) })
   }
   const final = finalStepOf(ordered)
   if (final && final.parallelGroup != null && ordered.some((step) => step.id !== final.id && step.parallelGroup === final.parallelGroup)) {
-    blockers.push({ code: 'FINAL_SIDE_BY_SIDE', stepId: final.id, message: `Step ${final.seq} (${final.code}) is the final operation, where the batch or serial is given: it runs alone, not side by side. Take it out of group ${final.parallelGroup}, or scan a step after it.` })
+    blockers.push({ code: 'FINAL_SIDE_BY_SIDE', stepId: final.id, ...inWords(`Step ${final.seq} (${final.code}) is the final operation, where the batch or serial is given: it runs alone, not side by side. Take it out of group ${final.parallelGroup}, or scan a step after it.`, `La fase ${final.seq} (${final.code}) è l’ultima, dove si dà il lotto o il numero di serie: si fa da sola. Toglila dal gruppo ${final.parallelGroup}, o scansiona una fase dopo.`) })
   }
   return { blockers, warnings }
 }
@@ -254,15 +255,15 @@ export function routingIssues(steps: readonly StepData[], operations: ReadonlyMa
 
 /** Why the routing of this revision cannot be changed now (a 409), or null. */
 export function editRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its routing is frozen. Copy it into a new draft to change it.`
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its routing.'
+  if (revision.status !== 'DRAFT') return said(`Version ${revision.revision} is ${revision.status.toLowerCase()}: its routing is frozen. Copy it into a new draft to change it.`, `La versione ${revision.revision} è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: il suo ciclo non cambia più. Per cambiarlo copiala in una bozza nuova.`)
+  if (styleStatus === 'ARCHIVED') return said('This style is archived: reactivate it before changing its routing.', 'Questo modello è archiviato: prima riattivalo, poi cambia il suo ciclo.')
   return null
 }
 
 /** Why steps cannot be copied from this revision, or null: only a released routing is copied into another style's draft. */
 export function copySourceRefusal(source: { readonly revision: number; readonly status: RevisionStatus }, sameRevision: boolean): string | null {
-  if (sameRevision) return 'A routing is not copied into itself.'
-  if (source.status !== 'RELEASED') return `Version ${source.revision} is ${source.status.toLowerCase()}: steps are copied only from a released routing.`
+  if (sameRevision) return said('A routing is not copied into itself.', 'Un ciclo non si copia in se stesso.')
+  if (source.status !== 'RELEASED') return said(`Version ${source.revision} is ${source.status.toLowerCase()}: steps are copied only from a released routing.`, `La versione ${source.revision} non è rilasciata: le fasi si copiano solo da un ciclo rilasciato.`)
   return null
 }
 

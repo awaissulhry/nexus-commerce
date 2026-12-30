@@ -17,7 +17,7 @@ import { styleScope } from '../styles/store'
  * not found (the same answer as an unknown code).
  */
 
-const notFound = () => new NotFoundError('No tech pack page has this code.')
+const notFound = () => new NotFoundError('No tech pack page has this code.', 'Nessuna pagina di scheda tecnica ha questo codice.')
 
 export async function scanTechPack(caller: CommandCaller, raw: string): Promise<ScanView> {
   const context = contextOf(caller)

@@ -8,8 +8,6 @@ import {
   GridFooterStrip,
   GridSheet,
   GridToolbar,
-  LoadedRowsSelectionHeader,
-  NexusGrid,
   SHEET_GRID_OPTIONS,
   gridGeometry,
   groupToneClasses,
@@ -21,6 +19,9 @@ import {
   type IRowNode,
   type ICellRendererParams,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../../i18n/grid-parts'
+import { NexusGrid } from '#table'
+import { useCardsUntilTable } from '#table-or-cards'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLocale, useT } from '../../i18n/provider'
 import { formatNumber } from '../../i18n/format'
@@ -167,7 +168,10 @@ function Sheet(props: OrdersSheetProps) {
   // owr-s5-f1011 (row 38; prototype sheet.js:69, :80, :120): "Wanted for" picks its day (both doors), in a popup under the cell.
   const dayEditorOf = useCallback(() => ({ component: DayCellEditor, params: { label: t('part.col.wanted') }, popup: true, popupPosition: 'under' as const }), [t])
   const apiRef = useRef<GridApi<SheetRow> | null>(null)
-  const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
+  // The table comes a moment after its page (lib/table): what was asked of it meanwhile is done when it is here.
+  const [gridHere, setGridHere] = useState(false)
+  const { ref, value: narrow } = useRoomWidth(isPhoneRoom, false)
+  const phone = useCardsUntilTable(narrow)
   useOneStop(ref, () => !!apiRef.current && !apiRef.current.isDestroyed() && apiRef.current.getEditingCells().length > 0)
 
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set())
@@ -543,6 +547,7 @@ function Sheet(props: OrdersSheetProps) {
 
   const onGridReady = useCallback((event: GridReadyEvent<SheetRow>) => {
     apiRef.current = event.api
+    setGridHere(true)
   }, [])
   // The columns take their widths from the room there is (room.ts): "Waits · news" stands whole before the pinned buttons. The room is the grid's own
   // (its middle and the pinned Order), so the ticks, the buttons and a scroll bar are never counted in. A width that a person pulled stays theirs.
@@ -609,16 +614,19 @@ function Sheet(props: OrdersSheetProps) {
 
   // owr-s2-3 (P12): "+ New row" puts the cursor in the "New order" row's first typed cell and opens it (prototype sheetNewFocus).
   const newRowFocus = props.newRowFocus ?? 0
+  // The page keeps its count: a sheet that is opened again does not go there by itself.
+  const wentTo = useRef(newRowFocus)
   useEffect(() => {
     const api = apiRef.current
-    if (!newRowFocus || !api || api.isDestroyed() || !withNew) return
+    if (newRowFocus === wentTo.current || !api || api.isDestroyed() || !withNew) return
+    wentTo.current = newRowFocus
     const first = (NEW_ROW_TYPEABLE[kind] ?? []).find((column) => columns.includes(column))
     if (!first) return
     api.ensureIndexVisible(0, 'top')
     api.setFocusedCell(0, first)
     api.startEditingCell({ rowIndex: 0, colKey: first })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newRowFocus])
+  }, [newRowFocus, gridHere])
 
   // owr-s1-f4b (F4; prototype app.js:96 sheetGo): "Open the sheet" — the named line's product cell takes the cursor, once per key, when its
   // row is shown (the rows may come after the page opens).
@@ -644,7 +652,7 @@ function Sheet(props: OrdersSheetProps) {
     return () => {
       if (timer) clearTimeout(timer)
     }
-  }, [focusLine, orders, columns])
+  }, [focusLine, orders, columns, gridHere])
 
   const tabRow = <SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />
 

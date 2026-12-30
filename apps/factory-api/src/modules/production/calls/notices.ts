@@ -100,7 +100,7 @@ async function toldOf(tx: RuleContext['tx'], call: Prisma.HelpCallGetPayload<{ s
     const { place, locale } = placeOf(userId)
     return tell(place, locale, callerOf(userId).place).label
   }
-  const kindOf = await kindForUsers(tx, call.type.code, localeOf(call.station.companyId), userIds)
+  const kindOf = await kindForUsers(tx, call.type.code, call.station.companyId, userIds)
   return { told, labelFor, aboutFor: (userId) => [kindOf(userId), line, caller].filter((part): part is string => Boolean(part)) }
 }
 
@@ -365,7 +365,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       const hears = await officeEarsOf(context, scope, hurt)
       const drafts: Draft[] = []
       const people = [...new Set([...(await context.people()), ...responders])]
-      const kindOf = await kindForUsers(context.tx, type?.code ?? row.code, (await placeLocalesOf(context.tx, [row.companyId]))(row.companyId), people)
+      const kindOf = await kindForUsers(context.tx, type?.code ?? row.code, row.companyId, people)
       const titleFor = (userId: string) => [kindOf(userId), station?.code, hurt ? null : worker?.displayName].filter(Boolean).join(' · ').slice(0, TITLE_MAX)
       for (const userId of people) {
         const reader = await context.reader(userId)

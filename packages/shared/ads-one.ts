@@ -6,7 +6,7 @@
  * The same rules as in ads-places.ts: a number nobody read is null, money of two currencies is never added, percent is in
  * points, money is in the smallest unit of its currency. A money key with `?` is not there for who may not see it (ads-manager.ts).
  */
-import type { AdsPlacesSummary } from './ads-places.js'
+import type { AdsPlacesSummary, AdsTaxPair } from './ads-places.js'
 import type { AdsManagerCampaignLine, AdsManagerGroupLine, AdsManagerPortfolioLine, AdsManagerRef, AdsManagerSetter } from './ads-manager.js'
 
 /** How many of each stand in it, archived ones not counted; null: this kind has no such thing. */
@@ -22,6 +22,8 @@ export interface AdsOneAbout {
   sharePct?: number | null
   /** The ACoS over which its products lose money: the lowest and the highest of them; null when no product cost is known. */
   losesOver?: { min: number; max: number } | null
+  /** Beside `losesOver.min`, the product that loses first. */
+  losesOverTax?: AdsTaxPair
 }
 
 /** Only on eBay. */
@@ -88,6 +90,7 @@ export interface AdsOneProduct {
   orders: number | null
   stock: number | null
   losesOverPct?: number | null
+  losesOverTax?: AdsTaxPair
 }
 export interface AdsOneProducts { products: AdsOneProduct[]; campaigns: number; currency: string | null }
 

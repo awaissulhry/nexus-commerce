@@ -132,6 +132,11 @@
   "erased": {
     "line": "Messaggio rimosso dopo una richiesta di privacy"
   },
+  "brought": {
+    "by": "Da una mail, inserita da {name}",
+    "you": "Da una mail, inserita da te",
+    "nobody": "Da una mail, inserita a mano"
+  },
   "skipped": {
     "line_one": "{count} file di questa email non è stato tenuto: {files}",
     "line_other": "{count} file di questa email non sono stati tenuti: {files}",

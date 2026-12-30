@@ -153,7 +153,7 @@ export async function setBrandStage(caller: CommandCaller, orderId: string, body
     const refused = stageSetStateProblems({ status: facts.order.status as SalesOrderStatus, floor, shown: row?.stage ?? null, hand: row?.stageSet ?? null, handReason: row?.stageSetReason ?? null, handNote: row?.stageSetNote ?? null, paused, stage, reasonCode, note })
     if (refused.length > 0) throw new InvalidStateError(refused[0]!.message)
     // A kept order with a goods line open has its row now (the keeper's pass made it).
-    if (!row) throw new InvalidStateError(STAGE_SET_REFUSAL_WORDS.NOTHING_LEFT.en)
+    if (!row) throw new InvalidStateError(STAGE_SET_REFUSAL_WORDS.NOTHING_LEFT.en, STAGE_SET_REFUSAL_WORDS.NOTHING_LEFT.it)
 
     const changed = row.stageSet !== null
     // B-SC-004: a Change of the office's words only (the same stage) keeps the floor at the set, so the end rule stays as it was.
@@ -214,7 +214,7 @@ export async function clearBrandStage(caller: CommandCaller, orderId: string, ve
     await lockOrder(tools, orderId)
     const before = await readHand(tools.tx, orderId)
     checkVersion(before, orderId, version)
-    if (before === null || before.stageSet === null) throw new InvalidStateError(NO_HAND_STAGE_WORDS.en)
+    if (before === null || before.stageSet === null) throw new InvalidStateError(NO_HAND_STAGE_WORDS.en, NO_HAND_STAGE_WORDS.it)
     // R12, R15: the keeper's own pass with the hand stage cleared, in this command — the five columns cleared and `stage` back to the
     // live floor's (no goods line: where the work reached) in one write, on the floor's own day. B-MS-008: inside the window the
     // stage cleared is left untold in that same pass (./keeper untellWaiting). B-SC-004: a forward move it makes is told there, by

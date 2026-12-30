@@ -342,6 +342,7 @@ function Messages({ page, model, actions }: { page: SharePage; model: InviteView
         body: message.body,
         attachments: message.attachments.map((file) => ({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType })),
         at: message.at,
+        ...(message.byHand ? { byHand: true } : {}),
       })),
     [page.thread.messages, model.older],
   )

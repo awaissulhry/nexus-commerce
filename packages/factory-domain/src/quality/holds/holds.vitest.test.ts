@@ -113,3 +113,13 @@ describe('the list', () => {
     expect(placedByKind({ placedById: null, placedByWorkerId: 'w' })).toBe('WORKER')
   })
 })
+
+describe('the checks of a release', () => {
+  it('say in Italian too what they say', () => {
+    const all: Partial<ReleaseFacts>[] = [
+      {}, { status: 'RELEASED' }, { placedByReleaser: true }, { placedByReleaser: true, placerMayRelease: true }, { madeBy: [] }, { madeBy: ['WO-1'], makersUnnamed: true },
+      { madeBy: [], makersUnnamed: true, notMakerStatement: true }, { crViOpen: [] }, { crViOpen: ['L-1'] }, { reinspectionOpen: [] }, { reinspectionOpen: ['WO-1'] },
+    ]
+    for (const check of all.flatMap((facts) => releaseChecks({ ...base, ...facts }))) expect(check.wordsIt, check.words).toMatch(/\w/)
+  })
+})

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -334,7 +334,7 @@ async function fillValues(
 export async function fillReply(caller: CommandCaller, replyId: string, body: { readonly recordType: ReplyRecordType; readonly recordId: string; readonly contactId?: string | undefined; readonly audience?: ReplyAudience | undefined }) {
   const { context, row } = await seen(caller, replyId)
   if (row.recordType !== null && row.recordType !== body.recordType) throw new ValidationError('This saved reply is for another kind of record.', [{ path: 'body/recordType', message: 'This saved reply is for another kind of record.' }])
-  if (!isMessageLanguage(row.language)) throw new ValidationError(MESSAGE_LANGUAGE_WORDS.en, [{ path: 'params/replyId', message: MESSAGE_LANGUAGE_WORDS.en }]) // B-TH-098
+  if (!isMessageLanguage(row.language)) throw new ValidationError(MESSAGE_LANGUAGE_WORDS.en, [{ path: 'params/replyId', ...inWords(MESSAGE_LANGUAGE_WORDS.en, MESSAGE_LANGUAGE_WORDS.it) }], MESSAGE_LANGUAGE_WORDS.it) // B-TH-098
   const language = row.language
   const audience: ReplyAudience = body.audience ?? 'CUSTOMER'
   const { values, numbers } = await caller.withClient((db) => fillValues(db, context, body, language, audience))
@@ -378,8 +378,8 @@ export async function fillMailEvent(
 ) {
   const context = officeOf(caller)
   const definition = MAIL_EVENT_DEFINITIONS[event]
-  if (!isReplyRecordType(definition.recordType)) throw new DomainError('conflict', MAIL_FILL_WORDS.SENT_BY_NEXUS.en, [{ path: 'refusal/SENT_BY_NEXUS', message: MAIL_FILL_WORDS.SENT_BY_NEXUS.en }])
-  if (definition.recordType !== body.recordType) throw new ValidationError(MAIL_FILL_WORDS.NOT_FOR_THIS_RECORD.en, [{ path: 'body/recordType', message: MAIL_FILL_WORDS.NOT_FOR_THIS_RECORD.en }])
+  if (!isReplyRecordType(definition.recordType)) throw new DomainError('conflict', MAIL_FILL_WORDS.SENT_BY_NEXUS.en, [{ path: 'refusal/SENT_BY_NEXUS', ...inWords(MAIL_FILL_WORDS.SENT_BY_NEXUS.en, MAIL_FILL_WORDS.SENT_BY_NEXUS.it) }], { en: MAIL_FILL_WORDS.SENT_BY_NEXUS.en, it: MAIL_FILL_WORDS.SENT_BY_NEXUS.it })
+  if (definition.recordType !== body.recordType) throw new ValidationError(MAIL_FILL_WORDS.NOT_FOR_THIS_RECORD.en, [{ path: 'body/recordType', ...inWords(MAIL_FILL_WORDS.NOT_FOR_THIS_RECORD.en, MAIL_FILL_WORDS.NOT_FOR_THIS_RECORD.it) }], MAIL_FILL_WORDS.NOT_FOR_THIS_RECORD.it)
   const read = await caller.withClient(async (db) => {
     // The language first (the record's contact, else its party, else its company), then the values in it.
     const first = await fillValues(db, context, body, 'en')

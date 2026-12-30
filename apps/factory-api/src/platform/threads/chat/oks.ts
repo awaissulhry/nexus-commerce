@@ -32,7 +32,7 @@ import { oksOf, type OksView } from './ok-reads'
  */
 
 const messageOk = threadEvents.find((event) => event.type === 'thread.message_ok')!
-const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 export interface OkRow {
   readonly id: string
   readonly threadId: string

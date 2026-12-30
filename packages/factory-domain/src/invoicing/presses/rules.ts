@@ -48,6 +48,7 @@ export const MAIL_NOT_SENT = {
   NO_RIGHT: 'The person who pressed may not write e-mails.',
   REFUSED: 'The e-mail was not taken.',
   CAME_BACK: 'The e-mail came back: the address does not take it.',
+  OUR_OWN: 'It is our own document about the bill of this supplier: it goes to the tax office, never to them.',
 } as const
 export type MailNotSent = keyof typeof MAIL_NOT_SENT
 export const MAIL_STATES = ['NOT_ASKED', 'QUEUED', 'NOT_SENT'] as const

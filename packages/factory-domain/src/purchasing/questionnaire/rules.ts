@@ -1,5 +1,5 @@
 import { formatDate } from '../../documents/format'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -33,13 +33,13 @@ export const answerStateOf = (decision: ReviewDecision | null): AnswerState => d
 /** What is wrong with a review: questions back need the words the supplier reads; the note is the office's. */
 export function reviewProblems(body: { readonly decision: string; readonly note?: string | null | undefined; readonly questions?: string | null | undefined }): Issue[] {
   const issues: Issue[] = []
-  if (!(REVIEW_DECISIONS as readonly string[]).includes(body.decision)) issues.push({ path: 'body/decision', message: 'ACCEPTED or QUESTIONS.' })
+  if (!(REVIEW_DECISIONS as readonly string[]).includes(body.decision)) issues.push({ path: 'body/decision', ...inWords('ACCEPTED or QUESTIONS.', 'Accetta la risposta, o manda delle domande.') })
   const note = body.note?.trim() ?? ''
-  if (note.length > REVIEW_LIMITS.note) issues.push({ path: 'body/note', message: `At most ${REVIEW_LIMITS.note} characters.` })
+  if (note.length > REVIEW_LIMITS.note) issues.push({ path: 'body/note', ...inWords(`At most ${REVIEW_LIMITS.note} characters.`, `Al massimo ${REVIEW_LIMITS.note} caratteri.`) })
   const questions = body.questions?.trim() ?? ''
-  if (body.decision === 'QUESTIONS' && questions.length < REVIEW_LIMITS.minQuestions) issues.push({ path: 'body/questions', message: 'Write the questions the supplier reads on its thread.' })
-  if (questions.length > REVIEW_LIMITS.questions) issues.push({ path: 'body/questions', message: `At most ${REVIEW_LIMITS.questions} characters.` })
-  if (body.decision === 'ACCEPTED' && questions !== '') issues.push({ path: 'body/questions', message: 'Questions go back only with QUESTIONS.' })
+  if (body.decision === 'QUESTIONS' && questions.length < REVIEW_LIMITS.minQuestions) issues.push({ path: 'body/questions', ...inWords('Write the questions the supplier reads on its thread.', 'Scrivi le domande: il fornitore le legge nella sua chat.') })
+  if (questions.length > REVIEW_LIMITS.questions) issues.push({ path: 'body/questions', ...inWords(`At most ${REVIEW_LIMITS.questions} characters.`, `Al massimo ${REVIEW_LIMITS.questions} caratteri.`) })
+  if (body.decision === 'ACCEPTED' && questions !== '') issues.push({ path: 'body/questions', ...inWords('Questions go back only with QUESTIONS.', 'Le domande partono solo se non accetti la risposta.') })
   return issues
 }
 

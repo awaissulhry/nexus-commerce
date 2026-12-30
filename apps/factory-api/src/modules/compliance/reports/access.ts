@@ -79,7 +79,7 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   const companyId = context.companyId ?? null
   let company: Ref | null = null
   if (companyId) {
-    if (!can(actor, COMPLIANCE_REPORTS_VIEW, { companyId })) throw new ForbiddenError('Compliance reports of this company are not in your role.')
+    if (!can(actor, COMPLIANCE_REPORTS_VIEW, { companyId })) throw new ForbiddenError('Compliance reports of this company are not in your role.', 'Il tuo ruolo non vede i rapporti di conformità di questa società.')
   }
   // B-PR-10 (the brand wall, production plan §2 "a view that mixes brands needs access to every brand"): the compliance reports
   // count every customer's styles, shipments and register entries and list every brand: a person limited to some customers gets

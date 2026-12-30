@@ -13,7 +13,7 @@ export const packageName = (seq: number | null): BothWords => (seq === null ? { 
 export const PACKAGE_REFUSALS = {
   CLOSED: { en: 'Packages are not open here yet.', it: 'I pacchi non sono ancora attivi qui.' },
   PREVIEW: { en: 'A preview of the portal sends nothing.', it: "Un'anteprima del portale non invia nulla." },
-  NOT_FOUND: { en: 'Package not found.', it: 'Pacco non trovato.' },
+  NOT_FOUND: { en: 'Package not found.', it: 'Il pacco non si trova.' },
   /** The same words for an unknown piece and for one of another customer. */
   NOT_A_PIECE: { en: 'Not a piece of this customer.', it: 'Non è un pezzo di questo cliente.' },
   NOT_ENOUGH: { en: 'So many pieces are not free any more. Look again and pick from what is left.', it: 'Non ci sono più così tanti pezzi liberi. Guardate di nuovo e scegliete tra quelli rimasti.' },

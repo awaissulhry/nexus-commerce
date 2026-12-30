@@ -74,7 +74,7 @@ const iso = (value: Date | null): string | null => (value === null ? null : toUt
 /** The order as its supplier reads it: no price anywhere (see the module comment). */
 export async function supplierView(db: Reader, orderId: string, labels: Reader = db) {
   const order = isUuid(orderId) ? await db.purchaseOrder.findUnique({ where: { id: orderId }, select: SUPPLIER_ORDER_COLUMNS }) : null
-  if (!order) throw new NotFoundError('Purchase order not found.')
+  if (!order) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.')
   const lines = await db.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, orderBy: { seq: 'asc' }, select: SUPPLIER_LINE_COLUMNS })
   const items = new Map((await labels.item.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.itemId))] } }, select: { id: true, code: true, name: true, baseUom: true } })).map((item) => [item.id, item]))
   const colourIds = lines.flatMap((line) => (line.itemColourId ? [line.itemColourId] : []))

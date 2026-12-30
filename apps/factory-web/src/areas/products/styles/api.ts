@@ -161,6 +161,8 @@ export interface NewStyleInput {
   productType: StyleView['productType']
   /** owr-s4-f1: the factory's own product type (its kind is `productType`); null: none. */
   productTypeProfileId: string | null
+  /** Made for the customer whose order or quote asks for it: any customer then, also a plain one. */
+  ownCustomer?: true
   season: string | null
   brandPartyId: string | null
   sizeScaleId: string

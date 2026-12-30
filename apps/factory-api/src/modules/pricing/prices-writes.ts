@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -209,9 +209,9 @@ async function requestLineFor(caller: CommandCaller, orderId: string, lineId: st
   const { context } = officePriceHolder(caller)
   await caller.withClient((client) => assertSees(client, context, ORDERS_MANAGE, { companyId: request.companyId, partyId: request.partyId }, { requestId: request.id }, 'Order request'))
   if (!setsPrices(request)(actorOf(context))) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
-  if (request.status !== 'DRAFT' && request.status !== 'SENT') throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+  if (request.status !== 'DRAFT' && request.status !== 'SENT') throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en, PRICES_WRITE_WORDS.notOpen.it)
   const line = isUuid(lineId) ? await caller.withClient((client) => client.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: request.id, removedAt: null }, select: { id: true, version: true, handUnitPrice: true } })) : null
-  if (!line) throw new NotFoundError(AGREED_WORDS.gone.en)
+  if (!line) throw new NotFoundError(AGREED_WORDS.gone.en, AGREED_WORDS.gone.it)
   return { request: { id: request.id, companyId: request.companyId, partyId: request.partyId }, line }
 }
 
@@ -226,9 +226,9 @@ async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFo
   try {
     await command(caller, { name: 'pricing.requestLinePrice', idempotencyKey, input: { requestId: request.id, lineId: line.id, ...input } }, async (tools) => {
       const current = await tools.tx.portalOrderRequest.findFirst({ where: { id: request.id }, select: { status: true } })
-      if (!current || (current.status !== 'DRAFT' && current.status !== 'SENT')) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+      if (!current || (current.status !== 'DRAFT' && current.status !== 'SENT')) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en, PRICES_WRITE_WORDS.notOpen.it)
       const { count } = await tools.tx.portalOrderRequestLine.updateMany({ where: { id: line.id, requestId: request.id, removedAt: null, version: input.version }, data: { handUnitPrice: input.price, version: { increment: 1 } } })
-      if (count !== 1) throw new ConflictError(AGREED_WORDS.stale.en)
+      if (count !== 1) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
       tools.audit({
         action: 'pricing.requestLinePrice',
         recordType: 'PortalOrderRequest',
@@ -241,7 +241,7 @@ async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFo
       return null
     })
   } catch (error) {
-    if (isRuleRefusal(error)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+    if (isRuleRefusal(error)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en, PRICES_WRITE_WORDS.notOpen.it)
     throw error
   }
 }
@@ -261,7 +261,7 @@ async function orderLineFor(caller: CommandCaller, orderId: string, lineId: stri
 
 /** The line is at the version the Prices sheet read (`factory.version`), else 409: somebody changed it just now. */
 function assertLineVersion(found: Awaited<ReturnType<typeof orderLineFor>>, version: number): void {
-  if (found.line.version !== version) throw new ConflictError(AGREED_WORDS.stale.en)
+  if (found.line.version !== version) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
 }
 
 /** The customer's agreed price of an order line now, on the order's basis, or our offer they have not said yes to (`offer`); null: none. */
@@ -294,7 +294,7 @@ async function officeLineView(caller: CommandCaller, orderId: string, lineId: st
  */
 async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string; readonly freeReason?: string | undefined; readonly undo?: true | undefined }, idempotencyKey?: string): Promise<void> {
   const { order, goods, line } = found
-  if (!LINES_CHANGE.has(order.status)) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en)
+  if (!LINES_CHANGE.has(order.status)) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en, PRICES_WRITE_WORDS.frozenLine.it)
   const customerSaidYes = (await caller.withClient((client) => theirOwnPrices(client, order, [{ ...line, unitPrice: input.price }]))).has(line.id)
   const undone = input.undo === true && (await stoodBefore(caller, order.id, line.id, input.price))
   await applyAmendment(
@@ -364,16 +364,16 @@ const FREE_LINE_ACTION = 'pricing.freeLine'
 export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, body: OfficeLinePriceBody, idempotencyKey?: string): Promise<{ line: PriceLineView }> {
   officePriceHolder(caller)
   const typed = body.price === undefined ? '' : body.price.trim()
-  if (!/^\d+(\.\d{1,6})?$/.test(typed) || new Dec(typed).greaterThan('999999')) throw new ValidationError(AGREED_WORDS.price.en, [{ path: 'body/price', message: AGREED_WORDS.price.en }])
+  if (!/^\d+(\.\d{1,6})?$/.test(typed) || new Dec(typed).greaterThan('999999')) throw new ValidationError(AGREED_WORDS.price.en, [{ path: 'body/price', ...inWords(AGREED_WORDS.price.en, AGREED_WORDS.price.it) }], AGREED_WORDS.price.it)
   const price = priceText(typed)
   /** Free of charge wants its words, unless the line is free already. */
   const wantsWords = (before: string | null): void => {
-    if (samePrice(price, '0') && !samePrice(before, '0') && !body.freeReason) throw new ValidationError(PRICES_WRITE_WORDS.free.en, [{ path: 'body/freeReason', message: PRICES_WRITE_WORDS.free.en }])
+    if (samePrice(price, '0') && !samePrice(before, '0') && !body.freeReason) throw new ValidationError(PRICES_WRITE_WORDS.free.en, [{ path: 'body/freeReason', ...inWords(PRICES_WRITE_WORDS.free.en, PRICES_WRITE_WORDS.free.it) }], PRICES_WRITE_WORDS.free.it)
   }
   // owb-of-wf4: a DRAFT or SENT request line takes our price as its own column (typed again the same: nothing changes).
   const onRequest = await requestLineFor(caller, body.orderId, lineId)
   if (onRequest) {
-    if (onRequest.line.version !== body.version) throw new ConflictError(AGREED_WORDS.stale.en)
+    if (onRequest.line.version !== body.version) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
     const before = onRequest.line.handUnitPrice?.toString() ?? null
     wantsWords(before)
     if (!samePrice(before, price)) await writeRequestLinePrice(caller, onRequest, { version: body.version, price, ...(body.freeReason ? { freeReason: body.freeReason } : {}) }, idempotencyKey)
@@ -401,14 +401,14 @@ export async function backToAgreedPrice(caller: CommandCaller, lineId: string, b
   // owb-of-wf4: on a request line our price typed by hand goes; the line follows the live price again (none typed: nothing changes).
   const onRequest = await requestLineFor(caller, body.orderId, lineId)
   if (onRequest) {
-    if (onRequest.line.version !== body.version) throw new ConflictError(AGREED_WORDS.stale.en)
+    if (onRequest.line.version !== body.version) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
     if (onRequest.line.handUnitPrice !== null) await writeRequestLinePrice(caller, onRequest, { version: body.version, price: null }, idempotencyKey)
     return { line: await officeLineView(caller, body.orderId, lineId) }
   }
   const found = await orderLineFor(caller, body.orderId, lineId)
   assertLineVersion(found, body.version)
   const live = await liveAgreedOf(caller, found)
-  if (live === null) throw new ConflictError(PRICES_WRITE_WORDS.noAgreed.en)
+  if (live === null) throw new ConflictError(PRICES_WRITE_WORDS.noAgreed.en, PRICES_WRITE_WORDS.noAgreed.it)
   const agreed = live.price
   if (samePrice(found.line.unitPrice.toString(), agreed)) {
     // Our offer is no price they agreed to: the line does not say so.
@@ -422,10 +422,10 @@ export async function backToAgreedPrice(caller: CommandCaller, lineId: string, b
 /** Where a line's price came from, alone (its price stays): ONE command on the order, the line at the version read, audited. */
 async function setLineSource(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly version: number; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null }, idempotencyKey?: string): Promise<void> {
   const { order, line } = found
-  if (!LINES_CHANGE.has(order.status)) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en)
+  if (!LINES_CHANGE.has(order.status)) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en, PRICES_WRITE_WORDS.frozenLine.it)
   await command(caller, { name: 'pricing.lineSource', idempotencyKey, input: { orderId: order.id, lineId: line.id, ...input }, record: { type: 'SalesOrder', id: order.id } }, async (tools) => {
     const { count } = await tools.tx.salesOrderLine.updateMany({ where: { id: line.id, orderId: order.id, version: input.version }, data: { priceSource: input.priceSource, agreedUnitPrice: input.agreedUnitPrice, updatedAt: tools.now, version: { increment: 1 } } })
-    if (count !== 1) throw new ConflictError(AGREED_WORDS.stale.en)
+    if (count !== 1) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
     tools.audit({
       action: 'pricing.lineSource',
       recordType: 'SalesOrder',

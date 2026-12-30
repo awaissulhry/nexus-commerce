@@ -239,8 +239,8 @@ describe("Request from supplier: the receipt's missing documents through one nar
 
   it('only the supplier’s own contacts: a contact of another party is refused, alone or beside the supplier’s, and nothing is sent', async () => {
     const before = await mailsOf(receipt.id)
-    expect((await refused('warehouse', 'POST', url(), { contactIds: [A.customerBuyer] }, 400)).issues).toEqual([{ path: 'body/contactIds/0', message: expect.stringContaining('Not an active contact of') }])
-    expect((await refused('warehouse', 'POST', url(), { contactIds: [A.orderDesk, A.customerBuyer] }, 400)).issues).toEqual([{ path: 'body/contactIds/1', message: expect.stringContaining('Not an active contact of') }])
+    expect((await refused('warehouse', 'POST', url(), { contactIds: [A.customerBuyer] }, 400)).issues).toMatchObject([{ path: 'body/contactIds/0', message: expect.stringContaining('Not an active contact of') }])
+    expect((await refused('warehouse', 'POST', url(), { contactIds: [A.orderDesk, A.customerBuyer] }, 400)).issues).toMatchObject([{ path: 'body/contactIds/1', message: expect.stringContaining('Not an active contact of') }])
     // No free address: the body takes contact ids only.
     await refused('warehouse', 'POST', url(), { contactIds: [A.orderDesk], to: ['someone@example.com'] }, 400)
     await refused('warehouse', 'POST', url(), { contactIds: ['someone@example.com'] }, 400)

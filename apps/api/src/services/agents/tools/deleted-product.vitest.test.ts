@@ -99,6 +99,9 @@ const CREATE_OR_EDIT = new Set([
   'harvest-destinations',
 ])
 /** The tools whose input names a product, and how (`product`: one product by Nexus id or SKU). */
+/** The same person at the door where this tool is offered: some are for Claude alone (AgentTool.surfaces). */
+const at = (tool: AgentTool): UserPrincipal => (tool.surfaces && !tool.surfaces.includes('app') ? { ...everyone, via: 'claude' } : everyone)
+
 function productTools(): ProductTool[] {
   return listTools().flatMap((tool): ProductTool[] => {
     const schema = inputJsonSchema(tool) as Json
@@ -166,7 +169,7 @@ describe('MCP.12 — which tools name a product (read from the registry)', () =>
 /** The bulk tools run the product writer's dry run (the bulk suite's own 30 s); the control runs every tool once. */
 describe('MCP.12 — a deleted product is not found, by any tool', { timeout: 60_000 }, () => {
   it.each(productTools().map((t) => [t.tool.name, t] as const))('%s', async (_name, { tool, key, required }) => {
-    const out = (await inside(() => callTool(everyone, tool.name, argsFor(tool, key, ids.deleted)))).visible as Json
+    const out = (await inside(() => callTool(at(tool), tool.name, argsFor(tool, key, ids.deleted)))).visible as Json
     if (required) {
       // A tool that is about one product (or names products): refused, and says why.
       expect(out.ok, JSON.stringify(out)).toBe(false)
@@ -194,7 +197,7 @@ describe('MCP.12 — a deleted product is not found, by any tool', { timeout: 60
     const lists = productTools().filter((t) => !t.required)
     expect(lists.map((t) => t.tool.name).sort()).toEqual(expect.arrayContaining(['channel-stock-drift', 'listing-issues']))
     for (const { tool } of lists) {
-      const out = (await inside(() => callTool(everyone, tool.name, {}))).visible as Json
+      const out = (await inside(() => callTool(at(tool), tool.name, {}))).visible as Json
       expect(out.ok, `${tool.name}: ${JSON.stringify(out)}`).toBe(true)
       expect(mentions(out, ids.deleted, DELETED_SKU), `${tool.name}: ${JSON.stringify(out)}`).toBe(false)
     }
@@ -206,7 +209,7 @@ describe('MCP.12 — a deleted product is not found, by any tool', { timeout: 60
   it('control: the same arguments name a live product without "not found"', async () => {
     // The AI drafts are left out here: for a live product they would call the model.
     for (const { tool, key } of productTools().filter((t) => !t.tool.surfaces)) {
-      const out = (await inside(() => callTool(everyone, tool.name, argsFor(tool, key, ids.live)))).visible as Json
+      const out = (await inside(() => callTool(at(tool), tool.name, argsFor(tool, key, ids.live)))).visible as Json
       expect(`${tool.name}: ${out.error ?? ''}`).not.toMatch(/not found/i)
     }
   })

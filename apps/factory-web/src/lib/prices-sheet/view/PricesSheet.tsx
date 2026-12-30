@@ -11,8 +11,6 @@ import {
   GridSelectionActions,
   GridSheet,
   GridToolbar,
-  LoadedRowsSelectionHeader,
-  NexusGrid,
   SelectionLabel,
   SHEET_GRID_OPTIONS,
   gridGeometry,
@@ -24,6 +22,9 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../../i18n/grid-parts'
+import { NexusGrid } from '#table'
+import { useCardsUntilTable } from '#table-or-cards'
 import { priceRefusalWords } from '@nexus/factory-domain/pricing/write-words'
 import { WithMessages } from '../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
@@ -65,6 +66,7 @@ import {
   lockedGroupOf,
   mayTypeOurs,
   mayTypeOwn,
+  readsOnly,
   orderKey,
   orderNameOf,
   priceRowHeightOf,
@@ -215,13 +217,15 @@ function useHiddenColumns(door: PricesDoor): [ReadonlySet<PriceColumn>, (column:
 
 function Sheet(props: PricesSheetProps) {
   const { door, read, tab } = props
+  const reader = readsOnly(door, props.mayTake, props.acts)
   const t = useT(NS)
   const lists = useT('lists')
   const sayDepartment = useT('department')
   const numberWords = useT(LINES_GRID_NS)
   const locale = useLocale()
   const { toast } = useToast()
-  const { ref, value: cards } = useRoomWidth(isCardsRoom, false)
+  const { ref, value: narrow } = useRoomWidth(isCardsRoom, false)
+  const cards = useCardsUntilTable(narrow)
   const departments = useMemo(() => new Map(fixedDepartments(sayDepartment).map((dept) => [dept.no, dept])), [sayDepartment])
   const department = useCallback((no: number): Department | null => departments.get(no) ?? null, [departments])
   const propsRef = useRef(props)
@@ -376,7 +380,7 @@ function Sheet(props: PricesSheetProps) {
       const refused = typedRefusalOf(typed)
       if (refused || typed.kind === 'unclear') {
         typedRef.current.set(cell, raw)
-        if (typed.kind === 'unclear') toast(unclearIn(numberWords, typed), 'warning')
+        if (typed.kind === 'unclear') toast(unclearIn(numberWords, typed, locale), 'warning')
         else if (refused) say(refusalToastOf(refused, propsRef.current.door))
         reopen(row.key, column)
         return
@@ -743,7 +747,7 @@ function Sheet(props: PricesSheetProps) {
             }
             right={
               <>
-                <SaveWords save={save} t={t} />
+                {reader ? null : <SaveWords save={save} t={t} />}
                 {/* owr-s4-10 (P1): the design's two toolbar buttons are words only */}
                 <Button size="sm" onClick={() => setCustomising(true)}>
                   {t('toolbar.customise')}
@@ -778,7 +782,7 @@ function Sheet(props: PricesSheetProps) {
           <GridFooterSpacer />
           <span className="fw-prs-lock">
             <Lock size={12} aria-hidden />
-            {t(`foot.lock.${door}`)}
+            {t(reader ? 'foot.lock.reads' : `foot.lock.${door}`)}
           </span>
           <ListKeysInfo keys={keys} />
         </GridFooterStrip>

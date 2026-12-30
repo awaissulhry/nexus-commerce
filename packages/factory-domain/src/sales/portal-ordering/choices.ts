@@ -82,8 +82,8 @@ export function choicesWords(choices: readonly DraftChoice[] | null): Words | nu
 }
 
 /** A note with the choices' words after it (' · '), trimmed to `limit` characters (an ellipsis when cut). */
-export function withChoicesWords(note: string | null, choices: readonly DraftChoice[] | null, limit: number): string | null {
-  const words = choicesWords(choices)?.en ?? null
+export function withChoicesWords(note: string | null, choices: readonly DraftChoice[] | null, limit: number, language: 'it' | 'en' = 'en'): string | null {
+  const words = choicesWords(choices)?.[language] ?? null
   const text = [note, words].filter((part): part is string => part !== null && part.trim() !== '').join(' · ')
   if (text === '') return null
   return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`

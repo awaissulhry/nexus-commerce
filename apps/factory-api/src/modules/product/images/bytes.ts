@@ -75,7 +75,7 @@ export async function pictureBytes(request: FastifyRequest, fileId: string): Pro
     : null
   if (!found || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: found.companyId, partyId: found.partyId }) || // B-PR-10: its brand too
     found.file.status !== 'AVAILABLE' || !isPictureType(found.file.contentType)) {
-    throw new NotFoundError('Picture not found.')
+    throw new NotFoundError('Picture not found.', 'L’immagine non si trova.')
   }
   return storedPictureBytes(request, found)
 }

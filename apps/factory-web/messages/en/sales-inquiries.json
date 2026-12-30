@@ -224,7 +224,7 @@
     "declined_one": "{count} request declined ({reason})",
     "declined_other": "{count} requests declined ({reason})",
     "reachOthers": "{open} open requests · {others} of other kinds left out (each answered on its own)",
-    "noneRequests": "Assign and Decline act on requests: a portal order is answered in its pane, a change request in Home › Approvals",
+    "noneRequests": "Assign and Decline act on requests: a portal order is answered in its pane, a change request in Today › Approvals",
     "plan_one": "Runs on {count} request",
     "plan_other": "Runs on {count} requests",
     "planOthers_one": "Not on {count}: a portal order or a change request is answered on its own",
@@ -721,7 +721,7 @@
     "quote": "Open quote {number}",
     "parties": "Needs the customers right",
     "quotes": "Needs the quotes right",
-    "approvals": "Answer {number} in Home › Approvals",
+    "approvals": "Answer {number} in Today › Approvals",
     "order": "Open order {number}",
     "orders": "Needs the orders right",
     "orderChanges": "Open the changes of order {number}"
@@ -931,7 +931,7 @@
     "hint": {
       "REQUEST": "A request by portal, mail, phone, a fair or a visit",
       "CATALOGUE_ORDER": "What the customer asks in its portal (styles of its catalogue, in its own words, made to measure): accept it as an order or a quote, or refuse it",
-      "CHANGE_REQUEST": "The customer asks to change or cancel a confirmed order: answered in Home › Approvals"
+      "CHANGE_REQUEST": "The customer asks to change or cancel a confirmed order: answered in Today › Approvals"
     }
   },
   "kindFacts": {

@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { foldWord, type RawCell } from '../../imports/cells'
 import { normaliseHeader } from '../../imports/headers'
 import type { FileSheet, ShapedSheet } from '../../imports/importer'
@@ -81,7 +82,7 @@ export function styleCodeFrom(parent: string): string {
   return clean === upper && clean.length <= 24 ? clean : `${clean.slice(0, 19).replace(/[._-]+$/, '')}-${mark(upper)}`
 }
 
-const refuse = (message: string): ShapedSheet => ({ headers: [], rows: [], issues: [{ path: 'file', message }] })
+const refuse = (message: string, it: string): ShapedSheet => ({ headers: [], rows: [], issues: [{ path: 'file', ...inWords(message, it) }] })
 
 /** `ownNames`: the headers that only our own sheet has (its style code, colour code, size scale, private label …): a person wrote it. */
 export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string | null, ownNames: ReadonlySet<string>): ShapedSheet {
@@ -94,13 +95,13 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
   const keyed = keyRows.length > 0
   const nameOf = (value: RawCell | undefined): string => (isAction(value) ? '' : headerOf(value))
   const keys = sheet.headers.map((text, index) => (keyed ? (keyRows.map((row) => nameOf(row.cells[index])).find((key) => key !== '') ?? '') : nameOf(text)))
-  if (keys.includes('field') && keys.includes('value') && keys.includes('entity')) return refuse(`This export is a list of values, not of products. ${RIGHT_FILE}`)
+  if (keys.includes('field') && keys.includes('value') && keys.includes('entity')) return refuse(`This export is a list of values, not of products. ${RIGHT_FILE}`, 'Questo file è una lista di valori, non di prodotti. Esporta i prodotti dal negozio, uno SKU per riga, e carica quel file.')
   if (!keyed && (!keys.some((key) => SHOP_MARKS.includes(key)) || keys.some((key) => ownNames.has(key)))) return sheet
 
   const columns = Object.fromEntries(Object.entries(NAMES).map(([part, names]) => [part, names.flatMap((name) => keys.flatMap((key, index) => (key === name ? [index] : [])))])) as Record<Said, number[]>
   if (columns.sku.length === 0) return sheet
   if (columns.colour.length === 0 && columns.size.length === 0) {
-    return refuse(`This file does not say the colour and the size of each SKU${columns.parent.length === 0 ? ', nor which SKUs belong together' : ''}: no product can be made from it. ${RIGHT_FILE}`)
+    return refuse(`This file does not say the colour and the size of each SKU${columns.parent.length === 0 ? ', nor which SKUs belong together' : ''}: no product can be made from it. ${RIGHT_FILE}`, `Questo file non dice il colore e la taglia di ogni SKU${columns.parent.length === 0 ? ', né quali SKU stanno insieme' : ''}: non se ne può fare un prodotto. Esporta i prodotti dal negozio, uno SKU per riga, e carica quel file.`)
   }
 
   const brands = keys.flatMap((key, index) => (BRAND.includes(key) ? [index] : []))

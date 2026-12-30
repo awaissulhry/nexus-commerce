@@ -6,6 +6,8 @@ import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { currencyPlaces, formatDate, formatMoney } from '../../../../../lib/i18n/format'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import { sized } from '../../../../../lib/size'
+import { UsualSizes } from '../../../../../lib/usual-sizes/UsualSizes'
 import { StopAnswer } from '../../../../../lib/window-shell/view/StopAnswer'
 import { useFlowWords } from '../../record/flow-words'
 import { promiseHintOf } from '../confirm-model'
@@ -47,12 +49,16 @@ export interface QuestionsModel {
   readonly stillOpen?: readonly string[]
   /** false: the customer's number is typed on the order itself, not here (only "Without it"). */
   readonly numberHere?: boolean
+  /** The window makes an offer: it says nothing of an address, which the offer asks itself. */
+  readonly offer?: boolean
 }
 export interface QuestionsActions {
   readonly onPick?: (asked: SizeAsked, pick: Pick) => void
   readonly onTick?: (code: string, on: boolean) => void
   readonly onWords?: (words: string) => void
   readonly onNumber?: (number: string) => void
+  /** The factory's first size lists were made from here. */
+  readonly onSizesMade?: () => void
 }
 
 /**
@@ -77,6 +83,8 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
   return (
     <div className="fw-cf-asks" aria-busy={look === null || undefined}>
       {asked > 0 ? <p className="fw-stop-lead" role="status">{open === 0 ? f('cf.allAnswered') : f('cf.toAnswer', { count: open })}</p> : null}
+      {/* A new factory has no size list, so no size is one of its own: they stand one press away. */}
+      {actions?.onSizesMade && sizes.some((size) => size.sizes.length <= 1) ? <UsualSizes onMade={actions.onSizesMade} /> : null}
       {sizes.map((size) => {
         const pick = answers.picks[sizeKey(size)]
         const picked = typeof pick === 'object' ? pick.size : pick
@@ -87,7 +95,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
         )
         return (
           <StopAnswer key={sizeKey(size)} done={pick !== undefined} title={f('cf.size.title', { line: size.seq })} words={f('cf.size.words', { words: size.words })}>
-            {size.sizes.map((name) => choice(name, name, { size: name }))}
+            {size.sizes.map((name) => choice(name, sized(name), { size: name }))}
             {choice('MADE_TO_MEASURE', f('cf.size.measured'), 'MADE_TO_MEASURE')}
             {choice('LATER', f('cf.size.later'), 'LATER')}
           </StopAnswer>
@@ -125,7 +133,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
       {look === null && asked === 0 ? <Skeleton height={56} /> : null}
       {look?.unread ? <Banner className="fw-stop" tone="warning" title={f('cf.notChecked.title')}>{f('cf.notChecked.words')}</Banner> : null}
       {priceSaid ? <PriceSaidNote said={priceSaid} customer={model.customer} /> : null}
-      {look !== null && !look.unread && asked === 0 && look.held === null && look.newAddresses.length === 0 ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
+      {look !== null && !look.unread && asked === 0 && look.held === null && look.newAddresses.length === 0 ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(model.offer ? 'cf.clearOffer' : priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
       {waits.map((wait) => {
         const names = whoSaid(wait.who, f)
         return (
@@ -171,7 +179,7 @@ function PriceSaidNote({ said, customer }: { readonly said: NonNullable<ReturnTy
         {said.rows.slice(0, PRICES_SHOWN).map((row) => (
           <li key={`${row.from}:${row.price}`}>
             {several ? `${f('cf.cost.rows', { seqs: row.seqs.join(', '), count: row.seqs.length })}: ` : ''}
-            {row.price === null ? f(`cf.cost.${row.from}`) : <><b>{f('cf.cost.each', { price: formatMoney(Number(row.price), said.currency, locale) })}</b>, {f(`cf.cost.${row.from}`)}</>}
+            {row.price === null ? f(`cf.cost.${row.from}`) : <><b>{f(said.withVat ? 'cf.cost.eachVat' : 'cf.cost.each', { price: formatMoney(Number(row.price), said.currency, locale) })}</b>, {f(`cf.cost.${row.from}`)}</>}
           </li>
         ))}
         {said.rows.length > PRICES_SHOWN ? <li>{f('cf.cost.more', { count: said.rows.length - PRICES_SHOWN })}</li> : null}

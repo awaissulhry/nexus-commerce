@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 
 /**
  * The lists' cursor (styles and size scales are listed by code): the last row's code and id, as base64url JSON. An
@@ -20,7 +20,7 @@ export function decodeCursor(value: string | undefined): Cursor | null {
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Rileggi la lista dall’inizio.') }], 'La lista è cambiata: rileggila dall’inizio.')
 }
 
 /** The rows after the cursor, in (code, id) order. */

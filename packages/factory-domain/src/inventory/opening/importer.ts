@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { z } from 'zod'
 import { CELL_META, cell, plainDecimal, readNumberText, type CellInput, type CellValue, type NumberFormat } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type ImportColumn, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
@@ -23,23 +24,23 @@ function areasCell() {
   const schema = z
     .custom<CellInput>((value) => value !== null && typeof value === 'object' && 'context' in (value as object))
     .transform((input, ctx) => {
-      const fail = (message: string) => {
-        ctx.issues.push({ code: 'custom', message, input })
+      const fail = (message: string, it: string) => {
+        ctx.issues.push({ code: 'custom', message, input, params: { it } })
         return z.NEVER
       }
       const raw = typeof input.raw === 'string' ? input.raw : typeof input.raw === 'number' && Number.isFinite(input.raw) ? String(input.raw) : null
-      if (raw === null) return fail('Expected the hides\' areas split by ; (like 5,20; 4,85).')
+      if (raw === null) return fail('Expected the hides\' areas split by ; (like 5,20; 4,85).', 'Qui vanno le superfici delle pelli, separate da ; (come 5,20; 4,85).')
       const parts = raw.split(/[;|]/).map((part) => part.trim()).filter((part) => part !== '')
-      if (parts.length === 0) return fail('Expected the hides\' areas split by ; (like 5,20; 4,85).')
-      if (parts.length > OPENING_LIMITS.hidesPerRow) return fail(`At most ${OPENING_LIMITS.hidesPerRow} hides in one row: split the lot over more rows.`)
+      if (parts.length === 0) return fail('Expected the hides\' areas split by ; (like 5,20; 4,85).', 'Qui vanno le superfici delle pelli, separate da ; (come 5,20; 4,85).')
+      if (parts.length > OPENING_LIMITS.hidesPerRow) return fail(`At most ${OPENING_LIMITS.hidesPerRow} hides in one row: split the lot over more rows.`, `Al massimo ${OPENING_LIMITS.hidesPerRow} pelli in una riga: dividi il lotto in più righe.`)
       const areas: string[] = []
       for (const part of parts) {
         const text = typeof input.raw === 'number' ? part : readNumberText(part, input.context.numberFormat)
         const value = text === null ? null : parseDecimal(text)
-        if (value === null) return fail('Expected the hides\' areas split by ; (like 5,20; 4,85).')
-        if (value.lessThanOrEqualTo(0)) return fail('Every hide has an area above 0.')
-        if (value.decimalPlaces() > QUANTITY_SCALE) return fail(`At most ${QUANTITY_SCALE} decimals per area.`)
-        if (value.greaterThanOrEqualTo(new Dec(10).pow(14))) return fail('An area is too large.')
+        if (value === null) return fail('Expected the hides\' areas split by ; (like 5,20; 4,85).', 'Qui vanno le superfici delle pelli, separate da ; (come 5,20; 4,85).')
+        if (value.lessThanOrEqualTo(0)) return fail('Every hide has an area above 0.', 'Ogni pelle ha una superficie sopra 0.')
+        if (value.decimalPlaces() > QUANTITY_SCALE) return fail(`At most ${QUANTITY_SCALE} decimals per area.`, `Al massimo ${QUANTITY_SCALE} decimali per superficie.`)
+        if (value.greaterThanOrEqualTo(new Dec(10).pow(14))) return fail('An area is too large.', 'Una superficie è troppo grande.')
         areas.push(plainDecimal(value))
       }
       return areas.join(';')
@@ -117,15 +118,15 @@ export const openingStockImporter = defineImporter({
   validateRow: (values: RowValues): RowIssue[] => {
     const issues: RowIssue[] = []
     const quantity = values.quantity === undefined ? null : new Dec(String(values.quantity))
-    if (quantity !== null && quantity.lessThanOrEqualTo(0)) issues.push({ column: 'quantity', message: 'The quantity is above 0: opening stock is what lies there.' })
-    if (values.quantity === undefined && values.areas === undefined) issues.push({ column: 'quantity', message: "Give the quantity (for a hide its measured area), or the hides' areas." })
-    if (values.quantity !== undefined && values.areas !== undefined) issues.push({ column: 'areas', message: "Give the quantity or the hides' areas, not both." })
+    if (quantity !== null && quantity.lessThanOrEqualTo(0)) issues.push({ column: 'quantity', ...inWords('The quantity is above 0: opening stock is what lies there.', 'La quantità è sopra 0: la giacenza iniziale è ciò che c’è lì.') })
+    if (values.quantity === undefined && values.areas === undefined) issues.push({ column: 'quantity', ...inWords("Give the quantity (for a hide its measured area), or the hides' areas.", 'Scrivi la quantità (per una pelle la sua superficie misurata), oppure le superfici delle pelli.') })
+    if (values.quantity !== undefined && values.areas !== undefined) issues.push({ column: 'areas', ...inWords("Give the quantity or the hides' areas, not both.", 'Scrivi la quantità oppure le superfici delle pelli, non tutte e due.') })
     if (values.hides !== undefined) {
       const count = values.areas === undefined ? 1 : areasOf(values).length
-      if (values.hides !== count) issues.push({ column: 'hides', message: `The row holds ${count} hide${count === 1 ? '' : 's'}, not ${String(values.hides)}.` })
+      if (values.hides !== count) issues.push({ column: 'hides', ...inWords(`The row holds ${count} hide${count === 1 ? '' : 's'}, not ${String(values.hides)}.`, `Nella riga ${count === 1 ? 'c’è 1 pelle' : `ci sono ${count} pelli`}, non ${String(values.hides)}.`) })
     }
     if (values.receivedOn !== undefined && values.stockDate !== undefined && String(values.receivedOn) > String(values.stockDate)) {
-      issues.push({ column: 'receivedOn', message: 'The lot came in before the stock date, not after it.' })
+      issues.push({ column: 'receivedOn', ...inWords('The lot came in before the stock date, not after it.', 'Il lotto è arrivato prima della data della giacenza, non dopo.') })
     }
     return issues
   },
@@ -190,7 +191,7 @@ export function planLine(values: RowValues, existing: ExistingRecord | null): Ro
   const what = `${imported.item}${imported.colour ? ` ${imported.colour}` : ''}${imported.lotCode ? `, lot ${imported.lotCode}` : ''} at ${imported.site} ${imported.location}`
   return {
     action: 'ERROR',
-    errors: [{ column: 'line', message: `Line ${String(values.line)} was imported before (${what}) with other values: a line is never posted twice. Correct the stock with an adjustment, or give this row a line of its own.` }],
+    errors: [{ column: 'line', ...inWords(`Line ${String(values.line)} was imported before (${what}) with other values: a line is never posted twice. Correct the stock with an adjustment, or give this row a line of its own.`, `La riga ${String(values.line)} è già stata importata (${what}) con altri valori: una riga non si registra due volte. Correggi la giacenza con una rettifica, o da’ a questa riga un numero suo.`) }],
   }
 }
 

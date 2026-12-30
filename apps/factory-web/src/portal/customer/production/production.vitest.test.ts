@@ -239,7 +239,9 @@ describe('F-MS-105: Mark urgent follows the real cuts (cutStarted), never the st
       })
     const portal = files(new URL('../../', import.meta.url))
     expect(portal.length).toBeGreaterThan(50)
-    for (const path of portal) expect(readFileSync(path, 'utf8'), path).not.toMatch(/\b(byHand|stageByHand|stageSet\w*)\b/)
+    // In the chat `byHand` is another thing: a mail of theirs that somebody of ours put in.
+    const chat = /portal\/shell\/(api|thread-model)\.ts$/
+    for (const path of portal) expect(readFileSync(path, 'utf8'), path).not.toMatch(chat.test(path) ? /\b(stageByHand|stageSet\w*)\b/ : /\b(byHand|stageByHand|stageSet\w*)\b/)
     for (const path of files(new URL('./', import.meta.url))) expect(readFileSync(path, 'utf8'), path).not.toMatch(/by hand|a mano/i)
     for (const locale of ['en', 'it'] as const) {
       for (const ns of [NS, 'portal-orders']) expect(JSON.stringify(CATALOGUE[locale][ns] ?? {}), `${locale} ${ns}`).not.toMatch(/by hand|\(a mano\)|impostat[ao] a mano/i)

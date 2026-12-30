@@ -3,7 +3,7 @@ import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { FILES_DELETE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { SENT_LINE_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owr-s5-f1011 (row 39): a Sent order's size file
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { DRAFT_FILE_CATEGORY, DRAFT_FILE_RECORDS, DRAFT_FILES_MAX, draftFilePartOf, draftFileWords, type DraftFilePart, type MovableDraftFilePart } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
@@ -96,7 +96,7 @@ async function filePlace(writer: DraftWriter, requestId: string, sentSheet = fal
   const row = sentSheet ? await editableRequest(writer, requestId) : await ownDraft(writer, requestId)
   const scope = { companyId: row.companyId, partyId: row.partyId }
   if (!can(writer.actor, writer.door === 'office' ? FILES_UPLOAD : PORTAL_UPLOAD, scope)) {
-    const words = writer.door === 'office' ? OFFICE_DRAFT_WORDS.NO_UPLOAD.en : portalUploadWords('NO_UPLOAD', writer.locale)
+    const words = writer.door === 'office' ? said(OFFICE_DRAFT_WORDS.NO_UPLOAD.en, OFFICE_DRAFT_WORDS.NO_UPLOAD.it) : portalUploadWords('NO_UPLOAD', writer.locale)
     throw new DomainError('forbidden', words, [{ path: 'refusal/NO_UPLOAD', message: words }])
   }
   return row
@@ -109,7 +109,7 @@ async function filePlace(writer: DraftWriter, requestId: string, sentSheet = fal
  */
 function sentFileOnly(row: RequestRow, file: { readonly sheet: boolean; readonly lineId: string | null; readonly picture?: boolean }): void {
   if (row.status !== 'SENT' || (file.sheet && file.lineId !== null) || (file.picture === true && file.lineId === null)) return
-  const words = OFFICE_DRAFT_WORDS.FILES_CLOSED.en
+  const words = said(OFFICE_DRAFT_WORDS.FILES_CLOSED.en, OFFICE_DRAFT_WORDS.FILES_CLOSED.it)
   throw new DomainError('conflict', words, [{ path: 'refusal/FILES_CLOSED', message: words }])
 }
 
@@ -171,7 +171,7 @@ export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter
   const lines = await uploader.withClient((client) => readLines(client, [row.id]))
   // W-CP-3: a line of this draft only (another draft's, another customer's: not found, as a wrong id).
   const lineId = body.lineId ?? null
-  if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.')
   const contentType = normaliseContentType(body.contentType)
   sentFileOnly(row, { sheet: body.part === 'SHEET', lineId, picture: body.part === 'REFERENCE' && isOrderPictureType(contentType) }) // owr-s5-f1011 (row 39), owr-s1-r5-6
   const category = DRAFT_FILE_CATEGORY[body.part]
@@ -223,7 +223,7 @@ export async function removeDraftFile(files: FilesRuntime, writer: DraftWriter, 
   // file goes: the roster of a sent order is frozen, so its people could not be set back to "later").
   sentFileOnly(row, { sheet: file.category === DRAFT_FILE_CATEGORY.SHEET, lineId })
   if (row.status === 'SENT' && (await writer.scoped((client) => client.portalOrderRequestPerson.count({ where: { requestId: row.id, measurementFileId: fileId } }))) > 0) {
-    const words = OFFICE_DRAFT_WORDS.SENT_SHEET_PEOPLE.en
+    const words = said(OFFICE_DRAFT_WORDS.SENT_SHEET_PEOPLE.en, OFFICE_DRAFT_WORDS.SENT_SHEET_PEOPLE.it)
     throw new DomainError('conflict', words, [{ path: 'refusal/SENT_SHEET_PEOPLE', message: words }])
   }
   // s3-files (owner round 2026-12-17, N11; contract § 1): taken out = REMOVED (the bytes stay; "Put back" brings it back). Deleted at
@@ -252,7 +252,7 @@ export async function moveDraftFile(writer: DraftWriter, requestId: string, file
   const { file, lineId } = await draftFile(mover, row, fileId)
   const from = draftFilePartOf(file.category)
   if (from === 'SHEET') {
-    const words = writer.door === 'office' ? OFFICE_DRAFT_WORDS.SHEET_STAYS.en : draftFileWords('SHEET_STAYS', writer.locale)
+    const words = writer.door === 'office' ? said(OFFICE_DRAFT_WORDS.SHEET_STAYS.en, OFFICE_DRAFT_WORDS.SHEET_STAYS.it) : draftFileWords('SHEET_STAYS', writer.locale)
     throw new DomainError('conflict', words, [{ path: 'refusal/SHEET_STAYS', message: words }])
   }
   if (from !== body.part) {

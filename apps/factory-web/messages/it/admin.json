@@ -686,6 +686,7 @@
       "what": "Cosa fanno",
       "where": "Dove",
       "language": "Lingua dell'invito e dell'Ufficio",
+      "wanted": "“{role}” è già scelto: può fare quello che ti manca.",
       "noAssign": "Puoi invitare ma non dare ruoli: accederanno senza vedere nulla finché un amministratore non ne dà uno.",
       "noRoles": "Non è stato possibile leggere i ruoli.",
       "stepUp": "L'invito potrebbe chiedere un codice nuovo dall'app di autenticazione.",
@@ -1042,6 +1043,7 @@
       "own": "Nessuno gestisce il proprio badge, PIN o ruoli.",
       "inactive": "Solo per un operatore attivo."
     },
+    "aloneBanner": "Questo operatore sei tu, e qui ci sei solo tu: puoi gestire il tuo badge, il tuo PIN e i tuoi ruoli. Lo storico lo dice.",
     "ownBanner": "Questo operatore è collegato al tuo account: badge, PIN e ruoli li gestisce qualcun altro.",
     "siteHint": "Spostarsi in un altro stabilimento significa un nuovo operatore lì.",
     "badge": {
@@ -1084,7 +1086,18 @@
       "body": "Potrà di nuovo accedere dal tablet.",
       "action": "Riattiva l'operatore"
     },
+    "apart": {
+      "own": "Questo operatore sei tu: lo separa un altro amministratore.",
+      "title": "Unito a un accesso dell’ufficio",
+      "body": "Il programma sa che questo operatore e un accesso dell’ufficio sono la stessa persona: chi ha fatto un capo non lo controlla. Separali se sono due persone.",
+      "action": "Separa…"
+    },
     "confirm": {
+      "apart": {
+        "title": "{name} e l’accesso dell’ufficio sono due persone?",
+        "body": "Da ora contano come due persone. Quello che è stato fatto prima resta com’è.",
+        "go": "Separa"
+      },
       "badge": {
         "title": "Emettere un badge per {name}?",
         "body": "Il nuovo badge sostituisce il precedente, che smette subito di funzionare. Il codice viene mostrato una volta: stampalo subito.",
@@ -1115,6 +1128,7 @@
       "stepUp": "Potrebbe chiedere un codice nuovo dall'app di autenticazione."
     },
     "done": {
+      "apart": "Sono di nuovo due persone.",
       "saved": "Salvato.",
       "lost": "Badge segnato smarrito. Si è fermato anche il PIN.",
       "roles": "Ruoli di reparto salvati.",

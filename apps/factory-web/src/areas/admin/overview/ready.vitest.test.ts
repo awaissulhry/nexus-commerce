@@ -86,7 +86,7 @@ describe('the two lists', () => {
 
   it('the company and its site: an address and a plant are asked for', () => {
     expect(point('company').state).toBe('done')
-    expect(point('company', { companies: ok([{ ...company, address: null }]) })).toMatchObject({ state: 'open', detail: { key: 'detail.company.missing', fields: [{ key: 'address' }] }, action: { label: 'open' } })
+    expect(point('company', { companies: ok([{ ...company, address: null }]) })).toMatchObject({ state: 'open', detail: { key: 'detail.company.missing', fields: [{ key: 'address' }] }, action: { label: 'write' } })
     expect(point('site').state).toBe('done')
     expect(point('site', { companies: ok([{ ...company, sites: [] }]) })).toMatchObject({ state: 'open', detail: { key: 'detail.site.none' }, action: { label: 'add', href: `${PREFIX}/admin/companies?new=site&company=${company.id}` } })
     expect(point('site', { companies: ok([{ ...company, sites: [{ ...SITES[1]!, kind: 'WAREHOUSE' }] }]) }).detail.key).toBe('detail.site.noPlant')
@@ -100,7 +100,7 @@ describe('the two lists', () => {
     expect(of(pakistan).state).toBe('done')
     expect(of({ ...pakistan, fiscalCode: null })).toMatchObject({ state: 'open', detail: { fields: [{ key: 'taxNumber', href: at('vatNumber') }] } })
     // A company in Italy without its REA number: that one field, by its word.
-    expect(of({ reaNumber: null })).toMatchObject({ state: 'open', detail: { key: 'detail.company.missing', fields: [{ key: 'register', href: at('reaNumber') }] }, action: { label: 'open', href: at('reaNumber') } })
+    expect(of({ reaNumber: null })).toMatchObject({ state: 'open', detail: { key: 'detail.company.missing', fields: [{ key: 'register', href: at('reaNumber') }] }, action: { label: 'write', href: at('reaNumber') } })
     // Several: each has its own link; an address that is there in part opens at the part that is missing.
     expect(of({ vatNumber: ' ', fiscalCode: null, address: { ...company.address!, postalCode: '' } }).detail.fields).toEqual([{ key: 'address', href: at('postalCode') }, { key: 'vatNumber', href: at('vatNumber') }, { key: 'fiscalCode', href: at('fiscalCode') }])
   })
@@ -478,8 +478,9 @@ describe('the short road to the first basket', () => {
   const JACKET = { id: 's1', name: 'Seed jacket', may: true }
   const near = (state: 'DRAFT' | 'SENT' | 'WAITS' | 'CONFIRMED', kind: 'ORDER' | 'REQUEST' = 'REQUEST') => ({ firstBasket: { printed: false, may: true, order: { kind, id: 'o1', state } } })
   const step = (over: Partial<SetupAnswer>, facts: Partial<OverviewFacts> = {}) => roadStep(road(over, facts))
+  const draw = (locale: 'en' | 'it', id: string) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(designScreen.view as ComponentType<{ model: unknown }>, { model: designScreen.cases.find((item) => item.id === id)!.model }))).replace(/<!-- -->/g, '')
 
-  it('is five steps in their order, each with one press; the next one is the first that is not done', () => {
+  it('is six steps in their order, each with one press; the next one is the first that is not done', () => {
     expect(road().road.map((each) => each.id)).toEqual([...ROAD_IDS])
     expect(roadStep(lists({ companies: ok([]) }))).toMatchObject({ id: 'company', action: { label: 'add' } })
     expect(roadStep(lists({ companies: ok([{ ...company, sites: [] }]) }))).toMatchObject({ id: 'site', action: { label: 'add' } })
@@ -491,6 +492,37 @@ describe('the short road to the first basket', () => {
     expect(step({ ...made, ...near('SENT') })).toMatchObject({ id: 'firstOrder', action: { label: 'confirm' } })
     expect(step({ ...made, ...near('WAITS', 'ORDER') })).toMatchObject({ id: 'firstOrder', state: 'waiting', action: { label: 'open', href: `${PREFIX}/sales/orders/o1` } })
     expect(step({ ...made, ...near('CONFIRMED', 'ORDER') })).toMatchObject({ id: 'print', action: { label: 'print', href: `${PREFIX}/sales/orders/o1` } })
+  })
+
+  it('asks for the company\'s VAT number and register before the first order; who has not got the paper at hand takes the order first', () => {
+    const made = { ...FILLED, products: FULL_SETUP.products }
+    const bare = { companies: ok([{ ...company, vatNumber: null, reaNumber: null }]) }
+    expect(step({}, bare)).toMatchObject({ id: 'fill' })
+    expect(step(made, bare)).toMatchObject({ id: 'company', state: 'open', detail: { key: 'detail.company.missing', fields: [{ key: 'vatNumber' }, { key: 'register' }] }, action: { label: 'write', href: `${PREFIX}/admin/companies/${company.id}?tab=legal&field=vatNumber` }, instead: { id: 'firstOrder', href: `${PREFIX}/sales/orders/new` } })
+    // With the order taken, the cards of its basket need no VAT number: the print is not hidden behind a paper that takes days.
+    expect(step({ ...made, ...near('CONFIRMED', 'ORDER') }, bare)).toMatchObject({ id: 'company', action: { label: 'write' }, instead: { id: 'print', href: `${PREFIX}/sales/orders/o1` } })
+    // An order that waits for somebody's yes: nothing stands beside it.
+    expect(step({ ...made, ...near('WAITS', 'ORDER') }, bare)?.instead).toBeUndefined()
+    // It stands on the road and not twice; a printed basket ends the road, and the list goes on asking.
+    expect(road(made, bare).order.some((each) => each.id === 'company')).toBe(false)
+    expect(road({ ...made, firstBasket: PRINTED }, bare).order.find((each) => each.id === 'company')).toMatchObject({ state: 'open' })
+    // The first page of Settings and Today draw both presses, in the reader's words.
+    expect(draw('it', 'road-company')).toMatch(/ai suoi documenti serve ancora[\s\S]*la partita IVA[\s\S]*Prima l’ordine[\s\S]*Scrivi i dati…/)
+    expect(draw('en', 'road-company')).toContain('Write them…')
+  })
+
+  it('says that two people are needed until two work on the floor, with the press that adds one', () => {
+    const worker = (status: string) => ({ status, hasPin: false, badge: null, roles: [], displayName: 'Seed Worker' })
+    const two = (workers: OverviewFacts['workers'], over: Partial<SetupAnswer> = {}) => road(over, { workers }).needsTwo
+    expect(two(ok([]))).toEqual({ href: `${PREFIX}/admin/users?audience=floor&new=worker` })
+    expect(two(ok([worker('ACTIVE'), worker('DEACTIVATED')]))).toBeDefined()
+    expect(two(ok([worker('ACTIVE'), worker('ACTIVE')]))).toBeUndefined()
+    expect(two(ok([]), { firstBasket: PRINTED })).toBeUndefined()
+    // Who may not see how many there are is not told that somebody is missing.
+    expect(two({ state: 'no-right', need: 'workers.view' })).toBeUndefined()
+    expect(two({ state: 'failed', problem: 'problem.internal' })).toBeUndefined()
+    expect(draw('it', 'road-company')).toContain('Servono almeno due persone: chi riceve la pelle non la rilascia, chi cuce non controlla.')
+    expect(draw('en', 'road-company')).toContain('At least two people are needed')
   })
 
   it('is gone when a basket was printed, whatever changed since; who does not see the orders has none', () => {
@@ -513,7 +545,7 @@ describe('the short road to the first basket', () => {
   })
 
   it('a step somebody may not read is no step of theirs; what could not be read leaves the points in their lists', () => {
-    expect(road({ ...FILLED, products: null }).road.map((each) => each.id)).toEqual(['site', 'fill', 'firstOrder', 'print'])
+    expect(road({ ...FILLED, products: null }).road.map((each) => each.id)).toEqual(['site', 'fill', 'company', 'firstOrder', 'print'])
     expect(step({ ...FILLED, numbers: null, products: null })).toMatchObject({ id: 'firstOrder' })
     const failed = road({}, { companies: { state: 'failed', problem: 'problem.internal' } })
     expect([failed.road, failed.order.some((each) => each.id === 'site' && each.state === 'failed')]).toEqual([[], true])
@@ -581,10 +613,14 @@ describe('the words', () => {
       ...POINT_IDS.map((id) => `point.${id}`),
       ...PAPER_FIELDS.map((field) => `field.${field}`),
       ...['done', 'open', 'waiting', 'blocked', 'unknown', 'failed', 'checking', 'off'].map((state) => `state.${state}`),
-      ...['address', 'connect', 'add', 'open', 'switchOn', 'look', 'setUp', 'fill', 'certificate', 'answer', 'newOrder', 'draft', 'confirm', 'print', 'later', 'back'].map((label) => `act.${label}`),
+      ...['address', 'connect', 'add', 'open', 'write', 'switchOn', 'look', 'setUp', 'fill', 'certificate', 'answer', 'newOrder', 'draft', 'confirm', 'print', 'later', 'back'].map((label) => `act.${label}`),
       ...ONE_MORE.map((label) => `next.more.${label}`),
       ...[...ROAD_IDS, 'company'].map((id) => `road.step.${id}`),
-      ...['address', 'site', 'company', 'fill', 'product', 'certificate', 'answer', 'newOrder', 'draft', 'confirm', 'open', 'print'].map((label) => `road.press.${label}`),
+      ...['address', 'site', 'company', 'fill', 'product', 'certificate', 'answer', 'newOrder', 'draft', 'confirm', 'open', 'write', 'print'].map((label) => `road.press.${label}`),
+      'road.press.orderFirst',
+      'road.press.printFirst',
+      'road.two',
+      'road.twoAdd',
       ...PLAN_PARTS.flatMap((part) => [`fill.part.${part}`, `fill.short.${part}`]),
       ...['addresses', 'numbers', 'sizes', 'departments', 'workCentres', 'stations', 'baskets', 'places', 'morningRun', 'shiftEnds', 'helpCalls', 'machines', 'cartons'].map((part) => `made.${part}`),
       ...['none', 'noSafety', 'safetyOff', 'some'].flatMap((state) => [`detail.helpCalls.${state}.fill`, `detail.helpCalls.${state}.notMine`]),

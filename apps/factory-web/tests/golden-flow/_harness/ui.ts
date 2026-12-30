@@ -5,7 +5,7 @@ import { words } from './words' // op-fx11
 
 /**
  * Small helpers for the design system's parts the stages meet on every screen (B-W1-06): the open dialog, the date
- * picker (a button and a calendar, no typed date), a held button (aria-disabled with its reason), today's dates in the
+ * field (typed, or a button with a calendar), a held button (aria-disabled with its reason), today's dates in the
  * plant's zone, and a made-up one-page PDF for every upload.
  */
 
@@ -21,16 +21,21 @@ export function day(days = 0): string {
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 
 /**
- * Picks `iso` (YYYY-MM-DD) in a DS DateField: opens it by its label, walks the calendar ("Previous month" / "Next
- * month") to the date's month, clicks the day (each day button is named by its long en-GB date).
+ * Gives a date field the day `iso` (YYYY-MM-DD), by its label. Where a day can be typed (src/lib/date-field) it is typed, as a person does. The design system's own
+ * field is a button: its calendar opens, "Previous month" / "Next month" lead to the month, and the day is pressed (named by its long en-GB date).
  */
 export async function pickDate(scope: Page | Locator, label: string | RegExp | Locator, iso: string): Promise<void> {
   const page = 'page' in scope ? scope.page() : scope
-  const trigger =
-    typeof label === 'string' || label instanceof RegExp
-      ? scope.getByRole('button', { name: typeof label === 'string' ? new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) : label }).first()
-      : label
-  await trigger.click()
+  const name = typeof label === 'string' ? new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) : label instanceof RegExp ? label : null
+  const field = name ? scope.getByRole('textbox', { name }).or(scope.getByRole('button', { name })).first() : (label as Locator)
+  if ((await field.evaluate((part) => part.tagName)) === 'INPUT') {
+    const typed = iso.split('-').reverse().join('/')
+    await field.fill(typed)
+    await field.press('Tab')
+    await expect(field, 'the day that was typed stands in its field').toHaveValue(typed)
+    return
+  }
+  await field.click()
   // os-fx5: a DateField given an aria label names its calendar by it (DS DateField: `aria-label={ariaLabel ?? words.pickDate}`).
   await chooseDate(page, iso, typeof label === 'string' ? label : undefined)
 }

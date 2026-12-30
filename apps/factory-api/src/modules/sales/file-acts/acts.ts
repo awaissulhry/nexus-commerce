@@ -306,14 +306,14 @@ async function officeFamilyFile(caller: CommandCaller, fileId: string): Promise<
   if (context.audience !== 'office') throw new NotFoundError('File not found.')
   const file = await readOfficeReached(caller, fileId)
   const place = await caller.withClient((client) => familyPlaceOf(client, file))
-  if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily.en)
+  if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily.en, FILE_ACT_WORDS.notFamily.it)
   // s4 (N30): a return's photos by the right that adds and orders them (a photo taken out comes back); every other file by files.delete.
   const { returnCase } = place
   mayWrite(caller, returnCase?.kind === 'RETURN' ? SALES_RETURNS_INSPECT : FILES_DELETE, { companyId: place.companyId, floorSiteId: returnCase?.siteId ?? null, partyId: place.partyId })
   const closed = caseChangeRefusal('office', returnCase)
-  if (closed) throw new ConflictError(FILE_ACT_REFUSALS[closed].en)
-  if (isRequestFile(file) && isEndedRequest(place.requestStatus)) throw new ConflictError(FILE_ACT_REFUSALS.ENDED_REQUEST.en)
-  if (isRequestSheet(file)) throw new ConflictError(FILE_ACT_REFUSALS.REQUEST_SHEET.en)
+  if (closed) throw new ConflictError(FILE_ACT_REFUSALS[closed].en, FILE_ACT_REFUSALS[closed].it)
+  if (isRequestFile(file) && isEndedRequest(place.requestStatus)) throw new ConflictError(FILE_ACT_REFUSALS.ENDED_REQUEST.en, FILE_ACT_REFUSALS.ENDED_REQUEST.it)
+  if (isRequestSheet(file)) throw new ConflictError(FILE_ACT_REFUSALS.REQUEST_SHEET.en, FILE_ACT_REFUSALS.REQUEST_SHEET.it)
   return { file, place }
 }
 
@@ -328,7 +328,7 @@ export async function refuseEndedRequestFile(caller: CommandCaller, fileId: stri
   const place = await caller.withClient((client) => familyPlaceOf(client, row))
   if (!isEndedRequest(place?.requestStatus ?? null)) return
   await readOfficeReached(caller, fileId)
-  throw new ConflictError(FILE_ACT_REFUSALS.ENDED_REQUEST.en)
+  throw new ConflictError(FILE_ACT_REFUSALS.ENDED_REQUEST.en, FILE_ACT_REFUSALS.ENDED_REQUEST.it)
 }
 
 /**
@@ -402,7 +402,7 @@ export async function systemRemoveFile(caller: CommandCaller, fileId: string, in
   if (!file) throw new NotFoundError('File not found.')
   if (input.version !== undefined && file.version !== input.version) throw new StaleVersionError('StoredFile', file.id, file.version, input.version)
   const place = await caller.withClient((client) => familyPlaceOf(client, file))
-  if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily.en)
+  if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily.en, FILE_ACT_WORDS.notFamily.it)
   const { result } = await command(caller, { name: 'files.removeFromDraft', idempotencyKey, input: { fileId, reason: input.reason } }, async (tools) => {
     const done = await removeInCommand(tools, { fileId, place, action: 'files.removeFromDraft', reason: input.reason })
     return { fileIds: [...done.fileIds] }

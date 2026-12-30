@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { CommandTx } from '../../core/command'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall'
@@ -64,7 +64,7 @@ export const ABOUT_WORDS = Object.freeze({
   },
 })
 
-const notPart = (): Issue[] => [{ path: 'body/about', message: ABOUT_WORDS.NOT_PART.en }]
+const notPart = (): Issue[] => [{ path: 'body/about', ...inWords(ABOUT_WORDS.NOT_PART.en, ABOUT_WORDS.NOT_PART.it) }]
 
 /**
  * What is wrong with an `about` before anything is read (empty: nothing, or none sent): only on a sales order's thread, and a
@@ -73,7 +73,7 @@ const notPart = (): Issue[] => [{ path: 'body/about', message: ABOUT_WORDS.NOT_P
 export function aboutShapeProblems(recordType: string, about: About | null | undefined, audience: 'OFFICE' | 'PARTNER'): Issue[] {
   if (!about) return []
   if (recordType !== ABOUT_THREAD_TYPE) return notPart()
-  if (audience === 'PARTNER' && OFFICE_ONLY_ABOUT_KINDS.has(about.kind)) return [{ path: 'body/about/kind', message: ABOUT_WORDS.OFFICE_ONLY.en }]
+  if (audience === 'PARTNER' && OFFICE_ONLY_ABOUT_KINDS.has(about.kind)) return [{ path: 'body/about/kind', ...inWords(ABOUT_WORDS.OFFICE_ONLY.en, ABOUT_WORDS.OFFICE_ONLY.it) }]
   return []
 }
 

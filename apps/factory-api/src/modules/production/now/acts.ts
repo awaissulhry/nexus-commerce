@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
@@ -66,8 +66,8 @@ export async function markFirst(caller: CommandCaller, body: { readonly bundleId
   return result
 }
 
-const NEWER_CALL = { code: 'NEWER_CALL', message: 'They called again for the same thing: that call is open now.', fix: 'Answer the newer call.' }
-const NOT_SOLVED = { code: 'NOT_SOLVED', message: 'Only a solved call is opened again.', fix: 'Read the call again.' }
+const NEWER_CALL = { code: 'NEWER_CALL', ...inWords('They called again for the same thing: that call is open now.', 'Hanno chiamato di nuovo per la stessa cosa: adesso è aperta quella chiamata.'), fix: 'Answer the newer call.' }
+const NOT_SOLVED = { code: 'NOT_SOLVED', ...inWords('Only a solved call is opened again.', 'Si riapre solo una chiamata risolta.'), fix: 'Read the call again.' }
 
 /**
  * The open call that stands for the same help as this one, as the database counts it (…_production_help_call_place_guards): a SAFETY call is a call
@@ -90,7 +90,7 @@ async function newerTwinOf(tx: CommandTx, call: CallRow): Promise<boolean> {
 export async function reopenCall(caller: CommandCaller, callId: string, body: { readonly version?: number | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = isUuid(callId) ? await caller.withClient((db: Reader) => readCall(db, callId)) : null
-  if (!known) throw new NotFoundError('Call not found.')
+  if (!known) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   assertMayCall(context, PRODUCTION_CALLS_ANSWER, known)
   const { result } = await command(caller, { name: 'production.reopenCall', idempotencyKey, input: { callId, ...body } }, async (tools) => {
     const { tx, now } = tools

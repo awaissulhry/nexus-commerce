@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { type BothWords, saidOf, inWords, ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import type { CreateRangeBody, RangeStatusBody, RangesView, RangeView, UpdateRangeBody } from '@nexus/factory-domain/product/gtin/contracts'
@@ -42,10 +42,10 @@ export async function listRanges(caller: CommandCaller, query: { readonly compan
   return { ranges: rows.map(rangeViewOf), allocation: allocationGate() }
 }
 
-const invalid = (issues: { path: string; message: string }[]) =>
+const invalid = (issues: { path: string; message: string; words?: BothWords | undefined }[]) =>
   new ValidationError(
     'The GTIN range is not valid.',
-    issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })),
+    issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) })), 'L’intervallo GTIN così non va bene.',
   )
 
 /** POST /product/gtin-ranges */
@@ -60,7 +60,7 @@ export async function createRange(caller: CommandCaller, body: CreateRangeBody, 
     command(caller, { name: 'product.gtins.createRange', idempotencyKey, input: body }, async (tools) => {
       const { tx, now, context: actor } = tools
       const company = await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } })
-      if (!company) throw new ValidationError('The GTIN range is not valid.', [{ path: 'body/companyId', message: 'No such company.' }])
+      if (!company) throw new ValidationError('The GTIN range is not valid.', [{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }], 'L’intervallo GTIN così non va bene.')
       await tx.gtinRange.create({ data: { id, companyId: body.companyId, ...input, nextReference: input.firstReference, createdAt: now, updatedAt: now, createdById: actor.audience === 'office' ? actor.actorId : null }, select: { id: true } })
       tools.audit({ recordType: 'GtinRange', recordId: id, companyId: body.companyId, after: input, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'gtin_range.changed', subject: id, companyId: body.companyId, payload: { gtinRangeId: id, companyId: body.companyId, name: input.name, change: 'CREATED', given: 0 } })
@@ -79,7 +79,7 @@ export async function updateRange(caller: CommandCaller, rangeId: string, body: 
     command(caller, { name: 'product.gtins.updateRange', idempotencyKey, input: { rangeId, ...body }, record: { type: 'GtinRange', id: rangeId, expectedVersion: body.version } }, async (tools) => {
       const { tx } = tools
       const row = await tx.gtinRange.findUniqueOrThrow({ where: { id: rangeId }, select: RANGE_COLUMNS })
-      if (row.status === 'ARCHIVED') throw new InvalidStateError(`GTIN range ${row.name} is archived: restore it before changing it.`)
+      if (row.status === 'ARCHIVED') throw new InvalidStateError(`GTIN range ${row.name} is archived: restore it before changing it.`, `L’intervallo GTIN ${row.name} è archiviato: prima ripristinalo, poi cambialo.`)
       const next = {
         name: body.name === undefined ? row.name : body.name.trim(),
         gs1Prefix: body.gs1Prefix === undefined ? row.gs1Prefix : body.gs1Prefix.replace(/\s+/g, ''),
@@ -93,7 +93,7 @@ export async function updateRange(caller: CommandCaller, rangeId: string, body: 
       // While nothing was given, the next reference follows a new first one — forward only (the database never lets it go back).
       const nextReference = row.nextReference > row.firstReference ? row.nextReference : next.firstReference
       if (nextReference < row.nextReference) {
-        throw new ConflictError(`GTIN range ${row.name} starts at reference ${row.nextReference}: its first reference moves only up (a lower block is a new range).`)
+        throw new ConflictError(`GTIN range ${row.name} starts at reference ${row.nextReference}: its first reference moves only up (a lower block is a new range).`, `L’intervallo GTIN ${row.name} comincia da ${row.nextReference}: il primo numero può solo salire (per numeri più bassi fai un intervallo nuovo).`)
       }
       await tx.gtinRange.update({ where: { id: rangeId }, data: { ...next, nextReference }, select: { id: true } })
       const before = { name: row.name, gs1Prefix: row.gs1Prefix, firstReference: row.firstReference, lastReference: row.lastReference }
@@ -116,7 +116,7 @@ export async function setRangeStatus(caller: CommandCaller, rangeId: string, to:
     async (tools) => {
       const { tx } = tools
       const row = await tx.gtinRange.findUniqueOrThrow({ where: { id: rangeId }, select: RANGE_COLUMNS })
-      if (row.status === to) throw new InvalidStateError(`GTIN range ${row.name} is ${to === 'ARCHIVED' ? 'archived' : 'in use'} already.`)
+      if (row.status === to) throw new InvalidStateError(`GTIN range ${row.name} is ${to === 'ARCHIVED' ? 'archived' : 'in use'} already.`, `L’intervallo GTIN ${row.name} è già ${to === 'ARCHIVED' ? 'archiviato' : 'in uso'}.`)
       await tx.gtinRange.update({ where: { id: rangeId }, data: { status: to }, select: { id: true } })
       tools.audit({ recordType: 'GtinRange', recordId: rangeId, companyId: row.companyId, before: { status: row.status }, after: { status: to }, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'gtin_range.changed', subject: rangeId, companyId: row.companyId, payload: { gtinRangeId: rangeId, companyId: row.companyId, name: row.name, change: to === 'ARCHIVED' ? 'ARCHIVED' : 'RESTORED', given: 0 } })

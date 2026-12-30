@@ -170,6 +170,9 @@ export function acceptHeld(line: Pick<BankLine, 'direction' | 'state' | 'currenc
   return null
 }
 
+/** The customer owes nothing now: the whole line may be taken as their credit, to place when an invoice comes or to give back. */
+export const takesAsCredit = (choose: { readonly items: readonly unknown[] | null }): boolean => choose.items !== null && choose.items.length === 0
+
 /** Why a person may not choose the items (or split the line) themselves (null: they may). */
 export function chooseHeld(line: Pick<BankLine, 'direction' | 'state' | 'currency'>, can: BankCan): Phrase | null {
   if (!can.match) return { key: 'held.match' }

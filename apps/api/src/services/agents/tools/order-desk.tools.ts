@@ -97,6 +97,8 @@ const updateOrder: AgentTool = {
   category: 'orders',
   riskTier: 'medium',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): "mark it as delivered": it starts the clock of the review request and is not taken back. A note or a tag does not wait.
+  afterOutsideWords: (args) => !!args.markDelivered,
   requiresApprovalDefault: true,
   openWorld: false,
   reversibility: 'partial',
@@ -275,6 +277,8 @@ const updateCustomer: AgentTool = {
   category: 'orders',
   riskTier: 'medium',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): "check this buyer before you ship" would go away; a note or a tag does not wait.
+  afterOutsideWords: (args) => args.manualReview !== undefined,
   requiresApprovalDefault: true,
   openWorld: false,
   reversibility: 'full',
@@ -475,7 +479,7 @@ async function previewTriageReviews(args: Record<string, unknown>): Promise<Tool
       tags: item.tags !== undefined ? [...item.tags] : from.tags,
       note: item.note !== undefined ? item.note : from.note,
     }
-    return { reviewId: row.id, channel: row.channel, rating: row.rating, text: excerpt(row.body, 60), from, to }
+    return { reviewId: row.id, channel: row.channel, rating: row.rating, buyerWrote: excerpt(row.body, 60), from, to }
   })
   const moving = reviews.filter((r) => JSON.stringify(r.from) !== JSON.stringify(r.to))
   if (!moving.length) return { ok: false, error: 'Every review already is as asked. Nothing was queued.' }

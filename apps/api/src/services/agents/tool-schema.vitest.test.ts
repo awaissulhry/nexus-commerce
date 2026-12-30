@@ -128,7 +128,10 @@ describe('MCP.3 — every tool describes its own arguments', () => {
     // Meta ads step 10 (review A2) — and meta-ad-preview: its links are public, and the in-app chat keeps tool results.
     // Meta ads step 14 — and meta-leads, meta-comments: people's data is never kept in an in-app run.
     // Meta ads step 15 — and meta-conversations: people's messages are never kept in an in-app run.
-    const mcpOnly = new Set(['confirm-change', 'report-ads-run', 'meta-ad-preview', 'meta-leads', 'meta-comments', 'meta-conversations'])
+    // Messages — and automatic-messages, decide-automatic-drafts: drafts to buyers are never kept in an in-app run.
+    // Messages — and buyer-chats, buyer-chat, buyer-chat-photo: the words and pictures of buyers too.
+    // Messages — and answer-buyer, save-answer-draft, message-buyers: an answer needs the chat read first, which only Claude's door gives.
+    const mcpOnly = new Set(['answer-buyer', 'save-answer-draft', 'message-buyers', 'buyer-chats', 'buyer-chat', 'buyer-chat-photo', 'automatic-messages', 'decide-automatic-drafts', 'confirm-change', 'report-ads-run', 'meta-ad-preview', 'meta-leads', 'meta-comments', 'meta-conversations'])
     expect(offered.map((t) => t.name).sort()).toEqual(listTools().filter((t) => !mcpOnly.has(t.name)).map((t) => t.name).sort())
     for (const tool of offered) expect(tool.input_schema).toBe(inputJsonSchema(listTools().find((t) => t.name === tool.name)!))
   })

@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { audienceOf, doneByTapRefusal, inboxOrder, inInbox, OPEN_TASK_STATUSES, stepRefusal, TASK_ACTS, TASK_KINDS, TASK_LIMITS, type TaskActor, type TaskKind } from '@nexus/factory-domain/inventory/tasks/rules'
@@ -99,7 +99,7 @@ async function answer(tools: CommandTools, context: FloorContext, row: TaskRow) 
   return taskView(row, names, { audience, workerId: context.actorId })
 }
 
-const notForYou = () => refuseTask({ code: 'NOT_FOR_YOU', message: 'This task is for someone else: it is not in your list.' })
+const notForYou = () => refuseTask({ code: 'NOT_FOR_YOU', ...inWords('This task is for someone else: it is not in your list.', 'Questo compito è di un’altra persona: non è nel tuo elenco.') })
 
 /** POST /inventory/tasks/:taskId/take */
 export async function takeTask(caller: CommandCaller, taskId: string, body: { readonly version?: number | undefined }, idempotencyKey?: string) {
@@ -139,7 +139,7 @@ export async function doneTask(caller: CommandCaller, taskId: string, body: Done
   const context = floorOf(caller)
   const row = await taskFor(caller, context, taskId)
   const act = TASK_ACTS[row.kind as TaskKind]
-  if (!can(actorOf(context), act.permission, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError('This task needs a right your role does not hold at the site.')
+  if (!can(actorOf(context), act.permission, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError('This task needs a right your role does not hold at the site.', 'Per questo compito serve un diritto che il tuo ruolo non ha in questo stabilimento.')
   if (row.kind === 'QUARANTINE' && !body.placeCode) refuseTask(doneByTapRefusal('QUARANTINE', null, { label: '', at: null }))
   const occurredAt = body.occurredAt ? (parseInstant(body.occurredAt) ?? undefined) : undefined
   const { result } = await command(
@@ -148,7 +148,7 @@ export async function doneTask(caller: CommandCaller, taskId: string, body: Done
     async (tools) => {
       // A quarantine move takes the hold's lock before the task's, as the office's confirm does (hold → task: never a deadlock).
       const holdId = row.kind === 'QUARANTINE' && row.sourceType === 'QualityHold' ? row.sourceId : null
-      if (row.kind === 'QUARANTINE' && !holdId) throw new ValidationError('This quarantine move names no hold.', [{ path: 'body', message: 'No hold.' }])
+      if (row.kind === 'QUARANTINE' && !holdId) throw new ValidationError('This quarantine move names no hold.', [{ path: 'body', ...inWords('No hold.', 'Manca il blocco.') }], 'Questo spostamento in quarantena non indica nessun blocco.')
       const hold = holdId ? await lockHoldForQuarantine(tools, holdId) : null
       const current = await lockTask(tools.tx, row.id, body.version)
       refuseTask(stepRefusal(current, 'DONE', worker(context)))

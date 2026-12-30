@@ -1,6 +1,6 @@
 import { filterTerm } from '../../views/filters/term' // N33
 import { z } from 'zod'
-import { businessDate, id, input, instant, output, overrideField } from '../../core/contracts'
+import { bothWords, businessDate, id, input, instant, output, overrideField } from '../../core/contracts'
 import {
   CHANGE_DECISIONS,
   CHANGE_EFFECTS,
@@ -27,7 +27,7 @@ const version = () => z.number().int().min(1)
 const words = (max: number) => z.string().trim().min(1).max(max)
 const ref = output({ id: id(), code: z.string(), name: z.string() })
 const revisionRef = output({ id: id(), revision: z.number().int(), status: z.string() })
-export const changeRefusal = output({ code: z.enum(CHANGE_REFUSALS), message: z.string() })
+export const changeRefusal = output({ code: z.enum(CHANGE_REFUSALS), message: z.string(), words: bothWords().optional() })
 const action = output({ allowed: z.boolean(), refusal: changeRefusal.nullable() })
 /** A CHANGE line's value before or after: JSON as the API shows the record (a number, words, an object …). */
 const lineValue = z.union([z.string().max(4000), z.number(), z.boolean(), z.record(z.string(), z.unknown()), z.array(z.unknown())]).nullable()

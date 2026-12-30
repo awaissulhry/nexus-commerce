@@ -1,6 +1,6 @@
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -82,7 +82,7 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
   const context = floorOrOffice(caller)
   const typed = query.code.trim().toUpperCase()
   const scan = parseScanId(typed, { tenantTag: tenantTag(context.tenantId), types: ['BUNDLE'] })
-  if (!scan.ok && scan.problem !== 'format') throw new ValidationError(scan.message, [{ path: 'querystring/code', message: scan.message }])
+  if (!scan.ok && scan.problem !== 'format') throw new ValidationError(scan.message, [{ path: 'querystring/code', ...saidOf(scan) }])
   const code = scan.ok ? scan.text : typed
   const card = await caller.withClient(async (db) => {
     const bundle = await readBundleByCode(db, code)

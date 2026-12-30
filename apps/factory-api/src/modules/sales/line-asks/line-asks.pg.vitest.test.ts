@@ -284,7 +284,7 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const lines = await lineCount()
     const asks = [{ askId: mine.id, version: mine.version }]
     const unread = await thrown(confirmAsks(office(), orderId, { asks }, undefined, h.clock))
-    expect(unread.issues).toEqual([{ path: `address/${added}/${before.version}`, message: read.newAddress!.words }])
+    expect(unread.issues).toMatchObject([{ path: `address/${added}/${before.version}`, message: read.newAddress!.words }])
     expect([await lineCount(), await state()]).toEqual([lines, before])
     await confirmAsks(office(), orderId, { asks, addressesRead: [{ id: added, version: before.version }] }, undefined, h.clock)
     expect([await lineCount(), (await state()).state]).toEqual([lines + 1, 'APPROVED'])

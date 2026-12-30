@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { dispatchOrder } from '@nexus/factory-domain/planning/schedule/dispatch'
 import { sumMinutes } from '@nexus/factory-domain/production/dispatch/load'
@@ -118,7 +118,7 @@ export async function dispatchBoard(caller: CommandCaller, query: BoardQuery) {
     const day = query.date ?? businessDate(now, site.timezone)
     const world = await dispatchWorld(db, site, day, now)
     const lines = await activeLinesOf(db, site.id)
-    if (query.lineId && !lines.some((line) => line.id === query.lineId)) throw new ValidationError('This line is not an active line of the site.', [{ path: 'querystring/lineId', message: 'Pick an active line of the site.' }])
+    if (query.lineId && !lines.some((line) => line.id === query.lineId)) throw new ValidationError('This line is not an active line of the site.', [{ path: 'querystring/lineId', ...inWords('Pick an active line of the site.', 'Scegli una linea attiva dello stabilimento.') }], 'Questa linea non è una linea attiva dello stabilimento.')
     const minutes = await lineMinutesOf(db, world, lines)
     const attendance = await attendanceOfDay(db, world, minutes)
     const loads = await lineLoads(db, world, minutes, attendance)

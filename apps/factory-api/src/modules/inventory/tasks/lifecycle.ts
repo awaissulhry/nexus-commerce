@@ -1,5 +1,5 @@
 import type { Prisma, Uom, WarehouseTaskKind } from '@nexus/factory-db'
-import { DomainError, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { OPEN_TASK_STATUSES, type TaskActor, type TaskChange, type TaskKind, type TaskRefusal, type TaskSourceType } from '@nexus/factory-domain/inventory/tasks/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -243,9 +243,9 @@ export async function settleMoveTasksInCommand(tools: CommandTools, siteId: stri
   const matching = candidates.filter(names)
   if (taskId && !matching.some((row) => row.id === taskId)) {
     const named = await tools.tx.warehouseTask.findUnique({ where: { id: taskId }, select: { id: true, status: true } })
-    if (!named) throw new TaskRefusedError({ code: 'NOT_FOR_YOU', message: 'That task is not one of this site.' })
-    if (named.status === 'DONE' || named.status === 'CANCELLED') throw new TaskRefusedError({ code: named.status === 'DONE' ? 'DONE' : 'CANCELLED', message: named.status === 'DONE' ? 'This task is done already.' : 'This task was cancelled in the office.' })
-    throw new TaskRefusedError({ code: 'NOT_FOR_YOU', message: 'That task asks to move other goods, or from another place.' })
+    if (!named) throw new TaskRefusedError({ code: 'NOT_FOR_YOU', ...inWords('That task is not one of this site.', 'Quel compito non è di questo stabilimento.') })
+    if (named.status === 'DONE' || named.status === 'CANCELLED') throw new TaskRefusedError({ code: named.status === 'DONE' ? 'DONE' : 'CANCELLED', ...inWords(named.status === 'DONE' ? 'This task is done already.' : 'This task was cancelled in the office.', named.status === 'DONE' ? 'Questo compito è già fatto.' : 'L’ufficio ha annullato questo compito.') })
+    throw new TaskRefusedError({ code: 'NOT_FOR_YOU', ...inWords('That task asks to move other goods, or from another place.', 'Quel compito chiede di spostare altra merce, o da un altro posto.') })
   }
   const changed: TaskRow[] = []
   for (const row of matching) {

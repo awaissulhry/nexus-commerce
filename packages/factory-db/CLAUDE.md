@@ -895,6 +895,21 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    came back was moved on by a hand that is not its mender's (a scan only forgotten says nothing) — and `factory_quality_route_step_seq` (a step's place on ONE basket's own route); it redefines the check once's
    `factory_quality_worker_made` and `factory_quality_makers_unnamed` to read it, and the overrides' `factory_quality_release_check`: a
    signed check was asked the inspector's sentence at its signature, and is not asked again at the release),
+   `…_alone_yes_guards` and `…_alone_made_guards` (one person alone, 2026-12-29, each after its generated `…_schema`: Company.aloneYesAt, off
+   until the Owner switches it on; `decidedAlone`, `approvedAlone`, `saidAlone` on the row that one person did both). NEW, SECURITY DEFINER, yes
+   or no only, for the office and the floor: `factory_others_may(tenant, company, right, person)` — another ACTIVE person holds the right now, by
+   an office role or a floor role, whatever their site or customers; an office user and the worker linked to them are one person —,
+   `factory_alone_may` (switched on, and no others), `factory_order_protects` (the garment protects, or nobody said it does not) and
+   `factory_alone_made` (`factory_alone_may` for an order that does NOT protect). The API asks the same functions (platform/approvals/alone.ts,
+   quality/final/alone.ts): never write the question a second time. A login and its worker are ONE person only when joined (`Worker.userId`):
+  `factory_same_name` and `factory_others_if_joined` only say what a page may OFFER, never what is allowed. `factory_alone_said` (called by
+  the `*_said_alone_*` triggers and by commands without such a row) sets `Company.aloneSaidAt/ById` and `aloneUntold`: who said one that no
+  other person looked at yet (`factory_alone_untold`: what a viewer has not seen, never their own). `factory_order_protects` also says yes while a
+  part that protects stands in the order's version, or in a part made separately that goes into it (`factory_version_protects`), or was put on these
+  garments (by its lot, instead of a material, given out); `factory_held_protects` asks it for a hold on a lot or a hide (a shipment, a parcel: always yes).
+  They redefine the guards of ApprovalTask, SupplierInvoice, PaymentProposal, CostSheet,
+   Inspection, QualityRelease, QualityHold, InProcessCheck and the cut's rules: the flag is looked at when the yes is given, and stands later.
+   Protective clothing keeps its four eyes with the switch on; so does a second person promised to a customer,
    `…_document_looks_guards` (how the papers look, 2026-12-22, after its generated `…_designer_packages_looks_help_schema`: DocumentLook — a version
    names its papers, when it was put into use and by whom, all or none (a draft); once used its design, papers, people and number
    never change, it is stopped and the stop taken back, a draft again only while no invoice names it; only a draft is removed; its

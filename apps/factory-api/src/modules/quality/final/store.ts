@@ -16,6 +16,7 @@ import { labelledPerCell } from '../../production/serials/label-log'
 export type Reader = FactoryClient | CommandTx
 
 export const INSPECTION_COLUMNS = {
+  saidAlone: true,
   id: true,
   companyId: true,
   siteId: true,
@@ -82,6 +83,7 @@ export const RELEASE_COLUMNS = {
   releasedAt: true,
   signatureSha256: true,
   secondPersonReasons: true,
+  saidAlone: true,
   note: true,
 } as const satisfies Prisma.QualityReleaseSelect
 export type ReleaseRow = Prisma.QualityReleaseGetPayload<{ select: typeof RELEASE_COLUMNS }>
