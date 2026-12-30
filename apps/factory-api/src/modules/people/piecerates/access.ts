@@ -58,7 +58,7 @@ export async function payGuarded<T>(work: () => Promise<T>): Promise<T> {
     const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
     if (cause?.originalCode === '23514' && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('pay: ')) {
       const words = cause.originalMessage.slice(5)
-      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Reload and try again.`)
+      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Reload and try again.`, 'Questi dati sono cambiati nel frattempo: ricarica e prova di nuovo.')
     }
     throw error
   }

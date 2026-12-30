@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PEOPLE_LEAVERS_MANAGE } from '@nexus/factory-domain/people/leavers/permissions'
 import { SAFETY_HEALTH_VIEW } from '@nexus/factory-domain/safety/health/permissions'
@@ -66,7 +66,7 @@ export async function markExitVisit(caller: CommandCaller, caseId: string, stepI
   const context = officeOf(caller)
   const { leaver } = await leaverRecord(caller, caseId)
   const place = { companyId: leaver.employee.companyId, siteId: leaver.employee.site.id }
-  assertMayWrite(context, PEOPLE_LEAVERS_MANAGE, place, 'Leaver steps are kept by a role that keeps them.')
+  assertMayWrite(context, PEOPLE_LEAVERS_MANAGE, place, said('Leaver steps are kept by a role that keeps them.', 'I passi di uscita li tiene chi li gestisce.'))
   assertHealth(context, SAFETY_HEALTH_VIEW, place, VIEW_WORDS)
   const step = leaver.steps.find((entry) => entry.id === stepId)
   if (!step) throw new NotFoundError('Leaver step not found.')

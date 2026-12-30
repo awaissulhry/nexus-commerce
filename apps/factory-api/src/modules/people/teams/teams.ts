@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_TEAM_VIEW, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
@@ -169,14 +169,14 @@ export async function teamRecord(caller: CommandCaller, teamId: string, now: Dat
 
 // ---- writes -------------------------------------------------------------------------------------------------------------
 
-export const MANAGE_WORDS = 'Teams of this site are kept by a role that keeps them.'
+export const MANAGE_WORDS = saidAlways('Teams of this site are kept by a role that keeps them.', 'Le squadre di questo stabilimento le tiene chi le gestisce.')
 
 /** The line a team is on: a line of its site, active. */
 async function checkLine(tx: CommandTx, siteId: string, lineId: string | null | undefined): Promise<void> {
   if (!lineId) return
   const line = await tx.line.findUnique({ where: { id: lineId }, select: { siteId: true, status: true } })
-  if (!line || line.siteId !== siteId) refuse('LINE_NOT_OF_SITE', "A team's line is a line of its site.", 'lineId')
-  if (line!.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', 'This line is archived: pick an active one.', 'lineId')
+  if (!line || line.siteId !== siteId) refuse('LINE_NOT_OF_SITE', said("A team's line is a line of its site.", 'La linea di una squadra è del suo stabilimento.'), 'lineId')
+  if (line!.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', said('This line is archived: pick an active one.', 'Questa linea è archiviata: scegline una attiva.'), 'lineId')
 }
 
 /** POST /people/teams. */
@@ -185,15 +185,15 @@ export async function createTeam(caller: CommandCaller, body: { readonly siteId:
   const problems = teamProblems(body)
   if (problems.length > 0) throw problemsError(problems, 'The team is not valid.')
   const site = await caller.withClient((client) => client.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true, status: true, code: true } }))
-  if (!site) throw bodyIssue('siteId', 'Not a site of the group.')
+  if (!site) throw bodyIssue('siteId', said('Not a site of the group.', 'Non è uno stabilimento del gruppo.'))
   assertMayWrite(context, PEOPLE_TEAMS_MANAGE, { companyId: site.companyId, siteId: site.id }, MANAGE_WORDS)
   const code = cleanStructureCode(body.code)
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'people.createTeam', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    if (site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', `Site ${site.code} is archived: it takes no new team.`, 'siteId')
+    if (site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', said(`Site ${site.code} is archived: it takes no new team.`, `Lo stabilimento ${site.code} è archiviato: non prende nuove squadre.`), 'siteId')
     await checkLine(tx, site.id, body.lineId)
-    if (await tx.team.findFirst({ where: { siteId: site.id, code }, select: { id: true } })) refuse('CODE_TAKEN', `The site has a team ${code} already.`, 'code')
+    if (await tx.team.findFirst({ where: { siteId: site.id, code }, select: { id: true } })) refuse('CODE_TAKEN', said(`The site has a team ${code} already.`, `Lo stabilimento ha già una squadra ${code}.`), 'code')
     await tx.team.create({ data: { id, companyId: site.companyId, siteId: site.id, lineId: body.lineId ?? null, code, name: body.name.trim(), createdAt: now, updatedAt: now, createdById: actorIdOf(tools.context) }, select: { id: true } })
     tools.audit({ action: 'people.createTeam', recordType: 'Team', recordId: id, companyId: site.companyId, siteId: site.id, after: { code, name: body.name.trim(), lineId: body.lineId ?? null } })
     tools.emit({ type: 'team.changed', subject: id, companyId: site.companyId, siteId: site.id, payload: { teamId: id, code, change: 'CREATED', employeeIds: [] } })
@@ -220,7 +220,7 @@ export async function updateTeam(caller: CommandCaller, teamId: string, body: { 
     const { tx, now } = tools
     const team = await lockTeam(tx, teamId)
     assertVersion('team', team.version, body.version)
-    if (team.status !== 'ACTIVE') refuse('TEAM_ARCHIVED', `Team ${team.code} is archived: it no longer changes.`)
+    if (team.status !== 'ACTIVE') refuse('TEAM_ARCHIVED', said(`Team ${team.code} is archived: it no longer changes.`, `La squadra ${team.code} è archiviata: non cambia più.`))
     const data: Prisma.TeamUncheckedUpdateInput = {}
     if (body.name !== undefined && body.name.trim() !== team.name) data.name = body.name.trim()
     if (body.lineId !== undefined && body.lineId !== team.lineId) {
@@ -246,9 +246,9 @@ export async function archiveTeam(caller: CommandCaller, teamId: string, body: {
     const { tx, now } = tools
     const team = await lockTeam(tx, teamId)
     assertVersion('team', team.version, body.version)
-    if (team.status !== 'ACTIVE') refuse('TEAM_ARCHIVED', `Team ${team.code} is archived already.`)
+    if (team.status !== 'ACTIVE') refuse('TEAM_ARCHIVED', said(`Team ${team.code} is archived already.`, `La squadra ${team.code} è già archiviata.`))
     const members = await tx.teamMember.count({ where: { teamId, until: null } })
-    if (members > 0) refuse('TEAM_NOT_EMPTY', `Team ${team.code} has ${members} ${members === 1 ? 'person' : 'people'} in it: move them first.`)
+    if (members > 0) refuse('TEAM_NOT_EMPTY', said(`Team ${team.code} has ${members} ${members === 1 ? 'person' : 'people'} in it: move them first.`, `Persone nella squadra ${team.code}: ${members}. Prima spostale.`))
     await tx.team.update({ where: { id: team.id }, data: { status: 'ARCHIVED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'people.archiveTeam', recordType: 'Team', recordId: team.id, companyId: team.companyId, siteId: team.siteId, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' } })
     tools.emit({ type: 'team.changed', subject: team.id, companyId: team.companyId, siteId: team.siteId, payload: { teamId: team.id, code: team.code, change: 'ARCHIVED', employeeIds: [] } })
@@ -265,10 +265,10 @@ export async function setLead(caller: CommandCaller, teamId: string, body: { rea
     const { tx, now } = tools
     const team = await lockTeam(tx, teamId)
     assertVersion('team', team.version, body.version)
-    if (team.status !== 'ACTIVE') refuse('TEAM_ARCHIVED', `Team ${team.code} is archived: it has no lead.`)
+    if (team.status !== 'ACTIVE') refuse('TEAM_ARCHIVED', said(`Team ${team.code} is archived: it has no lead.`, `La squadra ${team.code} è archiviata: non ha un capo.`))
     const current = await tx.teamMember.findFirst({ where: { teamId, isLead: true, until: null }, select: { id: true, employeeId: true } })
     const next = body.employeeId === null ? null : await tx.teamMember.findFirst({ where: { teamId, employeeId: body.employeeId, until: null }, select: { id: true, employeeId: true } })
-    if (body.employeeId !== null && !next) refuse('NOT_MEMBER', 'The lead is a person in the team: move them into it first.', 'employeeId')
+    if (body.employeeId !== null && !next) refuse('NOT_MEMBER', said('The lead is a person in the team: move them into it first.', 'Il capo è una persona della squadra: prima spostala nella squadra.'), 'employeeId')
     if ((current?.employeeId ?? null) !== body.employeeId) {
       if (current) await tx.teamMember.update({ where: { id: current.id }, data: { isLead: false, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
       if (next) await tx.teamMember.update({ where: { id: next.id }, data: { isLead: true, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -375,7 +375,7 @@ export async function movesInCommand(tools: CommandTools, context: OfficeContext
   for (const id of ids) await tx.$queryRaw`SELECT "id" FROM "Employee" WHERE "id" = ${id}::uuid FOR UPDATE`
   const { rows, teams } = await planMoves(tx, context, moves, now)
   const conflicts = rows.flatMap((row, index) => (row.conflict ? [{ path: `${path}/${index}`, message: row.conflict }] : []))
-  if (conflicts.length > 0) refuse('MOVES_REFUSED', `${conflicts.length} of the moves cannot be made: nothing was moved.`, undefined, conflicts)
+  if (conflicts.length > 0) refuse('MOVES_REFUSED', said(`${conflicts.length} of the moves cannot be made: nothing was moved.`, `Spostamenti che non si possono fare: ${conflicts.length}. Non è stato spostato nessuno.`), undefined, conflicts)
   const touched = new Map<string, string[]>()
   let moved = 0
   for (const row of rows) {
@@ -391,7 +391,7 @@ export async function movesInCommand(tools: CommandTools, context: OfficeContext
     tools.emit({ type: 'team.changed', subject: team.id, companyId: team.companyId, siteId: team.siteId, payload: { teamId: team.id, code: team.code, change: 'MEMBERS_MOVED', employeeIds } })
   }
   if (moved === 0) {
-    if (rows.length === 0) throw new ConflictError('Nothing to move.')
+    if (rows.length === 0) throw new ConflictError('Nothing to move.', 'Non c’è niente da spostare.')
     const first = (await tx.employee.findUnique({ where: { id: rows[0]!.employeeId }, select: { companyId: true, siteId: true } }))!
     tools.audit({ action: 'people.moveTeamMembers', recordType: 'Employee', recordId: rows[0]!.employeeId, companyId: first.companyId, siteId: first.siteId, after: { unchanged: true } })
   }

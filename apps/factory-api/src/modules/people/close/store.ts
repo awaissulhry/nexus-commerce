@@ -60,7 +60,7 @@ export async function companyFor(db: Client, context: OfficeContext, companyId: 
 /** A month written YYYY-MM with its first and last day, or a 400 at `path`. */
 export function periodOfMonth(month: string, path: string): { readonly from: BusinessDate; readonly to: BusinessDate } {
   const period = monthPeriod(month)
-  if (!period) throw new ValidationError('A month is written YYYY-MM.', [{ path, message: 'YYYY-MM.' }])
+  if (!period) throw new ValidationError('A month is written YYYY-MM.', [{ path, message: 'YYYY-MM.' }], 'Un mese si scrive AAAA-MM.')
   return { from: period.periodStart, to: period.periodEnd }
 }
 

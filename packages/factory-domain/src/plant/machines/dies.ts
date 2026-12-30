@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { sizeShown } from '../../product/sizes/shown'
 
 /**
@@ -69,24 +69,24 @@ export function dieDraftProblems(draft: DieDraft, creating: boolean): Issue[] {
   const problems: Issue[] = []
   if (creating || draft.code !== undefined) {
     const code = normalDieCode(draft.code ?? '')
-    if (code === '') problems.push({ path: 'code', message: 'Give the number stamped on the die.' })
-    else if (code.length > DIE_LIMITS.code) problems.push({ path: 'code', message: `At most ${DIE_LIMITS.code} characters.` })
-    else if (!DIE_CODE.test(code)) problems.push({ path: 'code', message: 'Letters, digits, - _ / . only.' })
+    if (code === '') problems.push({ path: 'code', ...inWords('Give the number stamped on the die.', 'Scrivi il numero inciso sulla fustella.') })
+    else if (code.length > DIE_LIMITS.code) problems.push({ path: 'code', ...inWords(`At most ${DIE_LIMITS.code} characters.`, `Al massimo ${DIE_LIMITS.code} caratteri.`) })
+    else if (!DIE_CODE.test(code)) problems.push({ path: 'code', message: said('Letters, digits, - _ / . only.', 'Solo lettere, cifre, - _ / .') })
   }
   if (creating || draft.piece !== undefined) {
     const piece = (draft.piece ?? '').trim()
-    if (piece === '') problems.push({ path: 'piece', message: 'Say the piece it cuts, as the pattern names it ("Front left").' })
-    else if (piece.length > DIE_LIMITS.piece) problems.push({ path: 'piece', message: `At most ${DIE_LIMITS.piece} characters.` })
+    if (piece === '') problems.push({ path: 'piece', ...inWords('Say the piece it cuts, as the pattern names it ("Front left").', 'Scrivi il pezzo che taglia, come lo chiama il cartamodello («Davanti sinistro»).') })
+    else if (piece.length > DIE_LIMITS.piece) problems.push({ path: 'piece', ...inWords(`At most ${DIE_LIMITS.piece} characters.`, `Al massimo ${DIE_LIMITS.piece} caratteri.`) })
   }
-  if (blank(draft.size)) problems.push({ path: 'size', message: 'Pick a size of the style, or none for every size.' })
-  if (blank(draft.rackLocation)) problems.push({ path: 'rackLocation', message: 'Say where the die hangs, or leave it empty.' })
-  else if ((draft.rackLocation ?? '').length > DIE_LIMITS.rackLocation) problems.push({ path: 'rackLocation', message: `At most ${DIE_LIMITS.rackLocation} characters.` })
-  if (blank(draft.material)) problems.push({ path: 'material', message: 'Say what it is made of, or leave it empty.' })
-  else if ((draft.material ?? '').length > DIE_LIMITS.material) problems.push({ path: 'material', message: `At most ${DIE_LIMITS.material} characters.` })
+  if (blank(draft.size)) problems.push({ path: 'size', ...inWords('Pick a size of the style, or none for every size.', 'Scegli una taglia del modello, o nessuna se vale per tutte.') })
+  if (blank(draft.rackLocation)) problems.push({ path: 'rackLocation', ...inWords('Say where the die hangs, or leave it empty.', 'Scrivi dove è appesa la fustella, o lascia vuoto.') })
+  else if ((draft.rackLocation ?? '').length > DIE_LIMITS.rackLocation) problems.push({ path: 'rackLocation', ...inWords(`At most ${DIE_LIMITS.rackLocation} characters.`, `Al massimo ${DIE_LIMITS.rackLocation} caratteri.`) })
+  if (blank(draft.material)) problems.push({ path: 'material', ...inWords('Say what it is made of, or leave it empty.', 'Scrivi di che cosa è fatta, o lascia vuoto.') })
+  else if ((draft.material ?? '').length > DIE_LIMITS.material) problems.push({ path: 'material', ...inWords(`At most ${DIE_LIMITS.material} characters.`, `Al massimo ${DIE_LIMITS.material} caratteri.`) })
   if (draft.purchaseCost !== undefined && draft.purchaseCost !== null && (!Number.isSafeInteger(draft.purchaseCost) || draft.purchaseCost < 0 || draft.purchaseCost > DIE_MAX_COST)) {
-    problems.push({ path: 'purchaseCost', message: 'A cost from 0, in cents.' })
+    problems.push({ path: 'purchaseCost', ...inWords('A cost from 0, in cents.', 'Un costo da 0, in centesimi.') })
   }
-  if ((draft.note ?? '').length > DIE_LIMITS.note) problems.push({ path: 'note', message: `At most ${DIE_LIMITS.note} characters.` })
+  if ((draft.note ?? '').length > DIE_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${DIE_LIMITS.note} characters.`, `Al massimo ${DIE_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -104,12 +104,12 @@ export interface DieRefusal {
 }
 
 export const dieRefusal = {
-  retired: (code: string): DieRefusal => ({ code: 'DIE_RETIRED', message: `Die ${code} is retired: only its note changes (it stays for its history).`, fix: 'Register a new die if the piece is still cut.' }),
-  numberTaken: (code: string): DieRefusal => ({ code: 'DIE_NUMBER_TAKEN', message: `Die number ${code} is taken: every die carries its own number.`, fix: 'Check the number stamped on the die, or give it a new one.' }),
-  sizeNotInStyle: (size: string, style: string): DieRefusal => ({ code: 'SIZE_NOT_IN_STYLE', message: `Size ${sizeShown(size)} is not in the size range of style ${style}.`, fix: 'Pick one of the style\'s sizes, or none for a die that cuts every size.' }),
-  pieceOtherStyle: (style: string): DieRefusal => ({ code: 'PIECE_OTHER_STYLE', message: `That pattern piece is not one of style ${style}.`, fix: 'Pick a piece of the die\'s own style, or none.' }),
-  retiredByRetire: (): DieRefusal => ({ code: 'CONDITION_RETIRED_BY_RETIRE', message: 'A die is retired with Retire, with the reason.', fix: 'Use Retire on the die.' }),
-  styleUnknown: (): DieRefusal => ({ code: 'STYLE_UNKNOWN', message: 'That style is not one of the group\'s styles.', fix: 'Pick the style the die cuts.' }),
+  retired: (code: string): DieRefusal => ({ code: 'DIE_RETIRED', ...inWords(`Die ${code} is retired: only its note changes (it stays for its history).`, `La fustella ${code} è dismessa: si cambia solo la sua nota (resta per la sua storia).`), fix: said('Register a new die if the piece is still cut.', 'Registra una nuova fustella se il pezzo si taglia ancora.') }),
+  numberTaken: (code: string): DieRefusal => ({ code: 'DIE_NUMBER_TAKEN', ...inWords(`Die number ${code} is taken: every die carries its own number.`, `Il numero di fustella ${code} è già usato: ogni fustella ha il suo.`), fix: said('Check the number stamped on the die, or give it a new one.', 'Controlla il numero inciso sulla fustella, o dagliene uno nuovo.') }),
+  sizeNotInStyle: (size: string, style: string): DieRefusal => ({ code: 'SIZE_NOT_IN_STYLE', ...inWords(`Size ${sizeShown(size)} is not in the size range of style ${style}.`, `La taglia ${sizeShown(size)} non è tra le taglie del modello ${style}.`), fix: said('Pick one of the style\'s sizes, or none for a die that cuts every size.', 'Scegli una taglia del modello, o nessuna per una fustella che le taglia tutte.') }),
+  pieceOtherStyle: (style: string): DieRefusal => ({ code: 'PIECE_OTHER_STYLE', ...inWords(`That pattern piece is not one of style ${style}.`, `Quel pezzo del cartamodello non è del modello ${style}.`), fix: said('Pick a piece of the die\'s own style, or none.', 'Scegli un pezzo del modello della fustella, o nessuno.') }),
+  retiredByRetire: (): DieRefusal => ({ code: 'CONDITION_RETIRED_BY_RETIRE', ...inWords('A die is retired with Retire, with the reason.', 'Una fustella si dismette con Dismetti, con il motivo.'), fix: said('Use Retire on the die.', 'Usa Dismetti sulla fustella.') }),
+  styleUnknown: (): DieRefusal => ({ code: 'STYLE_UNKNOWN', ...inWords('That style is not one of the group\'s styles.', 'Quel modello non è del gruppo.'), fix: said('Pick the style the die cuts.', 'Scegli il modello che taglia la fustella.') }),
 }
 
 /** The size given: one of the style's sizes, or null (every size). */

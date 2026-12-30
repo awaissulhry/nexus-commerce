@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -60,7 +60,7 @@ import { changesView, impactView, readSheetRow, refsOf, RECORD_ROLE_SHEET, SHEET
  * health page (B-W2b-135). Which person needs which visit is never said here: visit lines are counts.
  */
 
-const MANAGE_WORDS = 'The role sheets of this site are kept by a role that keeps them.'
+const MANAGE_WORDS = saidAlways('The role sheets of this site are kept by a role that keeps them.', 'Le schede mansione di questo stabilimento le tiene chi le gestisce.')
 const L = ROLE_SHEET_LIMITS
 const EMPTY: SheetContent = { items: [], kit: [], requirements: [] }
 const LAW = { roleSheet: ROLE_SHEET_LAW, kit: KIT_LAW, training: TRAINING_LAW, surveillance: SURVEILLANCE_LAW, yearlyVisit: DEFAULT_VISIT_LAW }
@@ -172,12 +172,12 @@ async function checkAvailable(client: Client, sheet: { readonly companyId: strin
   if (changes.kit.added.length > 0) {
     const found = await client.ppeItem.findMany({ where: { id: { in: [...changes.kit.added] }, companyId: sheet.companyId, status: 'ACTIVE' }, select: { id: true } })
     const missing = changes.kit.added.find((ppeItemId) => !found.some((item) => item.id === ppeItemId))
-    if (missing) refuse('PPE_ITEM_NOT_AVAILABLE', 'A kit takes ACTIVE items of the company’s PPE catalogue.', `content/kit/${content.kit.findIndex((entry) => entry.ppeItemId === missing)}/ppeItemId`)
+    if (missing) refuse('PPE_ITEM_NOT_AVAILABLE', said('A kit takes ACTIVE items of the company’s PPE catalogue.', 'Un kit prende solo articoli attivi del catalogo DPI della società.'), `content/kit/${content.kit.findIndex((entry) => entry.ppeItemId === missing)}/ppeItemId`)
   }
   if (changes.courses.added.length > 0) {
     const found = await client.safetyCourse.findMany({ where: { id: { in: [...changes.courses.added] }, status: 'ACTIVE', OR: [{ companyId: null }, { companyId: sheet.companyId }] }, select: { id: true } })
     const missing = changes.courses.added.find((courseId) => !found.some((course) => course.id === courseId))
-    if (missing) refuse('COURSE_NOT_AVAILABLE', 'A role asks ACTIVE courses of the catalogue (of the company, or of the whole group).', `content/requirements/${content.requirements.findIndex((entry) => entry.courseId === missing)}/courseId`)
+    if (missing) refuse('COURSE_NOT_AVAILABLE', said('A role asks ACTIVE courses of the catalogue (of the company, or of the whole group).', 'Una mansione chiede solo corsi attivi del catalogo (della società o di tutto il gruppo).'), `content/requirements/${content.requirements.findIndex((entry) => entry.courseId === missing)}/courseId`)
   }
 }
 
@@ -292,15 +292,15 @@ export async function addSheet(caller: CommandCaller, body: CreateBody, idempote
   const context = officeOf(caller)
   assertMayWriteAt(context, SAFETY_ROLESHEETS_MANAGE, { companyId: body.companyId, siteId: body.siteId }, MANAGE_WORDS)
   const code = normalCode(body.code)
-  if (!ROLE_SHEET_CODE.test(code)) throw bodyIssue('code', 'A code is letters, digits and . _ / - (no spaces).')
+  if (!ROLE_SHEET_CODE.test(code)) throw bodyIssue('code', said('A code is letters, digits and . _ / - (no spaces).', 'Un codice ha lettere, cifre e . _ / - (senza spazi).'))
   const content = checkedContent(body.content ?? EMPTY, body.surveillance?.needed)
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'safety.addRoleSheet', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: { companyId: true } })
-    if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', 'The site is one of the company’s sites.', 'siteId')
+    if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', said('The site is one of the company’s sites.', 'Lo stabilimento è uno di quelli della società.'), 'siteId')
     const taken = await tx.roleSheet.findFirst({ where: { siteId: body.siteId, code: { equals: code, mode: 'insensitive' } }, select: { id: true } })
-    if (taken) refuse('CODE_TAKEN', 'This site has a role sheet with that code already.', 'code')
+    if (taken) refuse('CODE_TAKEN', said('This site has a role sheet with that code already.', 'Questo stabilimento ha già una scheda mansione con quel codice.'), 'code')
     const nameI18n = cleanI18n(body.nameI18n)
     await tx.roleSheet.create({
       data: { id, companyId: body.companyId, siteId: body.siteId, code, name: body.name.trim(), ...(nameI18n ? { nameI18n } : {}), description: body.description?.trim() || null, createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools.context) },
@@ -366,7 +366,7 @@ async function previewOf(client: Client, row: SheetRow, before: RoleAsks, conten
 /** POST /safety/rolesheets/:roleSheetId/preview. */
 export async function previewSheet(caller: CommandCaller, sheetId: string, body: DraftBody, now: Date = new Date()) {
   const { row } = await writableSheet(caller, sheetId)
-  if (row.status !== 'ACTIVE') refuse('ARCHIVED', 'This role sheet is archived: restore it to change it.')
+  if (row.status !== 'ACTIVE') refuse('ARCHIVED', said('This role sheet is archived: restore it to change it.', 'Questa scheda mansione è archiviata: ripristinala per cambiarla.'))
   const content = checkedContent(body.content, body.surveillance?.needed)
   return caller.withClient(async (client) => {
     const before = (await roleNeedsOf(client, [row.id])).get(row.id)!
@@ -393,7 +393,7 @@ export async function applySheet(caller: CommandCaller, sheetId: string, body: A
     const row = (await readSheetRow(tx, sheetId))!
     const today = await placeDay(tx, row, now)
     assertVersion('role sheet', row.version, body.version)
-    if (row.status !== 'ACTIVE') refuse('ARCHIVED', 'This role sheet is archived: restore it to change it.')
+    if (row.status !== 'ACTIVE') refuse('ARCHIVED', said('This role sheet is archived: restore it to change it.', 'Questa scheda mansione è archiviata: ripristinala per cambiarla.'))
     const before = (await roleNeedsOf(tx, [row.id])).get(row.id)!
     const header = headerChanges(row, body)
     const changes = sheetChanges(before, content, body.surveillance?.needed)
@@ -404,7 +404,7 @@ export async function applySheet(caller: CommandCaller, sheetId: string, body: A
     await checkAvailable(tx, row, content, changes)
     const preview = await previewOf(tx, row, before, content, changes, header, today)
     if (body.impactFingerprint && body.impactFingerprint !== preview.fingerprint)
-      refuse('IMPACT_CHANGED', 'What this changes is not what you read any more (someone joined or left the role, or a course or a PPE item was recorded): read it again.')
+      refuse('IMPACT_CHANGED', said('What this changes is not what you read any more (someone joined or left the role, or a course or a PPE item was recorded): read it again.', 'Quello che cambia non è più come l’hai letto (qualcuno è entrato o uscito dalla mansione, o si è registrato un corso o un DPI): leggi di nuovo.'))
     const nameI18n = body.nameI18n !== undefined ? cleanI18n(body.nameI18n) : undefined
     await tx.roleSheet.update({
       where: { id: row.id },
@@ -453,11 +453,11 @@ export async function setSheetStatus(caller: CommandCaller, sheetId: string, to:
     await tx.$queryRaw`SELECT "id" FROM "RoleSheet" WHERE "id" = ${sheetId}::uuid FOR UPDATE`
     const row = (await readSheetRow(tx, sheetId))!
     assertVersion('role sheet', row.version, body.version)
-    if (to === 'ARCHIVED' && row.status !== 'ACTIVE') refuse('ARCHIVED', 'This role sheet is archived already.')
-    if (to === 'ACTIVE' && row.status !== 'ARCHIVED') refuse('NOT_ARCHIVED', 'This role sheet is not archived.')
+    if (to === 'ARCHIVED' && row.status !== 'ACTIVE') refuse('ARCHIVED', said('This role sheet is archived already.', 'Questa scheda mansione è già archiviata.'))
+    if (to === 'ACTIVE' && row.status !== 'ARCHIVED') refuse('NOT_ARCHIVED', said('This role sheet is not archived.', 'Questa scheda mansione non è archiviata.'))
     if (to === 'ARCHIVED') {
       const people = await tx.employee.count({ where: { roleSheetId: row.id, status: 'ACTIVE' } })
-      if (people > 0) refuse('PEOPLE_IN_ROLE', `${people === 1 ? 'One person is' : `${people} people are`} in this role: give them another role sheet first (their HR record).`)
+      if (people > 0) refuse('PEOPLE_IN_ROLE', said(`${people === 1 ? 'One person is' : `${people} people are`} in this role: give them another role sheet first (their HR record).`, `Persone in questa mansione: ${people}. Prima dai loro un’altra scheda mansione (nella loro scheda del personale).`))
     }
     await tx.roleSheet.update({ where: { id: row.id }, data: { status: to, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: name, recordType: RECORD_ROLE_SHEET, recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: row.status }, after: { status: to } })

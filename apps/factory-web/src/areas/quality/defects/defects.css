@@ -76,10 +76,6 @@
   white-space: normal;
   line-height: 1.35;
 }
-.fw-df-data {
-  font-size: var(--nds-font-size-xs);
-  white-space: normal;
-}
 .fw-df-danger {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-danger-text);

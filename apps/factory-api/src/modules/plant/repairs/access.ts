@@ -70,6 +70,6 @@ export const rightsOn = (context: OfficeContext, place: { readonly companyId: st
 export async function repairToWork(caller: CommandCaller, context: OfficeContext, id: string): Promise<KnownRepair> {
   const repair = await caller.withClient((client) => findRepair(client, id))
   if (!repair || !sees(context, repair)) throw new NotFoundError('Repair not found.')
-  if (!may(context, PLANT_JOBS_WORK, repair)) throw new ForbiddenError('Repairs are answered by maintenance.')
+  if (!may(context, PLANT_JOBS_WORK, repair)) throw new ForbiddenError('Repairs are answered by maintenance.', 'Alle riparazioni risponde la manutenzione.')
   return repair
 }

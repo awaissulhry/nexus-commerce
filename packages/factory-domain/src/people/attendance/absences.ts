@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Absence codes (B-W2b-37; MES-228 absence justification codes; design people.settings "Absence codes" and its pop-up
@@ -32,29 +32,29 @@ export interface AbsenceCodeInput {
 export function absenceCodeProblems(input: AbsenceCodeInput, creating: boolean, at = ''): Issue[] {
   const problems: Issue[] = []
   if (creating || input.code !== undefined) {
-    if (typeof input.code !== 'string' || !CODE_PATTERN.test(input.code)) problems.push({ path: `${at}code`, message: 'A code of 1 to 8 capital letters and digits, starting with a letter ("FER", "MAL", "L104").' })
+    if (typeof input.code !== 'string' || !CODE_PATTERN.test(input.code)) problems.push({ path: `${at}code`, ...inWords('A code of 1 to 8 capital letters and digits, starting with a letter ("FER", "MAL", "L104").', 'Un codice da 1 a 8 lettere maiuscole e cifre, che comincia con una lettera ("FER", "MAL", "L104").') })
   }
   if (creating || input.labelI18n !== undefined) {
     const label = input.labelI18n as Record<string, unknown> | null
     const ok = label !== null && typeof label === 'object' && !Array.isArray(label) && typeof label.it === 'string' && label.it.trim() !== '' && Object.entries(label).every(([key, value]) => /^[a-z]{2}$/.test(key) && typeof value === 'string' && value.trim().length <= 80)
-    if (!ok) problems.push({ path: `${at}labelI18n`, message: 'Give the name in Italian at least ({ "it": "Ferie", "en": "Holiday" }), up to 80 characters each.' })
+    if (!ok) problems.push({ path: `${at}labelI18n`, ...inWords('Give the name in Italian at least ({ "it": "Ferie", "en": "Holiday" }), up to 80 characters each.', 'Scrivi almeno il nome in italiano ({ "it": "Ferie", "en": "Holiday" }), fino a 80 caratteri ciascuno.') })
   }
   if (creating || input.category !== undefined) {
-    if (!(ABSENCE_CATEGORIES as readonly unknown[]).includes(input.category)) problems.push({ path: `${at}category`, message: 'Choose the category: holiday, permit, sickness, injury, parental leave, law 104 leave, union leave, strike, unpaid leave or other.' })
+    if (!(ABSENCE_CATEGORIES as readonly unknown[]).includes(input.category)) problems.push({ path: `${at}category`, ...inWords('Choose the category: holiday, permit, sickness, injury, parental leave, law 104 leave, union leave, strike, unpaid leave or other.', 'Scegli la categoria: ferie, permesso, malattia, infortunio, congedo parentale, permesso legge 104, permesso sindacale, sciopero, aspettativa non retribuita o altro.') })
   }
   if (input.lulCode !== undefined && input.lulCode !== null && (typeof input.lulCode !== 'string' || !LUL_CODE_PATTERN.test(input.lulCode))) {
-    problems.push({ path: `${at}lulCode`, message: "The labour consultant's LUL code: 1 to 16 letters, digits, dots, hyphens or underscores (or none until they give it)." })
+    problems.push({ path: `${at}lulCode`, ...inWords("The labour consultant's LUL code: 1 to 16 letters, digits, dots, hyphens or underscores (or none until they give it).", 'Il codice LUL del consulente del lavoro: da 1 a 16 lettere, cifre, punti, trattini o trattini bassi (o niente finché non lo dà).') })
   }
-  if (creating && typeof input.paid !== 'boolean') problems.push({ path: `${at}paid`, message: 'Say whether the absence is paid.' })
+  if (creating && typeof input.paid !== 'boolean') problems.push({ path: `${at}paid`, ...inWords('Say whether the absence is paid.', 'Di’ se l’assenza è pagata.') })
   return problems
 }
 
 /** A document reference as kept: a certificate's protocol number, never its content. */
 export function documentRefProblems(value: unknown, required: boolean, at = 'documentRef'): Issue[] {
   if (value === undefined || value === null || value === '') {
-    return required ? [{ path: at, message: "This code needs the backing document's reference (a certificate's protocol number): only the number, never what it says." }] : []
+    return required ? [{ path: at, ...inWords("This code needs the backing document's reference (a certificate's protocol number): only the number, never what it says.", 'Per questo codice serve il riferimento del documento (il numero di protocollo di un certificato): solo il numero, mai che cosa dice.') }] : []
   }
-  if (typeof value !== 'string' || !DOCUMENT_REF_PATTERN.test(value)) return [{ path: at, message: "Only the document's reference: up to 40 letters, digits, dots, slashes or hyphens (a protocol number), never a description." }]
+  if (typeof value !== 'string' || !DOCUMENT_REF_PATTERN.test(value)) return [{ path: at, ...inWords("Only the document's reference: up to 40 letters, digits, dots, slashes or hyphens (a protocol number), never a description.", 'Solo il riferimento del documento: fino a 40 lettere, cifre, punti, barre o trattini (un numero di protocollo), mai una descrizione.') }]
   return []
 }
 

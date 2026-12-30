@@ -1,4 +1,4 @@
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { monthLabel } from '@nexus/factory-domain/accounting/periods'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PEOPLE_CHECKS, placeOfCheck, type PayrollCheckCode } from '@nexus/factory-domain/people/payroll/checks'
@@ -36,7 +36,7 @@ import { correctionsNotCarried } from './pending'
 
 const held = (allowed: boolean, reason: string | null) => ({ allowed, reason: allowed ? null : reason })
 
-const rightWords = 'The values per employee code need the right to open payroll records over every site of the company.'
+const rightWords = saidAlways('The values per employee code need the right to open payroll records over every site of the company.', 'Per i valori per codice dipendente serve il permesso di aprire le paghe in ogni stabilimento della società.')
 
 /** The caller holds the right over the whole company (else 403: they may read the month, not its figures). */
 function requireRight(context: OfficeContext, place: Place): void {
@@ -72,7 +72,7 @@ export async function monthView(caller: CommandCaller, query: MonthQuery) {
     const closed = read.close?.status === 'CLOSED'
     const mayManage = mayDo(context, place, PEOPLE_PAYROLL_MANAGE)
     const pay = !read.carriesPay || seesPay(context)
-    const payWords = 'This file carries amounts: making it asks the pay grain.'
+    const payWords = said('This file carries amounts: making it asks the pay grain.', 'Questo file contiene importi: per farlo serve il permesso paghe.')
     const [row] = latest ? await exportRows(db, [latest]) : []
     return {
       attendance: 'OPEN' as const,
@@ -94,8 +94,8 @@ export async function monthView(caller: CommandCaller, query: MonthQuery) {
       toConfirm: [...PAYROLL_TO_CONFIRM],
       carriesPay: read.carriesPay,
       actions: {
-        export: held(mayManage && pay && !latest && read.blocking.length === 0, !mayManage ? 'Making a payroll export needs the right to keep payroll.' : latest ? 'This month is exported: make a correction.' : !pay ? payWords : `${read.blocking.length} blocking checks stand in the way.`),
-        correct: held(mayManage && pay && latest !== null && changes.length > 0, !mayManage ? 'Making a correction needs the right to keep payroll.' : !latest ? 'This month has no export yet.' : !pay ? payWords : 'Nothing changed since the last file.'),
+        export: held(mayManage && pay && !latest && read.blocking.length === 0, !mayManage ? said('Making a payroll export needs the right to keep payroll.', 'Per fare un’esportazione paghe serve il permesso di gestire le paghe.') : latest ? said('This month is exported: make a correction.', 'Questo mese è già esportato: fai una correzione.') : !pay ? payWords : said(`${read.blocking.length} blocking checks stand in the way.`, `Controlli che bloccano: ${read.blocking.length}.`)),
+        correct: held(mayManage && pay && latest !== null && changes.length > 0, !mayManage ? said('Making a correction needs the right to keep payroll.', 'Per fare una correzione serve il permesso di gestire le paghe.') : !latest ? said('This month has no export yet.', 'Questo mese non ha ancora un’esportazione.') : !pay ? payWords : said('Nothing changed since the last file.', 'Dall’ultimo file non è cambiato niente.')),
         preview: held(mayDo(context, place, PEOPLE_PAYROLL_RECORDS), rightWords),
       },
     }

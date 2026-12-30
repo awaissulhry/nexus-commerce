@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { plusDays } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 import { standingOf, type ClockFact } from '../clock/rules'
@@ -293,26 +294,26 @@ export const STATE_WORDS: Readonly<Record<PeriodStatus, string>> = Object.freeze
 export function moveRefusal(status: PeriodStatus, move: 'RUN' | 'REOPEN' | 'START_REVIEW' | 'BACK' | 'LOCK'): EarningsRefusal | null {
   const allowed = { RUN: ['OPEN', 'PREVIEW'], REOPEN: ['PREVIEW'], START_REVIEW: ['PREVIEW'], BACK: ['REVIEW'], LOCK: ['REVIEW'] } as const
   if ((allowed[move] as readonly string[]).includes(status)) return null
-  if (status === 'LOCKED') return refusal('WRONG_STATE', 'This pay period is locked: it never changes. A change is a new entry in a later period.')
-  return refusal('WRONG_STATE', `This pay period is ${STATE_WORDS[status]}: that step is not open now.`, move === 'LOCK' ? 'Run the period and start its review first.' : undefined)
+  if (status === 'LOCKED') return refusal('WRONG_STATE', said('This pay period is locked: it never changes. A change is a new entry in a later period.', 'Questo periodo di paga è bloccato: non cambia mai. Una modifica è una nuova riga in un periodo successivo.'))
+  return refusal('WRONG_STATE', said(`This pay period is ${STATE_WORDS[status]}: that step is not open now.`, 'Ora questo passo non è aperto per questo periodo di paga.'), move === 'LOCK' ? said('Run the period and start its review first.', 'Prima calcola il periodo e comincia la sua revisione.') : undefined)
 }
 
-export const notOver = (month: string, today: BusinessDate): EarningsRefusal => refusal('NOT_OVER', `${month} is not over yet (today is ${today}): its review starts after its last day. A preview can run at any time.`)
+export const notOver = (month: string, today: BusinessDate): EarningsRefusal => refusal('NOT_OVER', said(`${month} is not over yet (today is ${today}): its review starts after its last day. A preview can run at any time.`, `${month} non è ancora finito (oggi è il ${today}): la sua revisione comincia dopo l’ultimo giorno. Un’anteprima si può fare sempre.`))
 export const checksOpen = (words: readonly string[]): EarningsRefusal => refusal('CHECKS_OPEN', `The review cannot start: ${words.join(' ')}`, 'Settle these, then start the review.')
 export const statementsOpen = (count: number): EarningsRefusal => refusal('STATEMENTS_OPEN', `${count} ${count === 1 ? 'statement is' : 'statements are'} not approved yet: a period locks with every person's statement approved (c.c. art. 2101).`, 'Approve each statement first.')
 export const statementStale = (count: number): EarningsRefusal => refusal('STATEMENT_STALE', `${count} ${count === 1 ? 'statement no longer matches' : 'statements no longer match'} the ledger: something changed after the statement was made.`, 'Take the review back, run the period, and approve again.')
-export const wrongPhrase = (month: string): EarningsRefusal => refusal('WRONG_PHRASE', `Type ${lockPhrase(month)} to lock this period.`)
+export const wrongPhrase = (month: string): EarningsRefusal => refusal('WRONG_PHRASE', said(`Type ${lockPhrase(month)} to lock this period.`, `Scrivi ${lockPhrase(month)} per bloccare questo periodo.`))
 export const OWN_RECORD = refusal('OWN_RECORD', 'This is your own pay: another person decides it.', 'Ask another person with this right.')
 export const notClockedInYet = (day: BusinessDate): EarningsRefusal =>
   refusal('NOT_CLOCKED_IN_YET', `The attendance of ${day} still does not show the worker clocked in at the time of the scan.`, 'Fix the attendance day first, or decide not to pay this scan.')
 export const SCAN_VOIDED = refusal('SCAN_VOIDED', 'This scan was undone or corrected: there is nothing to count.', 'Decide not to pay it.')
-export const DECIDED = refusal('DECIDED', 'This held scan was decided already: that is final.')
-export const NOT_DRAFT = refusal('NOT_DRAFT', 'This statement is not a draft: a change is a new revision, from a new run of the period.')
+export const DECIDED = refusal('DECIDED', said('This held scan was decided already: that is final.', 'Questa scansione ferma è già decisa: è definitivo.'))
+export const NOT_DRAFT = refusal('NOT_DRAFT', said('This statement is not a draft: a change is a new revision, from a new run of the period.', 'Questo prospetto non è una bozza: una modifica è una nuova revisione, da un nuovo calcolo del periodo.'))
 export const NOT_REVIEW = refusal('NOT_REVIEW', 'Statements are reviewed and approved while the period is in review.', 'Start the review of the period first.')
-export const ALREADY_REVERSED = refusal('ALREADY_REVERSED', 'This entry was reversed already.')
-export const IS_REVERSAL = refusal('IS_REVERSAL', 'This entry is itself a reversal: correct the entry it reverses.')
+export const ALREADY_REVERSED = refusal('ALREADY_REVERSED', said('This entry was reversed already.', 'Questa riga è già stornata.'))
+export const IS_REVERSAL = refusal('IS_REVERSAL', said('This entry is itself a reversal: correct the entry it reverses.', 'Questa riga è già uno storno: correggi la riga che storna.'))
 export const NO_WORKER = refusal('NO_WORKER', 'This person has no floor sign-in at this site: the ledger pays a floor sign-in.', 'Link a floor sign-in to the person first (People › Employees).')
-export const NOT_A_LEAD = refusal('NOT_A_LEAD', "You review only the statements of people you lead, at a site whose legal basis lets leads see one person's figures.")
+export const NOT_A_LEAD = refusal('NOT_A_LEAD', said("You review only the statements of people you lead, at a site whose legal basis lets leads see one person's figures.", 'Rivedi solo i prospetti delle persone che guidi, in uno stabilimento la cui base giuridica permette ai capi di vedere i dati di una persona.'))
 
 /** What a period's checks count (read by the API). */
 export interface PeriodFacts {

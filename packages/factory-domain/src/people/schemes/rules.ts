@@ -1,5 +1,5 @@
 import { plusDays } from '../../calendars/dates'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, said } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { Dec } from '../../tax/decimal'
 
@@ -170,32 +170,32 @@ const usesReduced = (terms: { readonly reworkOwnFault?: OwnFaultPay | undefined;
 export function termsOf(input: SchemeTerms): { readonly terms: Terms | null; readonly problems: Issue[] } {
   const problems: Issue[] = []
   const name = textOrNull(input.name)
-  if (name === null) problems.push({ path: 'name', message: 'Give the scheme a name.' })
-  else if (name.length > NAME_MAX) problems.push({ path: 'name', message: `A name is at most ${NAME_MAX} characters.` })
-  if (!includes(INCENTIVE_KINDS, input.kind)) problems.push({ path: 'kind', message: 'Choose the kind: pure piece rate, standard-minute bonus or team incentive.' })
+  if (name === null) problems.push({ path: 'name', ...inWords('Give the scheme a name.', 'Dai un nome allo schema.') })
+  else if (name.length > NAME_MAX) problems.push({ path: 'name', ...inWords(`A name is at most ${NAME_MAX} characters.`, `Un nome ha al massimo ${NAME_MAX} caratteri.`) })
+  if (!includes(INCENTIVE_KINDS, input.kind)) problems.push({ path: 'kind', ...inWords('Choose the kind: pure piece rate, standard-minute bonus or team incentive.', 'Scegli il tipo: cottimo puro, premio a minuti standard o incentivo di squadra.') })
   const kind = input.kind
 
   let threshold: string | null = null
   if (kind === 'STANDARD_MINUTE_BONUS') {
     threshold = decimalOf(input.efficiencyThresholdPct, 4)
     if (threshold === null || new Dec(threshold).lessThanOrEqualTo(0) || new Dec(threshold).greaterThan(THRESHOLD_MAX)) {
-      problems.push({ path: 'efficiencyThresholdPct', message: `A standard-minute bonus pays above an efficiency threshold: a percent above 0 and at most ${THRESHOLD_MAX}, with at most 4 decimals.` })
+      problems.push({ path: 'efficiencyThresholdPct', ...inWords(`A standard-minute bonus pays above an efficiency threshold: a percent above 0 and at most ${THRESHOLD_MAX}, with at most 4 decimals.`, `Un premio a minuti standard paga sopra una soglia di rendimento: una percentuale sopra 0 e al massimo ${THRESHOLD_MAX}, con al massimo 4 decimali.`) })
       threshold = null
     }
   }
   let teamSplit: TeamSplit | null = null
   if (kind === 'TEAM_INCENTIVE') {
     if (includes(TEAM_SPLITS, input.teamSplit)) teamSplit = input.teamSplit
-    else problems.push({ path: 'teamSplit', message: "A team incentive says how the team's pay splits: by hours present or by skill weight." })
+    else problems.push({ path: 'teamSplit', ...inWords("A team incentive says how the team's pay splits: by hours present or by skill weight.", 'Un incentivo di squadra dice come si divide la paga della squadra: per ore presenti o per peso della competenza.') })
   }
 
   const basis = input.guaranteedBasis ?? 'UNDECIDED'
-  if (!includes(GUARANTEED_BASES, basis)) problems.push({ path: 'guaranteedBasis', message: 'The guaranteed pay is the CCNL minimum, an agreed hourly rate, or not decided yet.' })
+  if (!includes(GUARANTEED_BASES, basis)) problems.push({ path: 'guaranteedBasis', ...inWords('The guaranteed pay is the CCNL minimum, an agreed hourly rate, or not decided yet.', 'La paga garantita è il minimo del CCNL, una paga oraria concordata, o non ancora decisa.') })
   const rateOf = (value: string | null | undefined, path: string, what: string): string | null => {
     if (!filled(value)) return null
     const rate = decimalOf(value, 6)
     if (rate === null || new Dec(rate).lessThanOrEqualTo(0)) {
-      problems.push({ path, message: `${what} is an amount per hour above 0, with at most 6 decimals.` })
+      problems.push({ path, ...inWords(`${what} is an amount per hour above 0, with at most 6 decimals.`, 'È un importo all’ora sopra 0, con al massimo 6 decimali.') })
       return null
     }
     return rate
@@ -205,25 +205,25 @@ export function termsOf(input: SchemeTerms): { readonly terms: Terms | null; rea
 
   const rework = input.reworkOwnFault ?? 'UNPAID'
   const scrap = input.scrapOwnFault ?? 'UNPAID'
-  if (!includes(OWN_FAULT_PAYS, rework)) problems.push({ path: 'reworkOwnFault', message: "Rework of the worker's own fault is unpaid, paid at a reduced rate or at the full rate." })
-  if (!includes(OWN_FAULT_PAYS, scrap)) problems.push({ path: 'scrapOwnFault', message: "Scrap of the worker's own fault is unpaid, paid at a reduced rate or at the full rate." })
+  if (!includes(OWN_FAULT_PAYS, rework)) problems.push({ path: 'reworkOwnFault', ...inWords("Rework of the worker's own fault is unpaid, paid at a reduced rate or at the full rate.", 'La rilavorazione per un errore del lavoratore non è pagata, o è pagata a tariffa ridotta o piena.') })
+  if (!includes(OWN_FAULT_PAYS, scrap)) problems.push({ path: 'scrapOwnFault', ...inWords("Scrap of the worker's own fault is unpaid, paid at a reduced rate or at the full rate.", 'Lo scarto per un errore del lavoratore non è pagato, o è pagato a tariffa ridotta o piena.') })
   let reduced: string | null = null
   if (usesReduced({ reworkOwnFault: rework, scrapOwnFault: scrap })) {
     reduced = decimalOf(input.ownFaultRatePct, 4)
     if (reduced === null || new Dec(reduced).lessThanOrEqualTo(0) || new Dec(reduced).greaterThanOrEqualTo(100)) {
-      problems.push({ path: 'ownFaultRatePct', message: 'A reduced rate is a percent of the rate above 0 and below 100, with at most 4 decimals.' })
+      problems.push({ path: 'ownFaultRatePct', ...inWords('A reduced rate is a percent of the rate above 0 and below 100, with at most 4 decimals.', 'Una tariffa ridotta è una percentuale della tariffa sopra 0 e sotto 100, con al massimo 4 decimali.') })
       reduced = null
     }
   }
   const others = input.othersFaultPay ?? 'AVERAGE'
   const waiting = input.waitingPay ?? 'AVERAGE'
-  if (!includes(PAID_TIME_RATES, others)) problems.push({ path: 'othersFaultPay', message: 'Rework and scrap caused by others are paid at the average or at the guaranteed rate: never unpaid.' })
-  if (!includes(PAID_TIME_RATES, waiting)) problems.push({ path: 'waitingPay', message: "Waiting that is not the worker's doing is paid at the average or at the guaranteed rate: never unpaid (c.c. art. 2100)." })
+  if (!includes(PAID_TIME_RATES, others)) problems.push({ path: 'othersFaultPay', ...inWords('Rework and scrap caused by others are paid at the average or at the guaranteed rate: never unpaid.', 'Rilavorazione e scarto causati da altri si pagano alla media o alla paga garantita: mai non pagati.') })
+  if (!includes(PAID_TIME_RATES, waiting)) problems.push({ path: 'waitingPay', ...inWords("Waiting that is not the worker's doing is paid at the average or at the guaranteed rate: never unpaid (c.c. art. 2100).", 'L’attesa che non dipende dal lavoratore si paga alla media o alla paga garantita: mai non pagata (c.c. art. 2100).') })
   const currency = input.currency ?? 'EUR'
-  if (!/^[A-Z]{3}$/.test(currency)) problems.push({ path: 'currency', message: 'An ISO 4217 currency code, such as EUR.' })
-  if (!isBusinessDate(input.validFrom)) problems.push({ path: 'validFrom', message: 'The first day is a calendar day written YYYY-MM-DD.' })
+  if (!/^[A-Z]{3}$/.test(currency)) problems.push({ path: 'currency', ...inWords('An ISO 4217 currency code, such as EUR.', 'Un codice di valuta ISO 4217, come EUR.') })
+  if (!isBusinessDate(input.validFrom)) problems.push({ path: 'validFrom', ...inWords('The first day is a calendar day written YYYY-MM-DD.', 'Il primo giorno si scrive AAAA-MM-GG.') })
   const note = textOrNull(input.note)
-  if (note !== null && note.length > NOTE_MAX) problems.push({ path: 'note', message: `A note is at most ${NOTE_MAX} characters.` })
+  if (note !== null && note.length > NOTE_MAX) problems.push({ path: 'note', ...inWords(`A note is at most ${NOTE_MAX} characters.`, `Una nota ha al massimo ${NOTE_MAX} caratteri.`) })
 
   if (problems.length > 0) return { terms: null, problems }
   return {
@@ -251,14 +251,14 @@ export function termsOf(input: SchemeTerms): { readonly terms: Terms | null; rea
 
 /** The first day of a DRAFT: today or later (a scheme never changes pay already worked). */
 export function firstDayProblems(validFrom: BusinessDate, today: BusinessDate): Issue[] {
-  return isBusinessDate(validFrom) && validFrom < today ? [{ path: 'validFrom', message: `A scheme starts today (${today}) or later: it never changes pay already worked.` }] : []
+  return isBusinessDate(validFrom) && validFrom < today ? [{ path: 'validFrom', ...inWords(`A scheme starts today (${today}) or later: it never changes pay already worked.`, `Uno schema parte da oggi (${today}) o dopo: non cambia mai la paga di un lavoro già fatto.`) }] : []
 }
 
 /** A reason a person typed: 3 to 500 characters. */
 export function reasonProblems(reason: string | null | undefined, path = 'reason'): Issue[] {
   const text = textOrNull(reason)
-  if (text === null || text.length < REASON_MIN) return [{ path, message: 'Say why, in a few words.' }]
-  if (text.length > REASON_MAX) return [{ path, message: `At most ${REASON_MAX} characters.` }]
+  if (text === null || text.length < REASON_MIN) return [{ path, ...inWords('Say why, in a few words.', 'Scrivi perché, in poche parole.') }]
+  if (text.length > REASON_MAX) return [{ path, ...inWords(`At most ${REASON_MAX} characters.`, `Al massimo ${REASON_MAX} caratteri.`) }]
   return []
 }
 
@@ -342,13 +342,13 @@ const refusal = (code: SchemeRefusalCode, message: string): SchemeRefusal => ({ 
 
 /** A scheme changes only while it is a DRAFT: from ACTIVE on, a change is a later scheme. */
 export function editRefusal(scheme: Pick<SchemeRow, 'status' | 'name'>): SchemeRefusal | null {
-  return scheme.status === 'DRAFT' ? null : refusal('NOT_DRAFT', `"${scheme.name}" is ${scheme.status.toLowerCase()}: it never changes. Make the scheme that follows it instead.`)
+  return scheme.status === 'DRAFT' ? null : refusal('NOT_DRAFT', said(`"${scheme.name}" is ${scheme.status.toLowerCase()}: it never changes. Make the scheme that follows it instead.`, `«${scheme.name}» non è più una bozza: non cambia mai. Fai invece lo schema che lo segue.`))
 }
 
 /** The guaranteed pay is given: its basis and its rate per hour (the labour consultant's answer). */
 export function guaranteeRefusal(scheme: Pick<SchemeRow, 'guaranteedBasis' | 'guaranteedHourlyRate'>): SchemeRefusal | null {
   return scheme.guaranteedBasis === 'UNDECIDED' || scheme.guaranteedHourlyRate === null
-    ? refusal('NO_GUARANTEE', "The guaranteed pay is not given yet: its basis (the CCNL minimum or an agreed hourly rate) and its rate per hour are the labour consultant's answer. Piece pay is never below it (c.c. art. 2101), so a scheme starts only with it.")
+    ? refusal('NO_GUARANTEE', said("The guaranteed pay is not given yet: its basis (the CCNL minimum or an agreed hourly rate) and its rate per hour are the labour consultant's answer. Piece pay is never below it (c.c. art. 2101), so a scheme starts only with it.", 'La paga garantita non c’è ancora: la sua base (il minimo del CCNL o una paga oraria concordata) e la sua paga oraria sono la risposta del consulente del lavoro. Il cottimo non scende mai sotto (c.c. art. 2101), quindi uno schema parte solo con quella.'))
     : null
 }
 
@@ -384,17 +384,17 @@ export function activationPlan(input: {
   if (notDraft) return refused(notDraft)
   const noGuarantee = guaranteeRefusal(scheme)
   if (noGuarantee) return refused(noGuarantee)
-  if (scheme.validFrom < today) return refused(refusal('STARTS_IN_PAST', `"${scheme.name}" starts on ${scheme.validFrom}, in the past: a scheme never changes pay already worked. Give it a first day from today (${today}) on.`))
+  if (scheme.validFrom < today) return refused(refusal('STARTS_IN_PAST', said(`"${scheme.name}" starts on ${scheme.validFrom}, in the past: a scheme never changes pay already worked. Give it a first day from today (${today}) on.`, `«${scheme.name}» comincia il ${scheme.validFrom}, nel passato: uno schema non cambia mai la paga di un lavoro già fatto. Dagli un primo giorno da oggi (${today}) in poi.`)))
   const locked = input.periods.find((period) => period.status === 'LOCKED' && period.periodEnd >= scheme.validFrom)
-  if (locked) return refused(refusal('PERIOD_LOCKED', `The pay period of ${locked.periodStart.slice(0, 7)} is locked: a scheme starts after its last day (${locked.periodEnd}).`))
+  if (locked) return refused(refusal('PERIOD_LOCKED', said(`The pay period of ${locked.periodStart.slice(0, 7)} is locked: a scheme starts after its last day (${locked.periodEnd}).`, `Il periodo di paga ${locked.periodStart.slice(0, 7)} è bloccato: uno schema comincia dopo il suo ultimo giorno (${locked.periodEnd}).`)))
   const retires: { id: string; name: string; validTo: BusinessDate }[] = []
   for (const other of input.others) {
     if (other.id === scheme.id || other.status === 'DRAFT') continue
     if (other.validTo !== null && other.validTo < scheme.validFrom) continue
     if (other.validFrom >= scheme.validFrom) {
-      return refused(refusal('STARTS_BEFORE_LATEST', `"${other.name}" applies from ${other.validFrom}; a new scheme starts after it (schemes follow each other).`))
+      return refused(refusal('STARTS_BEFORE_LATEST', said(`"${other.name}" applies from ${other.validFrom}; a new scheme starts after it (schemes follow each other).`, `«${other.name}» vale dal ${other.validFrom}; un nuovo schema comincia dopo (gli schemi si seguono).`)))
     }
-    if (other.validTo !== null) return refused(refusal('OVERLAPS', `"${other.name}" applies until ${other.validTo}; start this one after that day.`))
+    if (other.validTo !== null) return refused(refusal('OVERLAPS', said(`"${other.name}" applies until ${other.validTo}; start this one after that day.`, `«${other.name}» vale fino al ${other.validTo}; fai cominciare questo dopo quel giorno.`)))
     retires.push({ id: other.id, name: other.name, validTo: plusDays(scheme.validFrom, -1) })
   }
   return { plan: { retires }, refusal: null }
@@ -413,21 +413,21 @@ export function endRefusal(input: {
   readonly onAt: readonly string[]
 }): SchemeRefusal | null {
   const { scheme, lastDay, today } = input
-  if (scheme.status !== 'ACTIVE') return refusal('NOT_ACTIVE', `"${scheme.name}" is ${scheme.status.toLowerCase()}: only a scheme in force is ended (a draft is deleted).`)
-  if (scheme.validTo !== null) return refusal('ENDS_SET', `"${scheme.name}" ends on ${scheme.validTo} already: its last day is set once.`)
-  if (lastDay < today) return refusal('ENDS_IN_PAST', `A scheme ends today (${today}) or later: it never changes pay already worked.`)
-  if (lastDay < scheme.validFrom) return refusal('ENDS_BEFORE_START', `"${scheme.name}" starts on ${scheme.validFrom}: its last day is that day or later.`)
+  if (scheme.status !== 'ACTIVE') return refusal('NOT_ACTIVE', said(`"${scheme.name}" is ${scheme.status.toLowerCase()}: only a scheme in force is ended (a draft is deleted).`, `«${scheme.name}» non è in vigore: si termina solo uno schema in vigore (una bozza si elimina).`))
+  if (scheme.validTo !== null) return refusal('ENDS_SET', said(`"${scheme.name}" ends on ${scheme.validTo} already: its last day is set once.`, `«${scheme.name}» finisce già il ${scheme.validTo}: il suo ultimo giorno si mette una volta sola.`))
+  if (lastDay < today) return refusal('ENDS_IN_PAST', said(`A scheme ends today (${today}) or later: it never changes pay already worked.`, `Uno schema finisce oggi (${today}) o dopo: non cambia mai la paga di un lavoro già fatto.`))
+  if (lastDay < scheme.validFrom) return refusal('ENDS_BEFORE_START', said(`"${scheme.name}" starts on ${scheme.validFrom}: its last day is that day or later.`, `«${scheme.name}» comincia il ${scheme.validFrom}: il suo ultimo giorno è quello o dopo.`))
   if (input.onAt.length > 0) {
-    return refusal('IN_USE', `Piece pay is on at ${input.onAt.join(', ')} with "${scheme.name}": stop piece pay there first, or start the scheme that follows it (it takes over without a gap).`)
+    return refusal('IN_USE', said(`Piece pay is on at ${input.onAt.join(', ')} with "${scheme.name}": stop piece pay there first, or start the scheme that follows it (it takes over without a gap).`, `Con «${scheme.name}» il cottimo è acceso in ${input.onAt.join(', ')}: prima fermalo lì, o avvia lo schema che lo segue (prende il posto senza vuoti).`))
   }
   return null
 }
 
 /** Deleting a scheme: only a DRAFT, and only while no site's piece-pay switch names it. */
 export function deleteRefusal(scheme: Pick<SchemeRow, 'name' | 'status'>, namedAt: readonly string[]): SchemeRefusal | null {
-  const notDraft = scheme.status === 'DRAFT' ? null : refusal('NOT_DRAFT', `"${scheme.name}" is ${scheme.status.toLowerCase()}: it is kept for good (end it instead).`)
+  const notDraft = scheme.status === 'DRAFT' ? null : refusal('NOT_DRAFT', said(`"${scheme.name}" is ${scheme.status.toLowerCase()}: it is kept for good (end it instead).`, `«${scheme.name}» non è una bozza: si conserva per sempre (terminalo invece).`))
   if (notDraft) return notDraft
-  return namedAt.length > 0 ? refusal('NAMED_BY_SWITCH', `The piece-pay switch of ${namedAt.join(', ')} names "${scheme.name}": name another scheme there first.`) : null
+  return namedAt.length > 0 ? refusal('NAMED_BY_SWITCH', said(`The piece-pay switch of ${namedAt.join(', ')} names "${scheme.name}": name another scheme there first.`, `L’interruttore del cottimo di ${namedAt.join(', ')} indica «${scheme.name}»: prima indica lì un altro schema.`)) : null
 }
 
 // ---- the pay periods a change touches -----------------------------------------------------------------------------------

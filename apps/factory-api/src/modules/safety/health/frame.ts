@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -116,7 +116,7 @@ export async function editPlan(caller: CommandCaller, planId: string, body: { re
   assertMay(context, SAFETY_VIEW, known, 'Plan')
   assertMayWrite(context, SAFETY_HEALTH_PLANS, known, PLANS_WORDS)
   const today = await caller.withClient((client) => placeDay(client, known, now))
-  if (body.setOn && body.setOn > today) throw bodyIssue('setOn', 'The doctor set the plan today at the latest.')
+  if (body.setOn && body.setOn > today) throw bodyIssue('setOn', said('The doctor set the plan today at the latest.', 'Il medico ha fatto il piano al più tardi oggi.'))
   const { result } = await command(caller, { name: 'safety.setHealthPlan', idempotencyKey, input: { planId, ...body } }, async (tools) => {
     const { tx } = tools
     await tx.$queryRaw`SELECT "id" FROM "HealthPlan" WHERE "id" = ${planId}::uuid FOR UPDATE`

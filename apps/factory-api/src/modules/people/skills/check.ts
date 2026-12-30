@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -319,10 +319,10 @@ export interface OfficeCheckQuery {
 
 function askedOnce(query: OfficeCheckQuery): void {
   const issues: Issue[] = []
-  if ((query.employeeId ? 1 : 0) + (query.workerId ? 1 : 0) !== 1) issues.push({ path: 'querystring/employeeId', message: 'Name one person: employeeId or workerId.' })
-  if (query.operationId && query.workOrderOperationId) issues.push({ path: 'querystring/operationId', message: 'Name the operation once: operationId or workOrderOperationId.' })
-  if (query.machineId && query.stationId) issues.push({ path: 'querystring/machineId', message: 'Name one machine or one station.' })
-  if (!query.operationId && !query.workOrderOperationId && !query.machineId && !query.stationId) issues.push({ path: 'querystring/operationId', message: 'Name the work: an operation, a machine or a station.' })
+  if ((query.employeeId ? 1 : 0) + (query.workerId ? 1 : 0) !== 1) issues.push({ path: 'querystring/employeeId', ...inWords('Name one person: employeeId or workerId.', 'Indica una persona: employeeId o workerId.') })
+  if (query.operationId && query.workOrderOperationId) issues.push({ path: 'querystring/operationId', ...inWords('Name the operation once: operationId or workOrderOperationId.', 'Indica l’operazione una volta: operationId o workOrderOperationId.') })
+  if (query.machineId && query.stationId) issues.push({ path: 'querystring/machineId', ...inWords('Name one machine or one station.', 'Indica una macchina o una postazione.') })
+  if (!query.operationId && !query.workOrderOperationId && !query.machineId && !query.stationId) issues.push({ path: 'querystring/operationId', ...inWords('Name the work: an operation, a machine or a station.', 'Indica il lavoro: un’operazione, una macchina o una postazione.') })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
 }
 
@@ -352,8 +352,8 @@ function floorOf(caller: CommandCaller): FloorContext {
 export async function floorCheck(caller: CommandCaller, query: { readonly workerId?: string | undefined; readonly operationId?: string | undefined; readonly workOrderOperationId?: string | undefined; readonly machineId?: string | undefined }) {
   const context = floorOf(caller)
   const workerId = query.workerId ?? context.actorId
-  if (workerId !== context.actorId && !can(actorOf(context), 'floor.lead', { siteId: context.siteId })) throw new ForbiddenError("Only a team leader checks another worker's skills on the floor.")
-  if (query.operationId && query.workOrderOperationId) throw new ValidationError('Name the operation once.', [{ path: 'querystring/operationId', message: 'Name the operation once: operationId or workOrderOperationId.' }])
+  if (workerId !== context.actorId && !can(actorOf(context), 'floor.lead', { siteId: context.siteId })) throw new ForbiddenError("Only a team leader checks another worker's skills on the floor.", 'In reparto le competenze di un’altra persona le controlla solo un capo squadra.')
+  if (query.operationId && query.workOrderOperationId) throw new ValidationError('Name the operation once.', [{ path: 'querystring/operationId', ...inWords('Name the operation once: operationId or workOrderOperationId.', 'Indica l’operazione una volta: operationId o workOrderOperationId.') }], 'Indica l’operazione una volta sola.')
   return caller.withClient(async (db) => {
     const device = isUuid(context.deviceId) ? await db.device.findUnique({ where: { id: context.deviceId }, select: { id: true } }) : null
     if (!device) throw new NotFoundError('Device not found.')

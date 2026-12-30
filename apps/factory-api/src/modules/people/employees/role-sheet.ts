@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
@@ -44,7 +44,7 @@ import { lockEmployee, nameOf, readEmployee, type EmployeeRow } from './store'
 
 type Client = FactoryClient | CommandTx
 
-const MANAGE_WORDS = 'A person’s role is set by a role that keeps the HR register.'
+const MANAGE_WORDS = saidAlways('A person’s role is set by a role that keeps the HR register.', 'La mansione di una persona la imposta chi gestisce il registro del personale.')
 const LAW = { roleSheet: ROLE_SHEET_LAW, kit: KIT_LAW, training: TRAINING_LAW, surveillance: SURVEILLANCE_LAW, changeOfTask: CHANGE_OF_TASK_LAW }
 
 const placeOf = (row: EmployeeRow) => ({ companyId: row.companyId, siteId: row.siteId })
@@ -108,8 +108,8 @@ export async function personRoleSheet(caller: CommandCaller, employeeId: string,
 async function targetSheet(client: Client, row: EmployeeRow, roleSheetId: string | null): Promise<void> {
   if (roleSheetId === null) return
   const sheet = isUuid(roleSheetId) ? await client.roleSheet.findUnique({ where: { id: roleSheetId }, select: { siteId: true, status: true } }) : null
-  if (!sheet || sheet.siteId !== row.siteId) refuse('ROLE_SHEET_OTHER_SITE', 'A person is given a role sheet of their own site.', 'roleSheetId')
-  if (sheet!.status !== 'ACTIVE') refuse('ROLE_SHEET_ARCHIVED', 'This role sheet is archived: choose an active one.', 'roleSheetId')
+  if (!sheet || sheet.siteId !== row.siteId) refuse('ROLE_SHEET_OTHER_SITE', said('A person is given a role sheet of their own site.', 'A una persona si dà una scheda mansione del suo stabilimento.'), 'roleSheetId')
+  if (sheet!.status !== 'ACTIVE') refuse('ROLE_SHEET_ARCHIVED', said('This role sheet is archived: choose an active one.', 'Questa scheda mansione è archiviata: scegline una attiva.'), 'roleSheetId')
 }
 
 /** What moving the person to the sheet means for them, as the caller may see it, with its fingerprint. */
@@ -147,7 +147,7 @@ export async function previewRoleChange(caller: CommandCaller, employeeId: strin
     const row = await readablePerson(client, context, employeeId)
     const today = await siteDay(client, row.siteId, now)
     assertMayWrite(context, PEOPLE_EMPLOYEES_MANAGE, placeOf(row), MANAGE_WORDS)
-    if (row.status === 'LEFT') refuse('LEFT', 'This person has left: the record no longer changes.')
+    if (row.status === 'LEFT') refuse('LEFT', said('This person has left: the record no longer changes.', 'Questa persona non lavora più qui: la scheda non cambia più.'))
     await targetSheet(client, row, body.roleSheetId)
     const { shown, fingerprint } = await impactFor(client, context, row, body.roleSheetId, today)
     return { employee: { id: row.id, name: nameOf(row), version: row.version }, ...shown, fingerprint, law: LAW, today }
@@ -163,7 +163,7 @@ export async function setRoleSheet(caller: CommandCaller, employeeId: string, bo
     const { tx, now } = tools
     const row = (await lockEmployee(tx, employeeId))!
     const today = await siteDay(tx, row.siteId, now)
-    if (row.status === 'LEFT') refuse('LEFT', 'This person has left: the record no longer changes.')
+    if (row.status === 'LEFT') refuse('LEFT', said('This person has left: the record no longer changes.', 'Questa persona non lavora più qui: la scheda non cambia più.'))
     assertVersion('employee', row.version, body.version)
     await targetSheet(tx, row, body.roleSheetId)
     const { fromId, shown, fingerprint } = await impactFor(tx, context, row, body.roleSheetId, today)
@@ -171,7 +171,7 @@ export async function setRoleSheet(caller: CommandCaller, employeeId: string, bo
       tools.audit({ action: 'people.keepRoleSheet', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { unchanged: true, roleSheetId: fromId } })
       return { employee: { id: row.id, version: row.version, roleSheet: shown.to }, ...shown, fingerprint, changed: false }
     }
-    if (body.impactFingerprint && body.impactFingerprint !== fingerprint) refuse('IMPACT_CHANGED', 'What this changes for the person is not what you read any more (a course or a PPE item was recorded, or the role sheet changed): read it again.')
+    if (body.impactFingerprint && body.impactFingerprint !== fingerprint) refuse('IMPACT_CHANGED', said('What this changes for the person is not what you read any more (a course or a PPE item was recorded, or the role sheet changed): read it again.', 'Quello che cambia per la persona non è più come l’hai letto (si è registrato un corso o un DPI, o è cambiata la scheda mansione): leggi di nuovo.'))
     await tx.employee.update({ where: { id: row.id }, data: { roleSheetId: body.roleSheetId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: ROLE_SET_ACTION, recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { roleSheetId: fromId, roleSheet: shown.from?.code ?? null }, after: { roleSheetId: body.roleSheetId, roleSheet: shown.to?.code ?? null }, ...(body.reason?.trim() ? { reason: body.reason.trim() } : {}) })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { employeeId: row.id, change: 'EDITED', fields: ['roleSheetId'], workerId: null, by: 'OFFICE' } })

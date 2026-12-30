@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { MaintenanceJobSource, MaintenanceJobType, MaintenancePriority, Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -26,19 +27,19 @@ export interface Assignee {
 export async function checkAssignee(tx: CommandTx, tenantId: string, machine: { readonly companyId: string; readonly siteId: string }, input: { readonly assigneeId?: string | null | undefined; readonly assigneeWorkerId?: string | null | undefined }, now: Date): Promise<Assignee> {
   const assigneeId = input.assigneeId ?? null
   const assigneeWorkerId = input.assigneeWorkerId ?? null
-  if (assigneeId && assigneeWorkerId) throw bodyIssue('assigneeWorkerId', 'A job has one technician: an office user or a floor worker, not both.')
+  if (assigneeId && assigneeWorkerId) throw bodyIssue('assigneeWorkerId', said('A job has one technician: an office user or a floor worker, not both.', 'Un intervento ha un solo tecnico: una persona dell’ufficio o una del reparto, non tutte e due.'))
   if (assigneeId) {
     const user = await tx.user.findFirst({ where: { id: assigneeId, status: 'ACTIVE' }, select: { id: true } })
     const grants = user ? sessionGrants({ requireMfa: false }, await heldRoles(tx, assigneeId, now), true) : []
     if (!user || !can({ audience: 'office', tenantId, grants }, PLANT_JOBS_WORK, machine)) {
-      throw bodyIssue('assigneeId', "Not a technician of the machine's site: the person needs a role that works maintenance jobs there.")
+      throw bodyIssue('assigneeId', said("Not a technician of the machine's site: the person needs a role that works maintenance jobs there.", 'Non è un tecnico dello stabilimento della macchina: la persona ha bisogno di un ruolo che fa gli interventi lì.'))
     }
   }
   if (assigneeWorkerId) {
     const worker = await tx.worker.findFirst({ where: { id: assigneeWorkerId, siteId: machine.siteId, status: 'ACTIVE' }, select: { id: true } })
     const roles = worker ? await tx.workerRole.findMany({ where: { workerId: assigneeWorkerId, endedAt: null }, select: { role: { select: { permissions: true } } } }) : []
     if (!worker || !roles.some((entry) => entry.role.permissions.includes(PLANT_JOBS_WORK))) {
-      throw bodyIssue('assigneeWorkerId', "Not a technician of the machine's site: the worker needs the maintenance technician's floor role there.")
+      throw bodyIssue('assigneeWorkerId', said("Not a technician of the machine's site: the worker needs the maintenance technician's floor role there.", 'Non è un tecnico dello stabilimento della macchina: la persona ha bisogno lì del ruolo di manutentore.'))
     }
   }
   return { assigneeId, assigneeWorkerId }

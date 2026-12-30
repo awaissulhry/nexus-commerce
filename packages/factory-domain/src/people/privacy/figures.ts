@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { gateClosedWords } from './gate'
 import type { GatePurpose } from './purposes'
 
@@ -74,10 +74,10 @@ export function openReasonProblems(decision: FigureDecision, reason: unknown, no
   if (!decision.allowed || !decision.needsReason) return []
   const problems: Issue[] = []
   if (!(OPEN_REASONS as readonly unknown[]).includes(reason)) {
-    problems.push({ path: 'body/reason', message: `Say why you open this person's figures: ${OPEN_REASONS.map((code) => OPEN_REASON_WORDS[code].toLowerCase()).join(', ')}.` })
+    problems.push({ path: 'body/reason', ...inWords(`Say why you open this person's figures: ${OPEN_REASONS.map((code) => OPEN_REASON_WORDS[code].toLowerCase()).join(', ')}.`, 'Di’ perché apri i dati di questa persona: scegli uno dei motivi.') })
   }
   if (note !== undefined && note !== null && (typeof note !== 'string' || note.trim().length > OPEN_NOTE_MAX)) {
-    problems.push({ path: 'body/note', message: `Keep the note to ${OPEN_NOTE_MAX} characters.` })
+    problems.push({ path: 'body/note', ...inWords(`Keep the note to ${OPEN_NOTE_MAX} characters.`, `La nota ha al massimo ${OPEN_NOTE_MAX} caratteri.`) })
   }
   return problems
 }
@@ -97,14 +97,14 @@ export function figureRoleKeysProblems(keys: readonly unknown[], roles: readonly
   const seen = new Set<string>()
   keys.forEach((key, index) => {
     if (typeof key !== 'string' || !ROLE_KEY.test(key)) {
-      problems.push({ path: `${at}/${index}`, message: 'Name a role by its key.' })
+      problems.push({ path: `${at}/${index}`, ...inWords('Name a role by its key.', 'Indica un ruolo con il suo codice.') })
       return
     }
-    if (seen.has(key)) problems.push({ path: `${at}/${index}`, message: `The role ${key} is named twice.` })
+    if (seen.has(key)) problems.push({ path: `${at}/${index}`, ...inWords(`The role ${key} is named twice.`, `Il ruolo ${key} è indicato due volte.`) })
     seen.add(key)
     const role = byKey.get(key)
-    if (!role) problems.push({ path: `${at}/${index}`, message: `There is no role ${key}.` })
-    else if (role.audience !== 'OFFICE') problems.push({ path: `${at}/${index}`, message: `The role ${key} is a floor role: one person's figures are seen on the floor only by the worker themselves.` })
+    if (!role) problems.push({ path: `${at}/${index}`, ...inWords(`There is no role ${key}.`, `Il ruolo ${key} non c’è.`) })
+    else if (role.audience !== 'OFFICE') problems.push({ path: `${at}/${index}`, ...inWords(`The role ${key} is a floor role: one person's figures are seen on the floor only by the worker themselves.`, `Il ruolo ${key} è un ruolo del reparto: in reparto i dati di una persona li vede solo la persona stessa.`) })
   })
   return problems
 }

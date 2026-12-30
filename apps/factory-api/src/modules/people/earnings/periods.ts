@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PEOPLE_EARNINGS_MANAGE, PEOPLE_EARNINGS_VIEW } from '@nexus/factory-domain/people/earnings/permissions'
@@ -216,7 +216,7 @@ export async function period(caller: CommandCaller, periodId: string) {
 /** Opens a month's period (OPEN); one already there answers as it is. */
 export async function createPeriod(caller: CommandCaller, body: CreatePeriodBody, idempotencyKey?: string) {
   const context = officeOf(caller)
-  if (!monthPeriod(body.month)) throw new ValidationError('Give the month as YYYY-MM.', [{ path: 'body/month', message: 'Give the month as YYYY-MM.' }])
+  if (!monthPeriod(body.month)) throw new ValidationError('Give the month as YYYY-MM.', [{ path: 'body/month', ...inWords('Give the month as YYYY-MM.', 'Scrivi il mese come AAAA-MM.') }])
   const allowed = await caller.withClient(async (db) => (await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } })) !== null && mayChange(db, context, PEOPLE_EARNINGS_MANAGE, body.companyId))
   if (!allowed) throw new ForbiddenError()
   const { result, replayed } = await command(caller, { name: 'people.createPayPeriod', idempotencyKey, input: body }, async (tools) => {

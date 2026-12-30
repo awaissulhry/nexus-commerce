@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
@@ -32,7 +32,7 @@ import { recordRights } from './records'
  *   POST /safety/training/instruction/:id/void    a wrong entry with the reason (signed or not); never deleted
  */
 
-const WORDS = 'The instruction register is kept by a role that keeps it.'
+const WORDS = saidAlways('The instruction register is kept by a role that keeps it.', 'Il registro dell’addestramento lo tiene chi lo gestisce.')
 const LAW = { instruction: INSTRUCTION_LAW, language: LANGUAGE_LAW }
 
 export interface ListQuery {

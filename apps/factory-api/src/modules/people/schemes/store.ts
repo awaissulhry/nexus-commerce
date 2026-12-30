@@ -150,7 +150,7 @@ export async function ownerOf(caller: CommandCaller, companyId: string, lineId: 
     if (!line || line.site.companyId !== companyId || line.status !== 'ACTIVE' || !mayView(context, { companyId, siteId: line.siteId })) return null
     return { siteId: line.siteId, allowed: await mayOn(client, context, permission, { companyId, siteId: line.siteId }) }
   })
-  if (!found) throw new NotFoundError(lineId === null ? 'Company not found.' : 'No such active line of this company.')
+  if (!found) throw new NotFoundError(lineId === null ? 'Company not found.' : 'No such active line of this company.', lineId === null ? 'Società non trovata.' : 'In questa società non c’è questa linea attiva.')
   if (!found.allowed) throw new ForbiddenError()
   return { context, companyId, siteId: found.siteId, lineId }
 }

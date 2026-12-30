@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
@@ -88,7 +88,7 @@ export async function listLoans(caller: CommandCaller, query: { readonly siteId?
   })
 }
 
-const MANAGE_WORDS = 'Loans of this site are made by a role that lends people.'
+const MANAGE_WORDS = saidAlways('Loans of this site are made by a role that lends people.', 'I prestiti di questo stabilimento li fa chi presta le persone.')
 
 export interface CreateLoanBody {
   readonly employeeId: string
@@ -121,20 +121,20 @@ export async function createLoan(caller: CommandCaller, body: CreateLoanBody, id
     // The guard's own lock first: two loans of one person are decided one after the other.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.people.loan', ${tenantId}::uuid, ${body.employeeId}::uuid), 0))`
     const person = (await tx.employee.findUnique({ where: { id: body.employeeId }, select: { id: true, companyId: true, siteId: true, status: true, homeLineId: true } }))!
-    if (person.status !== 'ACTIVE') refuse('LEFT', 'This person has left: they are lent to no line.', 'employeeId')
+    if (person.status !== 'ACTIVE') refuse('LEFT', said('This person has left: they are lent to no line.', 'Questa persona non lavora più qui: non si presta a nessuna linea.'), 'employeeId')
     const reason = loanReasonOf(body.reason) // owr-s3-4 (B5): "No reason given" when none was typed
     const problems = loanProblems({ startsAt, endsAt, reason, fromLineId: person.homeLineId, toLineId: body.toLineId })
     if (problems.length > 0) throw problemsError(problems, 'The loan is not valid.')
     const line = await tx.line.findUnique({ where: { id: body.toLineId }, select: { siteId: true, status: true, code: true } })
-    if (!line || line.siteId !== person.siteId) refuse('LINE_NOT_OF_SITE', "A loan is to another line of the person's own site.", 'toLineId')
-    if (line!.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', `Line ${line!.code} is archived.`, 'toLineId')
+    if (!line || line.siteId !== person.siteId) refuse('LINE_NOT_OF_SITE', said("A loan is to another line of the person's own site.", 'Un prestito è a un’altra linea dello stabilimento della persona.'), 'toLineId')
+    if (line!.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', said(`Line ${line!.code} is archived.`, `La linea ${line!.code} è archiviata.`), 'toLineId')
     if (body.toTeamId) {
       const team = await tx.team.findUnique({ where: { id: body.toTeamId }, select: { siteId: true, lineId: true, status: true, code: true } })
-      if (!team || team.siteId !== person.siteId) refuse('TEAM_OTHER_SITE', 'The team is a team of the same site.', 'toTeamId')
-      if (team!.status !== 'ACTIVE') refuse('TEAM_ARCHIVED', `Team ${team!.code} is archived.`, 'toTeamId')
+      if (!team || team.siteId !== person.siteId) refuse('TEAM_OTHER_SITE', said('The team is a team of the same site.', 'La squadra è dello stesso stabilimento.'), 'toTeamId')
+      if (team!.status !== 'ACTIVE') refuse('TEAM_ARCHIVED', said(`Team ${team!.code} is archived.`, `La squadra ${team!.code} è archiviata.`), 'toTeamId')
       // owb-ss5 5.3 (_owb-ss-common L9): a loan names its line (LineLoan.toLineId); a team of no line takes no loan in v1.
       if (team!.lineId === null) refuse('TEAM_NO_LINE', UNIT_REFUSALS.TEAM_NO_LINE, 'toTeamId')
-      if (team!.lineId !== null && team!.lineId !== body.toLineId) refuse('TEAM_OTHER_LINE', `Team ${team!.code} works on another line: pick a team of line ${line!.code}.`, 'toTeamId')
+      if (team!.lineId !== null && team!.lineId !== body.toLineId) refuse('TEAM_OTHER_LINE', said(`Team ${team!.code} works on another line: pick a team of line ${line!.code}.`, `La squadra ${team!.code} lavora su un’altra linea: scegli una squadra della linea ${line!.code}.`), 'toTeamId')
     }
     if (body.replaces) {
       await tx.$queryRaw`SELECT "id" FROM "LineLoan" WHERE "id" = ${body.replaces.loanId}::uuid FOR UPDATE`
@@ -155,7 +155,7 @@ export async function createLoan(caller: CommandCaller, body: CreateLoanBody, id
     }
     const others = await tx.lineLoan.findMany({ where: { employeeId: person.id, startsAt: { lt: endsAt }, endsAt: { gt: startsAt } }, select: { startsAt: true, endsAt: true } })
     const clash = others.find((other) => loansOverlap(other, { startsAt, endsAt }))
-    if (clash) refuse('LOAN_OVERLAP', `The person is already lent from ${toUtcIso(clash.startsAt)} to ${toUtcIso(clash.endsAt)}: one loan at a time.`, 'startsAt')
+    if (clash) refuse('LOAN_OVERLAP', said(`The person is already lent from ${toUtcIso(clash.startsAt)} to ${toUtcIso(clash.endsAt)}: one loan at a time.`, `La persona è già in prestito dal ${toUtcIso(clash.startsAt)} al ${toUtcIso(clash.endsAt)}: un prestito alla volta.`), 'startsAt')
     await tx.lineLoan.create({
       data: { id, siteId: person.siteId, employeeId: person.id, fromLineId: person.homeLineId, toLineId: body.toLineId, toTeamId: body.toTeamId ?? null, startsAt, endsAt, reason, createdAt: now, updatedAt: now, createdById: actorIdOf(tools.context) },
       select: { id: true },
@@ -205,7 +205,7 @@ export async function removeLoan(caller: CommandCaller, loanId: string, body: { 
     await tx.$queryRaw`SELECT "id" FROM "LineLoan" WHERE "id" = ${loanId}::uuid FOR UPDATE`
     const loan = (await readLoan(tx, loanId))!
     assertVersion('loan', loan.version, body.version)
-    if (loanStateOf(loan, now) !== 'PLANNED') refuse('LOAN_BEGUN', 'The loan has begun: end it early instead (its hours stay on record).')
+    if (loanStateOf(loan, now) !== 'PLANNED') refuse('LOAN_BEGUN', said('The loan has begun: end it early instead (its hours stay on record).', 'Il prestito è già cominciato: chiudilo prima (le sue ore restano registrate).'))
     await tx.lineLoan.delete({ where: { id: loan.id }, select: { id: true } })
     tools.audit({ action: 'people.removeLoan', recordType: 'Employee', recordId: loan.employeeId, companyId: loan.employee.companyId, siteId: loan.siteId, before: { loanId: loan.id, toLineId: loan.toLine.id, startsAt: toUtcIso(loan.startsAt), endsAt: toUtcIso(loan.endsAt) }, after: { removed: true } })
     tools.emit({ type: 'line_loan.changed', subject: loan.id, companyId: loan.employee.companyId, siteId: loan.siteId, payload: { loanId: loan.id, employeeId: loan.employeeId, toLineId: loan.toLine.id, toTeamId: loan.toTeam?.id ?? null, change: 'REMOVED' } })

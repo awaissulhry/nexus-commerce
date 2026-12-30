@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
@@ -37,7 +37,7 @@ import { ISSUE_SELECT, lockPerson, personSays, receiptRowsOf, receiptViews, RECO
  * Every issue and void of a person takes the person's advisory lock first (store.ts `lockPerson`).
  */
 
-const ISSUE_WORDS = 'PPE is handed over in the office by a role that records receipts.'
+const ISSUE_WORDS = saidAlways('PPE is handed over in the office by a role that records receipts.', 'In ufficio i DPI li consegna chi registra le consegne.')
 
 export interface IssueQuery {
   readonly companyId?: string | undefined
@@ -238,7 +238,7 @@ export async function voidIssue(caller: CommandCaller, issueId: string, body: { 
   const row = isUuid(issueId) ? await caller.withClient((client) => client.ppeIssue.findUnique({ where: { id: issueId }, select: ISSUE_SELECT })) : null
   if (!row) throw new NotFoundError('Issue not found.')
   assertMayAt(context, SAFETY_VIEW, row, 'Issue')
-  assertMayWriteAt(context, SAFETY_PPE_ISSUE, row, 'A wrong issue is voided by a role that records receipts.')
+  assertMayWriteAt(context, SAFETY_PPE_ISSUE, row, said('A wrong issue is voided by a role that records receipts.', 'Una consegna sbagliata la annulla chi registra le consegne.'))
   if (row.kind !== 'ISSUE') refuse('NOT_AN_ISSUE', PPE_REFUSALS.NOT_AN_ISSUE)
   const { result } = await command(caller, { name: 'safety.voidPpeIssue', idempotencyKey, input: { issueId, ...body } }, async (tools) => {
     const { tx, now } = tools

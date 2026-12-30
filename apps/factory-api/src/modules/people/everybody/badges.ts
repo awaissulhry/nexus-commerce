@@ -1,6 +1,6 @@
 import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { badgeHint, newBadgeCode, printedBadgeCode } from '@nexus/factory-domain/auth/floor/badge'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { issueBadgeInCommand, type TellPin, type ToldPin } from '../../../platform/auth/floor/workers'
@@ -64,8 +64,8 @@ export async function newBadges(caller: CommandCaller, body: { readonly workerId
   const ids = [...new Set(body.workerIds)]
   const known = await caller.withClient((client) => client.worker.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, siteId: true, userId: true, employeeCode: true, roles: { where: { endedAt: null, role: { audience: 'FLOOR' } }, select: { role: { select: { permissions: true } } } } } }))
   if (known.length !== ids.length || known.some((worker) => !may(context, 'workers.view', worker))) throw new NotFoundError('Worker not found.')
-  if (known.some((worker) => !may(context, WORKERS_CREDENTIALS, worker))) throw new ForbiddenError('The badges of this site are printed by who keeps them.')
-  if (known.some((worker) => worker.userId !== null && worker.userId === context.actorId)) throw new ForbiddenError('One of them is you: another administrator prints your badge.')
+  if (known.some((worker) => !may(context, WORKERS_CREDENTIALS, worker))) throw new ForbiddenError('The badges of this site are printed by who keeps them.', 'I badge di questo stabilimento li stampa chi li gestisce.')
+  if (known.some((worker) => worker.userId !== null && worker.userId === context.actorId)) throw new ForbiddenError('One of them is you: another administrator prints your badge.', 'Una di queste persone sei tu: il tuo badge lo stampa un altro amministratore.')
   stepUp()
   const minted = mintBadges(ids.length)
   const inOrder = ids.map((id) => known.find((worker) => worker.id === id)!)
@@ -75,7 +75,7 @@ export async function newBadges(caller: CommandCaller, body: { readonly workerId
     const badges = []
     for (const [index, id] of ids.entries()) {
       const worker = workers.find((row) => row.id === id)!
-      if (worker.status !== 'ACTIVE') refuse('SIGN_IN_OFF', `The floor sign-in of ${worker.displayName} is switched off: open it again first.`)
+      if (worker.status !== 'ACTIVE') refuse('SIGN_IN_OFF', said(`The floor sign-in of ${worker.displayName} is switched off: open it again first.`, `L’accesso in reparto di ${worker.displayName} è spento: prima riaprilo.`))
       badges.push(await badgeInCommand(tools, context.actorId, { ...worker, name: worker.employee ? nameOf(worker.employee) : worker.displayName }, worker.site.name, minted[index]!, told[index]!))
     }
     return { badges }

@@ -6,7 +6,7 @@ import { PLANT_CHECKS_MANAGE } from '@nexus/factory-domain/plant/statutory/permi
 import { CHECK_LIMITS, dateOf, dayOf, daysBetween, dueStateOf, projectedDates, type CheckIntervalUnit, type CheckOutcome, type CheckPlanStatus } from '@nexus/factory-domain/plant/statutory/rules'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { CHECK_RESULT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { dayToSay, onItsDay, sitesToday } from '../../../core/today'
@@ -78,8 +78,8 @@ export async function checkCounts(caller: CommandCaller, query: { readonly siteI
 /** GET /plant/checks/calendar. */
 export async function checkCalendar(caller: CommandCaller, query: { readonly from: BusinessDate; readonly to: BusinessDate; readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
-  if (query.to < query.from) throw queryIssue('to', 'The calendar ends on or after its first day.')
-  if (daysBetween(query.from, query.to) > CHECK_LIMITS.calendarDays) throw queryIssue('to', `The calendar shows at most ${CHECK_LIMITS.calendarDays} days at once.`)
+  if (query.to < query.from) throw queryIssue('to', said('The calendar ends on or after its first day.', 'Il calendario finisce il suo primo giorno o dopo.'))
+  if (daysBetween(query.from, query.to) > CHECK_LIMITS.calendarDays) throw queryIssue('to', said(`The calendar shows at most ${CHECK_LIMITS.calendarDays} days at once.`, `Il calendario mostra al massimo ${CHECK_LIMITS.calendarDays} giorni alla volta.`))
   const now = new Date()
   const scope = scopeOf(context, PLANT_VIEW)
   return caller.withClient(async (client) => {
@@ -171,7 +171,7 @@ export interface RegisterQuery {
 /** GET /plant/checks/results: the check register. */
 export async function listResults(caller: CommandCaller, query: RegisterQuery) {
   const context = officeOf(caller)
-  if (query.from && query.to && query.to < query.from) throw queryIssue('to', 'The period ends on or after its first day.')
+  if (query.from && query.to && query.to < query.from) throw queryIssue('to', said('The period ends on or after its first day.', 'Il periodo finisce il suo primo giorno o dopo.'))
   const filters: Prisma.MachineCheckResultWhereInput[] = [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckResultWhereInput, siteFilter(query.siteId)]
   if (query.machineId) filters.push({ machineId: query.machineId })
   if (query.checkTypeId) filters.push({ checkTypeId: query.checkTypeId })

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { addDays, daysBetween, DUE_SOON_DAYS } from '../calendar/rules'
 import { inForce, normalName, sameName, type SafetyRole } from '../organisation/rules'
@@ -120,6 +120,7 @@ export const SIGNER_WORDS: Readonly<Record<DvrSignerRole, string>> = Object.free
   RLST: 'the territorial RLS',
   DOCTOR: 'the occupational doctor',
 })
+const SIGNER_WORDS_IT: typeof SIGNER_WORDS = Object.freeze({ EMPLOYER: 'il datore di lavoro', RSPP: 'l’RSPP', RLS: 'l’RLS', RLST: 'l’RLS territoriale', DOCTOR: 'il medico competente' })
 
 // ---- signatures ----------------------------------------------------------------------------------------------------------
 
@@ -230,18 +231,18 @@ export interface SignatureFacts {
 
 /** Whether this signature may be recorded now (null: it may), in the order a person fixes them. */
 export function signatureRefusal(facts: SignatureFacts): RiskRefusal | null {
-  if (facts.status !== 'AWAITING_SIGNATURES') return { code: 'NOT_AWAITING', message: facts.status === 'SIGNED' ? 'This version is signed by every signer already: a change is a new version.' : 'This version was withdrawn: it takes no more signatures.' }
-  if (!facts.signersRequired.includes(facts.role)) return { code: 'NOT_A_SIGNER', message: `This version is not signed by ${SIGNER_WORDS[facts.role]}: its signers are ${facts.signersRequired.map((role) => SIGNER_WORDS[role]).join(', ')}.`, field: 'role' }
+  if (facts.status !== 'AWAITING_SIGNATURES') return { code: 'NOT_AWAITING', ...inWords(facts.status === 'SIGNED' ? 'This version is signed by every signer already: a change is a new version.' : 'This version was withdrawn: it takes no more signatures.', facts.status === 'SIGNED' ? 'Questa versione è già firmata da tutti: per cambiare serve una nuova versione.' : 'Questa versione è ritirata: non prende altre firme.') }
+  if (!facts.signersRequired.includes(facts.role)) return { code: 'NOT_A_SIGNER', ...inWords(`This version is not signed by ${SIGNER_WORDS[facts.role]}: its signers are ${facts.signersRequired.map((role) => SIGNER_WORDS[role]).join(', ')}.`, `Questa versione non la firma ${SIGNER_WORDS_IT[facts.role]}: firmano ${facts.signersRequired.map((role) => SIGNER_WORDS_IT[role]).join(', ')}.`), field: 'role' }
   const done = facts.signed.find((signature) => signature.role === facts.role)
-  if (done) return { code: 'SIGNED_ALREADY', message: `${capital(SIGNER_WORDS[facts.role])} signed this version already (${done.name}); a signature is written once.`, field: 'role' }
-  if (!facts.appointment) return { code: 'NO_APPOINTMENT', message: `Nobody holds the role of ${SIGNER_WORDS[facts.role]} here on that day: appoint them in the safety organisation first.`, field: 'appointmentId' }
-  if (facts.signedOn > facts.today) return { code: 'SIGNED_IN_FUTURE', message: 'A signature is dated today or before.', field: 'signedOn' }
-  if (facts.signedOn < facts.frozenOn) return { code: 'SIGNED_BEFORE_FROZEN', message: 'A signature is dated on or after the day the version was frozen.', field: 'signedOn' }
-  if (!sameName(facts.signerName, facts.appointment.name)) return { code: 'NAME_MISMATCH', message: `The name signed is not the name of ${SIGNER_WORDS[facts.role]} (${facts.appointment.name}).`, field: 'signerName' }
-  if (facts.method === 'OFFICE' && !facts.isTheSigner) return { code: 'NOT_THE_SIGNER', message: `In the office you sign only for a role you hold: ${SIGNER_WORDS[facts.role]} here is ${facts.appointment.name}. Record their signed paper instead.` }
+  if (done) return { code: 'SIGNED_ALREADY', ...inWords(`${capital(SIGNER_WORDS[facts.role])} signed this version already (${done.name}); a signature is written once.`, `${capital(SIGNER_WORDS_IT[facts.role])} ha già firmato questa versione (${done.name}); una firma si scrive una volta sola.`), field: 'role' }
+  if (!facts.appointment) return { code: 'NO_APPOINTMENT', ...inWords(`Nobody holds the role of ${SIGNER_WORDS[facts.role]} here on that day: appoint them in the safety organisation first.`, `Quel giorno qui nessuno ha il ruolo: ${SIGNER_WORDS_IT[facts.role]}. Prima fai la nomina nell’organizzazione della sicurezza.`), field: 'appointmentId' }
+  if (facts.signedOn > facts.today) return { code: 'SIGNED_IN_FUTURE', ...inWords('A signature is dated today or before.', 'Una firma ha la data di oggi o di prima.'), field: 'signedOn' }
+  if (facts.signedOn < facts.frozenOn) return { code: 'SIGNED_BEFORE_FROZEN', ...inWords('A signature is dated on or after the day the version was frozen.', 'Una firma ha la data del giorno in cui la versione è stata congelata, o dopo.'), field: 'signedOn' }
+  if (!sameName(facts.signerName, facts.appointment.name)) return { code: 'NAME_MISMATCH', ...inWords(`The name signed is not the name of ${SIGNER_WORDS[facts.role]} (${facts.appointment.name}).`, `Il nome firmato non è quello giusto: ${SIGNER_WORDS_IT[facts.role]} è ${facts.appointment.name}.`), field: 'signerName' }
+  if (facts.method === 'OFFICE' && !facts.isTheSigner) return { code: 'NOT_THE_SIGNER', ...inWords(`In the office you sign only for a role you hold: ${SIGNER_WORDS[facts.role]} here is ${facts.appointment.name}. Record their signed paper instead.`, `In ufficio firmi solo per un ruolo che hai: qui ${SIGNER_WORDS_IT[facts.role]} è ${facts.appointment.name}. Registra invece il suo foglio firmato.`) }
   const twice = facts.signed.find((signature) => signature.persons.some((person) => facts.appointment!.persons.includes(person)))
-  if (twice) return { code: 'SAME_PERSON', message: `${twice.name} signed this version already as ${SIGNER_WORDS[twice.role]}: nobody signs a version twice.` }
-  if (facts.method === 'PAPER' && !facts.scanOnFile) return { code: 'SCAN_MISSING', message: 'Upload the signed paper first: a paper signature is recorded with its scan.' }
+  if (twice) return { code: 'SAME_PERSON', ...inWords(`${twice.name} signed this version already as ${SIGNER_WORDS[twice.role]}: nobody signs a version twice.`, `${twice.name} ha già firmato questa versione come ${SIGNER_WORDS_IT[twice.role]}: nessuno firma due volte una versione.`) }
+  if (facts.method === 'PAPER' && !facts.scanOnFile) return { code: 'SCAN_MISSING', ...inWords('Upload the signed paper first: a paper signature is recorded with its scan.', 'Prima carica il foglio firmato: una firma su carta si registra con la sua scansione.') }
   return null
 }
 
@@ -262,32 +263,32 @@ export interface FreezeFacts {
 
 /** Whether a new version may be frozen now (null: it may). */
 export function freezeRefusal(facts: FreezeFacts): RiskRefusal | null {
-  if (facts.archived) return { code: 'ARCHIVED', message: 'This assessment is archived: it takes no new version.' }
-  if (facts.waiting) return { code: 'VERSION_WAITING', message: `Version ${facts.waiting.label} still waits for its signatures: have it signed, or withdraw it, before freezing another.` }
-  if (!facts.file || facts.file.status !== 'AVAILABLE') return { code: 'FILE_NOT_READY', message: "Upload the consultant's PDF to this assessment first; it is frozen once the upload is complete.", field: 'fileId' }
-  if (facts.file.contentType !== 'application/pdf') return { code: 'NOT_PDF', message: 'A DVR version freezes a PDF.', field: 'fileId' }
-  if (facts.frozenAlready) return { code: 'FROZEN_ALREADY', message: `This PDF is frozen already as version ${facts.frozenAlready.label}: a new version is a changed document.`, field: 'fileId' }
-  if (facts.missingEmployer) return { code: 'NO_EMPLOYER', message: 'Name the employer in the safety organisation first: the employer signs every version.' }
+  if (facts.archived) return { code: 'ARCHIVED', ...inWords('This assessment is archived: it takes no new version.', 'Questa valutazione è archiviata: non prende nuove versioni.') }
+  if (facts.waiting) return { code: 'VERSION_WAITING', ...inWords(`Version ${facts.waiting.label} still waits for its signatures: have it signed, or withdraw it, before freezing another.`, `La versione ${facts.waiting.label} aspetta ancora le sue firme: falla firmare, o ritirala, prima di congelarne un’altra.`) }
+  if (!facts.file || facts.file.status !== 'AVAILABLE') return { code: 'FILE_NOT_READY', ...inWords("Upload the consultant's PDF to this assessment first; it is frozen once the upload is complete.", 'Prima carica il PDF del consulente su questa valutazione; si congela quando il caricamento è completo.'), field: 'fileId' }
+  if (facts.file.contentType !== 'application/pdf') return { code: 'NOT_PDF', ...inWords('A DVR version freezes a PDF.', 'Una versione del DVR congela un PDF.'), field: 'fileId' }
+  if (facts.frozenAlready) return { code: 'FROZEN_ALREADY', ...inWords(`This PDF is frozen already as version ${facts.frozenAlready.label}: a new version is a changed document.`, `Questo PDF è già congelato come versione ${facts.frozenAlready.label}: una nuova versione è un documento cambiato.`), field: 'fileId' }
+  if (facts.missingEmployer) return { code: 'NO_EMPLOYER', ...inWords('Name the employer in the safety organisation first: the employer signs every version.', 'Prima indica il datore di lavoro nell’organizzazione della sicurezza: firma ogni versione.') }
   return null
 }
 
 /** Withdrawing a version (null: it may be). */
 export function withdrawRefusal(status: DvrVersionStatus): RiskRefusal | null {
-  return status === 'AWAITING_SIGNATURES' ? null : { code: 'NOT_AWAITING', message: status === 'SIGNED' ? 'A signed version is never withdrawn: it stays as the record of its date; a change is a new version.' : 'This version is withdrawn already.' }
+  return status === 'AWAITING_SIGNATURES' ? null : { code: 'NOT_AWAITING', ...inWords(status === 'SIGNED' ? 'A signed version is never withdrawn: it stays as the record of its date; a change is a new version.' : 'This version is withdrawn already.', status === 'SIGNED' ? 'Una versione firmata non si ritira mai: resta come prova della sua data; per cambiare serve una nuova versione.' : 'Questa versione è già ritirata.') }
 }
 
 /** The version's shape before it is frozen (the paths are body fields). */
 export function versionProblems(input: { readonly label: string; readonly authorName: string; readonly changeSummary?: string | null | undefined }): Issue[] {
   const problems: Issue[] = []
-  if (input.label.trim() === '' || input.label.trim().length > RISK_LIMITS.label) problems.push({ path: 'label', message: `A version has a label ("v4", "2026 review") of at most ${RISK_LIMITS.label} characters.` })
-  if (input.authorName.trim() === '' || input.authorName.trim().length > RISK_LIMITS.author) problems.push({ path: 'authorName', message: `Name the consultant or the in-house author (at most ${RISK_LIMITS.author} characters).` })
-  if (input.changeSummary !== undefined && input.changeSummary !== null && input.changeSummary.trim().length > RISK_LIMITS.summary) problems.push({ path: 'changeSummary', message: `A summary has at most ${RISK_LIMITS.summary} characters.` })
+  if (input.label.trim() === '' || input.label.trim().length > RISK_LIMITS.label) problems.push({ path: 'label', ...inWords(`A version has a label ("v4", "2026 review") of at most ${RISK_LIMITS.label} characters.`, `Una versione ha un nome («v4», «revisione 2026») di al massimo ${RISK_LIMITS.label} caratteri.`) })
+  if (input.authorName.trim() === '' || input.authorName.trim().length > RISK_LIMITS.author) problems.push({ path: 'authorName', ...inWords(`Name the consultant or the in-house author (at most ${RISK_LIMITS.author} characters).`, `Indica il consulente o l’autore interno (al massimo ${RISK_LIMITS.author} caratteri).`) })
+  if (input.changeSummary !== undefined && input.changeSummary !== null && input.changeSummary.trim().length > RISK_LIMITS.summary) problems.push({ path: 'changeSummary', ...inWords(`A summary has at most ${RISK_LIMITS.summary} characters.`, `Un riassunto ha al massimo ${RISK_LIMITS.summary} caratteri.`) })
   return problems
 }
 
 /** A day typed for later (a review, a measure's due date): at most RISK_LIMITS.daysAhead days ahead. */
 export function farRefusal(day: BusinessDate | null | undefined, today: BusinessDate, field: string): RiskRefusal | null {
-  return day && day > addDays(today, RISK_LIMITS.daysAhead) ? { code: 'DUE_TOO_FAR', message: `A day is at most ${RISK_LIMITS.daysAhead} days ahead.`, field } : null
+  return day && day > addDays(today, RISK_LIMITS.daysAhead) ? { code: 'DUE_TOO_FAR', ...inWords(`A day is at most ${RISK_LIMITS.daysAhead} days ahead.`, `Un giorno è al massimo tra ${RISK_LIMITS.daysAhead} giorni.`), field } : null
 }
 
 // ---- the improvement plan ------------------------------------------------------------------------------------------------
@@ -306,18 +307,18 @@ export interface MeasureInput {
 /** A measure's own shape (the paths are body fields). */
 export function measureProblems(input: MeasureInput): Issue[] {
   const problems: Issue[] = []
-  if (input.title !== undefined && (input.title.trim() === '' || input.title.trim().length > RISK_LIMITS.title)) problems.push({ path: 'title', message: `A measure says what is to be done, in at most ${RISK_LIMITS.title} characters.` })
-  if (input.risk !== undefined && input.risk !== null && input.risk.trim().length > RISK_LIMITS.risk) problems.push({ path: 'risk', message: `The risk or area has at most ${RISK_LIMITS.risk} characters.` })
-  if (input.roleSheetIds !== undefined && (new Set(input.roleSheetIds).size !== input.roleSheetIds.length || input.roleSheetIds.length > RISK_LIMITS.roleSheets)) problems.push({ path: 'roleSheetIds', message: `Each role at most once (at most ${RISK_LIMITS.roleSheets}).` })
-  if (input.cost !== undefined && input.cost !== null && (!Number.isInteger(input.cost) || input.cost < 0 || input.cost > RISK_LIMITS.cost)) problems.push({ path: 'cost', message: 'A cost is a whole amount in minor units, from 0.' })
+  if (input.title !== undefined && (input.title.trim() === '' || input.title.trim().length > RISK_LIMITS.title)) problems.push({ path: 'title', ...inWords(`A measure says what is to be done, in at most ${RISK_LIMITS.title} characters.`, `Una misura dice che cosa fare, in al massimo ${RISK_LIMITS.title} caratteri.`) })
+  if (input.risk !== undefined && input.risk !== null && input.risk.trim().length > RISK_LIMITS.risk) problems.push({ path: 'risk', ...inWords(`The risk or area has at most ${RISK_LIMITS.risk} characters.`, `Il rischio o la zona ha al massimo ${RISK_LIMITS.risk} caratteri.`) })
+  if (input.roleSheetIds !== undefined && (new Set(input.roleSheetIds).size !== input.roleSheetIds.length || input.roleSheetIds.length > RISK_LIMITS.roleSheets)) problems.push({ path: 'roleSheetIds', ...inWords(`Each role at most once (at most ${RISK_LIMITS.roleSheets}).`, `Ogni mansione una volta sola (al massimo ${RISK_LIMITS.roleSheets}).`) })
+  if (input.cost !== undefined && input.cost !== null && (!Number.isInteger(input.cost) || input.cost < 0 || input.cost > RISK_LIMITS.cost)) problems.push({ path: 'cost', ...inWords('A cost is a whole amount in minor units, from 0.', 'Un costo è un importo intero in centesimi, da 0.') })
   if (input.source !== undefined) {
     const types = MEASURE_RECORD_TYPES[input.source]
     const type = input.sourceRecordType ?? null
     const id = input.sourceRecordId ?? null
-    if ((type === null) !== (id === null)) problems.push({ path: type === null ? 'sourceRecordType' : 'sourceRecordId', message: 'A source record is named by its type and its id together.' })
-    else if (type !== null && !types.includes(type)) problems.push({ path: 'sourceRecordType', message: types.length === 0 ? 'A measure from the DVR names its version, not a record.' : `A measure from this source names a ${types.join(' or ')}.` })
-    if (input.source === 'INCIDENT' && type === null) problems.push({ path: 'sourceRecordId', message: 'A measure from an incident names the incident.' })
-    if (input.source !== 'DVR' && input.versionId) problems.push({ path: 'versionId', message: 'Only a measure from the DVR names a version.' })
+    if ((type === null) !== (id === null)) problems.push({ path: type === null ? 'sourceRecordType' : 'sourceRecordId', ...inWords('A source record is named by its type and its id together.', 'Un documento di origine si indica con il suo tipo e il suo codice insieme.') })
+    else if (type !== null && !types.includes(type)) problems.push({ path: 'sourceRecordType', ...inWords(types.length === 0 ? 'A measure from the DVR names its version, not a record.' : `A measure from this source names a ${types.join(' or ')}.`, types.length === 0 ? 'Una misura dal DVR indica la sua versione, non un altro documento.' : 'Una misura con questa origine indica il documento da cui viene.') })
+    if (input.source === 'INCIDENT' && type === null) problems.push({ path: 'sourceRecordId', ...inWords('A measure from an incident names the incident.', 'Una misura da un infortunio indica l’infortunio.') })
+    if (input.source !== 'DVR' && input.versionId) problems.push({ path: 'versionId', ...inWords('Only a measure from the DVR names a version.', 'Solo una misura dal DVR indica una versione.') })
   }
   return problems
 }
@@ -343,8 +344,8 @@ export function movesFor(status: MeasureStatus, who: { readonly manager: boolean
 
 /** A move of a measure (null: it may be made). */
 export function moveRefusal(from: MeasureStatus, to: MeasureStatus): RiskRefusal | null {
-  if (isFinal(from)) return { code: 'MEASURE_FINAL', message: `This measure is ${from === 'VERIFIED' ? 'verified' : 'cancelled'}: only its note changes.` }
-  if (!MEASURE_MOVES[from].includes(to)) return { code: 'BAD_MOVE', message: `A measure ${from === 'DONE' ? 'done is verified, or goes back in progress' : 'not done yet is started, planned again, done or cancelled'}.`, field: 'status' }
+  if (isFinal(from)) return { code: 'MEASURE_FINAL', ...inWords(`This measure is ${from === 'VERIFIED' ? 'verified' : 'cancelled'}: only its note changes.`, `Questa misura è ${from === 'VERIFIED' ? 'verificata' : 'annullata'}: si cambia solo la sua nota.`) }
+  if (!MEASURE_MOVES[from].includes(to)) return { code: 'BAD_MOVE', ...inWords(`A measure ${from === 'DONE' ? 'done is verified, or goes back in progress' : 'not done yet is started, planned again, done or cancelled'}.`, from === 'DONE' ? 'Una misura fatta si verifica, o torna in corso.' : 'Una misura non ancora fatta si avvia, si ripianifica, si segna come fatta o si annulla.'), field: 'status' }
   return null
 }
 

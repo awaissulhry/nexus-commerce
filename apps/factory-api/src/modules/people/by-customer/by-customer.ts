@@ -116,7 +116,7 @@ async function officePerson(tools: Pick<CommandTools, 'tx'>, userId: string, pat
 async function companyOf(tools: Pick<CommandTools, 'tx'>, context: OfficeContext): Promise<string> {
   if (context.companyId) return context.companyId
   const company = await tools.tx.company.findFirst({ where: { status: 'ACTIVE' }, select: { id: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-  if (!company) throw new InvalidStateError('The tenant has no active company.')
+  if (!company) throw new InvalidStateError('The tenant has no active company.', 'Non c’è nessuna società attiva.')
   return company.id
 }
 

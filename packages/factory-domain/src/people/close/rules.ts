@@ -1,6 +1,6 @@
 import { lockPhrases, monthLabel, phraseMatches } from '../../accounting/periods'
 import { daysFrom, plusDays } from '../../calendars/dates'
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { monthPeriod } from '../overtime/timesheets'
 
@@ -112,11 +112,11 @@ export function closeHolds(facts: MonthFacts): CloseHold[] {
 export function holdWords(hold: CloseHold, facts: MonthFacts): string {
   switch (hold) {
     case 'ALREADY_CLOSED':
-      return 'This month is closed already: it changes only by a correction.'
+      return said('This month is closed already: it changes only by a correction.', 'Questo mese è già chiuso: cambia solo con una correzione.')
     case 'MONTH_NOT_OVER':
-      return `${monthLabel(facts.month)} is not over yet: it closes from the day after its last day.`
+      return said(`${monthLabel(facts.month)} is not over yet: it closes from the day after its last day.`, `${monthLabel(facts.month)} non è ancora finito: si chiude dal giorno dopo il suo ultimo giorno.`)
     case 'NO_DAYS':
-      return `There is no attendance day in ${monthLabel(facts.month)}: there is nothing to close.`
+      return said(`There is no attendance day in ${monthLabel(facts.month)}: there is nothing to close.`, `In ${monthLabel(facts.month)} non c’è nessuna giornata: non c’è niente da chiudere.`)
     case 'GATE_OFF':
       return `${plural(facts.gateOffSites, 'site holds', 'sites hold')} attendance days of this month with attendance switched off (Statuto dei Lavoratori art. 4 c.2): switch it on again in Admin › Privacy, or it cannot close.`
     default:
@@ -174,12 +174,12 @@ export interface CorrectionDraft {
 /** The draft's problems (paths without `body/`). */
 export function correctionProblems(draft: CorrectionDraft): Issue[] {
   const problems: Issue[] = []
-  if (draft.kind === 'ABSENCE' && draft.absenceCodeId === null) problems.push({ path: 'absenceCodeId', message: 'Name the absence code whose minutes change.' })
-  if (draft.kind !== 'ABSENCE' && draft.absenceCodeId !== null) problems.push({ path: 'absenceCodeId', message: 'An absence code goes only with a correction of an absence.' })
-  if (!Number.isInteger(draft.minutesAfter) || draft.minutesAfter < 0 || draft.minutesAfter > CORRECTION_RULES.minutesMax) problems.push({ path: 'minutesAfter', message: `Give the new figure in whole minutes, 0 to ${CORRECTION_RULES.minutesMax}.` })
+  if (draft.kind === 'ABSENCE' && draft.absenceCodeId === null) problems.push({ path: 'absenceCodeId', ...inWords('Name the absence code whose minutes change.', 'Indica il codice di assenza di cui cambiano i minuti.') })
+  if (draft.kind !== 'ABSENCE' && draft.absenceCodeId !== null) problems.push({ path: 'absenceCodeId', ...inWords('An absence code goes only with a correction of an absence.', 'Un codice di assenza va solo con la correzione di un’assenza.') })
+  if (!Number.isInteger(draft.minutesAfter) || draft.minutesAfter < 0 || draft.minutesAfter > CORRECTION_RULES.minutesMax) problems.push({ path: 'minutesAfter', ...inWords(`Give the new figure in whole minutes, 0 to ${CORRECTION_RULES.minutesMax}.`, `Scrivi il nuovo dato in minuti interi, da 0 a ${CORRECTION_RULES.minutesMax}.`) })
   const reason = draft.reason.trim()
-  if (reason.length < CORRECTION_RULES.reasonMin) problems.push({ path: 'reason', message: 'Say why this closed day is corrected.' })
-  if (reason.length > CORRECTION_RULES.reasonMax) problems.push({ path: 'reason', message: `Keep the reason to ${CORRECTION_RULES.reasonMax} characters.` })
+  if (reason.length < CORRECTION_RULES.reasonMin) problems.push({ path: 'reason', ...inWords('Say why this closed day is corrected.', 'Scrivi perché si corregge questo giorno chiuso.') })
+  if (reason.length > CORRECTION_RULES.reasonMax) problems.push({ path: 'reason', ...inWords(`Keep the reason to ${CORRECTION_RULES.reasonMax} characters.`, `Il motivo ha al massimo ${CORRECTION_RULES.reasonMax} caratteri.`) })
   return problems
 }
 

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { areaProblems, cleanStructureCode, orgTreeOf } from '@nexus/factory-domain/people/teams/rules'
@@ -26,7 +26,7 @@ type AreaRow = Prisma.OrgAreaGetPayload<{ select: typeof AREA_SELECT }>
 
 const areaView = (row: AreaRow) => ({ id: row.id, siteId: row.siteId, code: row.code, name: row.name, sortOrder: row.sortOrder, status: row.status as 'ACTIVE' | 'ARCHIVED', version: row.version })
 
-const WORDS = "A site's areas are kept by a role that keeps its sites and lines."
+const WORDS = saidAlways("A site's areas are kept by a role that keeps its sites and lines.", 'Le aree di uno stabilimento le tiene chi gestisce stabilimenti e linee.')
 
 /** GET /org/tree. */
 export async function orgTree(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly companyId?: string | undefined; readonly includeArchived?: boolean | undefined }) {
@@ -86,8 +86,8 @@ export async function createArea(caller: CommandCaller, siteId: string, body: { 
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'org.createArea', idempotencyKey, input: { siteId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    if (site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', `Site ${site.code} is archived.`)
-    if (await tx.orgArea.findFirst({ where: { siteId, code }, select: { id: true } })) refuse('CODE_TAKEN', `The site has an area ${code} already.`, 'code')
+    if (site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', said(`Site ${site.code} is archived.`, `Lo stabilimento ${site.code} è archiviato.`))
+    if (await tx.orgArea.findFirst({ where: { siteId, code }, select: { id: true } })) refuse('CODE_TAKEN', said(`The site has an area ${code} already.`, `Lo stabilimento ha già un’area ${code}.`), 'code')
     await tx.orgArea.create({ data: { id, companyId: site.companyId, siteId, code, name: body.name.trim(), sortOrder: body.sortOrder ?? 0, createdAt: now, updatedAt: now, createdById: actorIdOf(tools.context) }, select: { id: true } })
     tools.audit({ action: 'org.createArea', recordType: 'OrgArea', recordId: id, companyId: site.companyId, siteId, after: { code, name: body.name.trim(), sortOrder: body.sortOrder ?? 0 } })
     tools.emit({ type: 'org_area.changed', subject: id, companyId: site.companyId, siteId, payload: { areaId: id, code, change: 'CREATED', lineIds: [] } })
@@ -119,7 +119,7 @@ export async function updateArea(caller: CommandCaller, areaId: string, body: { 
     const { tx, now } = tools
     const area = await lockArea(tx, areaId)
     assertVersion('area', area.version, body.version)
-    if (area.status !== 'ACTIVE') refuse('AREA_ARCHIVED', `Area ${area.code} is archived: it no longer changes.`)
+    if (area.status !== 'ACTIVE') refuse('AREA_ARCHIVED', said(`Area ${area.code} is archived: it no longer changes.`, `L’area ${area.code} è archiviata: non cambia più.`))
     const data: Prisma.OrgAreaUncheckedUpdateInput = {}
     if (body.name !== undefined && body.name.trim() !== area.name) data.name = body.name.trim()
     if (body.sortOrder !== undefined && body.sortOrder !== area.sortOrder) data.sortOrder = body.sortOrder
@@ -140,9 +140,9 @@ export async function archiveArea(caller: CommandCaller, areaId: string, body: {
     const { tx, now } = tools
     const area = await lockArea(tx, areaId)
     assertVersion('area', area.version, body.version)
-    if (area.status !== 'ACTIVE') refuse('AREA_ARCHIVED', `Area ${area.code} is archived already.`)
+    if (area.status !== 'ACTIVE') refuse('AREA_ARCHIVED', said(`Area ${area.code} is archived already.`, `L’area ${area.code} è già archiviata.`))
     const lines = await tx.line.findMany({ where: { areaId, status: 'ACTIVE' }, select: { code: true }, orderBy: { code: 'asc' } })
-    if (lines.length > 0) refuse('AREA_NOT_EMPTY', `Lines ${lines.map((line) => line.code).join(', ')} are in area ${area.code}: move them out first.`)
+    if (lines.length > 0) refuse('AREA_NOT_EMPTY', said(`Lines ${lines.map((line) => line.code).join(', ')} are in area ${area.code}: move them out first.`, `Nell’area ${area.code} ci sono le linee ${lines.map((line) => line.code).join(', ')}: prima spostale.`))
     await tx.orgArea.update({ where: { id: area.id }, data: { status: 'ARCHIVED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'org.archiveArea', recordType: 'OrgArea', recordId: area.id, companyId: area.companyId, siteId: area.siteId, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' } })
     tools.emit({ type: 'org_area.changed', subject: area.id, companyId: area.companyId, siteId: area.siteId, payload: { areaId: area.id, code: area.code, change: 'ARCHIVED', lineIds: [] } })
@@ -161,11 +161,11 @@ export async function setLineArea(caller: CommandCaller, lineId: string, body: {
   const { result } = await command(caller, { name: 'org.setLineArea', idempotencyKey, input: { lineId, ...body }, record: { type: 'Line', id: lineId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const line = (await tx.line.findUnique({ where: { id: lineId }, select: { id: true, companyId: true, siteId: true, code: true, name: true, areaId: true, status: true, version: true } }))!
-    if (line.status !== 'ACTIVE') refuse('LINE_ARCHIVED', `Line ${line.code} is archived.`)
+    if (line.status !== 'ACTIVE') refuse('LINE_ARCHIVED', said(`Line ${line.code} is archived.`, `La linea ${line.code} è archiviata.`))
     if (body.areaId !== null) {
       const area = await tx.orgArea.findUnique({ where: { id: body.areaId }, select: { siteId: true, status: true, code: true } })
-      if (!area || area.siteId !== line.siteId) throw bodyIssue('areaId', "The area is an area of the line's site.")
-      if (area.status !== 'ACTIVE') refuse('AREA_ARCHIVED', `Area ${area.code} is archived: pick an active one.`, 'areaId')
+      if (!area || area.siteId !== line.siteId) throw bodyIssue('areaId', said("The area is an area of the line's site.", 'L’area è dello stabilimento della linea.'))
+      if (area.status !== 'ACTIVE') refuse('AREA_ARCHIVED', said(`Area ${area.code} is archived: pick an active one.`, `L’area ${area.code} è archiviata: scegline una attiva.`), 'areaId')
     }
     if (body.areaId !== line.areaId) {
       await tx.line.update({ where: { id: line.id }, data: { areaId: body.areaId, updatedAt: now }, select: { id: true } })
