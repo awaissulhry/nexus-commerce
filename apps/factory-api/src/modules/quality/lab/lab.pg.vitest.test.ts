@@ -307,6 +307,35 @@ describe('who releases, and what is never released', () => {
     }
   })
 
+  it('who took a lot in on the phone is the same person in the office: they do not release it, and every page says so', async () => {
+    const { lotId, receiptId } = await leatherLot()
+    await passed(lotId)
+    // Received as a worker: at a tablet or on the phone a person stands on the lot as the worker their login is linked to.
+    const worker = newId()
+    await admin(`INSERT INTO "Worker" (id, "tenantId", "companyId", "siteId", "displayName", "userId") SELECT $1, "tenantId", "companyId", "siteId", 'Made-up Receiver', $2 FROM "Lot" WHERE id = $3`, [worker, receiverId, lotId])
+    await admin('BEGIN')
+    await admin(`SET LOCAL session_replication_role = 'replica'`)
+    await admin('UPDATE "Lot" SET "createdById" = $2 WHERE id = $1', [lotId, worker])
+    await admin('COMMIT')
+    try {
+      const own = await release(lotId, 'receiver')
+      expect(own.statusCode, own.body).toBe(409)
+      expect(own.body).toContain('four eyes')
+      expect((await ok('receiver', 'GET', `/quality/lots/${lotId}`)).lot.receivedById).toBe(receiverId)
+      expect((await ok('receiver', 'GET', `/inventory/lots/${lotId}`)).lot.separation).toMatchObject({ state: 'WAITING', viewerReceived: true })
+      const world = await companyOfOne(admin, { tenantId: A.tenant, companyId: (await admin<{ id: string }>('SELECT "companyId" AS id FROM "Lot" WHERE id = $1', [lotId]))[0]!.id, personId: receiverId })
+      try {
+        expect((await ok('receiver', 'GET', `/inventory/receipts/${receiptId}`)).receipt.ownLots?.lots.map((lot: Json) => lot.id)).toEqual([lotId])
+      } finally {
+        await world.back()
+      }
+      // Somebody else of the quality role does.
+      expect((await release(lotId)).statusCode).toBe(200)
+    } finally {
+      await admin('DELETE FROM "Worker" WHERE id = $1', [worker])
+    }
+  })
+
   it('the person who received the lot never releases it, even with the quality role (design W3 (A))', async () => {
     const { lotId } = await leatherLot()
     await passed(lotId)

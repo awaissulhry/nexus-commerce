@@ -9,6 +9,7 @@ import { familyRefusal } from '@nexus/factory-domain/inventory/lots-depth/split'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { receiverOf } from '../../quality/lab/store'
 import { fixed, locatedBy } from '../stock/read-kit'
 import type { LotView } from './contract'
 import { factsOf, familyOf, lotFor, namesOf, type LotData } from './store'
@@ -98,7 +99,7 @@ export async function lotViewOf(client: FactoryClient, lot: LotData, context: Of
   const mayManage = can(actor, INVENTORY_LOTS_MANAGE, { companyId: lot.companyId, siteId: lot.siteId })
   const refusal = familyRefusal({ code: parent.code, qualityStatus: parent.qualityStatus, tracking: parent.item.tracking })
   const names = await namesOf(client, [lot.createdById, lot.qualityDecidedById])
-  const separation = separationCheck({ qualityStatus: lot.qualityStatus, receivedById: lot.createdById, decidedById: lot.qualityDecidedById, viewerId: context.actorId })
+  const separation = separationCheck({ qualityStatus: lot.qualityStatus, receivedById: await receiverOf(client, lot.createdById), decidedById: lot.qualityDecidedById, viewerId: context.actorId })
   const person = (id: string | null) => (id && names.has(id) ? { id, name: names.get(id)! } : null)
   const incoming = incomingCheck(
     inspections.map((row): IncomingFacts => ({
