@@ -10,6 +10,7 @@ import { brainOwnedCampaignIds } from '../bid-brain/live.js'
 import { labelFor } from '../bid-grid.service.js'
 import { refusedBids } from '../low-bid-memory.js'
 import { isStopped, type StopMark } from '../normal-bid.js'
+import { refusalWithoutAmounts, withoutAmounts } from '../one/history.js'
 import { amazonSays } from '../refused-bid-words.js'
 import { readProductStock } from '../ads-stock-risk.service.js'
 import { dateOf } from '../places/source.js'
@@ -48,10 +49,10 @@ async function lowAlone(targets: ReadonlyArray<{ id: string; bidCents: number; u
 }
 
 /** Of these, the ones whose old bid Amazon refused for good, twice: its reason. Asking for the same bid again does not help: a person sets another one. */
-async function refusedAlone(targets: ReadonlyArray<{ id: string; bidCents: number; suppressedFromBidCents: number | null }>): Promise<Map<string, string>> {
+async function refusedAlone(targets: ReadonlyArray<{ id: string; bidCents: number; suppressedFromBidCents: number | null }>, seesSpend: boolean): Promise<Map<string, string>> {
   if (!targets.length) return new Map()
   const no = await refusedBids(targets.map((t) => ({ entity: 'AD_TARGET', id: t.id, name: '', bidCents: t.bidCents, wantCents: t.suppressedFromBidCents ?? t.bidCents })))
-  return new Map(no.map((r) => [r.id, amazonSays(r.why)]))
+  return new Map(no.map((r) => { const why = amazonSays(r.why); return [r.id, seesSpend ? why : refusalWithoutAmounts(withoutAmounts(why))] }))
 }
 const lowSaid = (low: AdsManagerLow | undefined, refused: string | undefined): AdsManagerLow | null => (!low ? null : refused ? { ...low, refused } : low)
 
@@ -80,7 +81,8 @@ export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<
   })
 }
 
-export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: readonly AdsManagerSet[] = []): Promise<AdsManagerKeywordLine[]> {
+/** `seesSpend`: this person may see what the ads cost. Amazon writes the bid into its reason; for the others its amounts go. */
+export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: readonly AdsManagerSet[], seesSpend: boolean): Promise<AdsManagerKeywordLine[]> {
   const a = ids(rows, 'AMAZON')
   const [targets, setBy, ebaySetBy] = await Promise.all([
     a.length ? prisma.adTarget.findMany({
@@ -95,7 +97,7 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: r
   const target = by(targets, (t) => t.id)
   const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
   const held = targets.filter((t) => isLow.has(t.id)).map((t) => ({ t, marks: stopOf(t.id, t.bidCents, t.adGroup, t.adGroup.campaign) }))
-  const alone = held.filter((h) => !h.marks.length).map((h) => h.t), low = await lowOf([...held.flatMap((h) => h.marks), ...(await lowAlone(alone))]), refused = await refusedAlone(alone)
+  const alone = held.filter((h) => !h.marks.length).map((h) => h.t), low = await lowOf([...held.flatMap((h) => h.marks), ...(await lowAlone(alone))]), refused = await refusedAlone(alone, seesSpend)
   const now = new Date(), kindOf = new Map(rows.map((r) => [r.id, r.kind])), waits = await stopsAbove(targets.map((t) => ({ id: t.id, campaignId: t.adGroup.campaign.id, marks: [t.adGroup, t.adGroup.campaign], kind: kindOf.get(t.id) ?? null })))
   return rows.map((r) => {
     const t = target.get(r.id)
