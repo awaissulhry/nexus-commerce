@@ -189,7 +189,7 @@ export interface ReadyLists {
   /** The six steps to the first printed basket; all done once it is printed, empty for who may not see the orders. */
   readonly road: readonly Point[]
   /** Fewer than two people work on the floor yet: the road says that one person alone cannot finish a garment, and where to add somebody. */
-  readonly needsTwo?: { readonly href?: string } | undefined
+  readonly needsTwo?: { readonly href?: string; readonly alone?: true } | undefined
   readonly order: readonly Point[]
   readonly floor: readonly Point[]
   /** What the person put on Later: not counted, and nothing asks for it. */
@@ -685,7 +685,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   const hands = facts.workers.state === 'ok' ? facts.workers.value.filter((entry) => entry.status === 'ACTIVE').length : 0
   const more = admin('/users?audience=floor&new=worker')
   // Said only by who can see how many there are: with ten people at work it would look like something that is missing.
-  const needsTwo = first !== null && !first.printed && facts.workers.state === 'ok' && hands < 2 ? { ...(more ? { href: more } : {}) } : undefined
+  const needsTwo = first !== null && !first.printed && facts.workers.state === 'ok' && hands < 2 ? { ...(more ? { href: more } : {}), ...(first.alone ? { alone: true as const } : {}) } : undefined
   const onRoad = new Set<PointId>(first?.printed ? [] : road.map((each) => each.id))
 
   const order = [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()]

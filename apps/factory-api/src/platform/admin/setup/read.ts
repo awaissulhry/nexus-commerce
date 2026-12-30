@@ -29,6 +29,8 @@ import { floorRulesStatus, scanSubjectOf } from '@nexus/factory-domain/productio
 import { PRODUCTION_SETTINGS_MANAGE, PRODUCTION_SETTINGS_VIEW } from '@nexus/factory-domain/production/settings/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
+import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { SHIPPING_PACKAGING_MANAGE } from '@nexus/factory-domain/shipping/packaging/permissions'
 import { SHIPPING_SETTINGS_MANAGE, SHIPPING_SETTINGS_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -51,6 +53,7 @@ import { DEPARTMENT_COLUMNS, departmentViewOf } from '../../../modules/productio
 import { cartonsOf } from '../../../modules/shipping/usual-cartons'
 import { noticesOf } from '../org/floor-languages'
 import { addressesToStart } from '../org/site-address'
+import { aloneCompanies } from '../../approvals/alone'
 import { emergencyOf } from '../../auth/floor/emergency'
 import { siteShiftEnds } from '../../auth/floor/shift-ends'
 import type { SetupView } from './contract'
@@ -138,7 +141,7 @@ const printable = (today: Date): Prisma.StyleWhereInput => ({
 })
 
 /** The first basket of the orders this person sees: printed, or the order that is nearest to it (the newest of its state). */
-async function firstBasketOf(client: Pick<CommandTx, 'orderPrint' | 'salesOrder' | 'portalOrderRequest'>, actor: Actor): Promise<NonNullable<SetupView['firstBasket']>> {
+async function firstBasketOf(client: Pick<CommandTx, 'orderPrint' | 'salesOrder' | 'portalOrderRequest'>, actor: Actor): Promise<Omit<NonNullable<SetupView['firstBasket']>, 'alone'>> {
   const may = holds(actor, ORDERS_MANAGE)
   const seen = seenOrdersOf(actor, null)
   if (await client.orderPrint.findFirst({ where: { ...STANDING_PRINT, salesOrder: seen }, select: { id: true } })) return { printed: true, may, order: null }
@@ -154,6 +157,21 @@ async function firstBasketOf(client: Pick<CommandTx, 'orderPrint' | 'salesOrder'
   const sent = await requestAt('SENT')
   const open = sent ?? (await requestAt('DRAFT'))
   return { printed: false, may, order: open && { kind: 'REQUEST', id: open.id, state: sent ? 'SENT' : 'DRAFT' } }
+}
+
+/**
+ * Is this very person alone for both yeses of a first basket, the release of the leather and the check of what is sewn, in every active company? It is
+ * asked where the acts ask it (platform/approvals/alone). In doubt no: that two people are needed is always the safe thing to say.
+ */
+const YESES = [QUALITY_LOTS_RELEASE, QUALITY_INSPECTIONS_RECORD] as const
+async function aloneEverywhere(client: CommandTx, actor: Actor, personId: string): Promise<boolean> {
+  const companies = await client.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true } })
+  if (companies.length === 0 || !companies.every((company) => YESES.every((right) => can(actor, right, { companyId: company.id })))) return false
+  for (const permission of YESES) {
+    const alone = await aloneCompanies(client, { personId, permission })
+    if (!companies.every((company) => alone.has(company.id))) return false
+  }
+  return true
 }
 
 export async function readSetup(caller: CommandCaller): Promise<SetupView> {
@@ -349,7 +367,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
     }
 
     let firstBasket: SetupView['firstBasket'] = null
-    if (holds(actor, ORDERS_VIEW)) firstBasket = await firstBasketOf(client, actor)
+    if (holds(actor, ORDERS_VIEW)) firstBasket = { ...(await firstBasketOf(client, actor)), alone: 'actorId' in context && (await aloneEverywhere(client, actor, context.actorId)) }
 
     let prices: SetupView['prices'] = null
     if (holds(actor, PRICE_LISTS_VIEW)) {
