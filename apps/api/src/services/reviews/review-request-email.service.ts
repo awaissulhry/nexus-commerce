@@ -36,6 +36,8 @@ export interface ReviewEmailContext {
   ruleText?: RequestText | null
   /** Where the link that stops these mails leads; none in a preview. */
   unsubscribeUrl?: string | null
+  /** The same key for each try of one request: the mail service sends it once, also when its answer was lost. */
+  onceKey?: string
 }
 
 // ── What a buyer can judge ────────────────────────────────────────────────
@@ -163,6 +165,7 @@ export async function sendReviewRequestEmail(ctx: ReviewEmailContext): Promise<{
     html: rendered.html,
     text: rendered.text,
     tag: 'review-request',
+    ...(ctx.onceKey ? { idempotencyKey: ctx.onceKey } : {}),
     ...(identity.emailFrom ? { from: identity.emailFrom } : {}),
     headers: {
       'List-Unsubscribe': `<${unsubUrl}>, <mailto:${identity.unsubscribeEmail}?subject=unsubscribe>`,

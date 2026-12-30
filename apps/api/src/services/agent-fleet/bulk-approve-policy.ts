@@ -29,10 +29,18 @@ export const NEVER_IN_BULK: Readonly<Record<string, string>> = {
   'issue-refund': 'A refund sends the buyer money and cannot be taken back, so each one is approved on its own.',
   // Words that reach a buyer, a supplier or the public: they cannot be recalled.
   'send-customer-message': 'A message to a buyer cannot be recalled once it is sent, so each one is approved on its own.',
+  'answer-buyer': 'An answer to a buyer cannot be recalled once it is sent, so each one is approved on its own.',
+  'message-buyers': 'It writes to many buyers at once and cannot be recalled, so each one is approved on its own.',
   'email-supplier': 'An e-mail to a supplier cannot be recalled once it is sent, so each one is approved on its own.',
   'reply-to-review': 'A public reply to a review cannot be recalled once it is posted, so each one is approved on its own.',
   'leave-buyer-feedback': 'Feedback for an eBay buyer is public and cannot be changed or taken back once it is left, so each one is approved on its own.',
+  'request-reviews': 'It asks many buyers at once and cannot be recalled, so each one is approved on its own.',
+  'set-review-requests': 'It changes what Nexus writes to buyers by itself, so each one is approved on its own.',
   'request-review': 'A review request reaches the buyer and cannot be recalled, so each one is approved on its own.',
+  // Messages — from "On" words reach every buyer of the channel: an owner reads what starts, one channel at a time.
+  'set-message-settings': 'It can let answers reach every buyer of a channel, so each one is approved on its own.',
+  'run-automatic-messages': 'It can let Nexus write to buyers by itself, so each one is approved on its own, by an owner.',
+  'decide-automatic-drafts': 'A message to a buyer cannot be recalled once it is sent, so each request is approved on its own.',
   // Meta step 38 — gated as send-customer-message: a Messenger or Instagram message reaches a person and cannot be recalled.
   'create-meta-message': 'A Messenger or Instagram message reaches a person and cannot be recalled once it is sent, so each one is approved on its own.',
   // Meta consent PR 2 — an add or a replace sends buyers' hashed e-mails to Meta (it reaches people's data; a replace has no undo).

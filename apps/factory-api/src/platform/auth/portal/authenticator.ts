@@ -144,7 +144,7 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
       if (preview) {
         const viewer = await client.user.findUnique({ where: { id: token.userId }, select: { email: true, displayName: true, locale: true, status: true, audience: true } })
         if (!viewer || viewer.audience !== 'OFFICE' || viewer.status !== 'ACTIVE' || row.previewById !== token.userId) return null
-        return { company, party, person: { ...viewer, partnerKind: null, accessUntil: null, passwordChangedAt: null }, terms: null, roles: [], previewGrants: await previewGrants(client, { companyId, partyId: party.id }), ends, lengths }
+        return { company, party, person: { ...viewer, partnerKind: null, accessUntil: null, passwordChangedAt: null }, terms: null, roles: [], previewGrants: await previewGrants(client, { tenantId: token.tenantId, companyId, partyId: party.id }, { userId: token.userId, now }), ends, lengths }
       }
       const person = await partnerById(client, token.userId)
       if (!person || person.partyId !== token.scopeId) return null
