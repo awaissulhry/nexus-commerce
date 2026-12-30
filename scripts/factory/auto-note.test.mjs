@@ -200,7 +200,7 @@ function on(text, before = '', how = 'well') {
   mkdirSync(at('download'), { recursive: true })
   writeFileSync(at('download', 'factory-auto.sh'), text)
   writeFileSync(at('how'), how)
-  const env = { ...process.env, FACTORY_SETTINGS: settings, FACTORY_AUTO_NO_TIMER: '1', FACTORY_AUTO_TOOLS: `https://made.up/${NEW}/server`, PATH: `${at('bin')}:${process.env.PATH}` }
+  const env = { ...process.env, FACTORY_SETTINGS: settings, FACTORY_AUTO_NO_TIMER: '1', FACTORY_AUTO_PATIENCE: '1', FACTORY_AUTO_TOOLS: `https://made.up/${NEW}/server`, PATH: `${at('bin')}:${process.env.PATH}` }
   return spawnSync('bash', ['-c', `${before}\n(sleep 1; echo YES; sleep 6) | script -qec "bash '${at('download', 'factory-auto.sh')}' on" /dev/null`], { env, encoding: 'utf8' })
 }
 
@@ -227,6 +227,34 @@ test('`on` that could not put the waiting build in says so, and why; never DONE 
   const well = on(REAL)
   assert.match(well.stdout, /DONE\. The factory runs the build sha-fedcba9876/)
   assert.doesNotMatch(well.stdout, /did not go in/)
+})
+
+test('`on` says DONE only when it could be read which build waits, and when every program of it runs', { skip: !canOn }, () => {
+  const live = readFileSync(at('LIVE'), 'utf8')
+  const says = (words, how = 'well', before = '') => {
+    const { stdout } = on(REAL, before, how)
+    assert.match(stdout, words)
+    assert.doesNotMatch(stdout, /DONE/)
+  }
+  try {
+    start()
+    // The tools arrive, and then GitHub is gone.
+    says(/GitHub does not answer: nobody can say now[^]*runs the build sha-0123456789, as before/, 'well', `(sleep 0.8; for n in $(seq 40); do [ -e "${at('auto', 'said')}" ] && ! [ -s "${at('auto', 'said')}" ] && { : >"${at('no-github')}"; break; }; sleep 0.05; done) &`)
+    rmSync(at('no-github'), { force: true })
+    start()
+    writeFileSync(at('LIVE'), `${live}something else\n`)
+    says(/the file LIVE on GitHub is not as it must be: nothing goes in until it is right/)
+    start()
+    writeFileSync(at('LIVE'), live)
+    writeFileSync(at('sick'), '')
+    says(/ASK FOR HELP: it is on, but not every part of the factory works[^]*The build that is there: sha-fedcba9876/, 'half')
+    rmSync(at('sick'), { force: true })
+    start()
+    says(/did not go in: sha-fedcba9876\. Read the words above\. It is tried again by itself[^,]*runs the build/, 'stop')
+  } finally {
+    writeFileSync(at('LIVE'), live)
+    for (const name of ['no-github', 'sick']) rmSync(at(name), { force: true })
+  }
 })
 
 test('`on` with tools that do not arrive changes nothing', { skip: !canOn }, () => {

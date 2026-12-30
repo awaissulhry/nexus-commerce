@@ -33,7 +33,7 @@
     "shortWo": "Short on open work orders"
   },
   "menu": {
-    "requests": "Requests to buy (Purchasing): the same lines in the buyers’ queue"
+    "requests": "Buying › To buy: the same lines, in the buyers’ list"
   },
   "tile": {
     "shortWo": "Work orders short of material",

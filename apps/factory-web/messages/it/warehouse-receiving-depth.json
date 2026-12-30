@@ -291,7 +291,7 @@
   "waiting": {
     "title": "Merce senza ordine: in attesa in {place} dal {since}",
     "body": "Niente è a magazzino e niente si usa finché qualcuno non dice di chi è.",
-    "buyer": "Chi compra {name} ha il compito, entro il {due}.",
+    "buyer": "{name}, che compra, ha il compito, entro il {due}.",
     "buyerNobody": "Il compito di chi compra aspetta qualcuno che lo prenda.",
     "noTask": "Non è ancora stato chiesto a chi compra.",
     "noOrderYet": "Non c’è un ordine di {supplier} per questa merce.",

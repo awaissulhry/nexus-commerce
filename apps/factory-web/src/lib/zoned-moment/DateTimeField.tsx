@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { DATE_TIME_FIELD_LABELS, Listbox, type DateTimeFieldProps, type ListboxProps } from '@nexus/ui/components'
 import { DateField } from '../date-field/DateField'
 import type { TypedDateLabels } from '../date-field/labels'
@@ -34,12 +34,18 @@ export function ZonedDateTimeField({ value, onChange, min, max, stepMinutes = 15
     () => timesOn(day || firstDay, stepMinutes, from === undefined ? null : new Date(from), to === undefined ? null : new Date(to), time, zone).map((entry) => ({ value: entry, label: entry })),
     [day, firstDay, stepMinutes, from, to, time, zone],
   )
-  const emit = (nextDay: string, nextTime: string) => onChange(momentOf(nextDay, nextTime, defaultTime, first, last, zone))
+  /** The hour that was there before a day on the way to another one pushed it ("3/01/2027" while 30 becomes 31): the next day has it again. Until the field is left. */
+  const asked = useRef<{ readonly value: string; readonly time: string } | null>(null)
+  const emit = (nextDay: string, nextTime: string) => {
+    const next = momentOf(nextDay, nextTime, defaultTime, first, last, zone)
+    asked.current = { value: next, time: nextTime }
+    onChange(next)
+  }
   const clock = zoneWords(current ?? new Date(), locale, zone)
   const name = ariaLabel ?? words.dateAndTime
   // The list's name replaces its visible text for a screen reader, so it carries the choice too; the day is a text field and is read by itself.
   return (
-    <div className={`nds-datetimefield${className ? ` ${className}` : ''}`}>
+    <div className={`nds-datetimefield${className ? ` ${className}` : ''}`} onBlur={() => (asked.current = null)}>
       <DateField
         id={id}
         aria-describedby={describedBy}
@@ -48,7 +54,7 @@ export function ZonedDateTimeField({ value, onChange, min, max, stepMinutes = 15
         locale={locale}
         min={first ? wallAt(first, zone)!.day : undefined}
         max={last ? wallAt(last, zone)!.day : undefined}
-        onChange={(next) => emit(next, time)}
+        onChange={(next) => emit(next, asked.current?.value === value ? asked.current.time : time)}
         ariaLabel={`${name}: ${words.date}`}
         disabled={disabled}
         placeholder={words.chooseDate}

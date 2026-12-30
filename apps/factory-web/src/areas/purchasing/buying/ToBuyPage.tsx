@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { SetAsideReason } from '@nexus/factory-domain/planning/decisions'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../lib/api/errors'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -184,7 +184,7 @@ export function ToBuyPage() {
             const issue = isApiError(error) && error.kind === 'invalid' ? error.issues.find((one) => issuePath(one).endsWith('defaultSupplierId')) : undefined
             if (!issue) return setPick((current) => (current ? { ...current, busy: false, failed: true } : current))
             kept.push(thing)
-            why = issue.message ?? ''
+            why = issueSaid(issue)
           }
       setPick(null)
       again()

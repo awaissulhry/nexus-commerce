@@ -166,9 +166,19 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       box.current?.querySelector<HTMLButtonElement>('.nds-datefield > button')?.click()
-    } else if (event.key === 'Enter' && !settle(true)) {
+    } else if (event.key === 'Enter') {
+      const before = told.current
+      const counts = settle(true)
+      // Ctrl+Enter (⌘+Enter) saves the window in this same press, and the window does not hold the new day yet: the press goes on once it has it.
+      const goesOn = counts && (event.ctrlKey || event.metaKey) && told.current !== before
+      if (counts && !goesOn) return
       event.preventDefault()
       event.stopPropagation()
+      event.nativeEvent.stopImmediatePropagation()
+      if (goesOn) {
+        const [field, { ctrlKey, metaKey }] = [event.currentTarget, event]
+        setTimeout(() => field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', ctrlKey, metaKey, bubbles: true, cancelable: true })))
+      }
     } else if (event.key === 'Escape' && text !== null && text !== shownDay(value)) {
       // Takes back what was typed; the window it stands in closes with the next one.
       event.preventDefault()

@@ -537,13 +537,60 @@ describe('what protects its rider keeps its second person', () => {
       `SELECT l.id, l."itemId", i.kind::text AS kind, i."isPpeComponent" AS part, (SELECT h.id FROM "Hide" h WHERE h."lotId" = l.id LIMIT 1) AS hide FROM "Lot" l JOIN "Item" i ON i.id = l."itemId" WHERE l."tenantId" = $1 AND EXISTS (SELECT 1 FROM "Hide" h WHERE h."lotId" = l.id) ORDER BY l.id LIMIT 1`, [A.tenant])
     const held = (type: string, ...ids: string[]) => asked('"factory_held_protects"($1, $2, $3::uuid[])', [A.tenant, type, ids])
     const set = (part: boolean) => force(`UPDATE "Item" SET "isPpeComponent" = $2 WHERE id = $1`, [lot!.itemId, part])
-    await set(false)
-    expect([await held('Lot', lot!.id), await held('Hide', lot!.hide!), await held('Shipment', lot!.id), await held('Parcel', lot!.id), await held('Lot', newId())]).toEqual([false, false, true, true, true])
-    // One of them is not found: nobody can say that it does not.
-    expect([await held('Lot', lot!.id, newId()), await held('Hide', lot!.hide!, newId()), await held('Lot', lot!.id, lot!.id)]).toEqual([true, true, false])
-    await set(true)
-    expect([await held('Lot', lot!.id), await held('Hide', lot!.hide!)]).toEqual([true, true])
-    await set(lot!.part)
+    const both = async () => [await held('Lot', lot!.id), await held('Hide', lot!.hide!)]
+    // Made-up products: one has this leather among its materials, the other may use it there instead of its own.
+    const [line] = await admin<{ id: string; styleId: string; revisionId: string }>(`SELECT id, "styleId", "revisionId" FROM "BomLine" WHERE "tenantId" = $1 AND "subAssemblyRevisionId" IS NULL ORDER BY id LIMIT 1`, [A.tenant])
+    const used = [`SELECT "id" FROM "BomLine" WHERE "tenantId" = '${A.tenant}' AND "itemId" = '${lot!.itemId}'`, `SELECT "id" FROM "BomLineAlternate" WHERE "tenantId" = '${A.tenant}' AND "itemId" = '${lot!.itemId}'`] as const
+    const [lines, alternates] = [await admin<{ id: string }>(used[0]), await admin<{ id: string }>(used[1])]
+    const other = { itemId: newId(), alternateId: newId() }
+    const made = [0, 1].map(() => ({ id: newId(), styleId: newId(), revisionId: newId() }))
+    const copy = (table: string, from: string, change: Record<string, unknown>) =>
+      force(`INSERT INTO "${table}" SELECT (jsonb_populate_record(x, $2::jsonb)).* FROM "${table}" x WHERE x.id = $1`, [from, JSON.stringify(change)])
+    const say = (index: number, said: boolean, category: string) => force(`UPDATE "Style" SET "protectionSaid" = $2, "ppeCategory" = $3::"PpeCategory", "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [made[index]!.styleId, said, category])
+    try {
+      // The practice company's own products leave this leather for the time of the case.
+      await copy('Item', lot!.itemId, { id: other.itemId, code: 'MADE-UP-OTHER', kind: 'TRIM', isPpeComponent: false })
+      await force(`UPDATE "BomLine" SET "itemId" = $2 WHERE id = ANY($1::uuid[])`, [lines.map((row) => row.id), other.itemId])
+      await force(`UPDATE "BomLineAlternate" SET "itemId" = $2 WHERE id = ANY($1::uuid[])`, [alternates.map((row) => row.id), other.itemId])
+      await set(false)
+      expect([...(await both()), await held('Shipment', lot!.id), await held('Parcel', lot!.id), await held('Lot', newId())]).toEqual([false, false, true, true, true])
+      // One of them is not found: nobody can say that it does not.
+      expect([await held('Lot', lot!.id, newId()), await held('Hide', lot!.hide!, newId()), await held('Lot', lot!.id, lot!.id)]).toEqual([true, true, false])
+      await set(true)
+      expect(await both()).toEqual([true, true])
+      await set(false)
+      for (const [index, one] of made.entries()) {
+        await copy('Style', line!.styleId, { id: one.styleId, code: `MADE-UP-LEATHER-${index}`, protectionSaid: true, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null })
+        await copy('StyleRevision', line!.revisionId, { id: one.revisionId, styleId: one.styleId })
+        await copy('BomLine', line!.id, { id: one.id, styleId: one.styleId, revisionId: one.revisionId, itemId: index === 0 ? lot!.itemId : other.itemId })
+      }
+      await force(`INSERT INTO "BomLineAlternate" (id, "tenantId", "revisionId", "bomLineId", priority, "itemId") VALUES ($1, $2, $3, $4, 1, $5)`, [other.alternateId, A.tenant, made[1]!.revisionId, made[1]!.id, lot!.itemId])
+      expect(await both()).toEqual([false, false])
+      for (const index of [0, 1]) {
+        // The garment protects its rider; or nobody said yet that it does not.
+        await say(index, true, 'CATEGORY_II')
+        expect(await both(), `product ${index}: it protects`).toEqual([true, true])
+        await say(index, false, 'NOT_PPE')
+        expect(await both(), `product ${index}: nobody said`).toEqual([true, true])
+        await say(index, true, 'NOT_PPE')
+        expect(await both(), `product ${index}: it does not`).toEqual([false, false])
+      }
+      // A part that protects stands beside the leather in that version.
+      const beside = newId()
+      await copy('BomLine', made[0]!.id, { id: beside, seq: 9_001, itemId: other.itemId })
+      expect(await both()).toEqual([false, false])
+      await force(`UPDATE "Item" SET "isPpeComponent" = true WHERE id = $1`, [other.itemId])
+      expect(await both()).toEqual([true, true])
+    } finally {
+      await force(`DELETE FROM "BomLineAlternate" WHERE id = $1`, [other.alternateId])
+      await force(`DELETE FROM "BomLine" WHERE "revisionId" = ANY($1::uuid[])`, [made.map((one) => one.revisionId)])
+      await force(`DELETE FROM "StyleRevision" WHERE id = ANY($1::uuid[])`, [made.map((one) => one.revisionId)])
+      await force(`DELETE FROM "Style" WHERE id = ANY($1::uuid[])`, [made.map((one) => one.styleId)])
+      await force(`UPDATE "BomLine" SET "itemId" = $2 WHERE id = ANY($1::uuid[])`, [lines.map((row) => row.id), lot!.itemId])
+      await force(`UPDATE "BomLineAlternate" SET "itemId" = $2 WHERE id = ANY($1::uuid[])`, [alternates.map((row) => row.id), lot!.itemId])
+      await force(`DELETE FROM "Item" WHERE id = $1`, [other.itemId])
+      await set(lot!.part)
+    }
   })
 
   it('"it does not protect", said by who is alone, stands among what was said yes to alone: it opens the rest', async () => {

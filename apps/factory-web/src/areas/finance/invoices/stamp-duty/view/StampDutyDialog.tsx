@@ -116,7 +116,7 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
               <MetricStrip
                 minTileWidth={150}
                 metrics={[
-                  { label: name(current), value: model.price && current.liveTotal !== undefined ? money(current.liveTotal, 'EUR', locale) : String(current.liveCount), hint: w(`stamp.state.${current.state}`) },
+                  { label: name(current), value: model.price && current.liveTotal !== undefined ? money(current.liveTotal, 'EUR', locale) : String(current.liveCount), hint: w(`stamp.state.${quarterSaid(current, model.today)}`) },
                   { label: w('stamp.col.invoices'), value: String(current.liveCount) },
                   { label: w('stamp.col.due'), value: day(current.dueOn), hint: current.deferred ? w('stamp.deferred') : undefined },
                   { label: w('stamp.col.f24'), value: current.f24Code },
