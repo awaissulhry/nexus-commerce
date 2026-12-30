@@ -1,6 +1,6 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { LOCALES } from '../../i18n/locales'
 import { createTranslator, messagesFor } from '../../i18n/messages'
 import { I18nProvider } from '../../i18n/provider'
@@ -20,6 +20,10 @@ import { readFileSync } from 'node:fs'
 import { CATALOGUE } from '../../i18n/messages'
 import { hiddenKey } from './model'
 import { isRemembered, readHidden, writeHidden } from './use-thread-width'
+
+// The made-up days below are of this year for the page: it adds the year to a day of another one, so its clock stands on their December.
+beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T10:00:00Z') }))
+afterAll(() => void vi.useRealTimers())
 
 /**
  * B-TH-209 — the thread's Head (T1, rule R-ACT): who answers next from the last SHARED message, the five Activity doors
