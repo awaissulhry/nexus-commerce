@@ -1,3 +1,4 @@
+import { isEuMemberState } from '@nexus/factory-domain/tax/eu'
 import type { Prisma } from '@nexus/factory-db'
 import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -44,6 +45,8 @@ export interface SelfInvoiceNeed {
   readonly deadline: string
   /** Null: goods and services on one bill, the kind is a person's word. */
   readonly kind: SelfInvoiceKind | null
+  /** The supplier is in the EU: its goods have a TD18; goods from elsewhere come through customs. */
+  readonly eu: boolean
   readonly stands: NeedStands
   readonly invoiceId: string | null
 }
@@ -67,6 +70,7 @@ export async function selfInvoiceNeeds(db: Reader, where: Prisma.SupplierInvoice
       number: true,
       receivedOn: true,
       vatTotal: true,
+      source: true,
       party: { select: { country: true } },
       lines: { select: { kind: true, vatNature: true } },
       selfInvoices: { where: { status: { not: 'CANCELLED' } }, select: { kind: true, deadline: true, status: true, invoice: { select: { id: true, status: true } } } },
@@ -83,12 +87,12 @@ export async function selfInvoiceNeeds(db: Reader, where: Prisma.SupplierInvoice
     .filter((row) => italian.has(row.companyId))
     .flatMap((row): SelfInvoiceNeed[] => {
       const self = row.selfInvoices[0] ?? null
-      const own = { supplierInvoiceId: row.id, companyId: row.companyId, partyId: row.partyId, number: row.number, receivedOn: day(row.receivedOn), deadline: self ? day(self.deadline) : selfInvoiceDeadline(day(row.receivedOn)), invoiceId: self?.invoice?.id ?? null }
+      const own = { eu: isEuMemberState(row.party.country.toUpperCase()), supplierInvoiceId: row.id, companyId: row.companyId, partyId: row.partyId, number: row.number, receivedOn: day(row.receivedOn), deadline: self ? day(self.deadline) : selfInvoiceDeadline(day(row.receivedOn)), invoiceId: self?.invoice?.id ?? null }
       if (self) {
         if (self.status === 'PENDING') return [{ ...own, kind: self.kind as SelfInvoiceKind, stands: self.invoice ? 'DRAFT' : 'NONE' }]
         return self.invoice?.status === 'ISSUED' && waits.has(row.companyId) && !elsewhere.has(self.invoice.id) ? [{ ...own, kind: self.kind as SelfInvoiceKind, stands: 'NOT_SENT' }] : []
       }
-      const need = selfInvoiceNeed({ country: row.party.country, lineKinds: row.lines.map((line) => line.kind), lineNatures: row.lines.map((line) => line.vatNature), vatTotal: row.vatTotal })
+      const need = selfInvoiceNeed({ country: row.party.country, lineKinds: row.lines.map((line) => line.kind), lineNatures: row.lines.map((line) => line.vatNature), vatTotal: row.vatTotal, typed: row.source === 'MANUAL' })
       return need ? [{ ...own, kind: need.kind, stands: 'NONE' }] : []
     })
     .sort((a, b) => a.deadline.localeCompare(b.deadline))
@@ -100,6 +104,7 @@ export const billNeedContract = defineContract({
     200: output({
       need: output({
         kind: z.enum(SELF_INVOICE_KINDS).nullable(),
+        eu: z.boolean(),
         stands: z.enum(NEED_STANDS),
         invoiceId: id().nullable(),
         deadline: businessDate(),
@@ -122,7 +127,7 @@ export async function billNeed(caller: CommandCaller, supplierInvoiceId: string)
     const [need = null] = await selfInvoiceNeeds(db, { id: bill.id })
     const state = need ? deadlineStateOf(need.deadline, await companyDay(db, bill.companyId, serverClock.now()), 'PENDING') : null
     return {
-      need: need && state ? { kind: need.kind, stands: need.stands, invoiceId: need.invoiceId, deadline: need.deadline, state: state.state, daysLeft: state.daysLeft } : null,
+      need: need && state ? { kind: need.kind, eu: need.eu, stands: need.stands, invoiceId: need.invoiceId, deadline: need.deadline, state: state.state, daysLeft: state.daysLeft } : null,
       madeBy: (await madeByOf(db, [bill.companyId])).get(bill.companyId) ?? null,
       may: { make: can(actor, INVOICES_VIEW, scope) && can(actor, INVOICES_MANAGE, scope) && can(actor, 'money.cost', scope), say: can(actor, INVOICES_MANAGE, { companyId: bill.companyId }) },
     }
