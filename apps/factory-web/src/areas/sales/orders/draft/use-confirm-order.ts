@@ -17,7 +17,7 @@ import { readOtherRows, type ConfirmAnswer, type ConfirmBody, type OtherRows } f
 import { confirmBodyOf, confirmHeldOf, linesAskedOf, promiseProblemOf, promiseStartOf } from './confirm-model'
 import { lookAtConfirm, type Ahead, type ChoiceAsked, type ConfirmLook, type Question, type SizeAsked } from './look-api'
 import { addressesNamed, unreadAddressesOf } from './new-addresses'
-import { answersBody, choiceKey, choicesShown, NO_ANSWERS, offerAnswers, openCount, pressedChoice, questionsShown, sizeKey, sizesShown, withLate, type ConfirmAnswers, type Pick as SizePicked } from './questions'
+import { answersBody, choiceKey, choicesShown, NO_ANSWERS, offerAnswers, openCount, pressedChoice, questionsShown, sizeKey, sizesShown, withLate, type ChoiceShown, type ConfirmAnswers, type Pick as SizePicked } from './questions'
 
 /** A Confirm as it went: its body, and which line stands at each place of it (a refusal names the place). */
 interface SentConfirm {
@@ -46,7 +46,7 @@ export interface ConfirmState {
   /** Every size question asked so far: an answered one stays with its pick. */
   sizes: readonly SizeAsked[]
   /** The same for a choice that a product wants first. */
-  choices?: readonly ChoiceAsked[]
+  choices?: readonly ChoiceShown[]
   answers: ConfirmAnswers
   /** The new delivery addresses as they stand above the button: the press names these, and no other. */
   addresses: readonly AddressShown[]
@@ -171,8 +171,7 @@ export function useConfirmOrder(input: {
   const built = useMemo(() => (open && record && ready && held === null ? confirmBodyOf(asks, entries, facts, record.seesPrices) : null), [open, record, ready, held === null, asks, entries, facts])
   const bodyKey = built ? JSON.stringify(built.body) : null
   const picks = state?.answers.picks
-  const chosen = state?.answers.chosen
-  const picksKey = picks ? JSON.stringify([picks, chosen]) : ''
+  const picksKey = state && picks ? JSON.stringify([picks, answersBody(null, [], state.answers, state.choices).optionPicks ?? []]) : ''
   // Another product or colour on a line: its size is asked anew.
   const lastBody = useRef<string | null>(null)
   useEffect(() => {
@@ -261,7 +260,7 @@ export function useConfirmOrder(input: {
       onPromise: (value) => setState((now) => (now ? { ...now, promise: value, touched: true } : now)),
       onNoDate: (on) => setState((now) => (now ? { ...now, noDate: on } : now)),
       onPick: (asked, pick) => answer((answers) => ({ picks: { ...answers.picks, [sizeKey(asked)]: pick } })),
-      onChoose: (asked, valueId) => answer((answers) => ({ chosen: { ...answers.chosen, [choiceKey(asked)]: pressedChoice(asked, answers, valueId) } })),
+      onChoose: (asked, valueId) => answer((answers) => ({ chosen: pressedChoice(asked, answers, valueId, latest.current.state?.choices ?? []) })),
       onTick: (code, on) => answer((answers) => ({ ticks: { ...answers.ticks, [code]: on } })),
       onWords: (words) => answer(() => ({ words })),
       onNumber: (number) => answer(() => ({ number })),
@@ -286,7 +285,8 @@ export function seen(now: ConfirmState, look: ConfirmLook, sent: readonly SizePi
   const again = new Set((look.choices ?? []).map(choiceKey).filter((key) => taken.some((pick) => choiceKey(pick) === key)))
   const chosen = Object.fromEntries(Object.entries(now.answers.chosen ?? {}).filter(([key]) => !again.has(key)))
   const promise = now.touched || now.noDate ? now.promise : (look.usualDay?.day ?? promiseStartOf(requested, today))
-  return { ...now, look, reading: false, sizes: sizesShown(now.sizes, look), choices: choicesShown(now.choices ?? [], look), answers: { ...now.answers, picks, ...(Object.keys(chosen).length > 0 || now.answers.chosen ? { chosen } : {}) }, promise, addresses: look.newAddresses }
+  const answers: ConfirmAnswers = { ...now.answers, picks, ...(now.answers.chosen ? { chosen } : {}) }
+  return { ...now, look, reading: false, sizes: sizesShown(now.sizes, look), choices: choicesShown(now.choices ?? [], look, answers), answers, promise, addresses: look.newAddresses }
 }
 
 /** The window after a refusal: its questions beside the others, and an address nobody had read, or that changed since, above the button. */

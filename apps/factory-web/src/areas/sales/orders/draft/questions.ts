@@ -80,19 +80,33 @@ export function sizesShown(before: readonly SizeAsked[], look: ConfirmLook | nul
 
 export const choiceKey = (asked: { readonly lineId: string; readonly groupId: string }): string => `${asked.lineId}|${asked.groupId}`
 
-/** The choices the window draws, as the sizes: every one asked of this order so far stays, with what was picked. */
-export function choicesShown(before: readonly ChoiceAsked[], look: ConfirmLook | null): ChoiceAsked[] {
-  const all = new Map(before.map((asked) => [choiceKey(asked), asked]))
-  for (const asked of look?.choices ?? []) all.set(choiceKey(asked), asked)
-  return [...all.values()].sort((a, b) => a.seq - b.seq)
-}
+/** A choice as the window holds it: `after` are the ones of its line that were picked when it was first asked (a warm lining wants a membrane). */
+export type ChoiceShown = ChoiceAsked & { readonly after?: readonly string[] }
 const chosenOf = (asked: ChoiceAsked, answers: ConfirmAnswers): readonly string[] => answers.chosen?.[choiceKey(asked)] ?? []
 export const choiceMade = (asked: ChoiceAsked, answers: ConfirmAnswers): boolean => chosenOf(asked, answers).length >= asked.atLeast
-/** One is wanted: another press takes its place. More: each press puts one in or takes it out. */
-export function pressedChoice(asked: ChoiceAsked, answers: ConfirmAnswers, valueId: string): readonly string[] {
+
+/** The choices the window draws: what the server asks now, and what is picked already. One that is asked no more and was never picked goes away. */
+export function choicesShown(before: readonly ChoiceShown[], look: ConfirmLook | null, answers: ConfirmAnswers): ChoiceShown[] {
+  const asked = look?.choices ?? []
+  const kept = before.filter((own) => choiceMade(own, answers) || asked.some((now) => choiceKey(now) === choiceKey(own)))
+  const all = new Map<string, ChoiceShown>(kept.map((own) => [choiceKey(own), own]))
+  for (const now of asked) {
+    const after = all.has(choiceKey(now)) ? all.get(choiceKey(now))!.after : kept.filter((own) => own.lineId === now.lineId && choiceMade(own, answers)).map(choiceKey)
+    all.set(choiceKey(now), { ...now, ...(after && after.length > 0 ? { after } : {}) })
+  }
+  return [...all.values()].sort((a, b) => a.seq - b.seq)
+}
+
+/**
+ * A value pressed. One is wanted: another press takes its place. More: each press puts one in or takes it out. What was asked only after this one was
+ * picked is asked anew: with another lining nobody may need that membrane.
+ */
+export function pressedChoice(asked: ChoiceAsked, answers: ConfirmAnswers, valueId: string, shown: readonly ChoiceShown[]): NonNullable<ConfirmAnswers['chosen']> {
+  const key = choiceKey(asked)
   const now = chosenOf(asked, answers)
-  if (asked.atLeast === 1) return [valueId]
-  return now.includes(valueId) ? now.filter((id) => id !== valueId) : [...now, valueId]
+  const next = asked.atLeast === 1 ? [valueId] : now.includes(valueId) ? now.filter((id) => id !== valueId) : [...now, valueId]
+  const later = new Set(shown.filter((other) => other.after?.includes(key)).map(choiceKey))
+  return { ...Object.fromEntries(Object.entries(answers.chosen ?? {}).filter(([own]) => !later.has(own))), [key]: next }
 }
 
 const wordsReady = (words: string): boolean => words.trim().length >= OVERRIDE_REASON.min
