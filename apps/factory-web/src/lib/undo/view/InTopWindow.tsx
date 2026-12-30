@@ -12,7 +12,7 @@ import '../undo.css'
  * first drawn, not again when it moves.
  */
 export interface InTopWindowProps {
-  readonly tone: 'success' | 'danger'
+  readonly tone: 'info' | 'success' | 'danger'
   /** A name for the text that stands there now: another one is said, the same one after a move is not. */
   readonly text: string
   readonly children: ReactNode

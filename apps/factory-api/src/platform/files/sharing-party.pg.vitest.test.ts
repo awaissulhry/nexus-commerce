@@ -131,7 +131,7 @@ describe('B-TH-003 a file is shared only with its record’s party (T25)', () =>
     refusedWith(version, RECORD_PARTY_WORDS.otherParty)
     const large = await call('POST', '/files/uploads', { ...announce('Brand A video.pdf', { recordType: 'SalesOrder', recordId: SO1, visibility: ['PARTNER'], partyId: second.partyId }), sizeBytes: 12 * 1_048_576 })
     expect(large.status, JSON.stringify(large.body)).toBe(400)
-    expect(large.body.error.issues).toContainEqual({ path: 'body/partyId', message: RECORD_PARTY_WORDS.otherParty })
+    expect(large.body.error.issues).toContainEqual(expect.objectContaining({ path: 'body/partyId', message: RECORD_PARTY_WORDS.otherParty }))
   })
 })
 

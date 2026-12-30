@@ -4,7 +4,8 @@
  * that something was set (`history-kinds.vitest.test.ts` reads the actions from the code). Pure (`controls.vitest.test.ts`).
  */
 import type { AdsOneChange } from '@nexus/shared/ads-one'
-import { levelWord } from '../ads-control-changes.service.js'
+import { adsPlaceName } from '@nexus/shared/ads-places'
+import { levelWord, taxOutWords } from '../ads-control-changes.service.js'
 
 export interface ControlRow { actionType: string; entityType: string | null; entityId: string | null; payloadBefore: unknown; payloadAfter: unknown; evidence?: unknown }
 /** `market`: a limit of a market has one, though it stands on no campaign. */
@@ -64,6 +65,8 @@ export function controlSaid(r: ControlRow, nameOf: (id: string) => string | null
       return { what: 'limit', unit: bids ? 'range' : 'money', about: `${of}: ${bids ? 'older limit of the bids' : 'most that budgets may go up in a day'}`, before: value(b), after: value(a), ...(o.grain === 'MARKET' ? { market: String(o.scopeId) } : {}) }
     }
     case 'add_keyword_protection': case 'remove_keyword_protection': { const o = { ...b, ...a }, add = r.actionType.startsWith('add'), m = text(o.marketplace); return { ...word('protected', text(o.term) ?? 'A word', add ? null : 'Protected', add ? 'Protected' : 'Not any more'), ...(m ? { market: m } : {}) } }
+    case 'set_tax_out': { const { from, to } = taxOutWords(b, a); return word('limit', `${adsPlaceName(r.entityId ?? '', null)}: what a sale leaves for ads`, from, to) }
+    case 'tax_rate_moved': { const m = text(a.market) ?? text(b.market), pct = (v: unknown) => (typeof v === 'number' ? String(v) : null); return { what: 'limit', unit: 'percent', about: `${adsPlaceName(r.entityId ?? '', m)}: tax in the price`, before: pct(b.pct), after: pct(a.pct), ...(m ? { market: m } : {}) } }
     case 'create_dsp_campaign': return word('campaign_new', called ?? 'A campaign', null, null)
     default: return null
   }

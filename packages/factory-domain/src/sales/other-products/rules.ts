@@ -148,6 +148,8 @@ export function colourCode(words: string, draw: number): string {
 export const COLOUR_NAME_MAX = 120
 /** The one colour of a product made from a row that says none. */
 export const COLOUR_AS_ASKED = 'As asked'
+/** A colour's name as its reader reads it: the colour nobody named is said in their language, every other one is its own name. */
+export const colourSaid = (name: string, locale: string | null | undefined): string => (locale === 'it' && name === COLOUR_AS_ASKED ? 'Come richiesto' : name)
 
 /** The colour of a product whose name is these words (the case and the signs do not count); none: null. */
 export function colourOfWords<Colour extends { readonly name: string; readonly code: string }>(words: string, colours: readonly Colour[]): Colour | null {

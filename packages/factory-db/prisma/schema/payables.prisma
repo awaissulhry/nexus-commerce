@@ -98,6 +98,8 @@ model SupplierInvoice {
   /// Set exactly from APPROVED on: the person who approved it for payment (never its registrant), when, and a note.
   approvedAt        DateTime?                  @db.Timestamptz(3)
   approvedById      String?                    @db.Uuid
+  /// Approved by a person who had entered or prepared it, while nobody else in the company could (Company.aloneYesAt).
+  approvedAlone     Boolean                    @default(false)
   approvalNote      String?
   /// Set exactly while DISPUTED: who disputes it, since when and why (a credit note is asked of the supplier).
   disputedAt        DateTime?                  @db.Timestamptz(3)

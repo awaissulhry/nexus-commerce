@@ -12,7 +12,7 @@ const file = input({ name: z.string().trim().min(1).max(255), /** Base64. */ con
 const files = { companyId: id(), files: z.array(file).min(1).max(100) }
 
 /** A supplier of ours without a tax number who may be the sender, and why we think so (the order the file names, the same name): the page asks. */
-export const maybeOurs = output({ id: id(), code: z.string(), name: z.string(), by: z.enum(OURS_BY), order: z.string().nullable() }).nullable()
+export const maybeOurs = output({ id: id(), code: z.string(), name: z.string(), by: z.enum(OURS_BY), order: z.string().nullable(), /** This person may write on them. */ may: z.boolean() }).nullable()
 
 const given = { partyId: id(), taxIdentityId: id(), version: z.number().int().min(1), addressId: id().nullable() }
 

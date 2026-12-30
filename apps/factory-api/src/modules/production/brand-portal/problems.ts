@@ -14,6 +14,7 @@ import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import { excerptOf } from '@nexus/factory-domain/threads/rules'
 import { partnerThreadWords } from '@nexus/factory-domain/threads/partner/rules'
 import type { CommandTools } from '../../../core/command'
+import { saidInBoth } from '../../../core/said-to'
 import { systemCallerOf } from '../../../platform/files/files'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { postPartnerMessage } from '../../../platform/threads/partner/service'
@@ -117,8 +118,7 @@ const refusedResult = (order: OwnOrder, words: Words): ProblemResult => ({ order
 /** A thread's refusal of one order's post, in words the customer may read (they never name anyone). */
 function refusalWords(error: DomainError): Words {
   if (error instanceof NotFoundError) return ORDER_NOT_FOUND_WORDS
-  const text = error.message.trim()
-  return text ? { it: text, en: text } : PROBLEM_WORDS.NOT_SENT
+  return error.message.trim() ? saidInBoth(error) : PROBLEM_WORDS.NOT_SENT
 }
 
 /** POST /portal/production/problems */

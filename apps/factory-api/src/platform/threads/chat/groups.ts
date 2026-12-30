@@ -85,7 +85,7 @@ export interface OpenedGroup {
   readonly scope: WallScope
 }
 
-const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 const unique = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => typeof value === 'string' && isUuid(value)))]
 
 // ---- reading a group and a customer for a write ----------------------------------------------------------------------------------

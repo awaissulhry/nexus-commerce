@@ -3,7 +3,7 @@
  * name. The same steps as `changes.ts`, so the same sending, stopping and taking back. Pure (`changes.vitest.test.ts`).
  */
 import { keywordWords } from './levels'
-import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
+import type { AdsManagerAdLine, AdsManagerBid, AdsManagerGroupLine, AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { shopHeldWhy, type Plan, type Req, type Step } from './changes'
 import { money, unitsOf } from './format'
 import { highestOf, outsideShop } from './lowest'
@@ -20,6 +20,13 @@ const ebay = (l: SmallLine) => l.channel === 'EBAY'
 const stepOf = (l: SmallLine, kind: Step['kind'], now: string, next: string, req: Req, more: Partial<Step> = {}): Plan => ({ state: 'change', step: { id: `${kind}:${l.key}`, kind, line: l.level === 'keywords' ? { ...l, name: keywordWords(l.name) } : l, now, next, to: 'shop', req, ...more } })
 
 export const bidOf = (l: SmallLine) => (l.level === 'groups' ? l.startBid : l.level === 'keywords' ? l.bid : null)
+/** A new bid for it waits for the end of a stop. */
+export const bidWaits = (b: AdsManagerBid | null | undefined): boolean => b?.lowNowCents != null || b?.waits === true
+/** The title over bids whose new ones wait, before the press; null: none waits. */
+export function bidsWait(lines: readonly SmallLine[]): string | null {
+  const all = lines.flatMap((l) => (bidWaits(bidOf(l)) ? [bidOf(l)!] : [])), n = all.length
+  return !n ? null : all.some((b) => b.waits) ? `${n === 1 ? '1 new bid waits' : `${n} new bids wait`} for the end of a stop` : n === 1 ? '1 bid is held very low now' : `${n} bids are held very low now`
+}
 /** The bid a person asks for, in the smallest unit; never under the 2 cents a shop takes. */
 export function nextBid(now: number, how: BidHow, value: number, currency: string | null): number {
   const raw = how === 'set' ? value * unitsOf(currency ?? 'EUR') : now * (1 + (how === 'up' ? value : -value) / 100)
@@ -39,7 +46,7 @@ export function bidPlan(l: SmallLine, cents: number): Plan {
   if (cents === was) return { state: 'same', now }
   const most = highestOf(l, 'bid')
   if (most != null && cents > most) return { state: 'out', now, why: outsideShop(l, 'bid', cents)! }
-  const note = bid!.lowNowCents != null ? `Held low now (${money(bid!.lowNowCents, l.currency)}). Your new bid waits, and comes when the stop ends` : `${cents > was ? '+' : '−'}${money(Math.abs(cents - was), l.currency)} for a click`
+  const note = bid!.lowNowCents != null ? `Held low now (${money(bid!.lowNowCents, l.currency)}). Your new bid waits, and comes when the stop ends` : bid!.waits && cents > was ? 'A stop is on. Your new bid waits, and comes when it ends' : `${cents > was ? '+' : '−'}${money(Math.abs(cents - was), l.currency)} for a click`
   const next = money(cents, l.currency), past = l.level === 'ads' ? undefined : bidPast(l, cents)
   if (l.level === 'groups') return stepOf(l, 'bid', now, next, { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { defaultBidCents: cents, ...HELD, reason: 'Ad Manager' } }, { note, past })
   if (ebay(l)) {

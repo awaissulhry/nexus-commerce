@@ -149,7 +149,7 @@ export const invoiceDetail = output({
   matches: z.array(matchView),
   /** The match's settings as they apply (B-W2b-21: the company's payables settings; none set: the W2a rule, not decided). */
   tolerance: output({ basis: z.enum(MATCH_BASES), quantityTolerancePct: z.string(), priceTolerancePct: notMoney(z.string()), differenceToleranceAmount: money.cost(z.number().int()), decided: z.boolean(), words }),
-  approval: output({ approvedAt: instant().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal), whose: z.array(z.string()).nullable() }),
+  approval: output({ approvedAt: instant().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal), /** Their own work, and they are alone: the yes is theirs (MAY), or would be with the company's switch (SWITCH). */ alone: z.enum(['MAY', 'SWITCH']).nullable(), saidAlone: z.boolean(), whose: z.array(z.string()).nullable() }),
   dispute: output({ at: instant(), by: person.nullable(), reason: z.string() }).nullable(),
   payment: output({ dueDate: businessDate().nullable(), paidOn: businessDate().nullable(), paymentRef: z.string().nullable() }),
   voided: output({ at: instant(), reason: z.string() }).nullable(),

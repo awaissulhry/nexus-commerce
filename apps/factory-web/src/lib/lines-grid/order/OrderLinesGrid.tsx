@@ -277,7 +277,7 @@ function Grid(host: OrderGridHost): ReactElement {
     for (const column of own) {
       const id = `own:${column.id}`
       out.push({
-        ...ownColumnOf<TypedLine>(column, t, (row) => (row ? now.current.ownValueOf(row, column.id) : null)),
+        ...ownColumnOf<TypedLine>(column, t, locale, (row) => (row ? now.current.ownValueOf(row, column.id) : null)),
         editable: (row) => row === null || now.current.heldOf(row, id) === null,
         heldWhy: (row) => (row ? now.current.heldOf(row, id) : null),
       })

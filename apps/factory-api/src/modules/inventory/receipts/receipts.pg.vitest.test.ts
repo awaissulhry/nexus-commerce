@@ -313,7 +313,7 @@ describe('lots and the order line\'s tolerance', () => {
       ],
     })
     const over = await refused('manager', 'POST', '/inventory/receipts', body(), 409)
-    expect(over.issues).toEqual([
+    expect(over.issues).toMatchObject([
       {
         path: 'body/lines/0/differenceReason',
         message: 'Line 10 (SEED-LIN-200 GRY): 110 m received of 100 m expected (no tolerance: at most 100 m); 10 m more than expected. Give the reason the extra is taken, or receive only what was ordered.',

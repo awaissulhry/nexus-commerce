@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 // B-OM-020 (order money tab; Owner D4): a difference accepted by hand leaves "Not equal".
 import { acceptanceInForce } from '@nexus/factory-domain/sales/brand-prices/accept'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { asMoney, asMoneyKeys, type Money } from '@nexus/factory-domain/money/marked'
 import type { PriceCheckTotal, PriceMatch } from '@nexus/factory-domain/sales/brand-prices/match'
@@ -43,8 +43,8 @@ export const PRICE_CHECK_CAP = 2_000
 const CHUNK = 500
 
 export const PRICE_CHECK_WORDS = Object.freeze({
-  tooMany: 'Too many orders to check at once: narrow the list first.',
-  customerNotFound: 'Customer not found.',
+  tooMany: saidAlways('Too many orders to check at once: narrow the list first.', 'Sono troppi ordini da controllare insieme: prima restringi la lista.'),
+  customerNotFound: saidAlways('Customer not found.', 'Il cliente non si trova.'),
 })
 
 /**

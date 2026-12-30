@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../../core/money'
 import { decimalOf, QUANTITY_SCALE } from '../../product/units/units'
 import { Dec } from '../../tax/decimal'
@@ -83,34 +83,34 @@ const words = (value: string | null | undefined): boolean => value !== null && v
 
 /** Why the entry may not be booked (paths `body/…`). */
 export function bookProblems(input: BookInput, facts: BookFacts): Issue[] {
-  if (!COSTED_STATUSES.includes(facts.status)) return [{ path: 'body/version', message: `The order is ${facts.status === 'DRAFT' ? 'a draft' : 'cancelled'}: its work costs nothing (issue it first).` }]
+  if (!COSTED_STATUSES.includes(facts.status)) return [{ path: 'body/version', ...inWords(`The order is ${facts.status === 'DRAFT' ? 'a draft' : 'cancelled'}: its work costs nothing (issue it first).`, `L’ordine è ${facts.status === 'DRAFT' ? 'una bozza: prima emettilo' : 'annullato'}. Il suo lavoro non costa niente.`) }]
   const problems: Issue[] = []
   const quantity = decimalOf(input.quantity, 'body/quantity')
   const price = decimalOf(input.unitPrice, 'body/unitPrice')
-  if (!quantity.greaterThan(0) || quantity.decimalPlaces() > QUANTITY_SCALE) problems.push({ path: 'body/quantity', message: `A quantity above 0, at most ${QUANTITY_SCALE} decimals.` })
-  if (price.lessThan(0) || !fitsDecimal(input.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale)) problems.push({ path: 'body/unitPrice', message: 'A price of 0 or more, at most 6 decimals.' })
-  if (input.occurredAt.getTime() > facts.now.getTime() + 10 * 60_000) problems.push({ path: 'body/occurredAt', message: 'The cost was incurred now or before, not later.' })
-  if (input.reason !== null && input.reason !== undefined && !words(input.reason)) problems.push({ path: 'body/reason', message: `The reason is 1 to ${REASON_MAX} characters.` })
-  if (input.kind === 'OTHER' && !words(input.reason)) problems.push({ path: 'body/reason', message: 'Say what the charge is for.' })
+  if (!quantity.greaterThan(0) || quantity.decimalPlaces() > QUANTITY_SCALE) problems.push({ path: 'body/quantity', ...inWords(`A quantity above 0, at most ${QUANTITY_SCALE} decimals.`, `Una quantità sopra 0, con al massimo ${QUANTITY_SCALE} decimali.`) })
+  if (price.lessThan(0) || !fitsDecimal(input.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale)) problems.push({ path: 'body/unitPrice', ...inWords('A price of 0 or more, at most 6 decimals.', 'Un prezzo da 0 in su, con al massimo 6 decimali.') })
+  if (input.occurredAt.getTime() > facts.now.getTime() + 10 * 60_000) problems.push({ path: 'body/occurredAt', ...inWords('The cost was incurred now or before, not later.', 'Il costo è di oggi o di prima, non di dopo.') })
+  if (input.reason !== null && input.reason !== undefined && !words(input.reason)) problems.push({ path: 'body/reason', ...inWords(`The reason is 1 to ${REASON_MAX} characters.`, `Il motivo ha da 1 a ${REASON_MAX} caratteri.`) })
+  if (input.kind === 'OTHER' && !words(input.reason)) problems.push({ path: 'body/reason', ...inWords('Say what the charge is for.', 'Scrivi per che cosa è il costo.') })
   if (input.kind === 'FEE') {
     const operation = facts.operations.find((row) => row.id === input.subcontractOperationId)
-    if (!operation) problems.push({ path: 'body/subcontractOperationId', message: 'A fee names the operation of this order whose pieces it pays.' })
-    else if (!quantity.isInteger()) problems.push({ path: 'body/quantity', message: 'A fee pays whole pieces.' })
+    if (!operation) problems.push({ path: 'body/subcontractOperationId', ...inWords('A fee names the operation of this order whose pieces it pays.', 'Per il prezzo della lavorazione scegli l’operazione di questo ordine.') })
+    else if (!quantity.isInteger()) problems.push({ path: 'body/quantity', ...inWords('A fee pays whole pieces.', 'Il prezzo della lavorazione paga pezzi interi.') })
     else if (quantity.greaterThan(operation.bookable)) {
-      problems.push({ path: 'body/quantity', message: `Line ${operation.seq} has ${operation.bookable} piece(s) back good whose fee is not booked yet (pieces waiting for inspection are not).` })
+      problems.push({ path: 'body/quantity', ...inWords(`Line ${operation.seq} has ${operation.bookable} piece(s) back good whose fee is not booked yet (pieces waiting for inspection are not).`, `La riga ${operation.seq} ha ${operation.bookable} pezzi tornati buoni da pagare (quelli che aspettano il controllo non contano).`) })
     }
   } else if (input.subcontractOperationId !== null && input.subcontractOperationId !== undefined) {
-    problems.push({ path: 'body/subcontractOperationId', message: `A ${costKindWords(input.kind)} names no operation (only a fee does).` })
+    problems.push({ path: 'body/subcontractOperationId', ...inWords(`A ${costKindWords(input.kind)} names no operation (only a fee does).`, 'Questo costo non dice un’operazione: la dice solo il prezzo della lavorazione.') })
   }
   return problems
 }
 
 /** Why the entry may not be taken back. */
 export function reverseProblems(entry: EntryFacts | null, reversed: ReadonlySet<string>, reason: string): Issue[] {
-  if (!entry) return [{ path: 'params/entryId', message: 'Not a cost entry of this order.' }]
-  if (entry.reversalOfId !== null) return [{ path: 'params/entryId', message: 'This entry takes another back: it is not taken back in turn (book the cost again).' }]
-  if (reversed.has(entry.id)) return [{ path: 'params/entryId', message: 'This entry was taken back already.' }]
-  return words(reason) ? [] : [{ path: 'body/reason', message: `Say why it is taken back (1 to ${REASON_MAX} characters).` }]
+  if (!entry) return [{ path: 'params/entryId', ...inWords('Not a cost entry of this order.', 'Questo costo non è di questo ordine.') }]
+  if (entry.reversalOfId !== null) return [{ path: 'params/entryId', ...inWords('This entry takes another back: it is not taken back in turn (book the cost again).', 'Questa riga ne riprende un’altra: non si riprende a sua volta (segna di nuovo il costo).') }]
+  if (reversed.has(entry.id)) return [{ path: 'params/entryId', ...inWords('This entry was taken back already.', 'Questo costo è già stato ripreso.') }]
+  return words(reason) ? [] : [{ path: 'body/reason', ...inWords(`Say why it is taken back (1 to ${REASON_MAX} characters).`, `Scrivi perché lo riprendi (da 1 a ${REASON_MAX} caratteri).`) }]
 }
 
 export interface BridgeEntry {

@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { RowIssue } from '@nexus/factory-domain/imports/importer'
 import { importedLineValues, openingStockImporter } from '@nexus/factory-domain/inventory/opening/importer'
@@ -38,10 +38,10 @@ export const openingStockImportAdapter: ImportAdapter = Object.freeze({
   authorize(actor, job, columns) {
     // A line of before answers its material, lot and place, and the stock is of every customer (../ledger/access).
     const issues: Issue[] = asksEveryCustomer(actor, [INVENTORY_STOCK_VIEW, INVENTORY_OPENING_IMPORT], job.companyId)
-    if (job.companyId === null) issues.push({ path: 'companyId', message: "Opening stock is a company's: start the import for one company." })
+    if (job.companyId === null) issues.push({ path: 'companyId', ...inWords("Opening stock is a company's: start the import for one company.", 'La giacenza iniziale è di una società: importa per una società sola.') })
     const report = REPORT_COLUMNS.find((column) => columns.includes(column))
     if (report && job.companyId !== null && !can(actor, QUALITY_LOTS_TEST, { companyId: job.companyId })) {
-      issues.push({ path: `column/${report}`, message: "This sheet brings chromium VI reports: recording them needs the right to record a lot's chromium VI result over the import's company (the lab step's right)." })
+      issues.push({ path: `column/${report}`, ...inWords("This sheet brings chromium VI reports: recording them needs the right to record a lot's chromium VI result over the import's company (the lab step's right).", 'Questo foglio porta esiti del cromo VI: per registrarli ti serve il diritto di scrivere l’esito del cromo VI dei lotti di questa società.') })
     }
     return issues
   },

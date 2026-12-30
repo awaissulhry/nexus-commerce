@@ -303,13 +303,12 @@ describe('answer line by line: a substitute waits for the buyer, a line as asked
     expect(event!.payload).toMatchObject({ linkId: null, changed: 1 })
   })
 
-  it('tells the buyer on the thread: in the portal, with the substitute in words', async () => {
+  it('writes the answer on the thread: in the portal, and where the changed lines are', async () => {
     const [event] = await outboxOf(order.id, 'purchase_order.changes_proposed')
     expect(event!.source).toBe('purchasing.portalConfirm')
     await tellBuyer(system(), { eventId: event!.id, type: event!.type, payload: event!.payload, source: event!.source })
     const note = await one<{ bodyText: string }>(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.direction = 'INTERNAL_NOTE' ORDER BY m."createdAt" DESC LIMIT 1`, [order.id])
-    expect(note.bodyText).toContain(`The supplier proposed changes to ${order.number} in the portal by anna orders (their reference OC-77): 1 line as asked · 1 later date · 1 substitute.`)
-    expect(note.bodyText).toContain('Line 20: a substitute instead, TEST-PRO-200 Test shoulder protector level 1 — Level 1, same size')
+    expect(note.bodyText).toContain(`Seed Leather Supplier S.p.A. chiede modifiche a ${order.number} nel portale (anna orders, loro riferimento OC-77): le righe cambiate sono nell'ordine, sotto "Risposta del fornitore".`)
   })
 
   it('shows the office the substitute, and REFUSES accepting it as the article asked for', async () => {
@@ -346,7 +345,7 @@ describe('answer line by line: a substitute waits for the buyer, a line as asked
     expect(event!.payload).toMatchObject({ channel: 'PORTAL', linkId: null, proposalAccepted: false })
     await tellBuyer(system(), { eventId: event!.id, type: event!.type, payload: event!.payload, source: event!.source })
     const note = await one<{ bodyText: string }>(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.direction = 'INTERNAL_NOTE' ORDER BY m."createdAt" DESC LIMIT 1`, [order.id])
-    expect(note.bodyText).toMatch(new RegExp(`^The supplier confirmed ${order.number} in the portal by anna orders`))
+    expect(note.bodyText).toMatch(new RegExp(`^Seed Leather Supplier S\\.p\\.A\\. ha confermato ${order.number} nel portale \\(anna orders`))
     const panel = await as(buyer, 'GET', `/purchasing/orders/${order.id}/answer`)
     expect(panel.confirmation).toMatchObject({ via: 'PORTAL', linkId: null, byName: 'anna orders' })
     const row = (await as(buyer, 'GET', '/purchasing/orders?limit=200')).orders.find((item: Json) => item.id === order.id)

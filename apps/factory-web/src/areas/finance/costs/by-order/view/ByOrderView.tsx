@@ -145,6 +145,7 @@ function Row({ row, can, open, onOpen }: { readonly row: OrderMarginRow; readonl
         <span className={unknown ? 'is-num fw-fin-hint' : 'is-num'}>
           <span className="fw-cst-lab">{t('col.cost')}</span>
           {unknown ? t('row.notAll') : moneyText(row.estimateCost ?? null, row.currency, locale)}
+          {row.fromProduct && !unknown ? <span className="fw-fin-hint fw-cst-today">{t('row.ofToday')}</span> : null}
         </span>
       )}
       {can.margin && can.cost && (

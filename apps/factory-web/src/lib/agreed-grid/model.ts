@@ -97,10 +97,10 @@ export interface Chip extends Words {
   readonly wish?: string
 }
 
-/** The card's top bar: "✓ n agreed" always; "n wait for the customer's yes" / "n new — your yes?" and the asks only when there are some. */
-export function barChipsOf(counts: AgreedSheet['counts'], door: AgreedDoor): Chip[] {
+/** The card's top bar: "✓ n agreed" always; "n wait for the customer's yes" / "n new — your yes?" (a reader who may not say it: whose yes it waits for) and the asks only when there are some. */
+export function barChipsOf(counts: AgreedSheet['counts'], door: AgreedDoor, readOnly = false): Chip[] {
   const chips: Chip[] = [{ id: 'agreed', tone: 'success', key: 'bar.agreed', params: { count: counts.agreed } }]
-  if (counts.offers > 0) chips.push({ id: 'offers', tone: 'info', key: `bar.offers.${door}`, params: { count: counts.offers } })
+  if (counts.offers > 0) chips.push({ id: 'offers', tone: 'info', key: readOnly ? 'bar.offers.reads' : `bar.offers.${door}`, params: { count: counts.offers } })
   if (counts.asks > 0) chips.push({ id: 'asks', tone: 'warning', key: `bar.asks.${door}`, params: { count: counts.asks } })
   return chips
 }

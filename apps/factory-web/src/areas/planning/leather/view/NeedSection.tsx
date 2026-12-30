@@ -125,11 +125,11 @@ export function NeedSection({ model, actions, words }: { model: LeatherModel; ac
     { colId: 'order', headerName: t('col.order'), minWidth: 196, flex: 1, cellRenderer: OrderCell },
     { colId: 'style', headerName: t('col.style'), minWidth: 176, flex: 1.2, cellRenderer: StyleCell },
     { colId: 'leather', headerName: t('col.leather'), minWidth: 170, flex: 1, cellRenderer: LeatherCell },
+    { colId: 'feasibility', headerName: t('col.feasibility'), minWidth: 176, flex: 1, cellRenderer: FeasibilityCell },
     { colId: 'area', headerName: t('col.area'), minWidth: 192, flex: 0.9, cellRenderer: AreaCell },
     { colId: 'find', headerName: t('col.toFind'), minWidth: 190, flex: 1.1, cellRenderer: FindCell },
     { colId: 'grades', headerName: t('col.grades'), minWidth: 124, flex: 0.8, cellRenderer: GradeCell },
     { colId: 'lot', headerName: t('col.bestLot'), minWidth: 190, flex: 1.2, cellRenderer: LotCell },
-    { colId: 'feasibility', headerName: t('col.feasibility'), minWidth: 176, flex: 1, cellRenderer: FeasibilityCell },
     ...(model.seesCost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 120, flex: 0.7, cellRenderer: ValueCell } satisfies ColDef<NeedRow>] : []),
     actionsColumn<NeedRow>({
       items: (data: NeedRow) => [

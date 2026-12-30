@@ -94,9 +94,6 @@ export function jobColumns(words: Pick<Words, 't' | 'time' | 'name'>, again?: { 
         </span>
       )),
     },
-    { colId: 'good', headerName: t('aih.jobs.col.good'), valueGetter: ({ data }) => data?.lastGoodAt ?? '', width: 160, cellRenderer: cellOf<Job>((job) => (job.lastGoodAt ? words.time(job.lastGoodAt) : <span className="fw-adm-hint">{t('aih.jobs.neverGood')}</span>)) },
-    { colId: 'failed', headerName: t('aih.jobs.col.failed'), valueGetter: ({ data }) => data?.lastFailure?.at ?? '', flex: 1.6, minWidth: 230, autoHeight: true, wrapText: true, cellRenderer: cellOf<Job>((job) => lastFailedCell(job, words)) },
-    { colId: 'next', headerName: t('aih.jobs.col.next'), valueGetter: ({ data }) => data?.nextRunAt ?? '', width: 160, cellRenderer: cellOf<Job>((job) => words.time(job.nextRunAt)) },
     {
       colId: 'state',
       headerName: t('aih.jobs.col.state'),
@@ -114,6 +111,9 @@ export function jobColumns(words: Pick<Words, 't' | 'time' | 'name'>, again?: { 
         </span>
       )),
     },
+    { colId: 'good', headerName: t('aih.jobs.col.good'), valueGetter: ({ data }) => data?.lastGoodAt ?? '', width: 160, cellRenderer: cellOf<Job>((job) => (job.lastGoodAt ? words.time(job.lastGoodAt) : <span className="fw-adm-hint">{t('aih.jobs.neverGood')}</span>)) },
+    { colId: 'failed', headerName: t('aih.jobs.col.failed'), valueGetter: ({ data }) => data?.lastFailure?.at ?? '', flex: 1.6, minWidth: 230, autoHeight: true, wrapText: true, cellRenderer: cellOf<Job>((job) => lastFailedCell(job, words)) },
+    { colId: 'next', headerName: t('aih.jobs.col.next'), valueGetter: ({ data }) => data?.nextRunAt ?? '', width: 160, cellRenderer: cellOf<Job>((job) => words.time(job.nextRunAt)) },
   ]
 }
 

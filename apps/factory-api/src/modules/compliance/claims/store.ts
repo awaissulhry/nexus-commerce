@@ -128,7 +128,7 @@ export const mayApprove = (context: OfficeContext, companyId: string): boolean =
 export const holdsHere = (context: OfficeContext, permission: Permission): boolean => (context.companyId ? can(actorOf(context), permission, { companyId: context.companyId }) : holds(actorOf(context), permission))
 
 export function assertManage(context: OfficeContext, companyId: string): void {
-  if (!mayManage(context, companyId)) throw new ForbiddenError('The claims register of this company is kept by a role that keeps it.')
+  if (!mayManage(context, companyId)) throw new ForbiddenError('The claims register of this company is kept by a role that keeps it.', 'Il registro delle dichiarazioni ambientali lo tiene chi ha il permesso per questa società.')
 }
 
 // ---- the database's refusal in words ------------------------------------------------------------------------------------------

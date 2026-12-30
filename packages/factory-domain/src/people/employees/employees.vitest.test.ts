@@ -76,7 +76,7 @@ describe('the employees import (MES-209)', () => {
   })
 
   it('a new code needs both names, the site and the start date; a known one is compared cell by cell', () => {
-    expect(planEmployeeRow({ employeeCode: 'T-9', firstName: 'Made' }, null)).toEqual({
+    expect(planEmployeeRow({ employeeCode: 'T-9', firstName: 'Made' }, null)).toMatchObject({
       action: 'ERROR',
       errors: [
         { column: 'lastName', message: 'A new employee needs it.' },

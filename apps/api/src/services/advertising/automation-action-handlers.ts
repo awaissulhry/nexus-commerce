@@ -34,7 +34,7 @@
 import { ACTION_HANDLERS, type ActionHandler, type ActionResult, getFieldPath } from '../automation-rule.service.js'
 import prisma from '../../db.js'
 import { personsWindow } from './person-window.js'
-import { BID_MEMORY_SELECT, bidAfterPrice, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from './normal-bid.js'
+import { BID_MEMORY_SELECT, bidAfterPrice, isHeldLow, isStopOn, isStopped, normalBidCents, normalDefaultBidCents } from './normal-bid.js'
 import { activeRuleWindow, nowInTimezone, windowsOf } from './rule-low-hours.js'
 import { patchDynamicBidding } from './dynamic-bidding-write.js'
 // KT-P6 — the ≤3¢ suppression convention has ONE declaration, in the KT.6 blast radius.
@@ -257,6 +257,9 @@ async function heldLowSkip(type: string, id: { adTargetId: string } | { adGroupI
 }
 const heldLowWhy = (b: { bidCents: number; suppressedFromBidCents: number | null }) =>
   `its bid is held low for now (${b.bidCents}¢${b.suppressedFromBidCents != null ? `, normally ${normalBidCents(b)}¢` : ''}): the rule decides again when the bids are back`
+/** The same, for a stop that is on and had left this bid as it was: a rule that waits for its end has not failed. */
+const STOP_WHY = 'a stop is on: the rule decides again when it has ended'
+const stopSkip = (type: string, res: Parameters<typeof isStopOn>[0], id: Record<string, unknown>): ActionResult | null => (isStopOn(res) ? { type, ok: true, output: { skipped: 'held-low', ...id, why: STOP_WHY } } : null)
 
 // ── bid_down ──────────────────────────────────────────────────────────
 
@@ -363,6 +366,8 @@ ACTION_HANDLERS.bid_up = async (action, context, meta): Promise<ActionResult> =>
       patch: { bidCents: newBid },
       ...ruleWrite(meta, `bid_up ${percent}% via rule ${meta.ruleId}`),
     })
+    const stopped = stopSkip(action.type, res, { target, id })
+    if (stopped) return stopped
     return {
       type: action.type,
       ok: res.ok,
@@ -419,6 +424,8 @@ ACTION_HANDLERS.bid_up = async (action, context, meta): Promise<ActionResult> =>
       patch: { defaultBidCents: newBid },
       ...ruleWrite(meta, `bid_up ${percent}% via rule ${meta.ruleId}`),
     })
+    const stopped = stopSkip(action.type, res, { target, id })
+    if (stopped) return stopped
     return {
       type: action.type,
       ok: res.ok,
@@ -2076,9 +2083,9 @@ ACTION_HANDLERS.raise_bids_for_rank_defense = async (action, context, meta): Pro
   if (!id) return { type: action.type, ok: false, error: 'No campaign.id' }
   const held = await rankOwnedSkip(action.type, id, 'bids')
   if (held) return held
-  const targets = await prisma.adTarget.findMany({ where: { status: 'ENABLED', isNegative: false, adGroup: { campaignId: id } }, select: { id: true, bidCents: true, suppressedFromBidCents: true }, take: 200 })
-  // A bid a stop holds low is not raised from the stop's 2¢: the rule looks again when the bids are back.
-  const free = targets.filter((t) => !isHeldLow(t))
+  const targets = await prisma.adTarget.findMany({ where: { status: 'ENABLED', isNegative: false, adGroup: { campaignId: id } }, select: { id: true, bidCents: true, suppressedFromBidCents: true, adGroup: { select: { bidsSuppressedAt: true, campaign: { select: { bidsSuppressedAt: true } } } } }, take: 200 })
+  // A bid a stop holds low is not raised from the stop's 2¢, nor one that the stop had left as it was: the rule looks again when the bids are back.
+  const free = targets.filter((t) => !isHeldLow(t) && !t.adGroup?.bidsSuppressedAt && !t.adGroup?.campaign?.bidsSuppressedAt)
   if (!free.length && targets.length) return { type: action.type, ok: true, output: { skipped: 'held-low', campaignId: id, targets: targets.length, why: heldLowWhy(targets[0]) } }
   const entries = free.map((t) => ({ adTargetId: t.id, bidCents: Math.round(t.bidCents * (1 + pct / 100)) }))
   if (meta.dryRun) return { type: action.type, ok: true, output: { dryRun: true, targets: entries.length, raisePct: pct } }
@@ -2458,7 +2465,7 @@ ACTION_HANDLERS.bid_apply = async (action, context, meta): Promise<ActionResult>
   if (!id) return { type: action.type, ok: false, error: 'No adTarget.id in context' }
   const t = await prisma.adTarget.findUnique({
     where: { id },
-    select: { bidCents: true, suppressedFromBidCents: true, adGroupId: true, adGroup: { select: { campaignId: true, campaign: { select: { bidsSuppressedAt: true, marketplace: true } } } } },
+    select: { bidCents: true, suppressedFromBidCents: true, adGroupId: true, adGroup: { select: { campaignId: true, bidsSuppressedAt: true, campaign: { select: { bidsSuppressedAt: true, marketplace: true } } } } },
   })
   if (!t) return { type: action.type, ok: false, error: 'AdTarget not found' }
   const allow = Array.isArray(action.campaignIds) ? (action.campaignIds as string[]) : []
@@ -2505,6 +2512,7 @@ ACTION_HANDLERS.bid_apply = async (action, context, meta): Promise<ActionResult>
     // from its remembered bid and overwrites this, with the engine's actor on the row.
     return { type: action.type, ok: true, output: { skipped: 'campaign_suppressed', adTargetId: id, campaignId: t.adGroup.campaignId } }
   }
+  if (t.adGroup?.bidsSuppressedAt != null) return { type: action.type, ok: true, output: { skipped: 'held-low', adTargetId: id, why: STOP_WHY } } // its ad group is stopped alone
 
   if (meta.ownNumber) {
     const own = Math.round(Number(action.value) * 100)
@@ -2666,6 +2674,8 @@ ACTION_HANDLERS.bid_apply = async (action, context, meta): Promise<ActionResult>
     // W1-5 — which level supplied the target and the strategy limits this bid was held to.
     evidence: Object.keys(sources).length ? { ...(evidence ?? {}), sources } : evidence,
   })
+  const stopped = stopSkip(action.type, res, { adTargetId: id })
+  if (stopped) return stopped
   return { type: action.type, ok: res.ok, error: res.error ?? undefined, estimatedValueCentsEur: spend.extraCentsPerDay, output: { adTargetId: id, newBidCents: res.stepped?.bidCents ?? nextCents, outboundQueueId: res.outboundQueueId, ...said(res), ...spendOut, ...strategyOut, ...(safetyCut ? { safetyCut } : {}) } }
 }
 

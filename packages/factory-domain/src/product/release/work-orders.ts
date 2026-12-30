@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { ReleaseCheck } from '../../production/work-orders/release'
 import { cellsOutsideScope, type ReleaseScope } from './scope'
 
@@ -33,6 +34,6 @@ export function scopedCellsCheck(check: ReleaseCheck, released: WorkOrderScope |
     code: check.code,
     state: 'BLOCKED',
     message,
-    problems: outside.map((cell) => ({ path: `cells/${cell.id}/scope`, message: `${cell.label}: not released yet (version ${released.revision} is released for ${released.words} only).` })),
+    problems: outside.map((cell) => ({ path: `cells/${cell.id}/scope`, ...inWords(`${cell.label}: not released yet (version ${released.revision} is released for ${released.words} only).`, `${cell.label}: non ancora rilasciato (la versione ${released.revision} è rilasciata solo per una parte).`) })),
   }
 }

@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { AddStepsBody, CopyStepsBody, ReorderStepsBody, RoutingView, UpdateStepBody } from '@nexus/factory-domain/product/routing/contracts'
 import { operationUseRefusal } from '@nexus/factory-domain/product/routing/operations'
@@ -76,18 +76,18 @@ function recordChange(tools: CommandTools, draft: LockedDraft, stepIds: readonly
 }
 
 const placeTaken = (error: unknown): never => {
-  if (isUniqueViolation(error)) throw new DomainError('conflict', 'Another change took this place in the routing at the same time: load it again.')
+  if (isUniqueViolation(error)) throw new DomainError('conflict', 'Another change took this place in the routing at the same time: load it again.', undefined, { en: 'Another change took this place in the routing at the same time: load it again.', it: 'Un’altra modifica ha preso questo posto nel ciclo nello stesso momento: rileggilo.' })
   throw error
 }
 
 function tooMany(count: number): ValidationError {
-  return new ValidationError('The routing is full.', [{ path: 'body', message: `A routing has at most ${MAX_ROUTING_STEPS} steps (${count} asked).` }])
+  return new ValidationError('The routing is full.', [{ path: 'body', ...inWords(`A routing has at most ${MAX_ROUTING_STEPS} steps (${count} asked).`, `Un ciclo ha al massimo ${MAX_ROUTING_STEPS} fasi (ne chiedi ${count}).`) }], 'Il ciclo è pieno.')
 }
 
 /** The step of this revision, read inside the command. */
 function stepOf(steps: readonly StepRecord[], stepId: string): StepRecord {
   const step = isUuid(stepId) ? steps.find((entry) => entry.id === stepId) : undefined
-  if (!step) throw new NotFoundError('Routing step not found.')
+  if (!step) throw new NotFoundError('Routing step not found.', 'La fase del ciclo non si trova.')
   return step
 }
 
@@ -112,8 +112,8 @@ export async function addSteps(caller: CommandCaller, styleId: string, revisionI
     body.operations.forEach((entry, index) => {
       const at = `body/operations/${index}`
       const operation = library.get(entry.operationId)
-      if (!operation) issues.push({ path: `${at}/operationId`, message: 'No such operation.' })
-      else if (!fitsStyle(operation, draft.style.companyId)) issues.push({ path: `${at}/operationId`, message: `Operation ${operation.code} belongs to another company than the style's.` })
+      if (!operation) issues.push({ path: `${at}/operationId`, ...inWords('No such operation.', 'Questa operazione non c’è.') })
+      else if (!fitsStyle(operation, draft.style.companyId)) issues.push({ path: `${at}/operationId`, ...inWords(`Operation ${operation.code} belongs to another company than the style's.`, `L’operazione ${operation.code} è di un’altra società rispetto al modello.`) })
       else {
         const { operationId: _operation, ...change } = entry
         const plan = planNewStep(operation, change, seq)
@@ -260,12 +260,12 @@ export async function copyRoutingSteps(caller: CommandCaller, styleId: string, r
       body.fromRevisionId === undefined
         ? await tx.styleRevision.findFirst({ where: { styleId: body.fromStyleId, status: 'RELEASED' }, select: { id: true, revision: true, status: true } })
         : await findRevision(tx, body.fromStyleId, body.fromRevisionId)
-    if (!source) throw new NotFoundError('That style has no released routing.')
+    if (!source) throw new NotFoundError('That style has no released routing.', 'Quel modello non ha un ciclo rilasciato.')
     const refusal = copySourceRefusal(source, source.id === revisionId)
     if (refusal) throw new DomainError('invalid_state', refusal)
 
     const sourceSteps = await readSteps(tx, source.id)
-    if (sourceSteps.length === 0) throw new DomainError('invalid_state', `Version ${source.revision} of that style has no routing steps to copy.`)
+    if (sourceSteps.length === 0) throw new DomainError('invalid_state', `Version ${source.revision} of that style has no routing steps to copy.`, undefined, { en: `Version ${source.revision} of that style has no routing steps to copy.`, it: `La versione ${source.revision} di quel modello non ha fasi da copiare.` })
     await lockOperations(tx, sourceSteps.map((step) => step.operationId))
     const library = await readOperations(tx, sourceSteps.map((step) => step.operationId))
     // W2a: a subcontracted step travels with its workshop, fee and transit days; the workshop must suit this style too.
@@ -274,8 +274,8 @@ export async function copyRoutingSteps(caller: CommandCaller, styleId: string, r
     for (const step of sourceSteps) {
       const operation = library.get(step.operationId)
       const at = `steps/${step.seq}`
-      if (!operation) problems.push({ path: at, message: `Operation ${step.code} is not in the library.` })
-      else if (!fitsStyle(operation, draft.style.companyId)) problems.push({ path: at, message: `Operation ${operation.code} belongs to another company than the style's.` })
+      if (!operation) problems.push({ path: at, ...inWords(`Operation ${step.code} is not in the library.`, `L’operazione ${step.code} non è nella libreria.`) })
+      else if (!fitsStyle(operation, draft.style.companyId)) problems.push({ path: at, ...inWords(`Operation ${operation.code} belongs to another company than the style's.`, `L’operazione ${operation.code} è di un’altra società rispetto al modello.`) })
       else {
         const archived = operationUseRefusal(operation)
         if (archived) problems.push({ path: at, message: archived })
@@ -283,7 +283,7 @@ export async function copyRoutingSteps(caller: CommandCaller, styleId: string, r
       const subcontract = sourceSubcontracts.get(step.id)
       if (subcontract) problems.push(...(await workshopProblems(tx, subcontract.supplierId, draft.style.companyId, at)))
     }
-    if (problems.length > 0) throw new DomainError('invalid_state', `${problems.length} step(s) cannot be copied: their operations or workshops are not usable here.`, problems)
+    if (problems.length > 0) throw new DomainError('invalid_state', `${problems.length} step(s) cannot be copied: their operations or workshops are not usable here.`, problems, { en: `${problems.length} step(s) cannot be copied: their operations or workshops are not usable here.`, it: `${problems.length} fasi non si possono copiare: qui le loro operazioni o i loro terzisti non si possono usare.` })
 
     const current = await readSteps(tx, revisionId)
     const kept = body.replace ? [] : current

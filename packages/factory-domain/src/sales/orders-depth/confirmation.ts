@@ -51,6 +51,8 @@ export interface ConfirmationLine {
   readonly netAmount: MinorUnits
   readonly vatAmount: MinorUnits
   readonly sizes: readonly CustomerSize[]
+  /** The size in the customer's own words, of a line whose sizes are still to come; left out when it has sizes, or no words. */
+  readonly sizeAsked?: string
   /** The line's delivery schedule (B-W2b-294): a day and the pieces then. */
   readonly deliveries: readonly { readonly date: BusinessDate; readonly quantity: number }[]
   /** B-W2b-374 (XF3:03): the options chosen on the line, as printed; left out when none (the fingerprint stays as it was). */
@@ -92,6 +94,7 @@ export const confirmationNumber = (number: string, version: number): string => `
 const WORDS = {
   it: {
     sizes: 'Taglie',
+    sizeAsked: 'Taglia richiesta',
     pieces: 'pz',
     deliveries: 'Consegne',
     season: (code: string, name: string) => `Stagione: ${code} - ${name}.`,
@@ -103,6 +106,7 @@ const WORDS = {
   },
   en: {
     sizes: 'Sizes',
+    sizeAsked: 'Size asked',
     pieces: 'pcs',
     deliveries: 'Deliveries',
     season: (code: string, name: string) => `Season: ${code} - ${name}.`,
@@ -129,7 +133,7 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
     code: line.code,
     description: [
       line.description,
-      ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, order.currency, order.language)}`] : []),
+      ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, order.currency, order.language)}`] : line.sizeAsked ? [`${words.sizeAsked}: ${line.sizeAsked}`] : []),
       ...(line.ppe ? [line.ppe] : []),
       ...(line.priceToFollow ? [words.later] : []),
       ...(line.deliveries.length > 0 ? [`${words.deliveries}: ${line.deliveries.map((delivery) => `${formatDate(delivery.date, order.language)} × ${delivery.quantity}`).join(' · ')}`] : []),
@@ -188,15 +192,18 @@ export function confirmationFingerprint(order: CustomerOrder): string {
 
 /**
  * The mail that carries a confirmation, in the order's language (the office may write its own words). `number`: the paper's number
- * as the customer reads it (customerPaperNumber('ORDER', …): "#12 v2"), never the office's SO-… (Q2b = A).
+ * as the customer reads it (customerPaperNumber('ORDER', …): "#12 v2"), never the office's SO-… (Q2b = A). `theirs`: the number they gave the order
+ * themselves, which is what they look for in their mailbox.
  */
-export function confirmationMail(input: { readonly language: DocumentLanguage; readonly number: string; readonly recipientName: string | null; readonly message: string | null }): { readonly subject: string; readonly body: string } {
+export function confirmationMail(input: { readonly language: DocumentLanguage; readonly number: string; readonly theirs?: string | null; readonly recipientName: string | null; readonly message: string | null }): { readonly subject: string; readonly body: string } {
+  const theirs = input.theirs?.replace(/\s+/g, ' ').trim()
+  const number = theirs ? `${input.number} (${theirs})` : input.number
   if (input.language === 'it') {
-    const opening = input.message?.trim() ? input.message.trim() : `${input.recipientName ? `Gentile ${input.recipientName},` : 'Buongiorno,'}\n\nin allegato la conferma del vostro ordine ${input.number}. Vi preghiamo di controllarla e di segnalarci subito ogni differenza.`
-    return { subject: `Conferma d'ordine ${input.number}`, body: opening }
+    const opening = input.message?.trim() ? input.message.trim() : `${input.recipientName ? `Gentile ${input.recipientName},` : 'Buongiorno,'}\n\nin allegato la conferma del vostro ordine ${number}. Vi preghiamo di controllarla e di segnalarci subito ogni differenza.`
+    return { subject: `Conferma d'ordine ${number}`, body: opening }
   }
-  const opening = input.message?.trim() ? input.message.trim() : `${input.recipientName ? `Dear ${input.recipientName},` : 'Hello,'}\n\nplease find attached the confirmation of your order ${input.number}. Please check it and tell us at once of any difference.`
-  return { subject: `Order confirmation ${input.number}`, body: opening }
+  const opening = input.message?.trim() ? input.message.trim() : `${input.recipientName ? `Dear ${input.recipientName},` : 'Hello,'}\n\nplease find attached the confirmation of your order ${number}. Please check it and tell us at once of any difference.`
+  return { subject: `Order confirmation ${number}`, body: opening }
 }
 
 /** The PPE words of a style ("PPE cat. II · EN 17092-4 · class AA"); null for a garment that is not PPE, or while nobody said yet if it is. */

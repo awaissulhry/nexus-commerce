@@ -1,7 +1,8 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal, DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { SAFETY_PPE_ISSUE } from '@nexus/factory-domain/safety/ppe/permissions'
 import { ppeReceipt, receiptFingerprintText, type ReceiptInput } from '@nexus/factory-domain/safety/ppe/receipt'
@@ -37,7 +38,7 @@ function contentsOf(receipt: ReceiptView, company: CompanyLegal, language: Docum
   return {
     language,
     timeZone: clockOf(company),
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     site: receipt.site,
     person: { name: receipt.employee.name, employeeCode: receipt.employee.employeeCode },
     issuedAt: receipt.issuedAt,
@@ -95,7 +96,7 @@ export async function keepReceipt(files: FilesRuntime, request: FastifyRequest, 
       tools.audit({ action: 'safety.keepPpeReceipt', recordType: RECORD_ISSUE, recordId: receipt.id, ...scope, after: { generatedDocumentId: last.id, version: last.version, unchanged: true } })
       return { document: { id: last.id, version: last.version, language: last.language, fileId: last.fileId, createdAt: last.createdAt.toISOString() }, made: false }
     }
-    if (!prepared) refuse('CHANGED', 'The receipt changed meanwhile: keep it again.')
+    if (!prepared) refuse('CHANGED', said('The receipt changed meanwhile: keep it again.', 'Intanto la ricevuta è cambiata: salvala di nuovo.'))
     const fileId = (await recordGeneratedFile(tools, prepared!, { details: { documentType: RECEIPT_KIND, language } })).id
     const id = newId()
     const next = (last?.version ?? 0) + 1

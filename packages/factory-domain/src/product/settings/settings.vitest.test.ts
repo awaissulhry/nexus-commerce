@@ -26,7 +26,7 @@ describe('the confirmation against it', () => {
     expect(consumptionCheck(match, figures('12', '12.6'))).toEqual({
       outcome: 'REFUSED',
       code: 'CONSUMPTION_MUST_MATCH',
-      message: 'The fabric used must match the estimate: 12.6 m is 0.6 m more than the estimate of 12 m (+5%). Say why in a note, or confirm 12 m.',
+      message: 'The fabric used must match the estimate: 12.6 m is 0.6 m more than the estimate of 12 m (+5%). Say why in a note, or confirm 12 m.', words: { en: 'The fabric used must match the estimate: 12.6 m is 0.6 m more than the estimate of 12 m (+5%). Say why in a note, or confirm 12 m.', it: 'Il consumo vero deve essere quello previsto: 12.6 m contro 12 m. Scrivi perché in una nota, o conferma 12 m.' },
     })
     expect(consumptionCheck(match, figures('12', '12.6', 'A roll end was faulty'))).toEqual({ outcome: 'OK' })
   })
@@ -34,7 +34,7 @@ describe('the confirmation against it', () => {
   it('WARN_ABOVE warns above the percent, either way; MAY_DIFFER never', () => {
     const warn = { rule: 'WARN_ABOVE' as const, percent: '3' }
     expect(consumptionCheck(warn, figures('12', '12.3'))).toEqual({ outcome: 'OK' })
-    expect(consumptionCheck(warn, figures('12', '12.6'))).toEqual({ outcome: 'WARNING', code: 'CONSUMPTION_ABOVE_TOLERANCE', message: '12.6 m of fabric is 0.6 m more than the estimate of 12 m (+5%): above the 3% tolerance.' })
+    expect(consumptionCheck(warn, figures('12', '12.6'))).toEqual({ outcome: 'WARNING', code: 'CONSUMPTION_ABOVE_TOLERANCE', message: '12.6 m of fabric is 0.6 m more than the estimate of 12 m (+5%): above the 3% tolerance.', words: { en: '12.6 m of fabric is 0.6 m more than the estimate of 12 m (+5%): above the 3% tolerance.', it: 'Il consumo vero (12.6 m) è oltre la tolleranza del 3%.' } })
     expect(consumptionCheck(warn, figures('12', '11.4'))).toMatchObject({ outcome: 'WARNING', message: expect.stringContaining('0.6 m less than the estimate of 12 m (−5%)') })
     expect(consumptionCheck({ rule: 'MAY_DIFFER', percent: null }, figures('12', '20'))).toEqual({ outcome: 'OK' })
   })

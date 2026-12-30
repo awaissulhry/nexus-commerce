@@ -20,7 +20,7 @@ import { honourPeriodLocks, PeriodLockedError, periodLockPreview, SoftLockedErro
 import { voidInvoice } from '../invoices'
 import { candidatesOf, preparePdf, prepareSigned, prepareXml, supplierOfXml, writeBody } from '../sdi'
 import { asSystem, officeInvoice, officeOf, RECORD, type Reader } from '../store'
-import { takeNumbersBack, type Given, type MaybeOurs } from '../to-pay/is-it-yours'
+import { mayTakeBack, takeNumbersBack, type Given, type MaybeOurs } from '../to-pay/is-it-yours'
 import { senderAsSupplier, senderKnown } from '../to-pay/new-suppliers'
 import { liveOf } from './beside'
 import { filesRead, type FileRead, type FileSent } from './files'
@@ -110,7 +110,7 @@ async function looksAt(caller: CommandCaller, input: Asked): Promise<{ looks: Lo
       if ('id' in found) return can(actor, PAYABLES_MANAGE, { companyId: input.companyId, partyId: found.id }) ? { party: found, known: null, maybe: null, why: null, who: null } : no('NOT_YOURS')
       if (!rights.everySupplier) return no('NOT_YOURS')
       if (found.code !== 'SUPPLIER_UNKNOWN') return no('TWO_SUPPLIERS', sender.name)
-      const { known, maybe, problem } = await senderKnown(db, input.companyId, sender, documentsOf(files, sender), today)
+      const { known, maybe, problem } = await senderKnown(db, actor, input.companyId, sender, documentsOf(files, sender), today)
       if (problem) return no(problem, known?.name ?? sender.name)
       return rights.addsSuppliers ? { party: null, known: known ? { id: known.id, name: known.name } : null, maybe, why: null, who: null } : no('NEW_NOT_YOU')
     })
@@ -312,6 +312,12 @@ async function takeOne(caller: CommandCaller, input: { readonly companyId: strin
 
 /** POST /payables/invoice-files/back (payables.manage): what one press brought in is cancelled again; what somebody went on with stays. */
 export async function takeBackFiles(caller: CommandCaller, input: { readonly invoiceIds: readonly string[]; readonly given?: readonly Given[] | undefined; readonly reason: string }, idempotencyKey: string): Promise<{ back: number; stay: string[]; /** Who keeps the tax number that came with them. */ numbersStay: string[] }> {
+  // The numbers that a yes wrote on a supplier of ours go with them. That asks for the right to change that supplier, as the yes did, before anything is done.
+  if (input.given?.length) {
+    const { invoice } = await officeInvoice(caller, input.invoiceIds[0]!, PAYABLES_MANAGE)
+    if (!rightsAt(caller, invoice.companyId).addsSuppliers) throw new ForbiddenError()
+    for (const given of input.given) await mayTakeBack(caller, given)
+  }
   let back = 0
   const stay: string[] = []
   for (const id of input.invoiceIds) {
@@ -324,15 +330,10 @@ export async function takeBackFiles(caller: CommandCaller, input: { readonly inv
       stay.push(invoice.number)
     }
   }
-  // The numbers that a yes wrote on a supplier of ours go with them; that asks for the right to change a supplier, as the yes did.
   const numbersStay: string[] = []
-  if (input.given?.length) {
-    const { invoice } = await officeInvoice(caller, input.invoiceIds[0]!, PAYABLES_MANAGE)
-    if (!rightsAt(caller, invoice.companyId).addsSuppliers) throw new ForbiddenError()
-    for (const given of input.given) {
-      const { back: gone, name } = await takeNumbersBack(caller, given, `${idempotencyKey}:n:${given.partyId}`)
-      if (!gone) numbersStay.push(name)
-    }
+  for (const given of input.given ?? []) {
+    const { back: gone, name } = await takeNumbersBack(caller, given, `${idempotencyKey}:n:${given.partyId}`)
+    if (!gone) numbersStay.push(name)
   }
   return { back, stay, numbersStay }
 }

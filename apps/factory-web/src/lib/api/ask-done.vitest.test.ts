@@ -168,7 +168,9 @@ describe('did you do it?', () => {
     const heard: unknown[] = []
     const stop = onArrived((words) => heard.push(words))
     const { api, done, heard: sent } = office(['lost', 'arrived', 'lost', 409])
-    expect([await end(act(api)), done.size, heard]).toEqual(['conflict', 1, [ARRIVED_WORDS]])
+    // Its own code hears the no with the server's sentence, and no issue: a page lists issues as what is still to be put right.
+    const error = await end(api.request('POST', '/credit-notes', { body: { amount: '10.00' }, idempotencyKey: newIdempotencyKey() }).catch((no: unknown) => no))
+    expect([error, done.size, heard]).toMatchObject([{ kind: 'conflict', status: 409, message: ARRIVED_WORDS.en, issues: [] }, 1, [ARRIVED_WORDS]])
     // A no in other words is not that: the first loss stays the page's answer.
     expect([await end(act(api)), done.size, heard.length, new Set(sent.map((one) => one.id)).size]).toEqual(['unavailable', 1, 1, 1])
     stop()

@@ -1,0 +1,81 @@
+/* "All used?" at the foot of the floor, above the Undo bar: what was cut, one big Yes, the pad behind "Other…". */
+.fw-bk-used {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+  margin-block-end: var(--nds-space-8);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 2px solid var(--nds-primary);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-surface);
+  box-shadow: 0 -8px 20px rgb(var(--nds-shadow-rgb) / 0.1);
+}
+.fw-bk-used[data-said] {
+  border-color: var(--nds-border);
+}
+.fw-bk-used-icon {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.fw-bk-used-what {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-bk-used-what p,
+.fw-bk-used-what ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-bk-used-what li {
+  overflow-wrap: anywhere;
+}
+.fw-bk-used-ask {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-bk-used-acts {
+  display: flex;
+  flex: none;
+  gap: var(--nds-space-8);
+  margin-inline-start: auto;
+}
+.fw-bk-used-acts > .fw-bk-used-yes.fw-bk-used-yes {
+  min-width: 9rem;
+}
+.fw-bk-used-failed {
+  color: var(--nds-danger-text);
+}
+.fw-bk-used-rows {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-bk-used-hides {
+  display: grid;
+  gap: var(--nds-space-10);
+}
+.fw-bk-used-hides > p {
+  margin: 0;
+}
+.fw-bk-used-slip {
+  display: grid;
+  gap: var(--nds-space-4);
+  margin: 0;
+}
+.fw-bk-used-slip > b {
+  font-size: var(--nds-font-size-2xl);
+}
+.fw-fdock > .fw-bk-used {
+  margin: 0 0 var(--nds-space-8);
+}
+@container nds-floor-frame (max-width: 479.98px) {
+  .fw-bk-used-acts {
+    flex: 1 1 100%;
+  }
+  .fw-bk-used-acts > .fw-bk-used-yes.fw-bk-used-yes {
+    flex: 1 1 auto;
+  }
+}

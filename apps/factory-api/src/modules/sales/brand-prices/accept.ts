@@ -1,4 +1,4 @@
-import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { acceptanceInForce, PRICE_ACCEPT_WORDS, REACCEPTED_WORDS, type PriceAcceptRefusal } from '@nexus/factory-domain/sales/brand-prices/accept'
@@ -48,12 +48,12 @@ export interface AcceptBody {
   readonly reason?: string | undefined
 }
 const missing = (path: string, message: string): ValidationError => new ValidationError(message, [{ path: `body/${path}`, message }])
-const REASON_WORDS = 'Say why (3 to 500 characters): it is kept in the price history.'
+const REASON_WORDS = saidAlways('Say why (3 to 500 characters): it is kept in the price history.', 'Scrivi perché (da 3 a 500 caratteri): resta nella storia del prezzo.')
 
 /** POST /sales/orders/:orderId/price-check/accept. */
 export async function acceptPriceDifference(caller: CommandCaller, orderId: string, body: AcceptBody, idempotencyKey?: string) {
   const { context, order } = await pricedOrder(caller, orderId, ORDERS_MONEY_PLAN)
-  if (body.ourNet === undefined || body.brandNet === undefined) throw missing(body.ourNet === undefined ? 'ourNet' : 'brandNet', 'Send both nets as you read them on the price check.')
+  if (body.ourNet === undefined || body.brandNet === undefined) throw missing(body.ourNet === undefined ? 'ourNet' : 'brandNet', said('Send both nets as you read them on the price check.', 'Servono i due importi netti che hai letto nel controllo dei prezzi.'))
   if (body.reason === undefined) throw missing('reason', REASON_WORDS)
   const nets = { ourNet: body.ourNet, brandNet: body.brandNet }
   if (isFinal(order.status)) throw refused('CLOSED')

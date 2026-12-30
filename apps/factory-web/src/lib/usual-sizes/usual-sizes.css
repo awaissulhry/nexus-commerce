@@ -1,0 +1,5 @@
+/* No size list yet: what is missing, and the press that makes the usual ones. The button goes under the words where there is no room beside them. */
+.fw-usual { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8) var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); min-width: 0; }
+.fw-usual-t { display: flex; flex-direction: column; gap: var(--nds-space-2); flex: 1 1 240px; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.fw-usual-t b { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.fw-usual-wrong { color: var(--nds-danger-text); }

@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { checkAddress } from '@nexus/factory-domain/parties/addresses'
@@ -89,7 +89,7 @@ export async function newSuppliers(caller: CommandCaller, query: { readonly comp
       /** A customer (or somebody else) of ours already: they become a supplier too. */
       known: known ? { id: known.id, name: known.name } : null,
       /** A supplier of ours without a tax number who may be the sender: the page asks. */
-      maybe: sender && !known ? await caller.withClient((db) => maybeOurs(db, query.companyId, sender, file!.read.documents)) : null,
+      maybe: sender && !known ? await caller.withClient((db) => maybeOurs(db, actor, query.companyId, sender, file!.read.documents)) : null,
       invoices: (file?.read.documents ?? []).map((document) => ({ number: document.number, day: document.issueDate, kind: document.kind, amount: asMoney('cost', document.grossTotal), currency: document.currency, dueDate: document.dueDate })),
     })
   }
@@ -98,11 +98,11 @@ export async function newSuppliers(caller: CommandCaller, query: { readonly comp
 }
 
 /** Who the sender of a file is to us, when no supplier of ours has their numbers; and why they cannot become one now, by its code. Read by ../from-file too. */
-export async function senderKnown(db: Reader, companyId: string, sender: ReceivedParty, documents: readonly ReceivedDocument[], today: string): Promise<{ readonly known: Awaited<ReturnType<typeof knownAs>>; readonly maybe: MaybeOurs | null; readonly problem: string | null }> {
+export async function senderKnown(db: Reader, actor: Actor, companyId: string, sender: ReceivedParty, documents: readonly ReceivedDocument[], today: string): Promise<{ readonly known: Awaited<ReturnType<typeof knownAs>>; readonly maybe: MaybeOurs | null; readonly problem: string | null }> {
   const known = await knownAs(db, companyId, sender)
   if (known) return { known, maybe: null, problem: known.status === 'BLOCKED' || known.status === 'ARCHIVED' ? 'KNOWN_CLOSED' : null }
   const problem = !sender.name ? 'NO_NAME' : identityOf(sender, today).ok ? null : 'TAX_NUMBERS'
-  return { known: null, maybe: problem ? null : await maybeOurs(db, companyId, sender, documents), problem }
+  return { known: null, maybe: problem ? null : await maybeOurs(db, actor, companyId, sender, documents), problem }
 }
 
 const identityOf = (sender: ReceivedParty, today: string) => {
@@ -128,12 +128,13 @@ export async function senderAsSupplier(tools: CommandTools, input: { readonly co
       await tx.party.update({ where: { id: known.id }, data: { roles: [...known.roles, 'SUPPLIER'] as never, supplierStatus: 'APPROVED', supplierStatusChangedAt: tools.now, supplierStatusChangedById: null, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
       tools.audit({ action: 'parties.update', recordType: 'Party', recordId: known.id, companyId, before: { roles: known.roles }, after: { roles: [...known.roles, 'SUPPLIER'], from: input.from } })
       tools.emit({ type: 'party.updated', subject: known.id, companyId: null, payload: { partyId: known.id, code: (await tx.party.findUniqueOrThrow({ where: { id: known.id }, select: { code: true } })).code, fields: ['roles'] } })
+    } else {
+      // Somebody else made them in this very moment: they are here, and the history says who came second.
+      tools.audit({ action: 'payables.senderHere', recordType: 'Party', recordId: known.id, companyId, after: { from: input.from, changed: false } })
     }
-    // Somebody else made them in this very moment: they are here, and the history says who came second.
-    else tools.audit({ action: 'payables.senderHere', recordType: 'Party', recordId: known.id, companyId, after: { from: input.from, changed: false } })
     return { id: known.id, name: known.name, created: false, given: null }
   }
-  const maybe = await maybeOurs(tx, companyId, sender, input.documents)
+  const maybe = await maybeOurs(tx, actorOf(tools.context), companyId, sender, input.documents)
   if ((maybe && input.ours !== null && input.ours !== maybe.id) || (!maybe && input.ours)) throw refused('MAYBE_OURS', `${maybe?.name ?? sender.name} may be a supplier of yours already: look again, and say whether it is them.`)
   if (maybe && input.ours) {
     const given = await giveNumbers(tools, maybe, tax.identity, address?.ok ? address.address : null)

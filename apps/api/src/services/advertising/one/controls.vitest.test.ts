@@ -12,6 +12,13 @@ describe('who switched this on', () => {
     expect(say({ actionType: 'set_automation_mode', entityType: 'AUTOMATION', payloadBefore: { globalMode: 'OFF' }, payloadAfter: { globalMode: 'SUGGEST' } }, false, 'eBay')).toEqual(['eBay', 'rule_switch', 'Off', 'Ask me'])
     expect([say({ actionType: 'halt_automation' }), say({ actionType: 'resume_automation' }, false, 'eBay')]).toEqual([['Amazon', 'stop_start', 'Runs', 'Stopped'], ['eBay', 'stop_start', 'Stopped', 'Runs']])
   })
+  it('🔴 the tax switch: of the shop that was pressed, for more markets, and a tax rate that moved', () => {
+    const tax = (entityId: string, before: object, after: object) => say({ actionType: 'set_tax_out', entityType: 'TAX_SWITCH', entityId, payloadBefore: before, payloadAfter: after })
+    expect(tax('EBAY', { on: false, markets: [] }, { on: true, markets: ['IT', 'UK'] })).toEqual(['eBay: what a sale leaves for ads', 'limit', 'With the tax in it', 'Without the tax'])
+    expect(tax('AMAZON', { on: true, markets: ['IT'] }, { on: false, markets: [] })).toEqual(['Amazon: what a sale leaves for ads', 'limit', 'Without the tax', 'With the tax in it'])
+    expect(tax('AMAZON', { on: true, markets: ['IT'] }, { on: true, markets: ['IT', 'DE'] })?.slice(2)).toEqual(['Without the tax: Italy', 'Without the tax: Italy and Germany'])
+    expect(controlSaid({ actionType: 'tax_rate_moved', entityType: 'TAX_SWITCH', entityId: 'EBAY', payloadBefore: { market: 'IT', pct: 22 }, payloadAfter: { market: 'IT', pct: 25 } }, names, true)).toEqual({ what: 'limit', unit: 'percent', about: 'eBay Italy: tax in the price', before: '22', after: '25', market: 'IT' })
+  })
   it('a rule by its name, also one that is gone: its level, on and off, and what became of it', () => {
     expect(say({ actionType: 'set_rule_autonomy', payloadAfter: { level: 'PROPOSE' } })).toEqual(['Low stock, low bids', 'rule_level', null, 'Ask me'])
     expect(say({ actionType: 'set_rule_autonomy', entityId: 'gone', payloadAfter: { level: 'AUTO' }, evidence: { note: 'Old rule → AUTO' } })).toEqual(['Old rule', 'rule_level', null, 'Auto'])

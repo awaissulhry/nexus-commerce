@@ -187,7 +187,10 @@ export default defineStage({
       const add = page.getByRole('dialog', { name: LINKED('addTo.titleSampleRound', { count: 1 }) })
       await seen(add, 60_000)
       await add.getByRole('searchbox', { name: LINKED('addTo.search') }).fill('airbag')
-      await add.getByRole('radio', { name: new RegExp(escape(PROJECT_NAME)) }).check()
+      // A quick hand picks while the list is still read again for what was typed: the list is drawn anew under it, and the pick stays.
+      const project = add.getByRole('radio', { name: new RegExp(escape(PROJECT_NAME)) })
+      await project.click()
+      await expect(project).toBeChecked({ timeout: 30_000 })
       await add.getByRole('button', { name: LINKED('addTo.submit'), exact: true }).click()
       const result = page.getByRole('dialog', { name: LINKED('addTo.result.title', { project: `${run.number} · ${PROJECT_NAME}` }) })
       await seen(result, 60_000)

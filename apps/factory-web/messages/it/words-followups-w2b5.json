@@ -11,7 +11,7 @@
     "state": {
       "PENDING": "Aspetta un sì da {who}",
       "REJECTED": "Rifiutata: questo ricevimento non sarà registrato",
-      "unread": "Aspetta un sì (lo vedi in Home › Approvazioni)"
+      "unread": "Aspetta un sì (lo vedi in Oggi › Approvazioni)"
     },
     "openRequest": "Apri la richiesta",
     "since": "In attesa dal {time}",

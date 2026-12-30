@@ -3,7 +3,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { PRICE_LIST_PDF_KIND, PRICE_LIST_PDF_RECORD, priceListMail, priceListPdfFingerprint, priceListPdfNumber, priceListReport, type PriceListPdfInput } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { PRICE_LISTS_MANAGE } from '@nexus/factory-domain/sales/pricelists/permissions'
@@ -120,7 +120,7 @@ async function inputOf(db: Reader, list: ListRow, version: ListVersionRow, compa
     language,
     date,
     version: pdfVersion,
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     list: { code: list.code, name: list.name, kind: (KINDS as readonly string[]).includes(list.kind) ? (list.kind as (typeof KINDS)[number]) : 'BASE', currency: list.currency, showDiscount: list.showDiscount },
     priceVersion: { revision: version.revision, draft: version.status === 'DRAFT', validFrom: day(version.validFrom), validTo: day(version.validTo) },
     prices: sorted.map((entry) => ({ style: label(styles.get(entry.styleId)), colourway: entry.colourwayId ? label(colourways.get(entry.colourwayId)) : null, validFrom: day(entry.validFrom), validTo: day(entry.validTo), unitPrice: priceOf(entry.unitPrice) })),

@@ -35,6 +35,8 @@ import { amountLabel } from './ads-tool-guards.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
 
 const LIST_MAX = 250
+/** What a sale leaves for ads, beside a rate: for who may see margins. The sentences lose it by themselves (call-tool.ts `visibleTo`). */
+const LIMIT_MONEY = { breakEvenPct: FIELDS.financialsMarginsView } as const
 /** eBay's lowest ad rate (General campaigns) and the lowest keyword bid this layer sets (Priority). */
 const EBAY_MIN_RATE_PCT = 2
 const EBAY_FLOOR_BID_CENTS = 2
@@ -151,8 +153,9 @@ async function ratesPreview(args: Record<string, unknown>): Promise<ToolResult> 
     const from = ad.ratePct ?? campaignRate
     if (from === r.ratePct) { left.same.push(r.ebayItemId); continue }
     const eco = be.get(r.ebayItemId)
-    // No override, ever: a rate above the listing's break-even is refused here, as the write layer would refuse it.
-    const guard = rateGuardrail(r.ratePct, eco?.be ?? null, eco?.status ?? null)
+    // No override, ever: a rate above the listing's break-even is refused here, as the write layer would refuse it (one that
+    // goes down passes, with the warning).
+    const guard = rateGuardrail(r.ratePct, eco?.be ?? null, eco?.status ?? null, undefined, from)
     if (guard.blocked) { left.aboveBreakEven.push({ itemId: r.ebayItemId, ratePct: r.ratePct, breakEvenPct: eco?.be ?? null }); continue }
     changes.push({ itemId: r.ebayItemId, fromPct: from, toPct: r.ratePct, breakEvenPct: eco?.be ?? null, warning: guard.warning })
   }
@@ -202,6 +205,7 @@ const setEbayAdRates: AgentTool = {
     why: whyArg,
   }),
   requires: [F.adsBidsEdit, FIELDS.financialsAdspendView],
+  restrictedFields: LIMIT_MONEY,
   category: 'advertising',
   riskTier: 'high',
   readOnly: false,
@@ -330,6 +334,7 @@ const promoteEbayListings: AgentTool = {
     why: whyArg,
   }),
   requires: [F.adsCampaignsManage, FIELDS.financialsAdspendView],
+  restrictedFields: LIMIT_MONEY,
   category: 'advertising',
   riskTier: 'high',
   readOnly: false,

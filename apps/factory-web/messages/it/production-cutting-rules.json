@@ -73,7 +73,7 @@
         "DEFAULT": "Ora: {percent} % in più o in meno, quella predefinita (nessuna azienda ne indica una)."
       },
       "own": "Questa azienda ha un suo valore",
-      "ownHint": "Da 0 a 100 per cento, al massimo due decimali: il controllo della superficie in accettazione e la rimisurazione la leggono da ora.",
+      "ownHint": "Da 0 a 100 per cento, al massimo due decimali: il controllo della superficie in accettazione e la rimisurazione la leggono da ora. Un ordine che così è completo diventa ricevuto entro un quarto d’ora; se rimetti il numero di prima, aspetta di nuovo.",
       "fromTenant": "Spento: l'azienda segue il {percent} % di tutte le aziende.",
       "fromDefault": "Spento: l'azienda segue quella predefinita, 2 %.",
       "percent": "Percentuale",

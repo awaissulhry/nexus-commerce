@@ -1,3 +1,4 @@
+import { saidAlways } from '../core/errors'
 import type { FloorRulesStatus } from '../production/settings/monitoring'
 
 /**
@@ -27,10 +28,14 @@ export interface FloorPrivacyStatus {
   readonly notes: string[]
 }
 
-export const NO_DPIA_NOTE =
-  'No signed DPIA is stored for this company (GDPR art. 35): badge sign-ins and scans that record workers stay off until it is (Admin › Privacy & notices).'
-export const NO_WORKER_NOTICE_NOTE =
-  'No worker notice is published for this company (L. 300/1970 art. 4 c.3; GDPR art. 13): floor work that records workers stays off until one is, and each worker acknowledges it before their first scan.'
+export const NO_DPIA_NOTE = saidAlways(
+  'No signed DPIA is stored for this company (GDPR art. 35): badge sign-ins and scans that record workers stay off until it is (Admin › Privacy & notices).',
+  'Per questa azienda manca la valutazione d’impatto (DPIA) firmata (GDPR art. 35): gli accessi con il badge e le scansioni che registrano le persone restano spenti finché non c’è (Sistema › Privacy e informative).',
+)
+export const NO_WORKER_NOTICE_NOTE = saidAlways(
+  'No worker notice is published for this company (L. 300/1970 art. 4 c.3; GDPR art. 13): floor work that records workers stays off until one is, and each worker acknowledges it before their first scan.',
+  'Per questa azienda non è pubblicata l’informativa ai lavoratori (L. 300/1970 art. 4 c.3; GDPR art. 13): il lavoro in reparto che registra le persone resta spento finché non c’è, e ognuno la conferma prima della sua prima scansione.',
+)
 
 export function floorPrivacyStatus(facts: FloorPrivacyFacts): FloorPrivacyStatus {
   const notes: string[] = []

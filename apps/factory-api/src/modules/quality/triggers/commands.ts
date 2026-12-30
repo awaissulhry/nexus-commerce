@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { TriggerChange } from '@nexus/factory-domain/quality-triggers/events'
 import type { Chip, Frequency } from '@nexus/factory-domain/quality/plans/rules'
@@ -43,8 +43,8 @@ import {
 
 type Tools = CommandTools
 
-const refuse = (problems: readonly Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: readonly Issue[], words: string, it?: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 const changed = (tools: Tools, rule: Pick<TriggerRow, 'id' | 'companyId' | 'event'> | null, companyId: string, change: TriggerChange) =>
@@ -65,12 +65,12 @@ const audited = (row: Pick<TriggerRow, 'event' | 'appliesTo' | 'planId' | 'frequ
 /** The plan a rule names: the company's, of a stage its event opens; with an approved version when the rule is active. */
 async function planFor(db: Db, companyId: string, planId: string): Promise<PlanFacts> {
   const plan = (await plansOf(db, [planId])).get(planId)
-  if (!plan || plan.companyId !== companyId) refuse([{ path: 'planId', message: 'Not an inspection plan of this company.' }], 'Not an inspection plan of this company.')
+  if (!plan || plan.companyId !== companyId) refuse([{ path: 'planId', ...inWords('Not an inspection plan of this company.', 'Non è un piano di controllo di questa società.') }], 'Not an inspection plan of this company.', 'Non è un piano di controllo di questa società.')
   return plan!
 }
 
 function assertApproved(plan: PlanFacts): void {
-  if (!plan.approved) throw new TriggerRefusedError('NO_APPROVED_VERSION', `Plan ${plan.code} has no approved version: a rule opens inspections on the approved version. Approve one first, or save the rule switched off.`)
+  if (!plan.approved) throw new TriggerRefusedError('NO_APPROVED_VERSION', `Plan ${plan.code} has no approved version: a rule opens inspections on the approved version. Approve one first, or save the rule switched off.`, [], `Il piano ${plan.code} non ha una versione approvata, e una regola usa quella. Prima approvane una, oppure salva la regola spenta.`)
 }
 
 /**
@@ -133,7 +133,7 @@ export async function createRule(caller: CommandCaller, body: CreateBody, idempo
     const plan = await planFor(db, body.companyId, body.planId)
     const frequency = frequencyFor(body, plan)
     const problems = [...ruleProblems({ event: body.event, stage: plan.stage, appliesTo, ...frequency, dueHours: body.dueHours ?? null }), ...(await chipRefsProblems(db, body.companyId, appliesTo)), ...stepProblems({ frequency: frequency.frequency, active, appliesTo }, plan)]
-    if (problems.length > 0) refuse(problems, 'The rule is not valid.')
+    if (problems.length > 0) refuse(problems, 'The rule is not valid.', 'La regola non è valida.')
     return { plan, frequency }
   })
   if (active) assertApproved(plan)
@@ -142,7 +142,7 @@ export async function createRule(caller: CommandCaller, body: CreateBody, idempo
     await lockCompanyRules(tx, body.companyId)
     await holdPlan(tx, plan, active)
     const existing = inOrder(await tx.inspectionTrigger.findMany({ where: { companyId: body.companyId }, select: TRIGGER_COLUMNS }))
-    if (existing.length >= TRIGGER_LIMITS.rulesPerCompany) throw new TriggerRefusedError('TOO_MANY', `A company keeps at most ${TRIGGER_LIMITS.rulesPerCompany} rules: delete the ones nobody needs.`)
+    if (existing.length >= TRIGGER_LIMITS.rulesPerCompany) throw new TriggerRefusedError('TOO_MANY', `A company keeps at most ${TRIGGER_LIMITS.rulesPerCompany} rules: delete the ones nobody needs.`, [], `Una società tiene al massimo ${TRIGGER_LIMITS.rulesPerCompany} regole: elimina quelle che non servono.`)
     const id = newId()
     const at = Math.min(body.position ?? existing.length + 1, existing.length + 1) - 1
     const row = await tx.inspectionTrigger.create({
@@ -195,7 +195,7 @@ export async function editRule(caller: CommandCaller, triggerId: string, body: E
     const db = client as unknown as Db
     const plan = await planFor(db, before.companyId, next.planId)
     const problems = [...ruleProblems({ event: next.event, stage: plan.stage, appliesTo: next.appliesTo, frequency: next.frequency, frequencyValue: next.frequencyValue, dueHours: next.dueHours }), ...(body.appliesTo ? await chipRefsProblems(db, before.companyId, body.appliesTo) : []), ...stepProblems(next, plan)]
-    if (problems.length > 0) refuse(problems, 'The change is not valid.')
+    if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
     return plan
   })
   if (next.active) assertApproved(plan)
@@ -243,7 +243,7 @@ export async function deleteRule(caller: CommandCaller, triggerId: string, query
     if (opened > 0) {
       throw new TriggerRefusedError(
         'OPENED_RECORDS',
-        `This rule opened ${opened} ${opened === 1 ? 'inspection' : 'inspections'}: each keeps it as the rule that opened it, so it is not deleted. Switch it off instead: it opens nothing more.`,
+        `This rule opened ${opened} ${opened === 1 ? 'inspection' : 'inspections'}: each keeps it as the rule that opened it, so it is not deleted. Switch it off instead: it opens nothing more.`, [], `Questa regola ha creato ${opened} ${opened === 1 ? 'ispezione' : 'ispezioni'}, che la tengono scritta: non si può eliminare. Spegnila: non ne creerà altre.`,
       )
     }
     await tx.inspectionTrigger.delete({ where: { id: current.id }, select: { id: true } })
@@ -268,7 +268,7 @@ export async function orderRules(caller: CommandCaller, body: { readonly company
     await lockCompanyRules(tx, body.companyId)
     const existing = await tx.inspectionTrigger.findMany({ where: { companyId: body.companyId }, select: { id: true, sortOrder: true } })
     const problems = orderProblems(body.order, existing.map((row) => row.id))
-    if (problems.length > 0) refuse(problems, 'The new order is not valid.')
+    if (problems.length > 0) refuse(problems, 'The new order is not valid.', 'Il nuovo ordine non è valido.')
     const byId = new Map(existing.map((row) => [row.id, row] as const))
     const moved = await renumber(tx, body.order.map((id) => byId.get(id)!), now)
     for (const [movedId, place] of moved) tools.audit({ action: 'quality.moveInspectionTrigger', recordType: TRIGGER_RECORD, recordId: movedId, companyId: body.companyId, before: { sortOrder: place.before }, after: { sortOrder: place.after } })

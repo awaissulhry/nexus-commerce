@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { ApprovalBody, MaterialDepthView, PropertiesBody } from '@nexus/factory-domain/product/materials-depth/contracts'
 import { PRODUCT_MATERIALS_APPROVE } from '@nexus/factory-domain/product/materials-depth/permissions'
@@ -87,10 +87,10 @@ export async function readDepth(caller: CommandCaller, materialId: string): Prom
   return caller.withClient((client) => depthViewOf(client, context, materialId))
 }
 
-const invalid = (issues: readonly Issue[]) => new ValidationError('The properties are not valid.', issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+const invalid = (issues: readonly Issue[]) => new ValidationError('The properties are not valid.', issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) })), 'Queste proprietà così non vanno bene.')
 
 function activeOnly(status: string, code: string): void {
-  if (status !== 'ACTIVE') throw new InvalidStateError(`Material ${code} is archived: reactivate it before changing it.`)
+  if (status !== 'ACTIVE') throw new InvalidStateError(`Material ${code} is archived: reactivate it before changing it.`, `Il materiale ${code} è archiviato: prima riattivalo, poi cambialo.`)
 }
 
 /**
@@ -143,7 +143,7 @@ export async function decideApproval(caller: CommandCaller, materialId: string, 
   activeOnly(seen.status, seen.code)
   const note = noteOf(body.note)
   const problems = approvalProblems(body.approval, note)
-  if (problems.length > 0) throw new ValidationError('The decision is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The decision is not valid.', problems, 'Questa decisione così non va bene.')
 
   const { result } = await command(
     caller,
@@ -153,7 +153,7 @@ export async function decideApproval(caller: CommandCaller, materialId: string, 
       const row = await tx.item.findUniqueOrThrow({ where: { id: materialId }, select: { code: true, status: true, companyId: true, approval: true, approvedAt: true, approvedById: true, approvalNote: true } })
       activeOnly(row.status, row.code)
       const previous = row.approval as MaterialApproval
-      if (previous === body.approval && row.approvalNote === note) throw new ConflictError(`Material ${row.code} is ${body.approval.toLowerCase()} already, with this note.`)
+      if (previous === body.approval && row.approvalNote === note) throw new ConflictError(`Material ${row.code} is ${body.approval.toLowerCase()} already, with this note.`, `Il materiale ${row.code} ha già questa decisione, con questa nota.`)
       const decided = previous !== body.approval
       const pending = body.approval === 'PENDING'
       const actorId = tools.context.audience === 'office' ? tools.context.actorId : null

@@ -250,7 +250,7 @@ export async function overrideRefusalOf(caller: CommandCaller, eventId: string, 
   if (!known || !can(actor, CERTIFICATES_VIEW, { companyId: known.companyId }) || !subjectReached(reached, known.subjectType, known.subjectId)) throw new NotFoundError('Gate event not found.')
   if (!can(actor, GATES_OVERRIDE, { companyId: known.companyId })) throw new ForbiddenError()
   const until = new Date(body.until)
-  if (Number.isNaN(until.getTime())) throw new DomainError('validation_failed', 'The override ends at a time (ISO 8601).', [{ path: 'body/until', message: 'A time.' }])
+  if (Number.isNaN(until.getTime())) throw new DomainError('validation_failed', 'The override ends at a time (ISO 8601).', [{ path: 'body/until', message: 'A time.' }], { en: 'The override ends at a time (ISO 8601).', it: 'Indica quando finisce la deroga.' })
   const now = rulesClock().now()
   const check = await caller.withClient(async (db) => {
     const requirement = await db.complianceRequirement.findUnique({ where: { id: known.requirementId }, select: { code: true, blocks: true, lockedBlocks: true, overrideRoleKeys: true, overrideMaxDays: true, status: true, switchedOn: true } })
@@ -273,7 +273,7 @@ export async function overrideRefusalOf(caller: CommandCaller, eventId: string, 
   if (first) throw new DomainError(first.code === 'REASON' || first.code === 'UNTIL' ? 'validation_failed' : first.code === 'NOT_YOUR_ROLE' ? 'forbidden' : 'conflict', first.message, first.issues)
   options.stepUp()
   const stepUpAt = options.stepUpAt()
-  if (!stepUpAt) throw new DomainError('forbidden', 'Confirm with a fresh code from your authenticator app first (step-up).', [{ path: 'stepUp', message: 'Required.' }])
+  if (!stepUpAt) throw new DomainError('forbidden', 'Confirm with a fresh code from your authenticator app first (step-up).', [{ path: 'stepUp', message: 'Required.' }], { en: 'Confirm with a fresh code from your authenticator app first (step-up).', it: 'Prima conferma con un codice nuovo della tua app.' })
   const { result } = await rulesGuarded(() =>
     runCommand(
       caller,

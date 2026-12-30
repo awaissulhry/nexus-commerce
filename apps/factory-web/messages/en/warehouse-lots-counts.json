@@ -545,7 +545,7 @@
     "woButton": "Substitute…",
     "title": "Use a substitute · {number}",
     "subtitle": "Line {seq} · {code} {name}",
-    "foot": "Another person says yes in Home › Approvals; nobody approves their own request.",
+    "foot": "Another person says yes in Today › Approvals; nobody approves their own request.",
     "cancel": "Cancel",
     "close": "Close",
     "retry": "Try again",
@@ -647,7 +647,7 @@
       "atOnce": "Approved at once: the BOM allows it",
       "atOnceBody": "The floor picks it on the pick list now.",
       "saved": "The substitute is recorded",
-      "openApprovals": "Open the request in Home › Approvals"
+      "openApprovals": "Open the request in Today › Approvals"
     },
     "held": {
       "noRight": "Asking for a substitute needs the right to pick stock for work orders (warehouse, production manager).",

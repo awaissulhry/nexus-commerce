@@ -115,6 +115,8 @@ function totalsOf(pkg: AccountingPackage, facts: PeriodFacts) {
     case 'COST_OF_SALES':
       return { priceTotals: [], costTotals: costTotals(facts.bridge.costFigures ?? []).map((sum) => cost(sum.kind, sum.currency, sum.amount)) }
     case 'VAT_REGISTERS': {
+      // Without our own documents of bills from abroad (TD16 to TD19): they add the same VAT to both sides, so what is due is the same; and their VAT
+      // is a purchase's, which who sees only prices does not read inside "VAT of sales". The registers' files hold them.
       const totals = vatTotals(facts.sales, facts.purchases ?? [])
       const currencies = [...new Set(totals.map((row) => row.currency))]
       return {

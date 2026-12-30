@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import type { BomStructureView, ChangeStructureBody, SetLineStructureBody } from '@nexus/factory-domain/product/bom-structure/contracts'
@@ -43,7 +43,7 @@ function recordChange(tools: CommandTools, draft: LockedDraft, lineIds: readonly
   })
 }
 
-const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError("The BOM's structure is not valid.", issues)
+const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError("The BOM's structure is not valid.", issues, 'Così le righe della distinta non si possono raggruppare.')
 
 /** The structure as the command left it (its answer). */
 async function viewInTx(tools: CommandTools, styleId: string, revisionId: string): Promise<BomStructureView> {
@@ -79,13 +79,13 @@ async function subAssemblyIssues(tools: CommandTools, draft: LockedDraft, record
   const material = materials.get(record.itemId)
   const extras = (await readMaterialExtras(tx, [record.itemId])).get(record.itemId)
   const target = (await readTargets(tx, [subAssembly.revisionId], true)).get(subAssembly.revisionId)
-  if (!target || target.styleId !== subAssembly.styleId) return [{ path: `${at}/revisionId`, message: 'No such version of that style.' }]
-  if (!fits(target.companyId, draft.style.companyId)) return [{ path: `${at}/styleId`, message: `${target.code} belongs to another company than the style's.` }]
-  if (!material || !extras) return [{ path: `${at}/styleId`, message: "The line's material cannot be read." }]
+  if (!target || target.styleId !== subAssembly.styleId) return [{ path: `${at}/revisionId`, ...inWords('No such version of that style.', 'Quel modello non ha questa versione.') }]
+  if (!fits(target.companyId, draft.style.companyId)) return [{ path: `${at}/styleId`, ...inWords(`${target.code} belongs to another company than the style's.`, `${target.code} è di un’altra società rispetto al modello.`) }]
+  if (!material || !extras) return [{ path: `${at}/styleId`, ...inWords("The line's material cannot be read.", 'Il materiale della riga non si legge.') }]
   const issues = subAssemblyProblems(
     { seq: record.seq, styleId: draft.style.id, uom: record.uom, customerSupplied: record.customerSuppliedByPartyId !== null, material: { code: material.code, kind: material.kind, sourcing: extras.sourcing } },
     target,
-  ).map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
+  ).map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
   if (issues.length > 0) return issues
   await lockSubAssemblyLinks(tx)
   const edges = (await readEdges(tx)).filter((edge) => edge.lineId !== record.id)
@@ -105,7 +105,7 @@ export async function setLineStructure(caller: CommandCaller, styleId: string, r
     const draft = await lockDraft(tools, styleId, revisionId, body.version)
     const records = await readStructure(tools.tx, revisionId)
     const record = isUuid(lineId) ? records.find((entry) => entry.id === lineId) : undefined
-    if (!record) throw new NotFoundError('BOM line not found.')
+    if (!record) throw new NotFoundError('BOM line not found.', 'La riga di distinta non si trova.')
     const next: StructureFields = {
       section: body.section === undefined ? record.section : body.section,
       parentLineId: body.parentLineId === undefined ? record.parentLineId : body.parentLineId,
@@ -133,13 +133,13 @@ export async function changeStructure(caller: CommandCaller, styleId: string, re
   const context = contextOf(caller)
   const { style } = await readRevisionFor(caller, styleId, revisionId)
   assertMayWrite(context, PRODUCT_BOM_MANAGE, style.companyId)
-  if (new Set(body.lineIds).size !== body.lineIds.length) throw invalid([{ path: 'body/lineIds', message: 'Each line once.' }])
+  if (new Set(body.lineIds).size !== body.lineIds.length) throw invalid([{ path: 'body/lineIds', ...inWords('Each line once.', 'Ogni riga una volta sola.') }])
 
   const { result } = await command(caller, { name: 'product.bomStructure.change', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
     const draft = await lockDraft(tools, styleId, revisionId, body.version)
     const records = await readStructure(tools.tx, revisionId)
     const unknown = body.lineIds.filter((id) => !records.some((record) => record.id === id))
-    if (unknown.length > 0) throw new NotFoundError(`${unknown.length} BOM line(s) are not of this version.`)
+    if (unknown.length > 0) throw new NotFoundError(`${unknown.length} BOM line(s) are not of this version.`, `${unknown.length} righe di distinta non sono di questa versione.`)
     const selected = new Set(body.lineIds)
     const parentLineId = body.parentLineId
     const planned = records.map((record) => (selected.has(record.id) && parentLineId !== undefined ? { ...record, parentLineId } : record))
@@ -147,10 +147,10 @@ export async function changeStructure(caller: CommandCaller, styleId: string, re
     if (parentLineId !== undefined && parentLineId !== null) {
       const parent = records.find((record) => record.id === parentLineId)
       if (!parent) issues.push({ path: 'body/parentLineId', message: groupProblem(records, body.lineIds[0]!, parentLineId)! })
-      else if (selected.has(parent.id)) issues.push({ path: 'body/parentLineId', message: `Line ${parent.seq} is in the selection: a line is not grouped under itself.` })
+      else if (selected.has(parent.id)) issues.push({ path: 'body/parentLineId', ...inWords(`Line ${parent.seq} is in the selection: a line is not grouped under itself.`, `La riga ${parent.seq} è tra quelle scelte: una riga non si mette sotto se stessa.`) })
       else {
         for (const record of planned.filter((entry) => selected.has(entry.id) && inGroupCircle(planned, entry.id))) {
-          issues.push({ path: `body/lineIds/${body.lineIds.indexOf(record.id)}`, message: `Line ${record.seq} cannot be grouped under line ${parent.seq}: line ${parent.seq} is grouped under it (a circle). Ungroup line ${parent.seq} first.` })
+          issues.push({ path: `body/lineIds/${body.lineIds.indexOf(record.id)}`, ...inWords(`Line ${record.seq} cannot be grouped under line ${parent.seq}: line ${parent.seq} is grouped under it (a circle). Ungroup line ${parent.seq} first.`, `La riga ${record.seq} non può stare sotto la riga ${parent.seq}: la riga ${parent.seq} è già sotto di lei. Prima togli dal gruppo la riga ${parent.seq}.`) })
         }
       }
     }

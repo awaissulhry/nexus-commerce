@@ -66,16 +66,16 @@ export interface CompanyRecordActions {
  * the ONE notice of the body column. Fetches nothing (CompanyRecord.tsx reads the API).
  */
 // B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
-export function CompanyRecordView({ model, actions, thread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode }) {
+export function CompanyRecordView({ model, actions, thread, calendars, alone = null }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode; /** Whether one person alone may say yes to their own ask (lib/alone/AloneSetting). */ alone?: ReactNode }) {
   return (
     // AdminMessages' catalogues and, for the Calendars tab's label (B-W2a-59), the tab's own.
     <WithMessages namespaces={['admin', 'records', 'admin-calendars', 'new-company']}>
-      <CompanyRecord model={model} actions={actions} thread={thread} calendars={calendars} />
+      <CompanyRecord model={model} actions={actions} thread={thread} calendars={calendars} alone={alone} />
     </WithMessages>
   )
 }
 
-function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode }) {
+function CompanyRecord({ model, actions, thread, calendars, alone }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode; alone?: ReactNode }) {
   const t = useT('admin')
   const tc = useT('admin-calendars')
   const tn = useT('new-company')
@@ -170,6 +170,7 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
           {model.tab === 'legal' && <LegalTab model={model} company={company} actions={actions} />}
           {model.tab === 'sites' && <SitesTab model={model} company={company} actions={actions} />}
           {model.tab === 'defaults' && <DefaultsTab model={model} company={company} actions={actions} />}
+          {model.tab === 'defaults' && alone}
           {model.tab === 'calendars' && model.can.viewCalendars && calendars}
         </div>
       </RecordFrame>

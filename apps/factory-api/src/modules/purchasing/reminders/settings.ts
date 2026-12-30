@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -74,11 +74,11 @@ async function rowToChange(tools: CommandTools, context: OfficeContext, companyI
   const existing = await tx.purchasingSettings.findUnique({ where: { id }, select: COLUMNS })
   if (existing) {
     if (version === undefined || version !== existing.version) {
-      throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and switch again.`, [{ path: 'body/version', message: `The current version is ${existing.version}.` }])
+      throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and switch again.`, [{ path: 'body/version', ...inWords(`The current version is ${existing.version}.`, 'È cambiato nel frattempo: rileggi la pagina.') }], { en: `These settings changed since they were read; they are now at version ${existing.version}. Reload them and switch again.`, it: 'Queste impostazioni sono cambiate nel frattempo: rileggile, poi accendi o spegni di nuovo.' })
     }
     return existing
   }
-  if (version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', message: 'Leave it out for new settings.' }])
+  if (version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', ...inWords('Leave it out for new settings.', 'Con impostazioni nuove lascialo vuoto.') }], { en: 'These settings do not exist yet: send no version to make them.', it: 'Queste impostazioni non ci sono ancora: rileggi la pagina e salva di nuovo.' })
   const tenant = companyId !== null ? await tx.purchasingSettings.findUnique({ where: { id: tenantOf(context) }, select: COLUMNS }) : null
   const created = await tx.purchasingSettings.create({
     data: { id, companyId, confirmationRemindersEnabled: tenant?.confirmationRemindersEnabled ?? false, createdAt: now, updatedAt: now, createdById: context.actorId },
@@ -92,7 +92,7 @@ async function rowToChange(tools: CommandTools, context: OfficeContext, companyI
 export async function putReminderSwitch(caller: CommandCaller, body: { readonly companyId: string | null; readonly on: boolean; readonly version?: number | undefined }, stepUp: () => void, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   if (!mayAt(context, PURCHASING_REMINDERS_SWITCH, body.companyId)) {
-    throw new ForbiddenError(body.companyId === null ? 'The reminders of every company are switched only by a role over every company.' : 'Only the owner switches automatic reminders to suppliers on or off.')
+    throw new ForbiddenError(body.companyId === null ? 'The reminders of every company are switched only by a role over every company.' : 'Only the owner switches automatic reminders to suppliers on or off.', body.companyId === null ? 'I solleciti di tutte le società li accende e li spegne solo chi lavora per tutte.' : 'I solleciti automatici ai fornitori li accende e li spegne solo il titolare.')
   }
   if (body.on) stepUp()
   await command(caller, { name: 'purchasing.remindersSwitch', idempotencyKey, input: body }, async (tools) => {

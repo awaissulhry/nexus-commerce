@@ -47,6 +47,7 @@ const PERMISSIONS: Permission[] = [
   'quality.holds.place',
   'quality.ncr.view',
   'quality.ncr.raise',
+  'quality.ncr.manage',
   'quality.inprocess.view',
   'quality.inprocess.record',
   'quality.reports.view',
@@ -267,6 +268,14 @@ describe('a person limited to customer B (office.p2) never meets customer A', { 
     const unknown = await call('office.p2', 'GET', '/quality/queue/scan?code=T-NO-SUCH-CODE', undefined, false)
     expect(scanned.status).toBe(unknown.status)
     expect(scanned.raw.replaceAll(number, '<code>')).toBe(unknown.raw.replaceAll('T-NO-SUCH-CODE', '<code>'))
+    // A check in the line of A's bundle, by its ticket or its id, also beside a work order of B's: as one that is not there.
+    const [bundle] = await admin<{ id: string; code: string }>(`SELECT id, code FROM "Bundle" WHERE "workOrderId" = $1 LIMIT 1`, [quality.production.workOrderId])
+    const check = (body: Json) => call('office.p2', 'POST', '/quality/inprocess/checks', { kind: 'ROVING', ...body }, false)
+    const said = (answer: { status: number; body: Json }) => [answer.status, answer.body.error?.code, answer.body.error?.message, answer.body.error?.words, answer.body.error?.issues]
+    for (const more of [{}, { workOrderId: w.b.workOrderId }]) {
+      expect(said(await check({ bundleCode: bundle!.code, ...more }))).toEqual(said(await check({ bundleCode: 'T-NO-SUCH-CODE', ...more })))
+      expect(said(await check({ bundleId: bundle!.id, ...more }))).toEqual(said(await check({ bundleId: newId(), ...more })))
+    }
   })
 
   it('PW-03: a hold of A’s goods is neither previewed nor placed, and an inspection of A’s is not set due (as unknown ids); nothing is written', async () => {
@@ -282,6 +291,40 @@ describe('a person limited to customer B (office.p2) never meets customer A', { 
     expect([due.status, due.body.error?.message]).toEqual([404, 'Inspection not found.'])
     expect((await admin(`SELECT version, "dueAt" FROM "Inspection" WHERE id = $1`, [quality.openInspectionId]))[0]).toMatchObject({ version, dueAt: null })
     expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "QualityHold" WHERE $1 = ANY("subjectIds") AND "createdAt" > now() - interval '1 hour'`, [quality.production.workOrderId]))[0]!.n).toBe(0)
+  })
+
+  it('PW-03: B’s person cannot make an NCR of theirs name a record of A: linked, raised from it, or as its work order or style, it is as an unknown one', async () => {
+    const said = (answer: { status: number; body: Json }) => [answer.status, answer.body.error?.code, answer.body.error?.message, answer.body.error?.words, answer.body.error?.issues]
+    const version = async () => (await admin<{ version: number }>(`SELECT version FROM "Nonconformance" WHERE id = $1`, [bRows.ncrId]))[0]!.version
+    const links = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "NcrLink" WHERE "ncrId" = $1`, [bRows.ncrId]))[0]!.n
+    const [before, now] = [await links(), await version()]
+    const [bundle] = await admin<{ id: string }>(`SELECT id FROM "Bundle" WHERE "workOrderId" = $1 LIMIT 1`, [quality.production.workOrderId])
+    const [order] = await admin<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "partyId" = $1 LIMIT 1`, [w.a.partyId])
+    const theirs: [string, string | undefined][] = [['WorkOrder', quality.production.workOrderId], ['WorkOrder', w.mixed.workOrderId], ['Inspection', quality.passedInspectionId], ['QualityHold', aRows.holdId], ['Bundle', bundle?.id], ['SalesOrder', order?.id]]
+    const known = theirs.flatMap(([recordType, recordId]) => (recordId ? [{ recordType, recordId }] : []))
+    expect(known.length).toBeGreaterThan(4)
+    const raise = { siteId: (await admin<{ siteId: string }>(`SELECT "siteId" FROM "Nonconformance" WHERE id = $1`, [bRows.ncrId]))[0]!.siteId, title: 'Made up: B raises', quantityAffected: '1', severity: 'MAJOR' }
+    for (const { recordType, recordId } of known) {
+      const link = (id: string) => call('office.p2', 'POST', `/quality/ncr/${bRows.ncrId}/links`, { version: now, recordType, recordId: id }, false)
+      expect(said(await link(recordId)), recordType).toEqual(said(await link(newId())))
+      const linked = (id: string) => call('office.p2', 'POST', '/quality/ncr', { ...raise, links: [{ recordType, recordId: id }] }, false)
+      expect(said(await linked(recordId)), `raised with a link to ${recordType}`).toEqual(said(await linked(newId())))
+    }
+    for (const { recordType, recordId } of known.filter((one) => one.recordType === 'WorkOrder' || one.recordType === 'Inspection')) {
+      const from = (id: string) => call('office.p2', 'POST', '/quality/ncr', { title: raise.title, severity: raise.severity, from: { recordType, recordId: id } }, false)
+      const [ofA, ofNone] = [await from(recordId), await from(newId())]
+      expect(ofNone.status).toBe(404)
+      expect(said(ofA), `raised from ${recordType}`).toEqual(said(ofNone))
+    }
+    const about = (id: string) => call('office.p2', 'POST', '/quality/ncr', { ...raise, workOrderId: id }, false)
+    expect(said(await about(quality.production.workOrderId))).toEqual(said(await about(newId())))
+    const edit = (id: string) => call('office.p2', 'PATCH', `/quality/ncr/${bRows.ncrId}`, { version: now, workOrderId: id }, false)
+    expect(said(await edit(quality.production.workOrderId))).toEqual(said(await edit(newId())))
+    // Nothing was written, and the NCR is still theirs; a record of their own can be linked.
+    expect([await links(), await version()]).toEqual([before, now])
+    await ok('office.p2', 'GET', `/quality/ncr/${bRows.ncrId}`)
+    await ok('office.p2', 'POST', `/quality/ncr/${bRows.ncrId}/links`, { version: now, recordType: 'Inspection', recordId: bRows.inspectionId }, 201)
+    await ok('office.p2', 'GET', `/quality/ncr/${bRows.ncrId}`)
   })
 
   it('B’s person still works with B’s own records (the wall takes nothing away from its customer)', async () => {

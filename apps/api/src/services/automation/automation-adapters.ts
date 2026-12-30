@@ -435,7 +435,7 @@ const N8: AutomationAdapter = {
   id: 'N8', key: 'review-request-mailer', name: 'Review request mailer',
   what: 'Asks buyers for a review: Amazon solicitations and e-mails.',
   area: 'reviews', writesTo: ['email', 'amazon'], view: FEATURES.reviewsView, claude: 'switch', preview: 'none',
-  previewNote: 'Its dry run lists buyer orders; buyer data stays with the orders part. Claude may only pause or resume it.',
+  previewNote: 'Its dry run lists buyer orders: review-requests shows who can be asked. Claude pauses or resumes it here, and sets its rules with set-review-requests.',
   crons: ['review-request-mailer'], schedule: process.env.NEXUS_REVIEW_MAILER_SCHEDULE ?? '0 * * * *',
   env: () => envVerdict([
     reviewIngest(), outboundEmails(), autoBuyerMails(),

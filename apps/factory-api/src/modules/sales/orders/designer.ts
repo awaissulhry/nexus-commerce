@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { WORK_ROLE } from '@nexus/factory-domain/people/by-customer/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -62,12 +62,12 @@ export async function giveToDesigner(caller: CommandCaller, body: { readonly ord
   const outcome = await command(caller, { name: 'orders.designer.give', idempotencyKey, input: { orderIds: ids, requestIds, ...(body.userId ? { userId: body.userId } : {}) } }, async (tools) => {
     // The person of each record: the one named, or (one press) the record's customer's Factory designer — all known before any write.
     const named = body.userId ? await tools.tx.user.findFirst({ where: { id: body.userId, status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } }) : null
-    if (body.userId && !named) throw new ValidationError(NOT_AN_OFFICE_PERSON.en, [{ path: 'body/userId', message: NOT_AN_OFFICE_PERSON.en }])
+    if (body.userId && !named) throw new ValidationError(NOT_AN_OFFICE_PERSON.en, [{ path: 'body/userId', ...inWords(NOT_AN_OFFICE_PERSON.en, NOT_AN_OFFICE_PERSON.it) }], NOT_AN_OFFICE_PERSON.it)
     const designerOf = named ? null : await customersDesigners(tools.tx, [...orders, ...requests].map((record) => record.partyId))
     const personOf = (partyId: string): string => {
       const person = named?.id ?? designerOf?.get(partyId)
       // gh-s1-words-2 (glitch hunt 12-07, A13): the path lets the order page say it in the reader's words (the message is the log line).
-      if (!person) throw new DomainError('invalid_state', NO_FACTORY_DESIGNER.en, [{ path: 'designer/NONE', message: NO_FACTORY_DESIGNER.en }])
+      if (!person) throw new DomainError('invalid_state', NO_FACTORY_DESIGNER.en, [{ path: 'designer/NONE', ...inWords(NO_FACTORY_DESIGNER.en, NO_FACTORY_DESIGNER.it) }], { en: NO_FACTORY_DESIGNER.en, it: NO_FACTORY_DESIGNER.it })
       return person
     }
     for (const record of [...orders, ...requests]) personOf(record.partyId)

@@ -727,6 +727,17 @@ describe('revocation ends sessions', () => {
     expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: told.body.pin })).body).toMatchObject({ status: 'signed_in', pinMustChange: true })
   })
 
+  it('a new worker, sent again with the same id after a lost answer: one worker, and the first answer again', async () => {
+    const [once, other] = [newId(), newId()]
+    const make = (key: string) => office.post('/auth/floor/workers', { siteId: p1.id, displayName: 'Twice Test', locale: 'it' }, { headers: { 'idempotency-key': key } })
+    const count = async () => (await admin('SELECT id FROM "Worker" WHERE "displayName" = $1', ['Twice Test'])).length
+    const first = await make(once)
+    const again = await make(once)
+    expect([first.status, again.status, again.body.id === first.body.id, await count()]).toEqual([200, 200, true, 1])
+    // Two people may have one name: another press is another person.
+    expect([(await make(other)).status, await count()]).toEqual([200, 2])
+  })
+
   it('a deactivated worker: sessions end, no sign-in until reactivated', async () => {
     const device = await tablet(p1)
     const ned = await worker(p1, 'Ned Test')

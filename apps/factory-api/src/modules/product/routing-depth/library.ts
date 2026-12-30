@@ -53,7 +53,7 @@ export async function setLibrarySettings(caller: CommandCaller, operationId: str
       async (tools) => {
         const { tx } = tools
         const row = await tx.operation.findUniqueOrThrow({ where: { id: operationId }, select: { code: true, companyId: true, status: true } })
-        if (row.status !== 'ACTIVE') throw new InvalidStateError(`Operation ${row.code} is archived: reactivate it to change its settings.`)
+        if (row.status !== 'ACTIVE') throw new InvalidStateError(`Operation ${row.code} is archived: reactivate it to change its settings.`, `L’operazione ${row.code} è archiviata: riattivala per cambiare le sue impostazioni.`)
         const current = (await readSettings(tx, 'operation', [operationId])).get(operationId)?.map(settingDataOf) ?? []
         const next = await plannedSettings(tx, body.settings, current)
         if (!sameSettings(current, next)) {

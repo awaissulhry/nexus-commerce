@@ -59,7 +59,7 @@ export async function loadRow(term: string, marketplace: string): Promise<Kt6Row
     where: { isNegative: false, kind: 'KEYWORD', adGroup: { campaign: { marketplace } } },
     select: {
       id: true, expressionValue: true, expressionType: true, bidCents: true,
-      suppressedFromBidCents: true, adGroup: { select: { campaignId: true } },
+      suppressedFromBidCents: true, baseBidFromCents: true, adGroup: { select: { campaignId: true } },
     },
   })
 
@@ -70,7 +70,7 @@ export async function loadRow(term: string, marketplace: string): Promise<Kt6Row
     if (!c) continue
     targets.push({
       id: t.id, expressionValue: t.expressionValue, matchType: t.expressionType,
-      bidCents: t.bidCents, suppressedFromBidCents: t.suppressedFromBidCents,
+      bidCents: t.bidCents, suppressedFromBidCents: t.suppressedFromBidCents, baseBidFromCents: t.baseBidFromCents,
       campaignId: c.id, campaignName: c.name, writable: c.liveBidWritesEnabled,
       maxBidCents: c.maxBidCents, minBidCents: c.minBidCents,
     })

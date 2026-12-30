@@ -229,7 +229,7 @@ describe('B-PR-43a note to N records and ask the supervisor', { timeout: 120_000
     const refused = await call('office.all', '/production/notes', { records: [SO(w.a.salesOrderId), ...records], body })
     expect(refused.status, refused.raw).toBe(409)
     expect(refused.body.error.message).toBe(NOTE_WORDS.NAMES_OTHER_CUSTOMER.en)
-    expect(refused.body.error.issues).toEqual([
+    expect(refused.body.error.issues).toMatchObject([
       { path: 'refusal/NAMES_OTHER_CUSTOMER', message: NOTE_WORDS.NAMES_OTHER_CUSTOMER.en },
       { path: 'body/records/1', message: `SEED-SO-B001: ${NOTE_WORDS.NAMES_OTHER_CUSTOMER_ON.en}` },
     ])

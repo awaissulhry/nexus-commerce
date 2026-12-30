@@ -127,7 +127,7 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
     const body = { companyId: companyA, kind: 'WARRANTY', channel: 'PHONE', partyId: P4, contactId: riderContact, serial: 'SEED-SN-0001', problem: 'The collar zip came off after a month.\nThe rider wants it fixed.', customerWants: 'REPAIR', deliveredOn: delivered }
     // REFUSED: the reader may not open one; told at each status change without a contact; no problem.
     expect((await post(browsers.reader, '/sales/service/cases', body)).status).toBe(403)
-    expect((await done(await post(browsers.desk, '/sales/service/cases', { ...body, contactId: null, notifyCustomer: true }), 400)).error.issues).toContainEqual({ path: 'body/notifyCustomer', message: "The customer is told at each status change by e-mail to the case's contact: name a contact with an e-mail first." })
+    expect((await done(await post(browsers.desk, '/sales/service/cases', { ...body, contactId: null, notifyCustomer: true }), 400)).error.issues).toContainEqual(expect.objectContaining({ path: 'body/notifyCustomer', message: "The customer is told at each status change by e-mail to the case's contact: name a contact with an e-mail first." }))
     expect((await done(await post(browsers.desk, '/sales/service/cases', { ...body, problem: '  ' }), 400)).error.issues).toMatchObject([{ path: 'body/problem', message: "Say what is wrong, in the customer's words." }])
     const opened = await done(await post(browsers.desk, '/sales/service/cases', body), 201)
     consumerCase = opened.case

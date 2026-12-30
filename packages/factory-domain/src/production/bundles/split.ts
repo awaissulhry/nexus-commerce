@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { ScanFact, ScanOperation, ScanRefusal } from '../scans/rules'
 import { operationLabel, standingKey } from '../scans/rules'
 import { CUTTABLE_STATUSES } from '../cutting/rules'
@@ -48,21 +49,20 @@ export interface SplitFacts {
 
 /** Why the bundle may not be split by `quantity` garments, or null. */
 export function splitRefusal(facts: SplitFacts): BundleRefusal | null {
-  if (facts.bundle.status === 'VOID') return { code: 'VOIDED', message: `Bundle ${facts.bundle.code} is voided: nothing is split off it.` }
+  if (facts.bundle.status === 'VOID') return { code: 'VOIDED', ...inWords(`Bundle ${facts.bundle.code} is voided: nothing is split off it.`, `Il fascio ${facts.bundle.code} è annullato: non si divide.`) }
   if (facts.workOrder.status === 'ON_HOLD') {
-    return { code: 'WORK_ORDER_ON_HOLD', message: `Work order ${facts.workOrder.number} is on hold${facts.workOrder.holdReason ? ` (${facts.workOrder.holdReason})` : ''}: its bundles are split once the hold is lifted.` }
+    return { code: 'WORK_ORDER_ON_HOLD', ...inWords(`Work order ${facts.workOrder.number} is on hold${facts.workOrder.holdReason ? ` (${facts.workOrder.holdReason})` : ''}: its bundles are split once the hold is lifted.`, `L’ordine di lavoro ${facts.workOrder.number} è in sospeso${facts.workOrder.holdReason ? ` (${facts.workOrder.holdReason})` : ''}: i suoi fasci si dividono quando torna attivo.`) }
   }
   if (!CUTTABLE_STATUSES.includes(facts.workOrder.status)) {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its bundles change only while it is RELEASED or IN_PROGRESS.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its bundles change only while it is RELEASED or IN_PROGRESS.`, `L’ordine di lavoro ${facts.workOrder.number} non è in lavorazione adesso: i suoi fasci cambiano solo mentre è avviato.`) }
   }
   const live = liveGarments(facts.bundle.quantity, facts.children)
   if (facts.quantity < 1 || facts.quantity > live - 1) {
     return {
       code: 'SPLIT_TOO_MANY',
-      message:
-        live <= 1
+      ...inWords(live <= 1
           ? `Bundle ${facts.bundle.code} carries ${plural(live, 'garment')}: nothing can be split off it (at least one stays).`
-          : `Bundle ${facts.bundle.code} carries ${plural(live, 'garment')}: split off 1 to ${live - 1} (at least one stays); ${facts.quantity} asked.`,
+          : `Bundle ${facts.bundle.code} carries ${plural(live, 'garment')}: split off 1 to ${live - 1} (at least one stays); ${facts.quantity} asked.`, live <= 1 ? `Il fascio ${facts.bundle.code} ha ${live === 1 ? 'un solo capo' : 'zero capi'}: non si può dividere (almeno uno resta).` : `Il fascio ${facts.bundle.code} ha ${live} capi: dividine da 1 a ${live - 1} (almeno uno resta); ne hai chiesti ${facts.quantity}.`),
     }
   }
   return null
@@ -153,7 +153,7 @@ export function bundleFlow<S extends ScanFact>(facts: FlowFacts<S>): Flow<S> {
     const back = operations.find((operation) => operation.id === holding.reworkAtOperationId) ?? null
     refusal = {
       code: 'PREVIOUS_NOT_REPORTED',
-      message: `Bundle ${facts.bundle.code} is in rework (${holding.reasonCode}): back to ${back ? operationLabel(back) : 'its operation'}${found ? `, found at ${operationLabel(found)}` : ''}.`,
+      ...inWords(`Bundle ${facts.bundle.code} is in rework (${holding.reasonCode}): back to ${back ? operationLabel(back) : 'its operation'}${found ? `, found at ${operationLabel(found)}` : ''}.`, `Il fascio ${facts.bundle.code} è in rilavorazione (${holding.reasonCode}): torna a ${back ? operationLabel(back) : 'rifare la sua fase'}${found ? `, il difetto è stato trovato a ${operationLabel(found)}` : ''}.`),
       fix: 'It moves on when its rework is done: finish the rework first (Scrap & rework).',
       final: false,
     }

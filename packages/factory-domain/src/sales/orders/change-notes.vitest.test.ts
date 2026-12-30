@@ -72,6 +72,10 @@ describe('B-SA-052: the system line, in the company language', () => {
   it('an office change, a production step, and the closing line when the last step of a change closes', () => {
     const office = systemLineOf({ head: { kind: 'CHANGED', by: null }, at: AT, done: [{ kind: 'LINES_CLOSED', seqs: [10, 20] }, { kind: 'PROMISE', from: '2026-12-01', to: '2026-12-08' }, { kind: 'PAUSED', workOrders: [{ number: 'WO-0142' }] }], next: [], told: null }, 'en', ROME)
     expect(office.split('\n')).toEqual(["Order changed · someone in the office · 10:42", 'Done: lines 10, 20 closed · promise date 01/12/2026 → 08/12/2026 · WO-0142 paused.'])
+    // A new day for some of it says so.
+    const some = (locale: 'en' | 'it') => systemLineOf({ head: { kind: 'CHANGED', by: null }, at: AT, done: [{ kind: 'PROMISE', from: '2026-12-08', to: '2026-12-01', pieces: 5 }], next: [], told: null }, locale, ROME)
+    expect(some('en')).toContain('promise date of 5 pieces 08/12/2026 → 01/12/2026')
+    expect(some('it')).toContain('data promessa di 5 pezzi 08/12/2026 → 01/12/2026')
     const step = systemLineOf({ head: { kind: 'WORK_ORDER', by: 'Carla Prova' }, at: AT, done: [{ kind: 'WORK_ORDER_CHANGED', workOrder: { number: 'WO-0142' }, cells: [{ size: 'M', from: 40, to: 36 }] }], next: [], told: null, closing: { at: ASKED } }, 'it', ROME)
     expect(step.split('\n')).toEqual(['Ordine di lavoro cambiato · Carla Prova · 10:42', 'Fatto: WO-0142 cambiato: M 40 → 36.', 'Modifica del 18/11 10:05 eseguita: non resta nulla da fare.'])
     expect(closingLineOf(ASKED, 'en', ROME)).toBe('Change of 18/11 10:05 carried out: nothing left to do.')

@@ -49,7 +49,7 @@
  */
 
 import prisma from '../../db.js'
-import { NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
+import { BID_NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { resolveScopeReach } from './ads-scope-reach.js'
 import { microsToCents } from '../ads-core/metrics-math.js'
 // The ONE actor classifier. `AdvertisingActionLog.userId` holds an actor STRING, not an operator
@@ -554,7 +554,7 @@ export async function personBidTargetIds(opts: { targetIds?: readonly string[]; 
   const where = {
     actionType: 'AD_BID_UPDATE', createdAt: { gte: since },
     // A bid they stopped before it was sent was never set.
-    AND: [NOT_STOPPED],
+    AND: [BID_NOT_STOPPED],
     ...(ids ? { entityType: 'AD_TARGET', entityId: { in: ids }, NOT: { userId: { startsWith: 'automation:' } } } : {}),
   }
   const [bidLogs, marked, holds] = await Promise.all([

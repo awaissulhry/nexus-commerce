@@ -83,7 +83,7 @@ const readOne = (db: Reader, shipmentId: string) => db.shipment.findUnique({ whe
 
 export function floorOf(caller: CommandCaller): FloorContext {
   const context = shippingContextOf(caller)
-  if (context.audience !== 'floor') throw new NotFoundError('Not found.', 'Non trovato.')
+  if (context.audience !== 'floor') throw new NotFoundError('Not found.')
   return context
 }
 
@@ -94,7 +94,7 @@ export async function phoneShipment(caller: CommandCaller, shipmentId: string): 
   const context = floorOf(caller)
   const system = asTenantSystem(caller, context)
   const shipment = isUuid(shipmentId) ? await system.withClient((db: Reader) => readOne(db, shipmentId)) : null
-  if (!shipment || !mayPack(context, shipment)) throw new NotFoundError('Shipment not found.', 'Spedizione non trovata.')
+  if (!shipment || !mayPack(context, shipment)) throw new NotFoundError('Shipment not found.')
   return { context, system, shipment }
 }
 

@@ -77,7 +77,7 @@ export function postedBy(context: StockContext): { readonly createdById: string 
  * instead (../issue/picking.ts mayPick, B-PR-05), so a person limited to a customer still works that customer's kits.
  */
 export function assertWholeWarehouse(context: StockContext, permission: Permission, place?: WarehousePlace): void {
-  if (context.audience === 'office' && !reachesWholeWarehouse(actorOf(context), permission, place)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (context.audience === 'office' && !reachesWholeWarehouse(actorOf(context), permission, place)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
 /**
@@ -128,7 +128,7 @@ export function wholeWarehouseContextOf(caller: CommandCaller, permission: Permi
  * who reaches every customer at site S1 works at S1 even when limited at site S2, and is refused at S2.
  */
 export function assertWholeAnywhere(context: StockContext, permission: Permission): void {
-  if (context.audience === 'office' && !reachesEveryParty(actorOf(context), permission)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (context.audience === 'office' && !reachesEveryParty(actorOf(context), permission)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
 /** FR-1f (review S1): the office context of a route that checks the place later (above). */
@@ -152,7 +152,7 @@ export async function assertWholeWarehouseList(caller: CommandCaller, context: S
   const actor = actorOf(context)
   if (reachesWholeWarehouse(actor, permission)) return
   const site = siteId && isUuid(siteId) && reachesEveryParty(actor, permission) ? await caller.withClient((client) => client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } })) : null
-  if (!site || !reachesWholeWarehouse(actor, permission, placeOf(site))) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!site || !reachesWholeWarehouse(actor, permission, placeOf(site))) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
 /** FR-1f: the door of a list filter (platform/list-filters) whose list reads the whole warehouse with `permission`. */

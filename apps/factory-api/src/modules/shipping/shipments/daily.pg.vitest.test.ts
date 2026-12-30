@@ -651,7 +651,7 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     const awaited = (await ok('viewer', 'GET', `/shipping/shipments/${S.sc}/carrier-return`)).carrierReturn
     expect(awaited).toMatchObject({ state: 'AWAITED', garments: 1, defaultLocationId: scheduleA.finishedLocationId, cells: [{ cellId: blk52(), garments: 1 }] })
     expect((await refused('viewer', 'POST', `/shipping/shipments/${S.sc}/carrier-return`, {}, 403)).code).toBe('forbidden')
-    expect((await refused('warehouse', 'POST', `/shipping/shipments/${S.sc}/carrier-return`, { whole: true, locationId: newId() }, 400)).issues).toEqual([
+    expect((await refused('warehouse', 'POST', `/shipping/shipments/${S.sc}/carrier-return`, { whole: true, locationId: newId() }, 400)).issues).toMatchObject([
       { path: 'body/locationId', message: 'Expected a FINISHED_GOODS location of the site, or a place inside one, not archived.' },
     ])
 

@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Grant } from '@nexus/factory-domain/core/permissions'
@@ -95,7 +95,7 @@ export async function announceFile(request: FastifyRequest, workOrderId: string,
   const workOrder = await scanWorkOrder(request, workOrderId, PRODUCTION_SCAN)
   const clip = isClip(body.contentType)
   if (clip && (body.durationSeconds === undefined || body.durationSeconds > FLOOR_NOTE_LIMITS.clipSeconds)) {
-    throw new ValidationError(`A clip from the floor runs at most ${FLOOR_NOTE_LIMITS.clipSeconds} seconds.`, [{ path: 'body/durationSeconds', message: `Say the clip's length: at most ${FLOOR_NOTE_LIMITS.clipSeconds} seconds.` }])
+    throw new ValidationError(`A clip from the floor runs at most ${FLOOR_NOTE_LIMITS.clipSeconds} seconds.`, [{ path: 'body/durationSeconds', ...inWords(`Say the clip's length: at most ${FLOOR_NOTE_LIMITS.clipSeconds} seconds.`, `Di’ quanto dura il video: al massimo ${FLOOR_NOTE_LIMITS.clipSeconds} secondi.`) }], `Un video dal reparto dura al massimo ${FLOOR_NOTE_LIMITS.clipSeconds} secondi.`)
   }
   const { durationSeconds: _length, ...file } = body
   const answer = await requestUpload(
@@ -145,7 +145,7 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
   if (problem) throw new ValidationError(problem, [{ path: 'body/note', message: problem }])
   // ---- B-OF-034: an ask is answered with the note's photos (at least one); whether this tablet answers it is read here.
   const askId = input.askId ?? null
-  if (askId && fileIds.length === 0) throw new ValidationError('A photo for an ask needs the photo.', [{ path: 'body/fileIds', message: 'A photo for an ask needs the photo.' }])
+  if (askId && fileIds.length === 0) throw new ValidationError('A photo for an ask needs the photo.', [{ path: 'body/fileIds', ...inWords('A photo for an ask needs the photo.', 'Per rispondere con una foto serve la foto.') }])
   const answerable = askId ? await answerableAsk(caller, context, askId, workOrder.id, input.workOrderOperationId ?? null, serverClock.now()) : null
   // ---- end B-OF-034
   const place = await caller.withClient(async (db) => {
@@ -168,7 +168,7 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
       name: (await workerNames(db, [context.actorId])).get(context.actorId) ?? null,
     }
   })
-  if (input.bundleId && !place.bundle) throw new NotFoundError('Bundle not found on this work order.')
+  if (input.bundleId && !place.bundle) throw new NotFoundError('Bundle not found on this work order.', 'Su questo ordine di lavoro il fascio non c’è.')
   // owr-s5-25 step 1: the basket's chat holds the note only while the site's floor chat is on (else My work, as before).
   const basket = place.bundle && (await floorChatOn(caller)) ? ({ kind: 'Bundle', id: place.bundle.id } as const) : null
   if (input.workOrderOperationId && !place.operation) throw new NotFoundError('Operation not found on this work order.')
@@ -191,7 +191,7 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
       const closed = thread.status !== 'OPEN'
       if (closed) await passChecks(tools, [threadClosedCheck(mayReopen)], input.override)
       const issues = await attachmentProblems(tools.tx, tools.context, thread, fileIds, 'OFFICE')
-      if (issues.length > 0) throw new ValidationError('The note is not valid.', issues)
+      if (issues.length > 0) throw new ValidationError('The note is not valid.', issues, 'La nota non va bene.')
       const reopened = closed && (await tools.tx.thread.updateMany({ where: { id: thread.id, status: 'CLOSED' }, data: { status: 'OPEN', version: { increment: 1 }, updatedAt: tools.now } })).count > 0
       const message = await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author, bodyText, attachments: fileIds, forFloor: true, basket })
       if (reopened) {

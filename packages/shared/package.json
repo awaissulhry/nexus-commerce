@@ -42,6 +42,10 @@
       "types": "./dist/publish-plan.d.ts",
       "default": "./dist/publish-plan.js"
     },
+    "./saved-answer": {
+      "types": "./dist/saved-answer.d.ts",
+      "default": "./dist/saved-answer.js"
+    },
     "./live-read": {
       "types": "./dist/live-read.d.ts",
       "default": "./dist/live-read.js"
@@ -161,6 +165,10 @@
     "./ads-limit": {
       "types": "./dist/ads-limit.d.ts",
       "default": "./dist/ads-limit.js"
+    },
+    "./ads-tax-switch": {
+      "types": "./dist/ads-tax-switch.d.ts",
+      "default": "./dist/ads-tax-switch.js"
     },
     "./ads-stop-window": {
       "types": "./dist/ads-stop-window.d.ts",

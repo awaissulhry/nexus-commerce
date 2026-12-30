@@ -16,7 +16,7 @@ import {
 } from '@nexus/factory-domain/compliance/requirements/rules'
 import type { PpeCategory } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import type { OperatorRole } from '@nexus/factory-domain/compliance/operators/rules'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -148,7 +148,7 @@ export async function gateMatrix(request: FastifyRequest) {
 
 async function readRequirement(db: Reader, context: OfficeContext, code: string): Promise<RequirementRecord> {
   const record = await db.complianceRequirement.findFirst({ where: { code }, select: REQUIREMENT_SELECT })
-  if (!record || !mayReadCompany(actorOf(context), record.companyId)) throw new NotFoundError(`There is no requirement ${code}.`)
+  if (!record || !mayReadCompany(actorOf(context), record.companyId)) throw new NotFoundError(`There is no requirement ${code}.`, `Il requisito ${code} non esiste.`)
   return record
 }
 
@@ -159,17 +159,17 @@ export async function getRequirement(request: FastifyRequest, code: string) {
 }
 
 function check(problems: ReturnType<typeof requirementProblems>): void {
-  if (problems.length > 0) throw new ValidationError('The requirement is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The requirement is not valid.', problems, 'Il requisito non è valido.')
 }
 
 /** The market, product type and register entry a requirement names exist (the database checks them too). */
 async function assertNamed(db: Reader, input: { readonly marketCode?: string | null | undefined; readonly productTypeProfileId?: string | null | undefined; readonly regulationId?: string | null | undefined; readonly companyId?: string | null | undefined }): Promise<void> {
   const problems: { path: string; message: string }[] = []
-  if (input.marketCode && !(await db.marketProfile.findFirst({ where: { code: input.marketCode }, select: { id: true } }))) problems.push({ path: 'body/marketCode', message: `There is no market ${input.marketCode}: add it in Rules & markets first.` })
-  if (input.productTypeProfileId && !(await db.productTypeProfile.findUnique({ where: { id: input.productTypeProfileId }, select: { id: true } }))) problems.push({ path: 'body/productTypeProfileId', message: 'There is no such product type.' })
-  if (input.regulationId && !(await db.regulationOrStandard.findUnique({ where: { id: input.regulationId }, select: { id: true } }))) problems.push({ path: 'body/regulationId', message: 'There is no such entry in the register.' })
-  if (input.companyId && !(await db.company.findUnique({ where: { id: input.companyId }, select: { id: true } }))) problems.push({ path: 'body/companyId', message: 'Company not found.' })
-  if (problems.length > 0) throw new ValidationError('The requirement is not valid.', problems)
+  if (input.marketCode && !(await db.marketProfile.findFirst({ where: { code: input.marketCode }, select: { id: true } }))) problems.push({ path: 'body/marketCode', ...inWords(`There is no market ${input.marketCode}: add it in Rules & markets first.`, `Il mercato ${input.marketCode} non esiste: prima aggiungilo in Regole e mercati.`) })
+  if (input.productTypeProfileId && !(await db.productTypeProfile.findUnique({ where: { id: input.productTypeProfileId }, select: { id: true } }))) problems.push({ path: 'body/productTypeProfileId', ...inWords('There is no such product type.', 'Questo tipo di prodotto non esiste.') })
+  if (input.regulationId && !(await db.regulationOrStandard.findUnique({ where: { id: input.regulationId }, select: { id: true } }))) problems.push({ path: 'body/regulationId', ...inWords('There is no such entry in the register.', 'Questa voce non è nel registro.') })
+  if (input.companyId && !(await db.company.findUnique({ where: { id: input.companyId }, select: { id: true } }))) problems.push({ path: 'body/companyId', ...inWords('Company not found.', 'La società non si trova.') })
+  if (problems.length > 0) throw new ValidationError('The requirement is not valid.', problems, 'Il requisito non è valido.')
 }
 
 export interface CreateBody {
@@ -208,9 +208,9 @@ export async function createRequirement(caller: CommandCaller, body: CreateBody,
   assertMayKeep(context, REQUIREMENTS_MANAGE, companyId, WHAT)
   check(requirementProblems({ ...body, operatorRole: body.operatorRole ?? null }))
   const on = body.switchedOn ?? true
-  if (on && body.offReason) throw new ValidationError('The requirement is not valid.', [{ path: 'body/offReason', message: 'A requirement switched on names no reason to be off.' }])
-  if (!on && !body.offReason) throw new ValidationError('The requirement is not valid.', [{ path: 'body/offReason', message: 'Say why the requirement is off (the Owner question it waits for).' }])
-  if (!on && (body.lockedBlocks ?? []).length > 0) throw new ValidationError('The requirement is not valid.', [{ path: 'body/switchedOn', message: 'A requirement the law locks at a gate is never switched off.' }])
+  if (on && body.offReason) throw new ValidationError('The requirement is not valid.', [{ path: 'body/offReason', ...inWords('A requirement switched on names no reason to be off.', 'Un requisito acceso non ha un motivo per essere spento.') }], 'Il requisito non è valido.')
+  if (!on && !body.offReason) throw new ValidationError('The requirement is not valid.', [{ path: 'body/offReason', ...inWords('Say why the requirement is off (the Owner question it waits for).', 'Scrivi perché il requisito è spento.') }], 'Il requisito non è valido.')
+  if (!on && (body.lockedBlocks ?? []).length > 0) throw new ValidationError('The requirement is not valid.', [{ path: 'body/switchedOn', ...inWords('A requirement the law locks at a gate is never switched off.', 'Un requisito fissato dalla legge non si spegne mai.') }], 'Il requisito non è valido.')
   await caller.withClient((db) => assertNamed(db, { ...body, companyId }))
   const { result } = await rulesGuarded(
     () =>

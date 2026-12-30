@@ -1,4 +1,4 @@
-import { InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -120,7 +120,7 @@ export async function previewPricedChange(caller: CommandCaller, orderId: string
       if (extra && 'path' in extra) problems.push(extra)
       else if (extra) {
         const kind = priced.deposit?.kind ?? own?.kind ?? 'ACCONTO'
-        if (kind === PENITENTIAL_KIND && !(await caparraPenitenzialeOn(client, context.tenantId, order.companyId)).on) problems.push({ path: 'body/deposit/kind', message: PENITENTIAL_OFF_WORDS.en })
+        if (kind === PENITENTIAL_KIND && !(await caparraPenitenzialeOn(client, context.tenantId, order.companyId)).on) problems.push({ path: 'body/deposit/kind', ...inWords(PENITENTIAL_OFF_WORDS.en, PENITENTIAL_OFF_WORDS.it) })
         deposit = { amount: extra.amount, pct: extra.pct, basis: extra.basis, kind, growth }
       }
     }

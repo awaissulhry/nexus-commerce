@@ -14,7 +14,9 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
-import { createShipment } from '../shipments/api'
+import { useWhere, WHERE_NS } from '../../sales/orders/record/shipments/ways/use-where'
+import { asksWhere } from '../../sales/orders/record/shipments/ways/where'
+import { createShipment, type NewShipmentBody } from '../shipments/api'
 import { useLive } from '../shipments/hooks'
 import { creditHoldOf, inForce } from '../shipments/holds/model'
 import { useCreditYes } from '../shipments/holds/use-credit-yes'
@@ -37,6 +39,7 @@ import { PackWindowView } from './view/PackWindowView'
 /**
  * "Pack…": one window from "ready" to the paper and the label. Mounted only while open, by any page (Shipping, the order, the shipment).
  *
+ *   where to        asked when an order was taken before anybody knew it; the order takes the answer
  *   it is read      what the app knows; a shipment that is there is opened for me (one packer for one box: "Pia packs it now")
  *   it is held      why, and the way out in the same window: the yes to the credit, or the question for it; a person's hold leads to the shipment
  *   one press       packed, the delivery note with its number, the box labels, or all of it with "It leaves now"
@@ -63,7 +66,7 @@ type LabelFailed = false | 'away' | 'unreadable'
 
 export function PackWindow(props: PackWindowProps): ReactElement {
   return (
-    <WithMessages namespaces={[PACK_NS, PAPERS_NS, LEAVING_NS, CREDIT_NS]}>
+    <WithMessages namespaces={[PACK_NS, PAPERS_NS, LEAVING_NS, CREDIT_NS, ...WHERE_NS]}>
       <Container {...props} />
     </WithMessages>
   )
@@ -121,13 +124,32 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const seen = useRef<PackFacts | null>(null)
   /** The version it has since a label was printed in the door's question. Null: the one that was read. */
   const moved = useRef<number | null>(null)
+  /** Where the goods of an order go that has no delivery address, and what is read again when it is said. */
+  const given = useRef<string | null>(null)
+  const readsOn = useRef(() => undefined as void)
+  const where = useWhere((addressId) => {
+    given.current = addressId
+    where.done()
+    readsOn.current()
+  })
+  const askWhere = useRef(where.ask)
+  askWhere.current = where.ask
+  /** A new shipment; the address goes with those only that have none. */
+  const going = useCallback(async <T,>(create: NewShipmentBody, call: (create: NewShipmentBody) => Promise<T>): Promise<T> => {
+    try {
+      return await call(create)
+    } catch (error) {
+      if (given.current === null || !asksWhere(error)) throw error
+      return call({ ...create, shipToAddressId: given.current })
+    }
+  }, [])
   const read = useCallback(
     async (way: PackDraft['way'], warehouseId: string | null, keep: PackDraft | null, /** Nobody pressed for it: when it fails, what stands here stays, and it is tried again a little later. */ quiet = false) => {
       if (later.current) clearTimeout(later.current)
       const mine = ++turn.current
       setReadFailed(false)
       try {
-        const next = target.kind === 'shipment' ? await readPack(api, target.shipmentId) : await readNewPack(api, createsOf(target, { way: way === 'EACH' ? 'EACH' : way, warehouseId })[0]!)
+        const next = target.kind === 'shipment' ? await readPack(api, target.shipmentId) : await going(createsOf(target, { way: way === 'EACH' ? 'EACH' : way, warehouseId })[0]!, (create) => readNewPack(api, create))
         if (mine !== turn.current) return
         moved.current = null
         setFacts(next)
@@ -140,13 +162,17 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         if (mine !== turn.current) return
         // No answer: once more, a little later. A no (the right is gone, the goods are not there any more) is said, as after a press.
         if (quiet && noAnswer(error)) return void (later.current = setTimeout(() => again.current(), AGAIN_MS))
+        if (target.kind === 'orders' && given.current === null && asksWhere(error)) {
+          readsOn.current = () => void read(way, warehouseId, keep)
+          return askWhere.current(target.orders[0]!.partyId)
+        }
         // Orders that can not travel together still go one by one.
         if (target.kind === 'orders' && target.orders.length > 1 && way === 'TOGETHER') return void read('EACH', warehouseId, keep)
         setProblem(packProblem(error, locale))
         setReadFailed(true)
       }
     },
-    [api, locale, target],
+    [api, going, locale, target],
   )
   useEffect(() => void read('TOGETHER', null, null), [read])
   // The pieces are gone: the list behind the window is read again at once, so what the window says of it is true.
@@ -250,11 +276,13 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         finish: (work, own) => {
           const taker = collectedBy(work)
           const body = taker ? { ...own, collectedBy: taker } : own
-          const text = JSON.stringify([work.create, body])
-          const name = nameOf(work.item)
-          if (keys.current.get(name)?.body !== text) keys.current.set(name, { body: text, key: newIdempotencyKey() })
-          const key = keys.current.get(name)!.key
-          return work.create ? finishNewPack(api, work.create, body, key) : finishPack(api, shipmentId!, moved.current ?? facts.shipment!.version, body, key)
+          const keyOf = (create: NewShipmentBody | null): string => {
+            const text = JSON.stringify([create, body])
+            const name = nameOf(work.item)
+            if (keys.current.get(name)?.body !== text) keys.current.set(name, { body: text, key: newIdempotencyKey() })
+            return keys.current.get(name)!.key
+          }
+          return work.create ? going(work.create, (create) => finishNewPack(api, create, body, keyOf(create))) : finishPack(api, shipmentId!, moved.current ?? facts.shipment!.version, body, keyOf(null))
         },
       })
       asked = round.asked
@@ -358,7 +386,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     setBusy(true)
     setProblem(null)
     try {
-      for (const create of createsOf(target, draft)) await createShipment(api, create, newIdempotencyKey())
+      for (const create of createsOf(target, draft)) await going(create, (body) => createShipment(api, body, newIdempotencyKey()))
       toast(t('done.draft'), 'success')
       onDone?.()
       onClose()
@@ -372,7 +400,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   return (
     <>
       <PackWindowView
-        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null, prefix: session.company ? companyPrefix(session.company.code) : '', ...(session.company && session.permissions.includes('companies.manage') ? { companyHref: (needs) => companyNeedHref(companyPrefix(session.company!.code), facts?.companyId ?? session.company!.id, needs) } : {}), asking: asking.busy, hold: forCredit?.yes ? { yes: { of: forCredit.yes, state: credit.state } } : byHand ? { by: byHand.placedBy, why: byHand.words } : null }}
+        model={{ target, facts, where: where.model, readFailed, draft, other, held, busy, problem, file: file?.name ?? null, prefix: session.company ? companyPrefix(session.company.code) : '', ...(session.company && session.permissions.includes('companies.manage') ? { companyHref: (needs) => companyNeedHref(companyPrefix(session.company!.code), facts?.companyId ?? session.company!.id, needs) } : {}), asking: asking.busy, hold: forCredit?.yes ? { yes: { of: forCredit.yes, state: credit.state } } : byHand ? { by: byHand.placedBy, why: byHand.words } : null }}
         actions={{
           onClose: () => (busy ? undefined : onClose()),
           onRetry: () => void read(draft?.way ?? 'TOGETHER', draft?.warehouseId ?? null, draft),
@@ -383,8 +411,10 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
           onAsk: asking.ask,
           onDraftOnly: () => void draftOnly(),
           credit: credit.actions,
+          ...where.actions,
         }}
       />
+      {where.window}
       {door.window}
       {credit.windows}
     </>

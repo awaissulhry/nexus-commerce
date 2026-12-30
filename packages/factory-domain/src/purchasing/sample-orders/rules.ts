@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { KIND_WORDS, type SampleKind, type SampleStage } from '../../sales/samples/rules'
 
 /**
@@ -64,12 +65,12 @@ export interface SampleOrderRefusal {
   readonly code: SampleOrderRefusalCode
   readonly message: string
 }
-const refusal = (code: SampleOrderRefusalCode, message: string): SampleOrderRefusal => ({ code, message })
+const refusal = (code: SampleOrderRefusalCode, message: string, it: string): SampleOrderRefusal => ({ code, ...inWords(message, it) })
 
 /** A style takes development buying unless it is archived or discontinued (the sample rounds' own rule, B-W2b-246). */
 export function developmentStyleRefusal(style: { readonly code: string; readonly status: string; readonly lifecycle: string }): SampleOrderRefusal | null {
-  if (style.status === 'ARCHIVED') return refusal('STYLE_CLOSED', `Style ${style.code} is archived: reactivate it before buying samples for it.`)
-  if (style.lifecycle === 'DISCONTINUED') return refusal('STYLE_CLOSED', `Style ${style.code} is discontinued: no samples are bought for it.`)
+  if (style.status === 'ARCHIVED') return refusal('STYLE_CLOSED', `Style ${style.code} is archived: reactivate it before buying samples for it.`, `Il modello ${style.code} è archiviato: prima riattivalo, poi compra i campioni.`)
+  if (style.lifecycle === 'DISCONTINUED') return refusal('STYLE_CLOSED', `Style ${style.code} is discontinued: no samples are bought for it.`, `Il modello ${style.code} è fuori produzione: non si comprano campioni.`)
   return null
 }
 
@@ -78,23 +79,23 @@ export const OPEN_ROUND_STAGES: readonly SampleStage[] = ['REQUESTED', 'IN_MAKIN
 
 /** A round takes sample buying while it is open, and only for its own style. */
 export function sampleRoundRefusal(round: { readonly number: string; readonly styleId: string; readonly stage: SampleStage }, styleId: string): SampleOrderRefusal | null {
-  if (round.styleId !== styleId) return refusal('ROUND_OF_ANOTHER_STYLE', `Sample round ${round.number} is another style's: choose a round of the style the samples are for.`)
-  if (!OPEN_ROUND_STAGES.includes(round.stage)) return refusal('ROUND_CLOSED', `Sample round ${round.number} is ${round.stage === 'DECIDED' ? 'decided' : 'cancelled'}: buy for an open round, or for the style alone.`)
+  if (round.styleId !== styleId) return refusal('ROUND_OF_ANOTHER_STYLE', `Sample round ${round.number} is another style's: choose a round of the style the samples are for.`, `Il giro di campioni ${round.number} è di un altro modello: scegline uno di questo.`)
+  if (!OPEN_ROUND_STAGES.includes(round.stage)) return refusal('ROUND_CLOSED', `Sample round ${round.number} is ${round.stage === 'DECIDED' ? 'decided' : 'cancelled'}: buy for an open round, or for the style alone.`, `Il giro di campioni ${round.number} è ${round.stage === 'DECIDED' ? 'deciso' : 'annullato'}: compra per un giro aperto, o solo per il modello.`)
   return null
 }
 
 /** What a sample line may buy: a material (never a finished garment); a sample hide is leather. */
 export function sampleLineRefusal(kind: SampleLineKind, item: { readonly code: string; readonly kind: string }): SampleOrderRefusal | null {
-  if (item.kind === 'FINISHED') return refusal('NOT_A_MATERIAL', `${item.code} is a finished garment: a sample order buys materials.`)
-  if (kind === 'HIDE' && item.kind !== 'LEATHER') return refusal('HIDE_NOT_LEATHER', `${item.code} is not leather: a sample hide is a hide of a leather.`)
+  if (item.kind === 'FINISHED') return refusal('NOT_A_MATERIAL', `${item.code} is a finished garment: a sample order buys materials.`, `${item.code} è un capo finito: un ordine di campioni compra materiali.`)
+  if (kind === 'HIDE' && item.kind !== 'LEATHER') return refusal('HIDE_NOT_LEATHER', `${item.code} is not leather: a sample hide is a hide of a leather.`, `${item.code} non è pelle: una pelle campione è di una pelle.`)
   return null
 }
 
 /** A plan's or a request's lines go on production orders only. */
 export const planLinesRefusal = (number: string): SampleOrderRefusal =>
-  refusal('SAMPLE_ORDER_TAKES_NO_PLAN_LINES', `${number} is a sample order: what the plan or a request buys goes on a production order of the supplier.`)
+  refusal('SAMPLE_ORDER_TAKES_NO_PLAN_LINES', `${number} is a sample order: what the plan or a request buys goes on a production order of the supplier.`, `${number} è un ordine di campioni: ciò che compra il piano o una richiesta va in un ordine normale del fornitore.`)
 
-export const notASampleOrder = (number: string): SampleOrderRefusal => refusal('NOT_A_SAMPLE_ORDER', `${number} is not a sample order.`)
+export const notASampleOrder = (number: string): SampleOrderRefusal => refusal('NOT_A_SAMPLE_ORDER', `${number} is not a sample order.`, `${number} non è un ordine di campioni.`)
 
 // ---- the development project in words -----------------------------------------------------------------------------------
 

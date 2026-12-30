@@ -64,6 +64,7 @@
     "problem": {
       "page": "un file SVG, HTML o uno script non è mai accettato: inviate un PDF o un PNG",
       "type": "questo tipo non è accettato (PDF, foto, documenti Office, CSV, testo, o file Illustrator, EPS, Photoshop e ZIP)",
+      "mail": "una mail intera non si conserva come file: aggiungete i file che aveva in allegato e copiate le sue parole nel messaggio",
       "empty": "il file è vuoto",
       "size": "troppo grande: al massimo {max} MB per questo tipo di file",
       "bad": "non è arrivato intero, o non è sicuro: sceglietelo di nuovo",

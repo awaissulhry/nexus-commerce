@@ -42,12 +42,12 @@ export async function assertKindEdit(
   const rolls = rollsOf(kind)
   if (rolls && (change.quantity || change.uom !== null)) {
     const made = rollsQuantity(rolls, line.uom as Uom) ?? (change.uom ? rollsQuantity(rolls, change.uom) : null)
-    if (made !== null) throw new ConflictError(`Line ${line.seq} is bought by rolls (${rollsWords(rolls)}): change its rolls, or clear them first (its kind).`)
+    if (made !== null) throw new ConflictError(`Line ${line.seq} is bought by rolls (${rollsWords(rolls)}): change its rolls, or clear them first (its kind).`, `La riga ${line.seq} si compra a rotoli (${rollsWords(rolls)}): cambia i rotoli, o prima toglili (nel tipo di riga).`)
   }
   if (kind.variantCode && change.itemColourId !== undefined) {
     const variant = await tx.itemVariant.findFirst({ where: { itemId: line.itemId, code: kind.variantCode }, select: { itemColourId: true } })
     if (variant?.itemColourId && variant.itemColourId !== change.itemColourId) {
-      throw new ConflictError(`Line ${line.seq} buys variant ${kind.variantCode}, which is of another colour: clear the variant first, or choose one of the new colour (its kind).`)
+      throw new ConflictError(`Line ${line.seq} buys variant ${kind.variantCode}, which is of another colour: clear the variant first, or choose one of the new colour (its kind).`, `La riga ${line.seq} compra la variante ${kind.variantCode}, che è di un altro colore: prima togli la variante, o scegline una del colore nuovo (nel tipo di riga).`)
     }
   }
 }

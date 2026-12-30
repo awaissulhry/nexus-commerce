@@ -42,6 +42,7 @@ const SESSIONS: Record<string, SessionContext> = {
   elsewhere: { audience: 'office', tenantId: other, actorId: newId(), grants: [grant()] },
   elsewhereSameId: { audience: 'office', tenantId: other, actorId: person, grants: [grant()] },
   portal: { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: party, grants: [grant()] },
+  portalColleague: { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: party, grants: [grant()] },
   link: { audience: 'link', tenantId: tenant, linkId: newId(), partyId: party, record: { type: 'Quote', id: newId() }, grants: [grant()] },
 }
 
@@ -50,7 +51,7 @@ const SESSION_OF_A_JOB = systemContext(tenant, 'made-up-job')
 const world = { ran: 0, sent: 0, plain: 0, over: false, gone: false, may: true, outside: async (): Promise<void> => undefined, between: async (): Promise<void> => undefined }
 beforeEach(() => void Object.assign(world, { ran: 0, sent: 0, plain: 0, over: false, gone: false, may: true, outside: async () => undefined, between: async () => undefined }))
 
-const PATHS = ['one', 'two', 'ship', 'no-id', 'no-command', 'refuses', 'parts', 'confirm', 'confirm-parts', 'confirm-mail', 'confirm-then', 'for-somebody'] as const
+const PATHS = ['one', 'two', 'ship', 'no-id', 'no-command', 'refuses', 'parts', 'confirm', 'confirm-parts', 'confirm-mail', 'confirm-then', 'for-somebody', 'send-order'] as const
 const access = { audiences: ['office', 'partner', 'link'], permission: 'signed-in', scope: 'tenant' } as const
 const MANIFEST = defineManifest({ ...Object.fromEntries(PATHS.map((path) => [`POST /test-tell/${path}`, access])), 'GET /test-tell/look': access, 'DELETE /test-tell/note': access, 'POST /test-tell/note': access } as Record<string, typeof access>)
 const routes = defineRoutes('test-tell', MANIFEST, async (instance) => {
@@ -110,6 +111,13 @@ const routes = defineRoutes('test-tell', MANIFEST, async (instance) => {
       if (path === 'confirm-then') throw new ConflictError('Made-up: not now.')
       return { confirmed: true }
     })
+  // As the portal's own acts: the command runs in the office's scope, for the person of the portal, who can not see its receipt.
+  instance.post('/test-tell/send-order', async (request) => {
+    world.ran += 1
+    const { tenantId, actorId } = request.factoryContext as { tenantId: string; actorId: string }
+    const office = { audience: 'office', tenantId, actorId, grants: [], requestId: String(request.id) } as const
+    return (await act({ factoryContext: office, withClient: (work) => database.withScope({ audience: 'office', tenantId, actorId }, work) }, 'test.tellSend', idempotencyKeyFrom(request))).result
+  })
   instance.post('/test-tell/for-somebody', async (request) => {
     const key = idempotencyKeyFrom(request)!
     await act(request, 'test.tellMine', key)
@@ -298,6 +306,16 @@ describe('the program asks what was done', () => {
     })
     const kept = await admin<{ scope: string; of: string | null }>(`SELECT scope, response->>'of' AS of FROM "IdempotencyReceipt" WHERE key LIKE $1 OR key = $2 ORDER BY scope`, [`${key}%`, plain])
     expect(kept).toEqual([{ scope: 'test.tellJob', of: null }, { scope: 'test.tellMine', of: expect.stringMatching(/^[0-9a-f]{32}$/) }, { scope: 'test.tellSystem', of: null }])
+  })
+
+  it('an act of the portal that is written in the office’s scope is known to the person who did it, and to nobody else', async () => {
+    const [key, never] = [newId(), newId()]
+    expect((await press('portal', 'send-order', key)).json()).toEqual({ did: 'test.tellSend' })
+    const told = await ask('portal', 'send-order', key)
+    expect([told.statusCode, told.json(), world.ran]).toEqual([200, { did: 'test.tellSend' }, 2])
+    for (const [who, id] of [['portalColleague', key], ['office', key], ['link', key], ['elsewhere', key], ['portal', never]] as const) expect((await ask(who, 'send-order', id)).statusCode, who).toBe(425)
+    expect((await ask('portal', 'one', key)).statusCode).toBe(425)
+    expect([world.ran, await doneWith(key), await doneWith(never)]).toEqual([2, ['test.tellSend'], []])
   })
 
   it('what was taken away is gone: it arrived, for a DELETE; anything else that finds nothing says so', async () => {

@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { AlternateView, BomDepthView } from '@nexus/factory-domain/product/bom-lines/contracts'
@@ -58,7 +58,7 @@ export async function readDepthLines(db: Reader, revisionId: string): Promise<De
 /** A line of this revision (another revision's, or none, is not found). */
 export async function lineFor(db: Reader, revisionId: string, lineId: string): Promise<DepthLine> {
   const row = isUuid(lineId) ? await db.bomLine.findFirst({ where: { id: lineId, revisionId }, select: DEPTH_LINE_COLUMNS }) : null
-  if (!row) throw new NotFoundError('BOM line not found.')
+  if (!row) throw new NotFoundError('BOM line not found.', 'La riga di distinta non si trova.')
   return lineOf(row)
 }
 
@@ -332,8 +332,8 @@ export function recordChange(tools: CommandTools, draft: LockedDraft, lineIds: r
   })
 }
 
-export const invalid = (issues: readonly Issue[], what = 'BOM line'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues)
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
+export const invalid = (issues: readonly Issue[], what = 'BOM line'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues, 'Così non si può salvare: controlla ciò che hai scritto.')
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
 
 /**
  * A database refusal never reaches a person as a 500: B-W2b-211's guards ("product: …", check_violation; a frozen part,
@@ -348,9 +348,9 @@ export async function guarded<T>(work: () => Promise<T>): Promise<T> {
     const cause = known?.meta?.driverAdapterError?.cause
     if ((cause?.originalCode === '23514' || cause?.originalCode === '23001') && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('product: ')) {
       const words = cause.originalMessage.slice('product: '.length)
-      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the BOM again.`)
+      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the BOM again.`, 'Nel frattempo la riga è cambiata: rileggi la distinta.')
     }
-    if (known?.code === 'P2002' || cause?.originalCode === '23505') throw new ConflictError('Another change to this line was saved at the same time: load the BOM again.')
+    if (known?.code === 'P2002' || cause?.originalCode === '23505') throw new ConflictError('Another change to this line was saved at the same time: load the BOM again.', 'Un’altra modifica a questa riga è stata salvata nello stesso momento: rileggi la distinta.')
     throw error
   }
 }

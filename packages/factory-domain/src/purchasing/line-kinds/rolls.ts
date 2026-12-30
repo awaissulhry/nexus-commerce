@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { formatDecimal } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import type { ItemKind } from '../../product/materials/rules'
@@ -47,7 +47,7 @@ function measureProblem(value: string | null | undefined, max: string, path: str
   if (blank(value)) return null
   const parsed = parseDecimal(value!.trim())
   if (parsed === null || !parsed.greaterThan(0) || parsed.decimalPlaces() > ROLL_LIMITS.places || parsed.greaterThan(max)) {
-    return { path, message: `${what}: a number above 0 and at most ${max}, two decimals at most.` }
+    return { path, ...inWords(`${what}: a number above 0 and at most ${max}, two decimals at most.`, `Un numero sopra 0 e al massimo ${max}, con due decimali al massimo.`) }
   }
   return null
 }
@@ -55,10 +55,10 @@ function measureProblem(value: string | null | undefined, max: string, path: str
 /** Why these rolls are not a line's rolls (paths under `at`); empty when they are. */
 export function rollsProblems(input: RollsInput, item: { readonly code: string; readonly kind: string }, at = 'body/rolls'): Issue[] {
   if (!buysByRolls(item.kind)) {
-    return [{ path: at, message: `${item.code} is ${item.kind.toLowerCase()}: only fabrics (textile, lining, membrane, padding) and trims are bought by rolls.` }]
+    return [{ path: at, ...inWords(`${item.code} is ${item.kind.toLowerCase()}: only fabrics (textile, lining, membrane, padding) and trims are bought by rolls.`, `${item.code} non si compra a rotoli: a rotoli si comprano solo tessuti (tessuto, fodera, membrana, imbottitura) e accessori.`) }]
   }
   const problems: Issue[] = []
-  if (!Number.isInteger(input.count) || input.count < 1 || input.count > ROLL_LIMITS.rolls) problems.push({ path: `${at}/count`, message: `Whole rolls, from 1 to ${ROLL_LIMITS.rolls}.` })
+  if (!Number.isInteger(input.count) || input.count < 1 || input.count > ROLL_LIMITS.rolls) problems.push({ path: `${at}/count`, ...inWords(`Whole rolls, from 1 to ${ROLL_LIMITS.rolls}.`, `Rotoli interi, da 1 a ${ROLL_LIMITS.rolls}.`) })
   const length = measureProblem(input.lengthM, ROLL_LIMITS.lengthM, `${at}/lengthM`, "Each roll's length in metres")
   if (length) problems.push(length)
   const width = measureProblem(input.widthCm, ROLL_LIMITS.widthCm, `${at}/widthCm`, "Each roll's usable width in centimetres")

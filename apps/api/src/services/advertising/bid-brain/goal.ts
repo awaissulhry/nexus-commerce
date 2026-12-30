@@ -5,7 +5,9 @@
  *            single target becomes −10 % / +15 % around it (20 % → 18–23 %).
  *   TACoS    aim = TACoS × total sales ÷ ad sales over 30 days, the ratio held to 1–5 and the aim capped at break-even.
  *            Without sales data the next ACoS target down the chain is used, as the engines do today.
- *   profit   break-even ACoS caps the band top (LAUNCH: up to 1.5 × break-even).
+ *   profit   break-even ACoS caps the band top (LAUNCH: up to 1.5 × break-even). A target a person set for this product,
+ *            campaign or keyword is capped by the break-even as it was before the tax was taken out (`ownTargetCapAcos`):
+ *            taking the tax out moves no target of a person.
  *   phase    PROFIT → the aim as set (the middle of the band without a target) · GROW → the band top · LAUNCH → a ramp
  *            from 1.5 × break-even down to the band top over LAUNCH_RAMP_DAYS · CLEAR_STOCK → break-even plus the
  *            storage saving · DEFEND → the band top on brand terms (a share floor, BB-9), the aim elsewhere.
@@ -40,6 +42,8 @@ export interface GoalInputs {
   launchDay?: number | null
   /** Break-even ACoS as a fraction (ads-target-acos.service.ts breakevenAcos); null when no profit data. */
   breakEvenAcos?: number | null
+  /** The cap of an own target, when it is another one than `breakEvenAcos`: the break-even with the tax counted in. */
+  ownTargetCapAcos?: number | null
   /** CLEAR_STOCK — the storage fees clearing saves, as a share of revenue. */
   storageSavingAcos?: number | null
   /** TACoS → ACoS: the market's Amazon sales and the advertised products' ad sales over 30 days. */
@@ -111,9 +115,10 @@ export function resolveGoal(input: GoalInputs): GoalResult {
   const be = input.breakEvenAcos
   const phase = input.phase ?? null
   if (be != null && be >= 0) {
-    const cap = phase === 'LAUNCH' ? be * LAUNCH_BREAK_EVEN_MULTIPLE : be
+    const capBe = input.ownTargetCapAcos ?? be
+    const cap = phase === 'LAUNCH' ? capBe * LAUNCH_BREAK_EVEN_MULTIPLE : capBe
     if (hi > cap) {
-      notes.push(`band top held to ${phase === 'LAUNCH' ? '1.5 × ' : ''}break-even ${pct(be)}`)
+      notes.push(`band top held to ${phase === 'LAUNCH' ? '1.5 × ' : ''}break-even ${pct(capBe)}`)
       hi = cap
       lo = Math.min(lo, hi)
       aim = Math.min(aim, hi)

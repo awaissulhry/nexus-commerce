@@ -16,7 +16,6 @@ import { basketNameOfCode } from '../baskets/name'
 import { bellsOfIt } from './bells'
 import { kindForUsers } from './place-words'
 import { asksRoutedTo } from './routing'
-import { placeLocalesOf } from './store'
 
 /**
  * Who hears a worker's question to the designer (HelpCall.askTo, else by its code: ./routing.ts). A designer sees only the orders they are on
@@ -115,7 +114,7 @@ const anchorOf = (callId: string): string => `designer-ask:${callId}`
 
 /** What is asked, about which basket, in the language of who reads it: "Logo missing · B-0001J2". */
 async function titleFor(tx: RuleContext['tx'], ask: Ask, companyId: string, userIds: readonly string[]): Promise<(userId: string) => string> {
-  const kindOf = await kindForUsers(tx, ask.type.code, (await placeLocalesOf(tx, [companyId]))(companyId), userIds)
+  const kindOf = await kindForUsers(tx, ask.type.code, companyId, userIds)
   return (userId) => [kindOf(userId), ask.bundle ? basketNameOfCode(ask.bundle.code) : null].filter(Boolean).join(' · ').slice(0, 80)
 }
 

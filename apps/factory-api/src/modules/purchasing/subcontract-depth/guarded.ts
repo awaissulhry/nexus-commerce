@@ -33,7 +33,7 @@ export function refusalInWords(error: unknown): DomainError | null {
 }
 
 /** Runs a write; a refusal of the database becomes a 409 in words, anything else is rethrown. */
-export async function inWords<T>(work: () => Promise<T>): Promise<T> {
+export async function guarded<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {

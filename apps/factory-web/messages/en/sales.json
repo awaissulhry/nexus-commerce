@@ -21,7 +21,9 @@
     "DISCOUNT_LIMIT": "discount over the limit",
     "AMOUNT_LIMIT": "amount over the limit",
     "SPECIAL_ITEM": "a line without a price",
-    "COST_UNKNOWN": "the cost is not written yet"
+    "COST_UNKNOWN": "the cost is not written yet",
+    "OWN_COST": "the cost was written by hand",
+    "FLOOR_OWN_COST": "margin under the floor, and the cost was written by hand"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margin against the floor",
@@ -37,10 +39,10 @@
   },
   "issue": {
     "PARTY_NOT_QUOTABLE": "The customer is blocked or archived: no quote can go to them.",
-    "NO_LINES": "Add at least one style with pieces.",
+    "NO_LINES": "Add at least one product with pieces.",
     "NOT_PRICED": "A line is priced 0: a free piece or a replacement goes through the approval, with a reason.",
     "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input. The margin is not known: an approver decides.",
-    "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
+    "NO_COST_REVISION": "A product has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
     "COST_ESTIMATE": "The cost of a product is an estimate.",
     "CERTIFICATE": "Size {size}: no valid certificate covers it on the delivery date.",
     "VIES_NOT_PROVEN": "VAT is charged at 22 % until VIES confirms the customer's EU VAT number.",
@@ -50,17 +52,17 @@
     "VALIDITY_PAST": "The validity date has passed: set a new one.",
     "NO_BILL_TO": "Choose the invoice address.",
     "NO_SHIP_TO": "Choose the delivery address.",
-    "NO_CONTACT_EMAIL": "The contact has no email: the quote and its link go by email.",
+    "NO_CONTACT_EMAIL": "The e-mail of the person who receives the quote is missing: the link to answer is made for them.",
     "NO_PROMISE_DATE": "A consumer must see the delivery date: set it (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "The customer's account is on hold: the quote may go on, new orders wait until the hold is released."
   },
   "check": {
     "fix": "Fix",
     "PARTY_NOT_QUOTABLE": "The customer is blocked or archived: no quote can go to them.",
-    "NO_LINES": "Add at least one style with pieces.",
+    "NO_LINES": "Add at least one product with pieces.",
     "NOT_PRICED": "A line is priced 0: a free piece or a replacement goes through the approval, with a reason.",
     "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input. The margin is not known: an approver decides.",
-    "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
+    "NO_COST_REVISION": "A product has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
     "COST_ESTIMATE": "The cost of a product is an estimate.",
     "CERTIFICATE": "Size {size}: no valid certificate covers it on the delivery date.",
     "VIES_NOT_PROVEN": "VAT is charged at 22 % until VIES confirms the customer's EU VAT number.",
@@ -70,7 +72,7 @@
     "VALIDITY_PAST": "The validity date has passed: set a new one.",
     "NO_BILL_TO": "Choose the invoice address.",
     "NO_SHIP_TO": "Choose the delivery address.",
-    "NO_CONTACT_EMAIL": "The contact has no email: the quote and its link go by email.",
+    "NO_CONTACT_EMAIL": "The e-mail of the person who receives the quote is missing: the link to answer is made for them.",
     "READS_NO_PRICES": "This contact’s login shows no prices: the quote has prices. Choose another contact.",
     "NO_PROMISE_DATE": "A consumer must see the delivery date: set it (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "The customer's account is on hold: new orders wait until it is released; running orders ship.",
@@ -87,19 +89,19 @@
     "PROOF_NOT_READY": "A proof is still uploading, being checked or was refused (Approval & sending › Proofs): finish it or remove it.",
     "SAME_FILE_KNOWN": "The picture of a proof is in the factory already. Is it right for this customer?",
     "SAME_FILE_HERE": "The picture of a proof is in the factory already, so it does not go out as a new one: take another one, or ask a colleague who may share files (Approval & sending › Proofs).",
-    "BELOW_MINIMUM": "A line is under a minimum order quantity of its style, kind of garment or material (Lines): add pieces, or ask the customer.",
-    "PRIVATE_LABEL": "A line is another customer's private-label style, or in a colour made for another customer: it is made and sold for that customer only (Lines).",
-    "OUTSIDE_RELEASED_SCOPE": "A line names a colourway or size its style is not released for yet: release it first, or quote what is released (Lines).",
-    "STYLE_PHASE_OUT": "A style is being phased out or discontinued: check it can still be made before it is promised.",
-    "NOT_SOLD_IN_MARKET": "A style is not sold in the market the goods go to: its labels, declaration and certificates may not cover it.",
+    "BELOW_MINIMUM": "A line is under a minimum order quantity of its product, kind of garment or material (Lines): add pieces, or ask the customer.",
+    "PRIVATE_LABEL": "A line is another customer's private-label product, or in a colour made for another customer: it is made and sold for that customer only (Lines).",
+    "OUTSIDE_RELEASED_SCOPE": "A line names a colourway or size its product is not released for yet: release it first, or quote what is released (Lines).",
+    "STYLE_PHASE_OUT": "A product is being phased out or discontinued: check it can still be made before it is promised.",
+    "NOT_SOLD_IN_MARKET": "A product is not sold in the market the goods go to: its labels, declaration and certificates may not cover it.",
     "BLOCKED_MATERIAL": "A material of a line is blocked: it may not be used until it is approved again or replaced.",
-    "MTM_NOT_STARTED": "A made-to-measure unit's style is not made to measure, or made-to-measure has not started for its measurement template.",
+    "MTM_NOT_STARTED": "A made-to-measure unit's product is not made to measure, or made-to-measure has not started for its measurement template.",
     "MTM_OUTSIDE_RANGE": "A made-to-measure unit is outside the certified range of the basic model: a pattern maker reviews it.",
     "MTM_NOT_CONFIRMED": "The factory has not confirmed a rider's measures yet: the order waits for the review.",
     "MTM_NOT_LATEST": "A made-to-measure unit is made to an older version: the rider has newer measures.",
     "MTM_OLD_MEASURES": "A rider's measures are older than 12 months: ask for a new measure.",
     "OPTIONS_REFUSED": "A line's options no longer pass their rules (an option or a rule changed): choose them again in the line.",
-    "OPTIONS_MISSING": "The style asks for options nobody chose on a line: choose them in the line.",
+    "OPTIONS_MISSING": "The product asks for options nobody chose on a line: choose them in the line.",
     "OPTIONS_OUTSIDE_CERTIFICATE": "An option takes a garment outside its certificate.",
     "OPTIONS_NOT_PRICED": "A line's options add to the price, but its price does not hold them: save the options again in the line.",
     "pass": {
@@ -192,7 +194,7 @@
       "internal": "Not saved: something went wrong on the server.",
       "moved": "Someone changed this quote meanwhile: it was read again. Check and repeat your change.",
       "state": "The quote is in a state that does not allow this now: it was read again.",
-      "noSeries": "No order can be made yet: this company has no number series for orders. An administrator adds one under Numbering; then press Make the order now again.",
+      "noSeries": "No order can be made: the numbers for orders are closed at this company. An administrator adds a new series under Numbering; then press Make the order now again.",
       "stepUp": "This needs a fresh authenticator code."
     }
   },
@@ -208,6 +210,7 @@
   "decide": {
     "held": {
       "OWN_REQUEST": "You asked for this approval: another approver decides.",
+      "OWN_COST": "You wrote the cost by hand: another approver decides.",
       "NO_RIGHT": "Your role does not approve quotes.",
       "NEEDS_MARGIN": "This request is about the margin: an approver who sees margins decides.",
       "NOT_WAITING": "No request is waiting."
@@ -274,7 +277,7 @@
     "reload": "Reload",
     "waitingApproval": "Waiting for approval: {reasons}",
     "waitingYours": "You asked: an approver (Finance or the Owner) decides. The lines are frozen meanwhile.",
-    "waitingWho": "An approver decides here or from Home › Approvals; the person who asked never decides.",
+    "waitingWho": "An approver decides here or from Today › Approvals; the person who asked never decides.",
     "accepted": "Accepted by the customer. The evidence and the deposit request are on Approval & sending.",
     "madeFrom": "Made from {number} — Open",
     "madeFromPlain": "Made from {number}",
@@ -284,7 +287,7 @@
     "orderCancelled": "Order {number} cancelled — Open",
     "orderCancelledPlain": "Order {number} cancelled",
     "orderWaits": {
-      "NO_SALES_ORDER_SERIES": "Order waits: the company has no order numbering yet. An administrator sets up the series, then the order is made.",
+      "NO_SALES_ORDER_SERIES": "Order waits: the numbers for orders are closed at the company. An administrator adds a new series, then the order is made.",
       "ACCOUNT_ON_HOLD": "Order waits: the customer is on hold for this company. Look at the hold before you make it: Make the order now asks your reason, and the hold stays.",
       "PO_NUMBER_REQUIRED": "Order waits: this customer wants their own order number on every order, and the quote has none. Press “Make the order now”: type their number, or go on without it.",
       "NOT_MADE": "Order waits: the customer accepted the quote and its order is not made yet."
@@ -310,29 +313,31 @@
     "retry": "Retry"
   },
   "composer": {
-    "title": "Add a style",
-    "style": "Style",
-    "styleHint": "Type a style code or name, pick it, choose its colours: its size grid opens ready for numbers.",
+    "title": "Add a product",
+    "style": "Product",
+    "styleHint": "Type its name or code and pick the product. Then type the pieces by size.",
     "placeholder": "Code, name or season",
-    "searching": "Searching styles…",
-    "none": "No style matches.",
-    "found_one": "{count} style",
-    "found_other": "{count} styles",
-    "change": "Choose another style",
-    "colours": "Colours to quote",
-    "estimate": "Its cost comes from a draft version: an estimate until the style is released.",
-    "noCost": "This style has no cost sheet yet: its cost and margin stay unknown.",
-    "add_one": "Add the style with {count} colour",
-    "add_other": "Add the style with {count} colours",
+    "searching": "Searching products…",
+    "none": "No product matches.",
+    "found_one": "{count} product",
+    "found_other": "{count} products",
+    "change": "Choose another product",
+    "colours": "In which colours?",
+    "estimate": "It is still a draft: its cost is an estimate.",
+    "noCost": "This product has no cost sheet yet: its cost and margin stay unknown.",
+    "add_one": "Add the product with {count} colour",
+    "add_other": "Add the product with {count} colours",
     "held": {
-      "style": "Pick a style first.",
+      "style": "Pick a product first.",
       "colour": "Tick at least one colour."
     },
-    "added": "{style} added: type the pieces in its grid."
+    "added": "{style} added: type the pieces in its grid.",
+    "new": "New product…",
+    "newNamed": "New product “{name}”…"
   },
   "style": {
     "released": "Released",
-    "estimate": "Estimate — not released",
+    "estimate": "Draft",
     "noRevision": "No cost sheet",
     "mtm": "Made to measure",
     "ppeClass": "PPE {value}"
@@ -354,7 +359,7 @@
   "lines": {
     "empty": {
       "title": "No lines yet",
-      "body": "Type a style code or name above to add the first line.",
+      "body": "Type a product code or name above to add the first line.",
       "bodyReadOnly": "This version has no lines."
     },
     "certificate": "Size {size}: no valid certificate covers it.",
@@ -363,13 +368,13 @@
     "revReleased": "Cost: version {revision} released",
     "revEstimate": "Cost: draft version {revision} — estimate",
     "noCostSheet": "No cost sheet",
-    "styleUnread": "Style details not read",
-    "blockMenu": "Style actions",
+    "styleUnread": "Product details not read",
+    "blockMenu": "Product actions",
     "addColour": "Add colour {colour}",
-    "removeStyle": "Remove this style…",
+    "removeStyle": "Remove this product…",
     "removeTitle": "Remove {style} from the quote?",
-    "removeBody_one": "Its {count} line and its pieces leave this draft. You can add the style again.",
-    "removeBody_other": "Its {count} lines and their pieces leave this draft. You can add the style again.",
+    "removeBody_one": "Its {count} line and its pieces leave this draft. You can add the product again.",
+    "removeBody_other": "Its {count} lines and their pieces leave this draft. You can add the product again.",
     "removeGo_one": "Remove {count} line",
     "removeGo_other": "Remove {count} lines",
     "removed_one": "{count} line removed.",
@@ -390,7 +395,7 @@
     "costMissing": "Cost incomplete",
     "belowFloor": "Under the floor",
     "autosave": "Saved shortly after you stop typing. A colour with no piece is not quoted.",
-    "keys": "Keys: n — add a style (from anywhere on this tab) · arrows, Tab, Enter — move between cells · Esc — put a cell back · ⌘V — paste a block from a spreadsheet.",
+    "keys": "Keys: n — add a product (from anywhere on this tab) · arrows, Tab, Enter — move between cells · Esc — put a cell back · ⌘V — paste a block from a spreadsheet.",
     "priceInvalid": "Not a price: type a number like 450.00 (or 450,00).",
     "noList": "No list price",
     "belowList": "{pct} off the list",
@@ -398,10 +403,11 @@
     "useList": "Use list price",
     "useListOf": "Use the list price for {colour}",
     "backToList": "{colour} is back at its list price.",
-    "anyway": "Add it to the style and go on",
+    "anyway": "Add it to the product and go on",
     "costWrite": "Write what it costs…",
     "costByHand": "by hand",
-    "costByHandChange": "by hand · change…"
+    "costByHandChange": "by hand · change…",
+    "costRoughChange": "rough standard · change…"
   },
   "summary": {
     "label": "The deal at a glance",
@@ -440,7 +446,7 @@
     },
     "empty": {
       "title": "Add lines first",
-      "body": "Prices and margins appear here once the Lines tab has styles with pieces."
+      "body": "Prices and margins appear here once the Lines tab has products with pieces."
     },
     "tile": {
       "net": "Net",
@@ -582,7 +588,9 @@
       "unknown": "not known yet (a cost is missing)",
       "marginNumbers": "Margin {pct}, floor {floor}.",
       "discountLimit": "Limit {limit}.",
-      "lines": "On lines {lines}."
+      "lines": "On lines {lines}.",
+      "ownCost": "the cost was written by hand: another person who approves margins looks first",
+      "floorOwnCost": "under the floor, and the cost was written by hand: another person who approves margins decides"
     },
     "who": "Who decides: an approver (Finance or the Owner); a margin request goes to an approver who sees margins. The person who asked never decides.",
     "requests": {
@@ -607,6 +615,7 @@
     "loading": "Making the PDF…",
     "problem": {
       "needs": "The PDF needs the invoice and delivery addresses and a validity: fill them on Terms & delivery.",
+      "company": "The PDF needs your company’s own letterhead: complete it in Admin › Companies & sites.",
       "frozen": "The sent PDF couldn't be opened. Try again, or download it from Versions."
     },
     "link": {
@@ -732,7 +741,8 @@
       "title_one": "What {products} costs is not written yet",
       "title_other": "What these products cost is not written yet: {products}",
       "write": "So the margin is not known. Write one number, an estimate is enough: when the margin is enough, the quote goes out without an approval.",
-      "other": "So the margin is not known. Who sets the costs can write it in this quote; then no approval is needed when the margin is enough."
+      "other": "So the margin is not known. Who sets the costs can write it in this quote; then no approval is needed when the margin is enough.",
+      "writeSeen": "So the margin is not known. Write a figure, an estimate is enough: who approves then sees the margin. You write the cost yourself, so another person looks before it goes."
     }
   },
   "notice": {
@@ -759,7 +769,7 @@
     "anyway": "Send anyway"
   },
   "list": {
-    "intro": "Quotes by style, colour and size, with their price, margin, approval and the customer's answer.",
+    "intro": "Quotes by product, colour and size, with their price, margin, approval and the customer's answer.",
     "updated": "Updated {time}",
     "notYet": "Not read yet",
     "updates_one": "{count} update · Show",
@@ -865,13 +875,13 @@
       "remindedOn": "Reminded on {date}",
       "orderCancelled": "Its order was cancelled",
       "orderWaits": {
-        "NO_SALES_ORDER_SERIES": "No order numbering yet",
+        "NO_SALES_ORDER_SERIES": "The numbers for orders are closed",
         "ACCOUNT_ON_HOLD": "Customer on hold",
         "PO_NUMBER_REQUIRED": "Needs the customer's order number",
         "NOT_MADE": "Not made yet"
       },
-      "styles_one": "{count} style",
-      "styles_other": "{count} styles",
+      "styles_one": "{count} product",
+      "styles_other": "{count} products",
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
       "foldValid": "Valid until {date}"
@@ -929,7 +939,7 @@
       "past": "A past quote"
     },
     "fromBody": {
-      "blank": "Add styles on the Lines tab.",
+      "blank": "Add products on the Lines tab.",
       "past": "Its lines are copied for this customer, with this customer's terms and list prices."
     },
     "createFrom": "Create from {number}",
@@ -970,7 +980,7 @@
       "mtm": "Line {line}: the made-to-measure unit is not copied.",
       "size": "Line {line}: size {size} is no longer offered in its colourway.",
       "noSizes": "Line {line}: none of its sizes is offered any more.",
-      "other": "Line {line}: its style or colourway is no longer offered."
+      "other": "Line {line}: its product or colourway is no longer offered."
     },
     "warning": {
       "basis": "The source was priced on another basis (net or VAT included): check the prices kept as typed.",
@@ -992,7 +1002,7 @@
     "titleOf": "What does {product} cost to make?",
     "body": "For this quote only: the product stays as it is. An estimate is enough.",
     "field": "Cost of one piece",
-    "hint": "Leather, other materials and work together.",
+    "hint": "Leather, other materials and work together, with the options chosen.",
     "placeholder": "for example 280",
     "margin": "At {price} a piece the margin is {pct}.",
     "over": "The company asks for at least {floor}: it is enough.",
@@ -1003,6 +1013,14 @@
     "held": {
       "number": "Write a number above 0, for example 280 or 279.50.",
       "none": "Write what one piece costs."
-    }
+    },
+    "overSeen": "The company asks for at least {floor}: that is enough. You write the cost yourself, so another person looks before it goes."
+  },
+  "missing": {
+    "address": "New address…",
+    "person": "New contact…",
+    "email": "Add the e-mail…",
+    "saveFirst": "Save or discard what you changed here first.",
+    "failed": "The customer’s record does not open now: try again."
   }
 }

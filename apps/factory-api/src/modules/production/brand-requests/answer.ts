@@ -1,6 +1,6 @@
 import { dueAtFor } from '@nexus/factory-domain/approvals-out/rules'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { DomainError, ForbiddenError, isDomainError /* B-PR-46a */, NotFoundError /* B-PR-46a */, ValidationError, type Issue /* B-PR-46a */ } from '@nexus/factory-domain/core/errors'
+import { saidOf, wordsOfRefusal, DomainError, ForbiddenError, isDomainError /* B-PR-46a */, NotFoundError /* B-PR-46a */, ValidationError, type Issue /* B-PR-46a */ } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -211,7 +211,7 @@ export async function answerEach(caller: CommandCaller, input: { readonly batchI
       if (!isDomainError(error)) throw error
       const code = refusalCodeOf(error.issues) ?? error.code
       results.push({ ...base, done: false, words: null, problem: { code, message: error.message } })
-      issues.push({ path: `body/items/${index}/${code}`, message: error.message })
+      issues.push({ path: `body/items/${index}/${code}`, ...saidOf({ message: error.message, words: wordsOfRefusal(error.message, error.words, error.issues) }) })
     }
   }
   if (!results.some((result) => result.done)) throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'Nothing was answered: see each request.', issues)

@@ -17,7 +17,7 @@ describe('the Confirm window as it is drawn', () => {
     expect(view).toContain('<WindowShell')
     expect(view).toContain('size="lg"')
     expect(view).toContain('<ConfirmHead ')
-    expect(view).toContain("act={{ words: f('lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => actions?.onSend?.() }}")
+    expect(view).toContain("act={{ words: f(quote ? 'lm.confirm.quoteAct' : 'lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => (quote ? actions?.onSendAsQuote?.() : actions?.onSend?.()) }}")
     expect(view).toContain('(promiseSaid ? f(promiseSaid) : null)') // PR-3 (B8): said once touched; the stop stays
     expect(view).not.toContain('<Modal')
     // No second window asks why: what comes up only with the press joins the questions here.
@@ -34,7 +34,7 @@ describe('the Confirm window as it is drawn', () => {
     expect([...inside].sort((a, b) => a - b)).toEqual(inside)
   })
   it('every new word is in English and Italian', () => {
-    const keys = ['lm.confirm.title', 'lm.confirm.act', 'lm.confirm.pieces_one', 'lm.confirm.pieces_other', 'cf.backLater', 'cf.clear', 'cf.goodToKnow', 'cf.asQuote']
+    const keys = ['lm.confirm.title', 'lm.confirm.act', 'lm.confirm.pieces_one', 'lm.confirm.pieces_other', 'cf.backLater', 'lm.confirm.quoteTitle', 'lm.confirm.quoteAct', 'cf.quoteStays', 'cf.clear', 'cf.goodToKnow', 'cf.asQuote']
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

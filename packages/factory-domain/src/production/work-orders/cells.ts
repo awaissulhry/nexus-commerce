@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { sizeFitsStyle } from '../../product/styles/to-measure'
 import { sizeShown } from '../../product/sizes/shown'
 
@@ -151,8 +151,8 @@ export function lineProblems(line: OrderLineFacts, target: CellTarget, path: str
     problems.push({ path, message: `${label} is ordered to another version of the style than the work order's.` })
   }
   // B-PR-02: one customer per work order, in words that name neither customer.
-  if (target.partyId === null) problems.push({ path, message: NO_CUSTOMER_WORDS.en })
-  else if (target.partyId !== undefined && line.partyId !== target.partyId) problems.push({ path, message: ONE_CUSTOMER_WORDS.en })
+  if (target.partyId === null) problems.push({ path, ...inWords(NO_CUSTOMER_WORDS.en, NO_CUSTOMER_WORDS.it) })
+  else if (target.partyId !== undefined && line.partyId !== target.partyId) problems.push({ path, ...inWords(ONE_CUSTOMER_WORDS.en, ONE_CUSTOMER_WORDS.it) })
   return problems
 }
 

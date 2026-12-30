@@ -73,6 +73,8 @@ const printedLine = output({
   serials: z.array(output({ id: id(), serial: z.string(), bundleId: id().nullable(), ...queued })),
   /** BATCH: the one job of `count` copies (SERIAL: null, see each serial). */
   ...queued,
+  /** The label is too short for all its languages: it says its fibres once, as it did before (compliance/labels/render `saysOnce`). */
+  saysOnce: z.boolean().optional(),
 })
 
 /** Where no printer can be added: the prints whose labels the page fetches as ONE file and prints itself (POST /production/serials/labels/pdf). */
@@ -225,6 +227,8 @@ const owedPrinted = output({
   printed: z.number().int(),
   /** Some went to no printer: they are owed still. */
   problem: z.boolean(),
+  /** One of them says its fibres in one language only, for its label has no room for the others: the office makes a taller one. */
+  saysOnce: z.boolean().optional(),
   /** The sizes that print none now, and why. */
   waits: z.array(output({ workOrderSizeId: id(), label: z.enum(LABEL_WAITS), labelWhy: labelWhyOut.nullable() })),
   pdf,

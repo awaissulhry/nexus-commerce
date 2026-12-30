@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { stockProblems } from '@nexus/factory-domain/labels/zpl'
 import { defineMachine } from '@nexus/factory-domain/state/machine'
 import { RelayError } from '../../adapters/print-relay/port'
@@ -67,11 +67,11 @@ export interface PrinterShape {
 /** What is wrong with a printer's description (empty when nothing is). */
 export function printerProblems(printer: PrinterShape, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (printer.relayTarget.trim() === '' || printer.relayTarget.length > 200) problems.push({ path: `${at}/relayTarget`, message: 'Say where the relay reaches the printer (an address or a queue name).' })
+  if (printer.relayTarget.trim() === '' || printer.relayTarget.length > 200) problems.push({ path: `${at}/relayTarget`, ...inWords('Say where the relay reaches the printer (an address or a queue name).', 'Scrivi dove il sistema raggiunge la stampante (un indirizzo o il nome di una coda).') })
   if (printer.kind === 'LABEL_ZPL') {
     problems.push(...stockProblems({ dpi: printer.dpi ?? 0, widthMm: printer.labelWidthMm ?? 0, heightMm: printer.labelHeightMm ?? 0 }, at))
   } else if (printer.dpi !== null || printer.labelWidthMm !== null || printer.labelHeightMm !== null) {
-    problems.push({ path: `${at}/dpi`, message: 'An A4 printer has no label stock or resolution.' })
+    problems.push({ path: `${at}/dpi`, ...inWords('An A4 printer has no label stock or resolution.', 'Una stampante A4 non ha un formato etichetta né una risoluzione.') })
   }
   return problems
 }

@@ -1,3 +1,4 @@
+import { saidAlways, inWords } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { addDays } from '../../planning/buy'
 import { decimalOf, QUANTITY_SCALE } from '../../product/units/units'
@@ -92,14 +93,14 @@ export interface AskFields {
 /** What is wrong with what is asked, field by field (the API's 400 paths; the dialog's own words come from the paths). */
 export function askProblems(fields: AskFields, today: BusinessDate): Problem[] {
   const problems: Problem[] = []
-  if (quantityOf(fields.quantity) === null) problems.push({ path: 'body/quantity', message: 'A quantity above 0, with at most four decimals.' })
-  if (!isBusinessDate(fields.needDate)) problems.push({ path: 'body/needDate', message: 'A calendar day.' })
-  else if (fields.needDate < today) problems.push({ path: 'body/needDate', message: 'Today or later: the day it is needed at the site.' })
-  else if (fields.needDate > addDays(today, ASK_LIMITS.horizonDays)) problems.push({ path: 'body/needDate', message: 'At most two years ahead.' })
+  if (quantityOf(fields.quantity) === null) problems.push({ path: 'body/quantity', ...inWords('A quantity above 0, with at most four decimals.', 'Una quantità sopra 0, con al massimo quattro decimali.') })
+  if (!isBusinessDate(fields.needDate)) problems.push({ path: 'body/needDate', ...inWords('A calendar day.', 'Qui va un giorno.') })
+  else if (fields.needDate < today) problems.push({ path: 'body/needDate', ...inWords('Today or later: the day it is needed at the site.', 'Oggi o un giorno dopo: il giorno in cui serve in sede.') })
+  else if (fields.needDate > addDays(today, ASK_LIMITS.horizonDays)) problems.push({ path: 'body/needDate', ...inWords('At most two years ahead.', 'Al massimo tra due anni.') })
   const reason = trimmed(fields.reason)
-  if (reason === '') problems.push({ path: 'body/reason', message: 'Say why it is needed.' })
-  else if (reason.length > ASK_LIMITS.words) problems.push({ path: 'body/reason', message: `At most ${ASK_LIMITS.words} characters.` })
-  if (trimmed(fields.description).length > ASK_LIMITS.description) problems.push({ path: 'body/description', message: `At most ${ASK_LIMITS.description} characters.` })
+  if (reason === '') problems.push({ path: 'body/reason', ...inWords('Say why it is needed.', 'Scrivi perché serve.') })
+  else if (reason.length > ASK_LIMITS.words) problems.push({ path: 'body/reason', ...inWords(`At most ${ASK_LIMITS.words} characters.`, `Al massimo ${ASK_LIMITS.words} caratteri.`) })
+  if (trimmed(fields.description).length > ASK_LIMITS.description) problems.push({ path: 'body/description', ...inWords(`At most ${ASK_LIMITS.description} characters.`, `Al massimo ${ASK_LIMITS.description} caratteri.`) })
   return problems
 }
 
@@ -110,20 +111,20 @@ export function wordsOf(text: string | null | undefined): string | null {
 }
 
 export const ASK_REFUSALS = Object.freeze({
-  SAY_WHAT: 'Pick a material of the list, or say in words what you need.',
-  NOT_A_MATERIAL: 'This is not a material we buy: pick a material of the library (a finished product is made, not bought).',
-  MATERIAL_ARCHIVED: 'This material is archived: it is not bought any more.',
-  COLOUR_NOT_OURS: 'This colour is not one of the material’s active colours.',
-  UNIT_NOT_CONVERTED: 'The material is not counted in this unit: use its own unit or its purchase unit.',
-  WORK_ORDER_GONE: 'The work order is not an open work order of this site.',
-  SHORTAGE_GONE: 'This work order is not short of this material any more: nothing to ask.',
-  SHORTAGE_ASKED: 'This shortage was asked already: its request waits for the buyer.',
-  NOT_LIVE: 'This request is decided already: it cannot be taken back.',
-  NOT_OPEN: 'Only a request that waits for the buyer can be refused (one that waits for a yes is the approver’s to decide).',
-  NOT_YOURS: 'You can take back only your own requests (a buyer can take back any).',
-  WAITS_FOR_YES: 'It waits for a yes first: it is drafted once it is approved.',
-  NO_SUPPLIER: 'Pick the supplier: the material has no approved source or default supplier.',
-  LINE_ASKED: 'This line buys a request asked in the office: it stays on the order (change its quantity instead; the request keeps its line).',
+  SAY_WHAT: saidAlways('Pick a material of the list, or say in words what you need.', 'Scegli un materiale dell’elenco, o scrivi con parole tue che cosa ti serve.'),
+  NOT_A_MATERIAL: saidAlways('This is not a material we buy: pick a material of the library (a finished product is made, not bought).', 'Questo non è un materiale che compriamo: scegline uno della libreria (un prodotto finito si fa, non si compra).'),
+  MATERIAL_ARCHIVED: saidAlways('This material is archived: it is not bought any more.', 'Questo materiale è archiviato: non si compra più.'),
+  COLOUR_NOT_OURS: saidAlways('This colour is not one of the material’s active colours.', 'Questo colore non è tra quelli attivi del materiale.'),
+  UNIT_NOT_CONVERTED: saidAlways('The material is not counted in this unit: use its own unit or its purchase unit.', 'Il materiale non si conta in questa unità: usa la sua, o quella d’acquisto.'),
+  WORK_ORDER_GONE: saidAlways('The work order is not an open work order of this site.', 'Questo ordine di lavoro non è aperto in questa sede.'),
+  SHORTAGE_GONE: saidAlways('This work order is not short of this material any more: nothing to ask.', 'A questo ordine di lavoro questo materiale non manca più: non c’è niente da chiedere.'),
+  SHORTAGE_ASKED: saidAlways('This shortage was asked already: its request waits for the buyer.', 'Questa mancanza è già stata chiesta: la richiesta aspetta l’ufficio acquisti.'),
+  NOT_LIVE: saidAlways('This request is decided already: it cannot be taken back.', 'Questa richiesta è già decisa: non si ritira più.'),
+  NOT_OPEN: saidAlways('Only a request that waits for the buyer can be refused (one that waits for a yes is the approver’s to decide).', 'Si rifiuta solo una richiesta che aspetta l’ufficio acquisti (una che aspetta un sì la decide chi approva).'),
+  NOT_YOURS: saidAlways('You can take back only your own requests (a buyer can take back any).', 'Puoi ritirare solo le tue richieste (l’ufficio acquisti può ritirarle tutte).'),
+  WAITS_FOR_YES: saidAlways('It waits for a yes first: it is drafted once it is approved.', 'Prima aspetta un sì: si mette in un ordine quando è approvata.'),
+  NO_SUPPLIER: saidAlways('Pick the supplier: the material has no approved source or default supplier.', 'Scegli il fornitore: il materiale non ha una fonte approvata né un fornitore predefinito.'),
+  LINE_ASKED: saidAlways('This line buys a request asked in the office: it stays on the order (change its quantity instead; the request keeps its line).', 'Questa riga compra una richiesta fatta in ufficio: resta nell’ordine (cambia invece la quantità).'),
 })
 
 /** Why the person may not take this request back (null: they may). */

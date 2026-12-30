@@ -93,7 +93,9 @@ describe('what a page says at its top is also said at the foot', () => {
   })
   it('a line that counts is said once for a press; two answers are said both', () => {
     expect(saysTheSame('Sent 5 s ago', 'Sent 16 s ago')).toBe(true)
+    expect(saysTheSame('Inviato 2 minuti fa', 'Inviato 3 minuti fa')).toBe(true)
     expect(saysTheSame('Saving…', 'Saved.')).toBe(false)
+    expect(saysTheSame('2 of 5 sent', '5 of 5 sent')).toBe(false)
   })
   it('at the foot the words are for the eyes only, for the line is read aloud by itself; the same words are the same message', () => {
     expect(seenOnly('Saved.').props).toMatchObject({ 'aria-hidden': true, children: 'Saved.' })

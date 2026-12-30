@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { UNDO_WINDOW_MS, undoDelay, type ScanFact, type ScanRefusal, type Viewer } from '../scans/rules'
 import type { ScanSubject } from '../settings/monitoring'
 
@@ -178,7 +179,7 @@ export const OFFICE_CHAIN_REASON = Object.freeze({
 })
 
 /** The scan's `reason` of an office count on a chain (the English words, as every entry on behalf keeps them). */
-export const officeChainReasonText = (): string => OFFICE_CHAIN_REASON.label.en
+export const officeChainReasonText = (): string => said(OFFICE_CHAIN_REASON.label.en, OFFICE_CHAIN_REASON.label.it)
 
 /**
  * S5 N25: a Done for entered by hand in the office (the office's mark), never a chain's count: the count has its own way back

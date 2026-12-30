@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal, DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_RISK_MANAGE } from '@nexus/factory-domain/safety/risk/permissions'
@@ -45,7 +45,7 @@ async function sealContents(client: FactoryClient, version: VersionRow, company:
   return {
     language,
     timeZone: clockOf(company),
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     site: { code: assessment.site.code, name: assessment.site.name },
     assessment: { name: assessment.name },
     version: {

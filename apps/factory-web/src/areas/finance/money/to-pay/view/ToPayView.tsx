@@ -214,7 +214,7 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
             <span className="fw-mtp-tick" />
             <span className="fw-mtp-who">
               <span className="fw-mtp-newname">
-                <b>{row.sender?.name ?? t('new.noName')}</b> <Pill tone="warning">{t('new.who')}</Pill>
+                <b>{row.sender?.name ?? t('new.noName')}</b> <Pill tone="warning">{t(row.maybe ? 'ours.maybe' : 'new.who')}</Pill>
               </span>
               <span className="fw-fin-hint fw-mtp-for">
                 {[...row.invoices.map((invoice) => t(invoice.kind === 'CREDIT_NOTE' ? 'new.credit' : 'new.invoice', { number: invoice.number, day: day(invoice.day) })), row.sender?.taxNumber, t('new.came', { day: day(row.receivedOn) })].filter(Boolean).join(' · ')}
@@ -222,7 +222,7 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
               {row.known && <span className="fw-fin-hint">{t('new.known', { name: row.known.name })}</span>}
               {row.maybe && (
                 <span className="fw-fin-hint">
-                  <b>{t('ours.ask', { name: row.maybe.name })}</b> {t(`ours.${row.maybe.by}`, { order: row.maybe.order ?? '' })} {t('ours.thenForGood', { number: row.sender?.taxNumber ?? '' })}
+                  <b>{t('ours.ask', { name: row.maybe.name })}</b> {t(`ours.${row.maybe.by}`, { order: row.maybe.order ?? '' })} {row.maybe.may ? t('ours.thenForGood', { number: row.sender?.taxNumber ?? '' }) : t('ours.notYou')}
                 </span>
               )}
               {row.sender && !of.may && <span className="fw-fin-hint">{of.who.length > 0 ? t('new.ask', { names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(of.who.slice(0, 3)) }) : t('new.askNobody')}</span>}
@@ -236,7 +236,7 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
               ) : (
                 of.may && (
                   <>
-                    {row.maybe && (
+                    {row.maybe?.may && (
                       <Button size="sm" variant={row.maybe.by === 'ORDER' ? 'primary' : undefined} heldReason={model.busy ? t('pay.busy') : null} aria-busy={model.busy === `new:${row.itemId}` || undefined} onClick={() => actions?.onAddSupplier?.(row, row.maybe!.id)}>
                         {t('ours.yes')}
                       </Button>

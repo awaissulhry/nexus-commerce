@@ -165,6 +165,7 @@ export const ATTENTION_KINDS = [
   'HURT_REPORT',
   // Somebody who left can still sign in to the office: for whoever may close it, until they do.
   'LEFT_SIGN_IN_OPEN',
+  'SAID_ALONE',
   // No mail reaches an Owner, or the news of the bank account did not: for the other Owners, until they know.
   'OWNER_UNREACHED',
   // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
@@ -189,6 +190,9 @@ export const ATTENTION_KINDS = [
   // Supplier invoices that need work before anybody can say yes (no order named, a difference nobody answered): one row for each company with
   // how many; opened on We must pay. The ones that are ready stand one by one above (SUPPLIER_INVOICE_YES), so no invoice is told twice.
   'SUPPLIER_INVOICES',
+  // Bills from abroad without VAT whose Italian document (TD16 to TD19) is not at the tax office and whose day of the law is near: one row for
+  // each company, opened on the bill with the soonest day. Not while the accountant makes them.
+  'SELF_INVOICE_DUE',
   // Products about which nobody said yet if they protect their rider: one row with the number, for who edits products.
   'PRODUCT_PROTECTION',
   // People asked for their own data, a correction or to be forgotten, and the time the law gives runs out: for whoever answers them, until
@@ -306,7 +310,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: PURCHASING_VIEW,
     act: [PURCHASING_SEND],
     decide: 'REVIEW',
-    live: ['purchase_order.changes_proposed', 'purchase_order.confirmed', 'purchase_order.proposal_refused', 'purchase_order.cancelled'],
+    live: ['purchase_order.changes_proposed', 'purchase_order.declined', 'purchase_order.confirmed', 'purchase_order.proposal_refused', 'purchase_order.revision_started', 'purchase_order.cancelled'],
   }),
   PO_NOT_CONFIRMED: rule({
     kind: 'PO_NOT_CONFIRMED',
@@ -732,6 +736,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     decide: 'OPEN',
     live: ['leaver.started', 'leaver.step_done', 'leaver.ended'],
   }),
+  // Yeses one person said to their own asks while nobody else could (modules/insights/sources/said-alone.ts): a second person looks at them once.
+  SAID_ALONE: rule({
+    kind: 'SAID_ALONE',
+    category: 'ALERT',
+    label: 'Yeses one person said alone',
+    view: 'audit.read',
+    act: ['approvals.decide'],
+    decide: 'OPEN',
+    live: [],
+  }),
   // An Owner no mail reaches (modules/insights/sources/owners-unreached.ts), opened on their page.
   OWNER_UNREACHED: rule({
     kind: 'OWNER_UNREACHED',
@@ -772,6 +786,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [PAYABLES_APPROVE],
     decide: 'OPEN',
     live: ['supplier_invoice.received', 'supplier_invoice.changed', 'supplier_invoice.matched', 'supplier_invoice.difference_accepted', 'supplier_invoice.first_approved', 'supplier_invoice.approved', 'supplier_invoice.approval_withdrawn', 'supplier_invoice.disputed', 'supplier_invoice.reopened', 'supplier_invoice.voided'],
+  }),
+  // Bills from abroad that need our own Italian document (modules/insights/sources/self-invoices-due.ts), opened on the bill.
+  SELF_INVOICE_DUE: rule({
+    kind: 'SELF_INVOICE_DUE',
+    category: 'ALERT',
+    label: 'Bills from abroad: their Italian document',
+    view: PAYABLES_VIEW,
+    act: [INVOICES_MANAGE],
+    decide: 'OPEN',
+    live: ['supplier_invoice.received', 'supplier_invoice.changed', 'self_invoice.changed', 'e_invoicing.settings_changed', 'invoice.issued', 'invoice.sdi_status_changed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({
@@ -930,6 +954,8 @@ export interface AttentionCandidate {
    * entry's open duties): a resolved row comes back when they change (conditionOf).
    */
   readonly condition?: readonly string[]
+  /** Where the row opens on its record, as a notification says it (`message:<id>`): the web's link goes there. */
+  readonly anchor?: string | null
 }
 
 /** The row's key: `<kind>:<record id>[:<sub key>]`, stable while the row needs a person. */
@@ -1000,6 +1026,8 @@ export interface AttentionItem {
   readonly severityWord: string
   readonly group: Group
   readonly record: AttentionRecord
+  /** Where it opens on its record (`message:<id>`); absent: the record itself. */
+  readonly anchor?: string
   readonly companyId: string | null
   readonly siteId: string | null
   readonly partyId: string | null

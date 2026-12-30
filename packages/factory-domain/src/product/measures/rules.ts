@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { sizeShown } from '../sizes/shown'
 
@@ -76,9 +76,9 @@ export const sameMeasure = (a: string | null, b: string | null): boolean => (a =
 
 const textProblems = (value: string | null, path: string, max: number, required: boolean): Issue[] => {
   if (value === null) return required ? [issue(path, 'Required.')] : []
-  if (value.trim() === '') return [issue(path, required ? 'Required.' : 'Leave it out instead of blank.')]
-  if (value.length > max) return [issue(path, `At most ${max} characters.`)]
-  if (CONTROL.test(value)) return [issue(path, 'No control characters.')]
+  if (value.trim() === '') return [issue(path, required ? 'Required.' : said('Leave it out instead of blank.', 'Se non c’è niente, lascialo vuoto.'))]
+  if (value.length > max) return [issue(path, said(`At most ${max} characters.`, `Al massimo ${max} caratteri.`))]
+  if (CONTROL.test(value)) return [issue(path, said('No control characters.', 'Qui c’è un segno che non si può usare: riscrivi il testo.'))]
   return []
 }
 
@@ -88,10 +88,10 @@ export type Words = Readonly<Record<string, string>>
 export function wordsProblems(words: Words | null, path: string, max: number): Issue[] {
   if (words === null) return []
   const entries = Object.entries(words)
-  if (entries.length === 0) return [issue(path, 'Give at least one language, or leave it out.')]
-  if (entries.length > POM_LIMITS.languages) return [issue(path, `At most ${POM_LIMITS.languages} languages.`)]
+  if (entries.length === 0) return [issue(path, said('Give at least one language, or leave it out.', 'Scrivi almeno una lingua, o lascialo vuoto.'))]
+  if (entries.length > POM_LIMITS.languages) return [issue(path, said(`At most ${POM_LIMITS.languages} languages.`, `Al massimo ${POM_LIMITS.languages} lingue.`))]
   return entries.flatMap(([language, text]) =>
-    LANGUAGE.test(language) ? textProblems(typeof text === 'string' ? text : '', `${path}/${language}`, max, true) : [issue(`${path}/${language}`, 'A language code ("it", "en", "de-CH").')],
+    LANGUAGE.test(language) ? textProblems(typeof text === 'string' ? text : '', `${path}/${language}`, max, true) : [issue(`${path}/${language}`, said('A language code ("it", "en", "de-CH").', 'Qui va il codice di una lingua («it», «en», «de-CH»).'))],
   )
 }
 
@@ -159,17 +159,17 @@ export function pomProblems(fields: PomFields, context: { readonly id: string | 
   problems.push(...textProblems(fields.description, 'description', POM_LIMITS.description, false))
   problems.push(...textProblems(fields.howTo, 'howTo', POM_LIMITS.howTo, false))
   problems.push(...wordsProblems(fields.howToI18n, 'howToI18n', POM_LIMITS.howTo))
-  if (!(POM_KINDS as readonly string[]).includes(fields.kind)) problems.push(issue('kind', 'BODY or GARMENT.'))
-  if (!(POM_ZONES as readonly string[]).includes(fields.bodyZone)) problems.push(issue('bodyZone', `One of ${POM_ZONES.join(', ')}.`))
-  if (!(POM_UOMS as readonly string[]).includes(fields.uom)) problems.push(issue('uom', 'A point of measure is a length: CM or MM.'))
-  if (fields.defaultTolerance !== null && !measureOk(fields.defaultTolerance)) problems.push(issue('defaultTolerance', `The default tolerance is 0 or more: ${MEASURE_RULE}.`))
+  if (!(POM_KINDS as readonly string[]).includes(fields.kind)) problems.push(issue('kind', said('BODY or GARMENT.', 'Scegli: del corpo o del capo.')))
+  if (!(POM_ZONES as readonly string[]).includes(fields.bodyZone)) problems.push(issue('bodyZone', said(`One of ${POM_ZONES.join(', ')}.`, 'Scegli una delle zone dell’elenco.')))
+  if (!(POM_UOMS as readonly string[]).includes(fields.uom)) problems.push(issue('uom', said('A point of measure is a length: CM or MM.', 'Un punto di misura è una lunghezza: cm o mm.')))
+  if (fields.defaultTolerance !== null && !measureOk(fields.defaultTolerance)) problems.push(issue('defaultTolerance', said(`The default tolerance is 0 or more: ${MEASURE_RULE}.`, 'La tolleranza predefinita è un numero da 0 in su, con al massimo due decimali.')))
   if (fields.bodyPointId !== null) {
-    if (fields.kind !== 'GARMENT') problems.push(issue('bodyPointId', 'Only a garment point names the body point it answers to; a body point is itself the body measure.'))
-    else if (context.id !== null && fields.bodyPointId === context.id) problems.push(issue('bodyPointId', 'A point cannot answer to itself.'))
-    else if (context.bodyPoint === null) problems.push(issue('bodyPointId', 'No such point of measure.'))
+    if (fields.kind !== 'GARMENT') problems.push(issue('bodyPointId', said('Only a garment point names the body point it answers to; a body point is itself the body measure.', 'Solo un punto del capo dice a quale punto del corpo risponde.')))
+    else if (context.id !== null && fields.bodyPointId === context.id) problems.push(issue('bodyPointId', said('A point cannot answer to itself.', 'Un punto non risponde a se stesso.')))
+    else if (context.bodyPoint === null) problems.push(issue('bodyPointId', said('No such point of measure.', 'Questo punto di misura non c’è.')))
     else if (context.bodyPoint) {
-      if (context.bodyPoint.kind !== 'BODY') problems.push(issue('bodyPointId', `${context.bodyPoint.code} is a garment point: name a body point (what the rider's body measures).`))
-      else if (context.bodyPoint.status !== 'ACTIVE') problems.push(issue('bodyPointId', `${context.bodyPoint.code} is archived: restore it first, or name another body point.`))
+      if (context.bodyPoint.kind !== 'BODY') problems.push(issue('bodyPointId', said(`${context.bodyPoint.code} is a garment point: name a body point (what the rider's body measures).`, `${context.bodyPoint.code} è un punto del capo: scegli un punto del corpo (che cosa misura il corpo di chi lo porta).`)))
+      else if (context.bodyPoint.status !== 'ACTIVE') problems.push(issue('bodyPointId', said(`${context.bodyPoint.code} is archived: restore it first, or name another body point.`, `${context.bodyPoint.code} è archiviato: prima ripristinalo, o scegli un altro punto del corpo.`)))
     }
   }
   return problems
@@ -231,7 +231,7 @@ export function kindChangeRefusal(code: string, changed: readonly (keyof PomFiel
   const fixed = changed.filter((field) => field === 'kind' || field === 'uom')
   if (fixed.length === 0 || !inUse(use)) return null
   const what = fixed.map((field) => (field === 'kind' ? 'kind' : 'unit')).join(' and ')
-  return `Point of measure ${code} is in use (${useWords(use)}): its ${what} stay as they are. Make a new point instead.`
+  return said(`Point of measure ${code} is in use (${useWords(use)}): its ${what} stay as they are. Make a new point instead.`, `Il punto di misura ${code} è in uso: questa parte resta com’è. Fai invece un punto nuovo.`)
 }
 
 // ---- the measurement spec ---------------------------------------------------------------------------------------------
@@ -304,7 +304,7 @@ export function planCells(
   const problems: Issue[] = []
   const write: PlannedCell[] = []
   const remove: SpecValue[] = []
-  if (input.length > SPEC_LIMITS.cells) return { write, remove, problems: [issue('cells', `At most ${SPEC_LIMITS.cells} cells at once.`)] }
+  if (input.length > SPEC_LIMITS.cells) return { write, remove, problems: [issue('cells', said(`At most ${SPEC_LIMITS.cells} cells at once.`, `Al massimo ${SPEC_LIMITS.cells} celle alla volta.`))] }
   const existing = new Map(context.values.map((value) => [key(value.pointOfMeasureId, value.size), value]))
   const inSpec = new Set(context.values.map((value) => value.pointOfMeasureId))
   const seen = new Set<string>()
@@ -313,12 +313,12 @@ export function planCells(
     const before = problems.length
     const point = context.points.get(cell.pointOfMeasureId)
     const size = cell.size.trim().toUpperCase()
-    if (!point) problems.push(issue(`${at}/pointOfMeasureId`, 'No such point of measure.'))
-    else if (point.kind !== 'GARMENT') problems.push(issue(`${at}/pointOfMeasureId`, `${point.code} is a body point: a measurement spec measures the garment (body measures stay on the size scale).`))
-    else if (!inSpec.has(point.id) && point.status !== 'ACTIVE') problems.push(issue(`${at}/pointOfMeasureId`, `${point.code} is archived: it is not added to a spec.`))
-    if (!context.sizes.includes(size)) problems.push(issue(`${at}/size`, `Not a size of the style's range: ${sizeShown(cell.size)} (${sizeShown(context.sizes.join(', '))}).`))
+    if (!point) problems.push(issue(`${at}/pointOfMeasureId`, said('No such point of measure.', 'Questo punto di misura non c’è.')))
+    else if (point.kind !== 'GARMENT') problems.push(issue(`${at}/pointOfMeasureId`, said(`${point.code} is a body point: a measurement spec measures the garment (body measures stay on the size scale).`, `${point.code} è un punto del corpo: una scheda misure misura il capo.`)))
+    else if (!inSpec.has(point.id) && point.status !== 'ACTIVE') problems.push(issue(`${at}/pointOfMeasureId`, said(`${point.code} is archived: it is not added to a spec.`, `${point.code} è archiviato: non si aggiunge a una scheda misure.`)))
+    if (!context.sizes.includes(size)) problems.push(issue(`${at}/size`, said(`Not a size of the style's range: ${sizeShown(cell.size)} (${sizeShown(context.sizes.join(', '))}).`, `Questa taglia non è tra quelle del modello: ${sizeShown(cell.size)} (${sizeShown(context.sizes.join(', '))}).`)))
     const id = key(cell.pointOfMeasureId, size)
-    if (seen.has(id)) problems.push(issue(`${at}/size`, `${point?.code ?? 'This point'} of size ${sizeShown(size)} is given twice.`))
+    if (seen.has(id)) problems.push(issue(`${at}/size`, said(`${point?.code ?? 'This point'} of size ${sizeShown(size)} is given twice.`, `${point?.code ?? 'Questo punto'} della taglia ${sizeShown(size)} c’è due volte.`)))
     seen.add(id)
     if (problems.length > before || !point) return
     const current = existing.get(id) ?? null
@@ -326,17 +326,17 @@ export function planCells(
       if (current) remove.push(current)
       return
     }
-    if (!nominalOk(cell.nominal)) problems.push(issue(`${at}/nominal`, `The nominal is above 0: ${MEASURE_RULE}.`))
+    if (!nominalOk(cell.nominal)) problems.push(issue(`${at}/nominal`, said(`The nominal is above 0: ${MEASURE_RULE}.`, 'La misura è un numero sopra 0, con al massimo due decimali.')))
     for (const end of ['toleranceMinus', 'tolerancePlus'] as const) {
       const value = cell[end]
-      if (value !== undefined && value !== null && !measureOk(value)) problems.push(issue(`${at}/${end}`, `A tolerance is 0 or more: ${MEASURE_RULE}.`))
+      if (value !== undefined && value !== null && !measureOk(value)) problems.push(issue(`${at}/${end}`, said(`A tolerance is 0 or more: ${MEASURE_RULE}.`, 'Una tolleranza è un numero da 0 in su, con al massimo due decimali.')))
     }
     if (problems.length > before) return
     const fallback = current ? { minus: current.toleranceMinus, plus: current.tolerancePlus } : pointTolerance(context.values, point, context.baseSize)
     const minus = cell.toleranceMinus ?? fallback?.minus ?? null
     const plus = cell.tolerancePlus ?? fallback?.plus ?? null
     if (minus === null || plus === null) {
-      problems.push(issue(`${at}/toleranceMinus`, `Type the tolerance of ${point.code}: it has no default tolerance in the library.`))
+      problems.push(issue(`${at}/toleranceMinus`, said(`Type the tolerance of ${point.code}: it has no default tolerance in the library.`, `Scrivi la tolleranza di ${point.code}: nella libreria non ne ha una.`)))
       return
     }
     write.push({ pointOfMeasureId: point.id, size, nominal: measureText(cell.nominal.trim()), toleranceMinus: measureText(minus.trim()), tolerancePlus: measureText(plus.trim()), source: 'TYPED', before: current })
@@ -361,10 +361,10 @@ export const nextPlace = (values: readonly Pick<SpecValue, 'seq'>[]): number => 
 /** Each point's new place from an order of every point of the spec once: 1, 2, 3 … */
 export function orderProblems(current: readonly string[], asked: readonly string[]): Issue[] {
   const problems: Issue[] = []
-  if (new Set(asked).size !== asked.length) problems.push(issue('pointOfMeasureIds', 'Each point once.'))
+  if (new Set(asked).size !== asked.length) problems.push(issue('pointOfMeasureIds', said('Each point once.', 'Ogni punto una volta sola.')))
   const missing = current.filter((id) => !asked.includes(id))
   const unknown = asked.filter((id) => !current.includes(id))
-  if (missing.length > 0 || unknown.length > 0) problems.push(issue('pointOfMeasureIds', 'Name every point of the spec once, in the new order.'))
+  if (missing.length > 0 || unknown.length > 0) problems.push(issue('pointOfMeasureIds', said('Name every point of the spec once, in the new order.', 'Metti nel nuovo ordine ogni punto della scheda, una volta.')))
   return problems
 }
 
@@ -382,15 +382,15 @@ export function missingCells(values: readonly Pick<SpecValue, 'pointOfMeasureId'
  * measured against has no gap).
  */
 export function approvalProblems(values: readonly Pick<SpecValue, 'pointOfMeasureId' | 'size'>[], context: { readonly sizes: readonly string[]; readonly baseSize: string; readonly codeOf: (pointId: string) => string }): Issue[] {
-  if (values.length === 0) return [issue('spec', 'Add at least one point of measure with its base size value before approving the spec.')]
+  if (values.length === 0) return [issue('spec', said('Add at least one point of measure with its base size value before approving the spec.', 'Prima di approvare la scheda aggiungi almeno un punto di misura con la misura della taglia base.'))]
   const problems: Issue[] = []
   const outside = [...new Set(values.filter((value) => !context.sizes.includes(value.size)).map((value) => value.size))]
-  if (outside.length > 0) problems.push(issue('spec', `Sizes ${sizeShown(outside.join(', '))} left the style's range: take their values out first.`))
+  if (outside.length > 0) problems.push(issue('spec', said(`Sizes ${sizeShown(outside.join(', '))} left the style's range: take their values out first.`, `Le taglie ${sizeShown(outside.join(', '))} non sono più tra quelle del modello: prima togli le loro misure.`)))
   const gaps = missingCells(
     values.filter((value) => context.sizes.includes(value.size)),
     context.sizes,
   )
-  for (const gap of gaps) problems.push(issue(`points/${gap.pointOfMeasureId}`, `${context.codeOf(gap.pointOfMeasureId)} has no value for ${sizeShown(gap.sizes.join(', '))}${gap.sizes.includes(context.baseSize) ? ' (the base size among them)' : ''}.`))
+  for (const gap of gaps) problems.push(issue(`points/${gap.pointOfMeasureId}`, said(`${context.codeOf(gap.pointOfMeasureId)} has no value for ${sizeShown(gap.sizes.join(', '))}${gap.sizes.includes(context.baseSize) ? ' (the base size among them)' : ''}.`, `${context.codeOf(gap.pointOfMeasureId)} non ha la misura per ${sizeShown(gap.sizes.join(', '))}${gap.sizes.includes(context.baseSize) ? ' (c’è anche la taglia base)' : ''}.`)))
   return problems
 }
 
@@ -402,9 +402,9 @@ export function toleranceWords(nominal: string, minus: string, plus: string, uom
 
 /** Why a spec of a revision cannot be written now (null: it can), in words: the revision a draft, the spec not archived or approved. */
 export function specEditRefusal(revision: { readonly revision: number; readonly status: string }, spec: { readonly status: SpecStatus } | null, styleStatus: string): string | null {
-  if (styleStatus === 'ARCHIVED') return 'The style is archived: its measurement spec does not change.'
-  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()} and frozen: its measurement spec changes only in a new version (start one from it).`
-  if (spec?.status === 'APPROVED') return 'The measurement spec is approved: reopen it to change it.'
-  if (spec?.status === 'ARCHIVED') return 'This measurement spec is archived: it never changes.'
+  if (styleStatus === 'ARCHIVED') return said('The style is archived: its measurement spec does not change.', 'Il modello è archiviato: la sua scheda misure non cambia.')
+  if (revision.status !== 'DRAFT') return said(`Version ${revision.revision} is ${revision.status.toLowerCase()} and frozen: its measurement spec changes only in a new version (start one from it).`, `La versione ${revision.revision} è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: la sua scheda misure cambia solo in una versione nuova (iniziane una da questa).`)
+  if (spec?.status === 'APPROVED') return said('The measurement spec is approved: reopen it to change it.', 'La scheda misure è approvata: per cambiarla prima riaprila.')
+  if (spec?.status === 'ARCHIVED') return said('This measurement spec is archived: it never changes.', 'Questa scheda misure è archiviata: non cambia mai.')
   return null
 }

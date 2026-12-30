@@ -55,7 +55,7 @@ function companyOf(actor: Actor, context: OfficeContext, asked: string | null | 
 }
 
 /** The first code of the choices no party of the tenant has. */
-async function freeCode(tx: CommandTx, choices: readonly string[]): Promise<string> {
+export async function freeCode(tx: CommandTx, choices: readonly string[]): Promise<string> {
   const taken = new Set((await tx.party.findMany({ where: { code: { in: [...choices] } }, select: { code: true } })).map((row) => row.code))
   const free = choices.find((code) => !taken.has(code))
   if (!free) throw new ConflictError('No short code of this name is free: give it one.')

@@ -191,6 +191,7 @@ export interface JoinOrder {
   readonly partyId: string
   readonly companyId: string
   readonly status: string
+  /** Null: the order was taken before anybody knew where it goes. */
   readonly shipTo: unknown
   readonly currency: string
   /** Null: undecided (the customer had no tax details when the order was made). */
@@ -228,7 +229,8 @@ function placeWords(order: unknown, shipment: unknown): { readonly order: string
 
 /**
  * Why an order cannot join a shipment (empty: it can), in words (B-OP-047: N6 is on — these are the only reasons): of the
- * same customer (another customer's order is answered as an unknown one), company and site's company, the same ship-to,
+ * same customer (another customer's order is answered as an unknown one), company and site's company, the same ship-to (an order
+ * whose address is still to follow goes where the shipment goes, and takes that address),
  * currency, tax mode, Incoterm and bill-to VAT number as the shipment's first order, an open order, the shipment a DRAFT
  * (owr-s2-21: a customer hold stops only new orders, never a join).
  */
@@ -244,7 +246,7 @@ export function joinProblems(shipment: JoinShipment, order: JoinOrder): JoinProb
   if (order.companyId !== shipment.companyId) push('COMPANY', `${order.number} is sold by another company than ${shipmentName}: one shipment carries the goods of one company.`)
   else if (order.companyId !== shipment.siteCompanyId) push('COMPANY', `${order.number} is sold by another company than the site the goods leave from.`)
   if (order.siteIds && order.siteIds.length > 0 && !order.siteIds.includes(shipment.siteId)) push('SITE', `${order.number}'s garments wait at another site: a shipment sends the goods of its own site.`)
-  if (shipment.oneAddressGiven !== true && !sameShipTo(order.shipTo, shipment.shipTo)) {
+  if (shipment.oneAddressGiven !== true && order.shipTo !== null && !sameShipTo(order.shipTo, shipment.shipTo)) {
     const place = placeWords(order.shipTo, shipment.shipTo)
     push('SHIP_TO', `${order.number} goes to ${place.order}, ${shipmentName} to ${place.shipment}: one shipment goes to one address.`)
   }

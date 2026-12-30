@@ -333,7 +333,7 @@
       "margin-by-order": {
         "title": "Margine per ordine",
         "question": "Che margine facciamo su ogni ordine?",
-        "definition": "Ogni ordine (esclusi gli annullati) con data ordine nel periodo. Margine quotato = imponibile meno il costo quotato; margine attuale = imponibile meno la stima attuale (ordini di lavoro chiusi al costo effettivo, gli altri al maggiore tra piano ed effettivo); margine finora = il costo registrato fino a oggi. Un margine vuoto: nessun costo è ancora noto.",
+        "definition": "Ogni ordine (esclusi gli annullati) con data ordine nel periodo. Margine quotato = imponibile meno il costo quotato; margine attuale = imponibile meno la stima attuale (ordini di lavoro chiusi al costo effettivo, gli altri al maggiore tra piano ed effettivo); margine finora = il costo registrato fino a oggi. Un margine vuoto: nessun costo è ancora noto. Un ordine senza un costo suo conta al costo di oggi del prodotto; se è chiuso resta vuoto.",
         "sources": "Ordini di vendita, le loro offerte, ordini di lavoro e costi registrati",
         "col": {
           "order": "Ordine",
@@ -535,7 +535,7 @@
     "people": "Gruppi piccoli",
     "peopleHidden": "I dati di un gruppo con meno di 5 persone sono nascosti.",
     "noPeople": "Nessun dato sulle persone: solo conteggi per ordine, linea o documento.",
-    "kpiLater": "La definizione e l’obiettivo di ogni numero sono in Home › Indicatori."
+    "kpiLater": "La definizione e l’obiettivo di ogni numero sono in Oggi › Indicatori."
   },
   "print": {
     "titleLoading": "Report",
@@ -573,7 +573,7 @@
     "cutOff": "I giorni vanno da mezzanotte a mezzanotte nello stabilimento (Europa/Roma); le settimane iniziano il lunedì.",
     "setBy": "Fissato dal pacchetto di report standard (gli obiettivi diventeranno modificabili con la libreria degli indicatori).",
     "openReport": "Apri il report",
-    "kpiLater": "La definizione di ogni numero è in Home › Indicatori.",
+    "kpiLater": "La definizione di ogni numero è in Oggi › Indicatori.",
     "noData": "Ancora nessun dato",
     "mixed": "Gli importi in valute diverse non vengono sommati.",
     "unavailable": "Non disponibile ora"
@@ -610,6 +610,7 @@
     "MATERIALS": "Materiali",
     "MINOR": "Minore",
     "NOT_ENOUGH": "Insufficiente",
+    "PRODUCT": "Al costo di oggi del prodotto",
     "NOT_STARTED": "Non iniziato",
     "NO_PROMISE": "Senza data promessa",
     "ON_HOLD": "In sospeso",

@@ -126,6 +126,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'QUOTE_APPROVAL.blocks': 'It cannot be sent to the customer until it is decided.',
 
   'PO_PROPOSAL.CHANGES_PROPOSED': '{supplier} proposed changes to purchase order {number}: accept or refuse them.',
+  'PO_PROPOSAL.DECLINED': '{supplier} does not accept purchase order {number}: change it and send it again, or cancel it.',
   'PO_PROPOSAL.blocks': 'Receiving and a new link wait for your answer.',
 
   'PO_NOT_CONFIRMED.DAYS_one': 'Purchase order {number} to {supplier} is not confirmed {count} day after it was sent.',
@@ -207,7 +208,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   // A yes that made no order.
   'QUOTE_ORDER_WAITS.PO_NUMBER_REQUIRED': '{customer} said yes to {number}: the order waits for their number.',
   'QUOTE_ORDER_WAITS.ACCOUNT_ON_HOLD': '{customer} said yes to {number}: the order waits, because they are on hold.',
-  'QUOTE_ORDER_WAITS.NO_SALES_ORDER_SERIES': '{customer} said yes to {number}: the order waits, because our company has no numbers for orders yet.',
+  'QUOTE_ORDER_WAITS.NO_SALES_ORDER_SERIES': '{customer} said yes to {number}: the order waits, because the numbers for orders are closed at our company.',
   'QUOTE_ORDER_WAITS.NOT_MADE': '{customer} said yes to {number}: the order is not made yet.',
   'QUOTE_ORDER_WAITS.SEVERAL_one': '{customer} said yes to {count} quote: the order waits.',
   'QUOTE_ORDER_WAITS.SEVERAL_other': '{customer} said yes to {count} quotes: their orders wait.',
@@ -301,6 +302,12 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'SUPPLIER_INVOICES.OPEN_other': '{count} supplier invoices of {company} to look at.',
   'SUPPLIER_INVOICES.blocks_one': '{count} of them is past its day of payment.',
   'SUPPLIER_INVOICES.blocks_other': '{count} of them are past their day of payment.',
+  'SELF_INVOICE_DUE.OPEN_one': 'Bill {number} of {supplier} needs its Italian document at the tax office by {dueDate}.',
+  'SELF_INVOICE_DUE.OPEN_other': '{count} bills from abroad need their Italian document at the tax office, the first ({number} of {supplier}) by {dueDate}.',
+  'SELF_INVOICE_DUE.LATE_one': 'Bill {number} of {supplier} should have its Italian document at the tax office since {dueDate}.',
+  'SELF_INVOICE_DUE.LATE_other': '{count} bills from abroad have no Italian document at the tax office. The first ({number} of {supplier}) is late since {dueDate}.',
+  'SELF_INVOICE_DUE.blocks': 'The VAT of the month is not whole without it.',
+  'why.SELF_INVOICE_DUE.invoices_manage': 'You make the invoices. Does your accountant make these? Say so on the bill, and nobody asks again.',
   // The factory's own mailbox lets no mail out.
   'MAIL_STOPPED.SIGN_IN': 'No mail leaves from {address} any more: the mail service does not let the app in.',
   'MAIL_STOPPED.SIGN_IN.blocks': 'Links for new people do not go, answers to customers wait. Connect the mailbox again.',
@@ -387,6 +394,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
   'LEFT_SIGN_IN_OPEN.blocks': 'They can still read what the office reads: close the sign-in.',
+  'SAID_ALONE.OPEN': '{name} said yes to their own asks, because nobody else in {company} could.',
+  'SAID_ALONE.blocks': 'Now you are here too: look at them once.',
   'OWNER_UNREACHED.NEWS': 'The news about the bank account of {company} did not reach {name} by mail, and they did not read it in the app.',
   'OWNER_UNREACHED.NEWS.blocks': 'Tell them yourself, by phone or in person. The row goes when they open the news in the app.',
   'OWNER_UNREACHED.BLOCKED': 'No mail goes to {name}: {address} is blocked.',
@@ -486,6 +495,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.INAIL_DEADLINE.safety_incidents_people': "You keep this site's reports to INAIL.",
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
+  'why.SAID_ALONE.approvals_decide': 'You may say yes too.',
   'why.OWNER_UNREACHED.users_deactivate': 'You look after the sign-ins.',
   'SUPPLIER_INVOICE_YES.WAITING': 'Invoice {number} of {supplier} waits for your yes.',
   'SUPPLIER_INVOICE_YES.SECOND': 'Invoice {number} of {supplier}: {first} said yes, and one more yes is needed.',
@@ -592,7 +602,8 @@ export function quoteApprovalWords(facts: { readonly number: string; readonly cu
   return { sentence: phrase('QUOTE_APPROVAL.PENDING', { number: facts.number, customer: facts.customer, reasons: facts.reasons }), blocks: phrase('QUOTE_APPROVAL.blocks') }
 }
 
-export function poProposalWords(facts: { readonly number: string; readonly supplier: string }): RowWords {
+export function poProposalWords(facts: { readonly number: string; readonly supplier: string; readonly declined?: boolean }): RowWords {
+  if (facts.declined) return { sentence: phrase('PO_PROPOSAL.DECLINED', { number: facts.number, supplier: facts.supplier }), blocks: null }
   return { sentence: phrase('PO_PROPOSAL.CHANGES_PROPOSED', { number: facts.number, supplier: facts.supplier }), blocks: phrase('PO_PROPOSAL.blocks') }
 }
 
@@ -885,6 +896,11 @@ export function leftSignInWords(facts: { readonly name: string; readonly day: st
   return { sentence: phrase('LEFT_SIGN_IN_OPEN.OPEN', { ...facts }), blocks: phrase('LEFT_SIGN_IN_OPEN.blocks') }
 }
 
+/** Yeses one person said alone: who, and in which company. */
+export function saidAloneWords(facts: { readonly name: string; readonly company: string }): RowWords {
+  return { sentence: phrase('SAID_ALONE.OPEN', { ...facts }), blocks: phrase('SAID_ALONE.blocks') }
+}
+
 /** Products about which nobody said yet if they protect their rider; `company`: its name, where the reader has a row for more than one. */
 export const productProtectionWords = ({ count, company }: { readonly count: number; readonly company?: string | null }): RowWords => ({
   sentence: company ? phrase('PRODUCT_PROTECTION.OF_COMPANY', { count, company }) : phrase('PRODUCT_PROTECTION.OPEN', { count }),
@@ -901,6 +917,12 @@ export const productSaidNoWords = ({ count, company }: { readonly count: number;
 export function supplierInvoicesWords(facts: { readonly company: string; readonly count: number; readonly late: number }): RowWords {
   return { sentence: phrase('SUPPLIER_INVOICES.OPEN', { count: facts.count, company: facts.company }), blocks: facts.late > 0 ? phrase('SUPPLIER_INVOICES.blocks', { count: facts.late }) : null }
 }
+
+/** Bills from abroad that need our own Italian document, and the one whose day comes first. */
+export const selfInvoiceDueWords = (facts: { readonly count: number; readonly number: string; readonly supplier: string; readonly day: string; readonly late: boolean }): RowWords => ({
+  sentence: phrase(facts.late ? 'SELF_INVOICE_DUE.LATE' : 'SELF_INVOICE_DUE.OPEN', { count: facts.count, number: facts.number, supplier: facts.supplier, dueDate: facts.day }),
+  blocks: phrase('SELF_INVOICE_DUE.blocks'),
+})
 
 /** A broken machine nobody goes to yet: `machine` its number, or the bench of a call that names no machine yet. */
 export function machineBrokenWords(facts: { readonly state: 'NOT_SAFE' | 'REPORTED' | 'CALLED'; readonly machine: string; readonly wrong: string }): RowWords {

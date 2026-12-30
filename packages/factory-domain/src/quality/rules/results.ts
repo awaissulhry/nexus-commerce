@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { SettingSource } from '../release/rules'
 
 /**
@@ -43,7 +43,7 @@ export function resultsInForce(company: ResultsRow | null | undefined, tenant: R
 export function benchUndoProblem(value: number | null): Issue | null {
   if (value === null) return null
   if (!Number.isInteger(value) || value < RESULT_LIMITS.benchUndoMin || value > RESULT_LIMITS.benchUndoMax) {
-    return { path: 'benchUndoSeconds', message: `The undo window is a whole number of seconds from ${RESULT_LIMITS.benchUndoMin} to ${RESULT_LIMITS.benchUndoMax}.` }
+    return { path: 'benchUndoSeconds', ...inWords(`The undo window is a whole number of seconds from ${RESULT_LIMITS.benchUndoMin} to ${RESULT_LIMITS.benchUndoMax}.`, `Il tempo per annullare è un numero intero di secondi da ${RESULT_LIMITS.benchUndoMin} a ${RESULT_LIMITS.benchUndoMax}.`) }
   }
   return null
 }

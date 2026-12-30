@@ -196,8 +196,8 @@ describe("the tannery's hide list", () => {
     expect(hideListImporter.maxRows).toBe(500)
     expect(hideListImporter.batchSize).toBe(500)
     expect(hideListImporter.validateRow({ area: '0', thicknessMm: '120' })).toEqual([
-      { column: 'area', message: 'A hide has an area above 0.' },
-      { column: 'thicknessMm', message: 'At most 99.99 mm.' },
+      { column: 'area', message: 'A hide has an area above 0.', words: { en: 'A hide has an area above 0.', it: 'Una pelle ha una superficie sopra 0.' } },
+      { column: 'thicknessMm', message: 'At most 99.99 mm.', words: { en: 'At most 99.99 mm.', it: 'Al massimo 99.99 mm.' } },
     ])
   })
 
@@ -211,10 +211,10 @@ describe("the tannery's hide list", () => {
   it('finds the order line by seq, by article (ours or the supplier) or as the only leather line', () => {
     const lines = [leather(), lining]
     expect(lineOfRow({}, lines)).toEqual({ line: lines[0] })
-    expect(lineOfRow({ line: 20 }, lines)).toEqual({ problem: { column: 'line', message: 'Order line 20 (LIN-200) is not leather: it is not received hide by hide.' } })
+    expect(lineOfRow({ line: 20 }, lines)).toEqual({ problem: { column: 'line', message: 'Order line 20 (LIN-200) is not leather: it is not received hide by hide.', words: { en: 'Order line 20 (LIN-200) is not leather: it is not received hide by hide.', it: 'La riga 20 dell’ordine (LIN-200) non è pelle: non si riceve pelle per pelle.' } } })
     expect(lineOfRow({ article: 'vac-n' }, lines)).toEqual({ line: lines[0] })
-    expect(lineOfRow({ line: 30 }, lines)).toEqual({ problem: { column: 'line', message: 'The order has no line 30.' } })
-    expect(lineOfRow({}, [leather(), leather({ id: 'l30', seq: 30 })])).toEqual({ problem: { column: 'line', message: 'The order has several leather lines: give the order line (or the article) on each row.' } })
+    expect(lineOfRow({ line: 30 }, lines)).toEqual({ problem: { column: 'line', message: 'The order has no line 30.', words: { en: 'The order has no line 30.', it: 'L’ordine non ha la riga 30.' } } })
+    expect(lineOfRow({}, [leather(), leather({ id: 'l30', seq: 30 })])).toEqual({ problem: { column: 'line', message: 'The order has several leather lines: give the order line (or the article) on each row.', words: { en: 'The order has several leather lines: give the order line (or the article) on each row.', it: 'L’ordine ha più righe di pelle: scrivi in ogni riga la riga dell’ordine (o l’articolo).' } } })
   })
 
   it('one list: one order, one delivery note, one place, each tannery number once', () => {
@@ -224,7 +224,7 @@ describe("the tannery's hide list", () => {
       { rowNumber: 4, values: { order: 'PO-2', tanneryNumber: 'T-02', ddtNumber: 'DDT-2', location: 'A1-RCV' } },
     ])
     expect(answers[0]).toEqual([])
-    expect(answers[1]).toEqual([{ column: 'tanneryNumber', message: 'Hide T-01 is on the list twice (row 2 too).' }])
+    expect(answers[1]).toEqual([{ column: 'tanneryNumber', message: 'Hide T-01 is on the list twice (row 2 too).', words: { en: 'Hide T-01 is on the list twice (row 2 too).', it: 'La pelle T-01 è nella lista due volte (anche nella riga 2).' } }])
     expect(answers[2]!.map((issue) => issue.column)).toEqual(['order', 'ddtNumber'])
   })
 

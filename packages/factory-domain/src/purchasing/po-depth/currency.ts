@@ -1,3 +1,4 @@
+import { said, inWords } from '../../core/errors'
 import { fitsDecimal, fromMinorUnits, isCurrencyCode, toMinorUnits, type CurrencyCode, type MinorUnits } from '../../core/money'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import type { DepthCheck } from './codes'
@@ -25,8 +26,8 @@ export const RATE = { precision: 18, scale: 8 } as const
 /** Why a typed rate cannot be stored, or null. */
 export function rateProblem(rate: string): string | null {
   const parsed = parseDecimal(rate)
-  if (parsed === null || !fitsDecimal(rate.trim(), RATE.precision, RATE.scale)) return 'A rate is a plain decimal with at most eight decimals (1.0850).'
-  if (!parsed.greaterThan(0)) return 'A rate is above 0.'
+  if (parsed === null || !fitsDecimal(rate.trim(), RATE.precision, RATE.scale)) return said('A rate is a plain decimal with at most eight decimals (1.0850).', 'Un cambio è un numero con al massimo otto decimali (1.0850).')
+  if (!parsed.greaterThan(0)) return said('A rate is above 0.', 'Un cambio è sopra 0.')
   return null
 }
 
@@ -44,5 +45,5 @@ export const rateWords = (rate: string, orderCurrency: string, companyCurrency: 
 /** The send's check of the order's currency (no rate: the send stops). */
 export function currencyChecks(order: { readonly currency: string; readonly rateAtOrder: string | null }, companyCurrency: string): DepthCheck[] {
   if (!takesRate(order.currency, companyCurrency) || order.rateAtOrder !== null) return []
-  return [{ code: 'NO_RATE_AT_ORDER', severity: 'BLOCKS', path: 'rateAtOrder', message: `The order is in ${order.currency} and the company keeps its books in ${companyCurrency}, and no rate of the day is kept: type the rate at order (1 ${companyCurrency} = … ${order.currency}), or keep the day's rate in Finance › Settings › Currencies & rates (B-W2b-389: the day's rate is taken by default).` }]
+  return [{ code: 'NO_RATE_AT_ORDER', severity: 'BLOCKS', path: 'rateAtOrder', ...inWords(`The order is in ${order.currency} and the company keeps its books in ${companyCurrency}, and no rate of the day is kept: type the rate at order (1 ${companyCurrency} = … ${order.currency}), or keep the day's rate in Finance › Settings › Currencies & rates (B-W2b-389: the day's rate is taken by default).`, `L’ordine è in ${order.currency}, la società tiene i conti in ${companyCurrency}, e il cambio di oggi non c’è: scrivi il cambio dell’ordine (1 ${companyCurrency} = … ${order.currency}), o segna il cambio del giorno in Amministrazione › Impostazioni › Valute e cambi.`) }]
 }

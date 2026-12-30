@@ -1,5 +1,6 @@
 import type { Locale } from '../i18n/locales'
-import { customLinesOf, holdsNothing, lineCountOf } from './model'
+import { isApiError } from '../api/errors'
+import { customLinesOf, holdsNothing, lineCountOf, sendRefusedOf, type HoldFacts, type WordsKit } from './model'
 import type { DraftRecord } from './schema'
 
 /**
@@ -41,6 +42,8 @@ export interface ReviewDraft {
   readonly listed?: number
   /** owr-portal-fa (L6; sheet.js:139 `For your customer: <name>`): the brand's customer the draft is for; null or absent: none (or no book). */
   readonly forCustomer?: string | null
+  /** What says whether it may be sent: the window says each reason with its line before the press. Absent: not known here. */
+  readonly holds?: HoldFacts
 }
 
 /** owr-portal-fa (L6): one line of the card's items line — "2 × Alpha race suit · Cowhide black" (pieces × the product, then its material). */
@@ -96,7 +99,31 @@ export function reviewDraftOf(record: DraftRecord, title: string, locale: Locale
     hasSubject: (request.subject ?? '').trim() !== '',
     items,
     listed: listedCount,
+    holds: { problems: request.problems, lines: request.lines, customLines: request.customLines },
   }
+}
+
+/**
+ * Why a press in the window did nothing, in words; null: nothing was refused. A no of the server is said as it is, never as "try again in a moment"; that a second
+ * press sends nothing twice is said only when no answer came.
+ */
+export function refusedWordsOf(error: unknown, facts: HoldFacts | null, kit: WordsKit, press: 'SEND' | 'PRICES'): readonly string[] | null {
+  if (error === undefined || error === null) return null
+  const said = sendRefusedOf(error, facts, kit)
+  if (said) return said
+  const kind = isApiError(error) ? error.kind : null
+  if (kind === 'unavailable') return [kit.t(press === 'SEND' ? 'review.noAnswer' : 'refusal.other')]
+  return [kit.t(kind === 'conflict' || kind === 'not_found' || kind === 'invalid' ? 'review.changed' : 'refusal.other')]
+}
+
+/**
+ * One draft after a press that did not send it, or whose answer never came: as it stands now (`record`: read again; null: not read). `gone`: it is no draft any
+ * more; `sent`: it went after all, or a colleague sent it. What was typed for the factory stays typed, unless the draft holds it already.
+ */
+export function afterSend(before: ReviewDraft, typed: string, record: DraftRecord | null, locale: Locale): { readonly gone: boolean; readonly sent: boolean; readonly draft: ReviewDraft; readonly note: string } {
+  if (!record) return { gone: false, sent: false, draft: before, note: typed }
+  const kept = typed.trim() !== '' && (record.request.note ?? '').trim().endsWith(typed.trim())
+  return { gone: record.request.status !== 'DRAFT', sent: record.request.status === 'SENT', draft: { ...before, ...reviewDraftOf(record, before.title, locale) }, note: kept ? '' : typed }
 }
 
 /**

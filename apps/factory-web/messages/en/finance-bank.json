@@ -263,6 +263,7 @@
     "writeOff": "Write off what is left instead (within the tolerance)",
     "writeOffHint": "Written off only when the whole difference is within the company's tolerance.",
     "go": "Accept and record the payment",
+    "goCredit": "Take it as their credit",
     "goSplit_one": "Split over {count} item and record the payment",
     "goSplit_other": "Split over {count} items and record the payment",
     "held": {
@@ -276,6 +277,7 @@
     "payment": "Payment",
     "body": "The line goes back to match, with its suggestions. A supplier’s invoice it paid is to pay again.",
     "bodyRecorded": "The placements and any write-off are taken back, the payment it recorded is voided, and the line goes back to match.",
+    "bodyPayment": "The line goes back to match. If this line recorded the payment, the payment is voided too; one typed by hand before stays.",
     "reason": "Why it is taken back",
     "held": "Say why it is taken back.",
     "go": "Take back",

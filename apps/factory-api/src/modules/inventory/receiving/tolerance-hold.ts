@@ -80,7 +80,7 @@ async function deciderRoleOf(tools: CommandTools, place: { readonly companyId: s
  */
 export async function holdReceiptInCommand(tools: CommandTools, input: { readonly receipt: { readonly id: string; readonly number: string; readonly companyId: string; readonly siteId: string; readonly purchaseOrderId: string }; readonly body: ReceiptBody; readonly held: readonly { readonly lineId: string; readonly seq: number; readonly reason: string }[] }): Promise<HeldLine[]> {
   const context = tools.context
-  if (context.audience !== 'office') throw new InvalidStateError('A receipt beyond its tolerance waits for a yes only when the office records it.')
+  if (context.audience !== 'office') throw new InvalidStateError('A receipt beyond its tolerance waits for a yes only when the office records it.', 'Un ricevimento oltre la tolleranza aspetta un sì solo quando lo registra l’ufficio.')
   // Every line is of the one receipt, so of the one supplier.
   const roleId = input.held[0] ? await deciderRoleOf(tools, input.receipt, input.held[0].lineId, [context.actorId]) : null
   const out: HeldLine[] = []
@@ -135,7 +135,7 @@ export async function postHeldReceipt(caller: CommandCaller, receiptId: string, 
   const context = officeContextOf(caller)
   const receipt = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { companyId: true, siteId: true } })) : null
   if (!receipt || !can(actorOf(context), INVENTORY_STOCK_VIEW, receipt)) throw new NotFoundError('Goods receipt not found.')
-  if (!can(actorOf(context), INVENTORY_RECEIVE, receipt)) throw new ForbiddenError('Receiving goods at this site needs the right to receive goods.')
+  if (!can(actorOf(context), INVENTORY_RECEIVE, receipt)) throw new ForbiddenError('Receiving goods at this site needs the right to receive goods.', 'Per ricevere merce in questo stabilimento serve il diritto di riceverla.')
   const { result } = await command(caller, { name: 'inventory.postHeldReceipt', idempotencyKey, input: { receiptId } }, async (tools) => {
     const recorded = await postInCommand(tools, receiptId, `inventory.postHeldReceipt:${idempotencyKey ?? receiptId}`, true)
     const row = (await tools.tx.goodsReceipt.findUnique({ where: { id: recorded.receiptId }, select: RECEIPT_COLUMNS }))!
@@ -149,7 +149,7 @@ export async function cancelHeldReceipt(caller: CommandCaller, receiptId: string
   const context = officeContextOf(caller)
   const seen = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { companyId: true, siteId: true } })) : null
   if (!seen || !can(actorOf(context), INVENTORY_STOCK_VIEW, seen)) throw new NotFoundError('Goods receipt not found.')
-  if (!can(actorOf(context), INVENTORY_RECEIVE, seen)) throw new ForbiddenError('Receiving goods at this site needs the right to receive goods.')
+  if (!can(actorOf(context), INVENTORY_RECEIVE, seen)) throw new ForbiddenError('Receiving goods at this site needs the right to receive goods.', 'Per ricevere merce in questo stabilimento serve il diritto di riceverla.')
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'inventory.cancelHeldReceipt', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT id FROM "GoodsReceipt" WHERE id = ${receiptId}::uuid FOR UPDATE`
@@ -199,7 +199,7 @@ export async function postReleasedReceipt(system: CommandCaller, receiptId: stri
   const person = await asPerson(system, receipt.createdById, serverClock.now())
   try {
     await command(person, { name: 'inventory.postReleasedReceipt', idempotencyKey: `receipt-released-${receiptId}`, input: { receiptId } }, async (tools) => {
-      if (!can(actorOf(officeContextOf(person)), INVENTORY_RECEIVE, receipt)) throw new ForbiddenError('Receiving goods at this site needs the right to receive goods.')
+      if (!can(actorOf(officeContextOf(person)), INVENTORY_RECEIVE, receipt)) throw new ForbiddenError('Receiving goods at this site needs the right to receive goods.', 'Per ricevere merce in questo stabilimento serve il diritto di riceverla.')
       const recorded = await postInCommand(tools, receiptId, `receipt-released-${receiptId}`)
       return { receiptId: recorded.receiptId }
     })

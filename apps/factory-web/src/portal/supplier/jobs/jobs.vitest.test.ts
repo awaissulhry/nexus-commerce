@@ -17,6 +17,7 @@ import { designScreen as listScreen } from './fixtures'
 import {
   acceptBody,
   acceptHeld,
+  overOf,
   cardStepOf,
   declineHeld,
   dueOf,
@@ -148,6 +149,13 @@ describe('the cards', () => {
 })
 
 describe('the acts: what waits and what is sent', () => {
+  it('a job that was cancelled or answered meanwhile takes no press: its window says so', () => {
+    expect(overOf(null)).toBeNull()
+    expect(overOf({ state: 'TO_ANSWER', nextStep: 'ACCEPT' })).toBeNull()
+    expect(overOf({ state: 'CANCELLED', nextStep: 'NONE' })?.key).toBe('over.cancelled')
+    expect(overOf({ state: 'WAITING_KIT', nextStep: 'WAIT_KIT' })?.key).toBe('over.answered')
+  })
+
   it('accept as asked, or another day with why', () => {
     const job = newJob()
     expect(acceptHeld({ mode: 'asked', proposedDate: '', reason: '' }, job, TODAY)).toBeNull()

@@ -15,7 +15,7 @@ import { CopyLink } from '../../../../admin/users/view/CopyLink' // glitch hunt 
 import { NS as NEW_BRAND_NS, type RulesMissing } from '../../../../sales/customers/new-brand/model'
 import { RulesBanner } from '../../../../sales/customers/new-brand/view/RulesBanner'
 import type { Download, Firm } from '../api'
-import { changeHeld, changeSaveHeld, endHeld, inviteHeld, NS, rowHeld, STATUS_TONE, type AccountantRow, type InviteDraft } from '../model'
+import { changeHeld, changeSaveHeld, endHeld, inviteHeld, NS, OTHER_FIRM, rowHeld, STATUS_TONE, type AccountantRow, type InviteDraft } from '../model'
 import '../accountant-access.css'
 
 /**
@@ -146,7 +146,7 @@ function AccessSection({ model, actions }: { model: AccountantAccessModel; actio
     model.state === 'error' ? (
       <EmptyState title={t('office.failed')} description={t('office.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} />
     ) : model.rows && model.rows.length === 0 ? (
-      <EmptyState icon={<UserPlus size={24} aria-hidden />} title={t('office.empty')} description={model.firms.length === 0 ? t('office.noFirm') : t('office.emptyBody')} />
+      <EmptyState icon={<UserPlus size={24} aria-hidden />} title={t('office.empty')} description={t('office.emptyBody')} />
     ) : undefined
 
   return (
@@ -296,7 +296,7 @@ function InviteDialog({ model, actions }: { model: AccountantAccessModel; action
     >
       {model.rules && <RulesBanner rules={model.rules} onAsk={actions?.onAskRules} />}
       <p className="fw-acca-sub">{t('office.invite.body')}</p>
-      <Field label={t('office.invite.firm')} required>
+      {model.firms.length > 0 && <Field label={t('office.invite.firm')} required>
         <Select size="sm" value={invite.draft.partyId} onChange={(event) => actions?.onInvite?.({ partyId: event.target.value })} aria-label={t('office.invite.firm')}>
           <option value="">{t('office.invite.chooseFirm')}</option>
           {model.firms.map((entry) => (
@@ -304,8 +304,14 @@ function InviteDialog({ model, actions }: { model: AccountantAccessModel; action
               {entry.party.name}
             </option>
           ))}
+          <option value={OTHER_FIRM}>{t('office.invite.otherFirm')}</option>
         </Select>
-      </Field>
+      </Field>}
+      {invite.draft.partyId === OTHER_FIRM && (
+        <Field label={t(model.firms.length > 0 ? 'office.invite.firmName' : 'office.invite.firm')} hint={t('office.invite.firmHint')} required>
+          <Input size="sm" value={invite.draft.firmName} maxLength={160} autoComplete="off" onChange={(event) => actions?.onInvite?.({ firmName: event.target.value })} />
+        </Field>
+      )}
       {firm?.party.everyCompany ? <Banner tone="warning" title={t('office.invite.everyCompany', { firm: firm.party.name })} /> : null}
       <Field label={t('office.invite.name')} required>
         <Input size="sm" value={invite.draft.displayName} maxLength={120} autoComplete="off" onChange={(event) => actions?.onInvite?.({ displayName: event.target.value })} />

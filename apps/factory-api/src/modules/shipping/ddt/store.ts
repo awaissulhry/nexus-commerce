@@ -9,6 +9,7 @@ import { formatNumber } from '@nexus/factory-domain/numbering/format'
 import { scopeKeyFor, yearOfScope } from '@nexus/factory-domain/numbering/kinds'
 import type { DdtCarrier, DdtDestination, DdtFacts, DdtGoods, DdtLine, DdtPartySnapshot, IssuedDdt, PpeMarking } from '@nexus/factory-domain/shipping/ddt'
 import type { CommandTx } from '../../../core/command'
+import { buyerOnPaper } from '../buyer-on-paper'
 import type { ShipmentHeader } from '../store'
 // B-W2b-386 (LQ1:02): the customer's requirements as the DDT's remarks.
 import { ddtRequirementRemarks } from '../queue/ddt-remarks'
@@ -93,12 +94,14 @@ const day = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 
 /** Everything a DDT of the shipment says, read now (inside the issuing command: under the shipment's lock). */
 export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, company: CompanyLegal): Promise<DdtFacts> {
-  const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, orderDate: true, customerRef: true, customerSeq: true, billTo: true, language: true } })
+  const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, orderDate: true, customerRef: true, customerSeq: true, companyId: true, partyId: true, billTo: true, language: true } })
   const language: DocumentLanguage = paperLanguageOf(order?.language)
   // B-OP-042 (N6): every order it carries, the first first (one CUSTOMER_ORDER ref each, as the customer names it; the recipient
   // stays the first order's buyer, whose VAT number every other order shares).
   const orderIds = await ordersOfShipment(db, shipment)
-  const orderRows = await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, orderDate: true, customerRef: true, customerSeq: true, billTo: true } })
+  const orderRows = await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, orderDate: true, customerRef: true, customerSeq: true, companyId: true, partyId: true, billTo: true } })
+  // An order taken before its customer had an address: its papers name them as they are today (../buyer-on-paper).
+  for (const row of orderRows) row.billTo = (await buyerOnPaper(db, row)) as typeof row.billTo
   const orders = orderIds.flatMap((id) => orderRows.filter((row) => row.id === id).map((row) => ({ number: row.number, orderDate: day(row.orderDate), customerRef: row.customerRef, customerSeq: row.customerSeq, billTo: row.billTo })))
   const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { defaultGoodsAppearance: true } })
   const parcels = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: { seq: true, grossWeightKg: true }, orderBy: { seq: 'asc' } })
@@ -118,7 +121,7 @@ export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, comp
     shipment: { status: shipment.status, transportBy: shipment.transportBy, carrierName: shipment.carrierName, shipTo: shipment.shipTo, shippedAt: shipment.shippedAt },
     liveDdtNumber: live?.number ?? null,
     company,
-    billTo: order?.billTo ?? null,
+    billTo: order ? await buyerOnPaper(db, order) : null,
     order: { number: order?.number ?? '', orderDate: order ? day(order.orderDate) : '', customerRef: order?.customerRef ?? null, customerSeq: order?.customerSeq ?? null },
     orders, // B-OP-042
     defaultAppearance: usualAppearance(settings, language),

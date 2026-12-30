@@ -1,3 +1,4 @@
+import { bothOf } from '../../core/errors'
 import { lotHolds, quantityWhy, type QuantityWhy, type ReleaseCheck, type ReleaseCheckCode, type ReleaseFacts } from './rules'
 
 /**
@@ -31,7 +32,9 @@ const sentences: Readonly<Record<ReleaseCheckCode, (facts: ReleaseFacts) => stri
       : inspection.outdated
         ? `${inspection.label} non vale più per il cesto ${inspection.outdated}: dopo la firma è tornato indietro, è stato ricontrollato, o il suo rilascio è stato annullato.`
         : inspection.status === 'PASSED'
-          ? `${inspection.label}: chi ha firmato risulta tra chi ha fatto questi capi.`
+          ? inspection.unsound === 'PROTECTS'
+            ? `${inspection.label}: questi capi li ha fatti e controllati la stessa persona, e proteggono chi li indossa. Li ricontrolla una seconda persona.`
+            : `${inspection.label}: chi ha firmato risulta tra chi ha fatto questi capi.`
           : inspection.status === 'OPEN'
             ? `${inspection.label} non è ancora firmato.`
             : `${inspection.label} non è superato: questi capi non si rilasciano.`,
@@ -60,4 +63,4 @@ const sentences: Readonly<Record<ReleaseCheckCode, (facts: ReleaseFacts) => stri
 export const checkInItalian = (check: Pick<ReleaseCheck, 'code' | 'state'>, facts: ReleaseFacts): string | null => (check.state === 'OPEN' ? sentences[check.code](facts) : null)
 
 /** The checks with their Italian sentence beside the English one, where they are open. */
-export const withItalian = (checks: readonly ReleaseCheck[], facts: ReleaseFacts): ReleaseCheck[] => checks.map((check) => { const it = checkInItalian(check, facts); return it === null ? check : { ...check, messageIt: it } })
+export const withItalian = (checks: readonly ReleaseCheck[], facts: ReleaseFacts): ReleaseCheck[] => checks.map((check) => { const it = checkInItalian(check, facts) ?? bothOf(check.message)?.it ?? null; const fixIt = check.fix === null ? undefined : bothOf(check.fix)?.it; return { ...check, ...(it === null ? {} : { messageIt: it }), ...(fixIt ? { fixIt } : {}) } })

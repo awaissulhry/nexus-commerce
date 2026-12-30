@@ -610,7 +610,22 @@ describe('dates (SAL-206): a new promise keeps its reason (B-OL-004: none needed
     expect((await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'sales_order.promise_changed' AND subject = $1 ORDER BY "occurredAt"`, [order.id])).map((row) => row.payload.previous)).toEqual([PROMISE, later])
     // The database holds the first promise for every login, the owner included.
     await expect(admin(`UPDATE "SalesOrder" SET "originalPromiseDate" = '2027-01-01' WHERE id = $1`, [order.id])).rejects.toThrow(/first promised date .* is set once/)
-    order = { ...order, version: lineChanged.version }
+    // Some of the lines: the customer's chat says how many pieces, so nobody reads the whole order's day in it.
+    const quiet = async () => (await admin(`SELECT m."eventArgs" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."eventKey" = 'quiet.promiseSet' ORDER BY m.at DESC, m.id DESC LIMIT 1`, [order.id]))[0]!.eventArgs as Json
+    expect(await quiet()).toMatchObject({ from: later, to: lineLater, pieces: red.quantity })
+    // The order's day moves, one line keeps its own: again only some of it comes on the new day.
+    const rest = (await ok('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: lineChanged.version, promiseDate: addDays(TODAY, 88) })).order
+    expect(rest.lines.map((line: Json) => [line.colourway.code, line.promiseDate])).toEqual([['BLK', null], ['RED', lineLater]])
+    expect(await quiet()).toMatchObject({ from: later, to: addDays(TODAY, 88), pieces: rest.lines.find((line: Json) => line.colourway.code === 'BLK').quantity })
+    // Every line chosen is the order: its own day moves, no line keeps one behind it, and nothing says "some".
+    const together = (await ok('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: rest.version, promiseDate: later, lineIds: rest.lines.map((line: Json) => line.id) })).order
+    expect(together).toMatchObject({ promiseDate: later, originalPromiseDate: PROMISE })
+    expect(together.lines.map((line: Json) => line.promiseDate)).toEqual([null, null])
+    expect(await quiet()).toEqual(expect.not.objectContaining({ pieces: expect.anything() }))
+    const moved = (await ok('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: together.version, promiseDate: lineLater, lineIds: together.lines.map((line: Json) => line.id) })).order
+    expect(moved).toMatchObject({ promiseDate: lineLater })
+    expect(moved.promiseHistory[0]).toMatchObject({ from: later, to: lineLater, lineIds: [] })
+    order = { ...order, version: moved.version }
   })
 
   // ── B-OO-009 (order overview N10): the promise reason as a field — a curated code the customer reads, and/or the office's note ──

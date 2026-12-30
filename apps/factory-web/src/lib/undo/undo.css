@@ -92,12 +92,19 @@
 [data-done-only][data-done-only] {
   display: contents !important;
 }
+/* While it stands the page is so much longer at its end (done-at-foot.ts measures it): the last button is scrolled out from under it. */
+:is(.fw-office-page, .fw-ppage)[style*='--fw-done-room']::after {
+  content: '';
+  flex: none;
+  height: var(--fw-done-room);
+}
 /* A window is over the page: the notice waits under it. */
 .nds-banner.success.success[data-done='away'] {
   visibility: hidden;
 }
 @media print {
-  .nds-banner.success.success[data-done] {
+  .nds-banner.success.success[data-done],
+  :is(.fw-office-page, .fw-ppage)[style*='--fw-done-room']::after {
     display: none;
   }
 }

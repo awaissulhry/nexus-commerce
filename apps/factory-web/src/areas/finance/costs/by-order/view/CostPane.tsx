@@ -131,7 +131,7 @@ export function CostPane({ prefix, can, detail, problem, busy, onAdd, onGoal, on
           </Banner>
         )}
         {detail.target && <p className="fw-fin-hint">{t('pane.goalIs', { pct: pctText(detail.target.pct, locale) })}</p>}
-        {!detail.final && can.cost && detail.estimateCost !== null && <p className="fw-fin-hint">{t('pane.estimate')}</p>}
+        {!detail.final && can.cost && detail.estimateCost !== null && <p className="fw-fin-hint">{t(detail.fromProduct ? 'pane.fromProduct' : 'pane.estimate')}</p>}
         {over && can.add && <p className="fw-fin-hint">{t('no.CLOSED')}</p>}
       </div>
       <div className="fw-cst-pane-foot">

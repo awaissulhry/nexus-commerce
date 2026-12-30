@@ -27,7 +27,8 @@
   },
   "row": {
     "notAll": "non tutto noto",
-    "belowGoal": "sotto l’obiettivo"
+    "belowGoal": "sotto l’obiettivo",
+    "ofToday": "al costo di oggi"
   },
   "more": {
     "label": "Altro",
@@ -74,7 +75,8 @@
     "wholeNote": "Dall'offerta a ora, ogni riga, ogni ordine di lavoro, i documenti",
     "notBooked": "{number} è finito, ma non è registrato niente per: {parts}.",
     "noPrice_one": "Il materiale per {numbers} non ha ancora un prezzo, quindi il costo reale non è noto.",
-    "noPrice_other": "Il materiale per {numbers} non ha ancora un prezzo, quindi i costi reali non sono noti."
+    "noPrice_other": "Il materiale per {numbers} non ha ancora un prezzo, quindi i costi reali non sono noti.",
+    "fromProduct": "L’ordine non ha un costo suo: conta al costo di oggi dei suoi prodotti, finché non c’è quello vero."
   },
   "add": {
     "title": "Aggiungi un costo a {number}",

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -65,7 +65,7 @@ export const PROPOSAL_WORDS: Readonly<Record<ProposalRefusal, { readonly en: str
   OWN_PROPOSAL: { en: 'You made this proposal, so someone else approves it.', it: "Hai preparato tu questa proposta: la approva un'altra persona." },
   SECOND_APPROVER: { en: 'You gave the first approval: a second person gives the other.', it: "Hai dato la prima approvazione: la seconda la dà un'altra persona." },
   TOO_MUCH: { en: "What is paid and the discount together are more than the invoice's total less its withholding.", it: "Pagato e sconto insieme superano il totale della fattura meno la ritenuta." },
-  CREDIT_NOTE_WAITS: { en: 'A credit note for one of these invoices has no yes yet: say yes to it first, or pay the invoice whole.', it: "Una nota di credito per una di queste fatture non ha ancora il sì: prima dalle il sì, oppure paga la fattura per intero." },
+  CREDIT_NOTE_WAITS: { en: 'A credit note for one of these invoices has no yes yet, or the tax office says something else of it: settle that first, or pay the invoice whole.', it: "Una nota di credito per una di queste fatture non ha ancora il sì, o l'Agenzia delle Entrate dice altro: prima sistema questo, oppure paga la fattura per intero." },
   CREDITS_COVER: { en: 'Its credit notes are as much as the invoice, or more: nothing is transferred for it. Settle it by hand under We must pay.', it: 'Le sue note di credito valgono quanto la fattura, o di più: non si bonifica niente. Chiudila a mano in Dobbiamo pagare.' },
   CREDITS_CHANGED: { en: 'A credit note changed what is to be paid: save the lines again.', it: "Una nota di credito ha cambiato l'importo da pagare: salva di nuovo le righe." },
   TAX_OFFICE_OTHER: { en: 'The tax office says something else than the file one of these invoices came from: take it out of the list. The one of the tax office counts.', it: 'Per una di queste fatture, venuta da un file, l’Agenzia delle Entrate dice altro: toglila dalla lista. Vale quella dell’Agenzia.' },
@@ -73,7 +73,7 @@ export const PROPOSAL_WORDS: Readonly<Record<ProposalRefusal, { readonly en: str
   NOT_PAID_YET: { en: 'Record the payment once the transfers left the bank.', it: 'Registra il pagamento quando i bonifici sono partiti dalla banca.' },
 })
 
-export const refusalIssue = (code: ProposalRefusal, path = `refusal/${code}`): Issue => ({ path, message: PROPOSAL_WORDS[code].en })
+export const refusalIssue = (code: ProposalRefusal, path = `refusal/${code}`): Issue => ({ path, ...inWords(PROPOSAL_WORDS[code].en, PROPOSAL_WORDS[code].it) })
 
 const MS_DAY = 86_400_000
 const dayMs = (day: BusinessDate): number => Date.parse(`${day}T00:00:00.000Z`)

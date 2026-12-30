@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { ApprovalRow, QuoteDetail } from '../../../sales/quotes/api'
-import { APPROVAL_TONE, linesWithoutPrice, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
+import { APPROVAL_TONE, askedWord, linesWithoutPrice, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
 import { APPROVAL_VIEWS, heldKey, recheck, type ApprovalsActions, type ApprovalsViewModel } from '../model'
 import { useReadFirst } from '../read-first'
 import { sized } from '../../../../lib/size'
@@ -49,8 +49,8 @@ function Approvals({ model, actions, mailSwitch }: { model: ApprovalsViewModel; 
   const words = (key: string, params?: Record<string, string | number>) => (key.startsWith('problem.') ? sales(key, params) : t(key, params))
   const who = (person: ApprovalRow['askedBy']) => (person ? (person.you ? t('you') : (person.name ?? t('colleague'))) : '—')
   const sentence = (row: ApprovalRow) => {
-    const reasons = row.reasons.map((reason) => sales(`reason.${reason}`)).join(' · ')
-    if (row.reasons.includes('MARGIN_FLOOR') && row.marginPct !== undefined && row.marginFloorPct !== undefined) return t('sentence.margin', { number: row.number, customer: row.partyName, pct: percent(row.marginPct, locale), floor: percent(row.marginFloorPct, locale) })
+    const reasons = row.reasons.map((reason) => sales(askedWord(row, reason))).join(' · ')
+    if (row.reasons.some((reason) => askedWord(row, reason) === 'reason.MARGIN_FLOOR') && row.marginPct !== undefined && row.marginFloorPct !== undefined) return t('sentence.margin', { number: row.number, customer: row.partyName, pct: percent(row.marginPct, locale), floor: percent(row.marginFloorPct, locale) })
     return t('sentence.reasons', { number: row.number, customer: row.partyName, reasons })
   }
   const selecting = model.view === 'waiting' && model.can.approve

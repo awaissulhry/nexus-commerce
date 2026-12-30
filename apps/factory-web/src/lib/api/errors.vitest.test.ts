@@ -22,7 +22,7 @@ describe('what the server says', () => {
   })
   it('has words of its own when the server has none: nothing found, a busy factory', () => {
     italian()
-    expect(read({ code: 'not_found', message: 'Not found.' }, 404).message).toBe('Non c’è.')
+    expect(read({ code: 'not_found', message: 'Not found.' }, 404).message).toBe('Non si trova.')
     expect(read({ code: 'not_ready', message: 'The factory is busy. Try again in a moment.' }, 503).message).toBe('La fabbrica è occupata. Riprova tra un momento.')
   })
   it('stays as it came when there is no Italian, or a broken one', () => {

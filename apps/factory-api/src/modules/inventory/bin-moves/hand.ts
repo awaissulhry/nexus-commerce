@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { qualityOf, type InHand, type PlaceFacts, type QualityState, type ScannedKind } from '@nexus/factory-domain/inventory/bin-moves/rules'
 import { normalizeLabelCode } from '@nexus/factory-domain/inventory/locations-depth/labels'
@@ -65,7 +65,7 @@ export async function placeOfScan(db: Reader, siteId: string, scanned: string, p
   const code = normalizeLabelCode(scanned)
   const byLabel = code ? await db.location.findFirst({ where: { siteId, labelCode: code }, select: PLACE_COLUMNS }) : null
   const row = byLabel ?? (code ? await db.location.findFirst({ where: { siteId, code: { equals: scanned.trim(), mode: 'insensitive' } }, select: PLACE_COLUMNS, orderBy: { id: 'asc' } }) : null)
-  if (!row) throw new ValidationError(`No place of this site carries label ${code || scanned}: scan the label of a place here.`, [{ path, message: `No place of this site carries label ${code || scanned}.` }])
+  if (!row) throw new ValidationError(`No place of this site carries label ${code || scanned}: scan the label of a place here.`, [{ path, ...inWords(`No place of this site carries label ${code || scanned}.`, `Nessun posto di questo stabilimento ha l’etichetta ${code || scanned}.`) }], `Nessun posto di questo stabilimento ha l’etichetta ${code || scanned}: scansiona l’etichetta di un posto di qui.`)
   return { ...row, kind: row.kind as string, status: row.status as string }
 }
 
@@ -89,7 +89,7 @@ export async function handOf(db: Reader, context: StockContext, scanned: string,
   const code = scanned.trim()
   const found = code ? await findScanned(db, code) : null
   const lot = found?.lotId ? await db.lot.findUnique({ where: { id: found.lotId }, select: { id: true, code: true, companyId: true, siteId: true, itemId: true, itemColourId: true, qualityStatus: true, lifecycle: true } }) : null
-  if (!found || !lot || !mayAt(context, permission, lot)) throw new NotFoundError(`Nothing at your site carries the label ${code || scanned}: scan a lot, a hide, a roll or a remnant's tag.`)
+  if (!found || !lot || !mayAt(context, permission, lot)) throw new NotFoundError(`Nothing at your site carries the label ${code || scanned}: scan a lot, a hide, a roll or a remnant's tag.`, `Nel tuo stabilimento niente ha l’etichetta ${code || scanned}: scansiona un lotto, una pelle, un rotolo o il cartellino di un ritaglio.`)
   // FR-1f (review S1): what a scan reads is the whole warehouse at the label's site (any customer's lot, roll or hide, and its
   // tasks): the right there reaches every customer (B-PR-10 at the place; the route fenced a person limited everywhere first).
   assertWholeWarehouse(context, permission, lot)

@@ -147,9 +147,9 @@ export function layoutOf(job: Pick<ImportJob, 'layout'>): Layout | null {
 }
 
 /** A money column the person may not import (`column/<name>` issues that name a grain): those are said apart. */
-export function issueGroups(job: Pick<ImportJob, 'issues'>): { money: string[]; other: Array<{ path: string; message: string }> } {
+export function issueGroups(job: Pick<ImportJob, 'issues'>): { money: string[]; other: Array<NonNullable<ImportJob['issues']>[number]> } {
   const money: string[] = []
-  const other: Array<{ path: string; message: string }> = []
+  const other: Array<NonNullable<ImportJob['issues']>[number]> = []
   for (const item of job.issues ?? []) {
     if (/^column\//.test(item.path) && /money grain/.test(item.message)) money.push(item.path.slice('column/'.length))
     else other.push(item)

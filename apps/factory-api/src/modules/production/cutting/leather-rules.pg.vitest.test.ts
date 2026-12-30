@@ -17,6 +17,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
 import { madeUpJpeg } from '../../../testing/pictures'
 import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { fileStateOf, officeOnlyFile, uploadBody } from '../../../platform/files/testing/office-only' // owr-f1-wall3
+import { companyOfOne, saidToProtect } from '../../../platform/approvals/testing/alone'
 
 /**
  * Leather cutting rules (B-W2b-103; MES-053 same shade, MES-063 wrong hide, MES-064 thickness, MES-055 the pieces' minimum
@@ -174,6 +175,7 @@ beforeAll(async () => {
   await addLot('OTHER', 'DB-T-77')
   await addHide('FILL', lea01, { grade: 'A', shade: 'Black 01', thicknessMm: '1.20', area: '200.0000' })
   await addHide('OTHER-LOT', lots.OTHER!, { grade: 'A', shade: 'Black 01', thicknessMm: '1.20' })
+  await addHide('ALONE', lea01, { grade: 'C', shade: 'Black 01', thicknessMm: '1.20' })
   for (const key of ['THIN-1', 'THIN-2']) await addHide(key, lea01, { grade: 'A', shade: 'Black 01', thicknessMm: '0.95' })
   await addHide('GRADE-C', lea01, { grade: 'C', shade: 'Black 01', thicknessMm: '1.20' })
   for (const key of ['RES-1', 'RES-2']) await addHide(key, lea01, { grade: 'A', shade: 'Black 01', thicknessMm: '1.20' })
@@ -462,3 +464,37 @@ describe('owr-ov-c6 (C58): more sets than the cell — "Cut extra" with the lead
   })
 })
 // ── end owr-ov-c6 ──
+
+describe('one person alone at the table', () => {
+  it('signs for their own cut only while they are alone, may sign at all, and the garment does not protect', async () => {
+    const [{ styleId }] = (await admin<{ styleId: string }>('SELECT "styleId" FROM "WorkOrder" WHERE id = $1', [wo.id])) as [{ styleId: string }]
+    const body = cutBody('ALONE')
+    const self = () => anyway(body, { lead: { workerId: operator, pin: OPERATOR_PIN }, warnings: ['GRADE'] })
+    const refusedAs = async (code: string) => {
+      expect(pathsOf(await no('cutter', 'POST', anywayUrl(), self(), 409))[0]).toBe(`refusal/${code}`)
+      expect(await cutsOf('ALONE')).toBe(0)
+    }
+    // The order has all the leather it was planned: it needs more, so that another hide may be issued to it.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrderMaterial" SET quantity = quantity * 20, "baseQuantity" = "baseQuantity" * 20 WHERE "workOrderId" = '${wo.id}'; COMMIT;`)
+    const world = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: operator })
+    try {
+      await saidToProtect(admin, styleId, false)
+      await refusedAs('LEAD_IS_CUTTER')
+      await world.switched(true)
+      // Alone, but without the right to let a hide be cut anyway: nobody gets a right by being alone.
+      await refusedAs('NOT_A_LEAD')
+      await admin(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById") SELECT $1, "tenantId", "siteId", $2, "roleId", "grantedById" FROM "WorkerRole" WHERE "workerId" = $3 LIMIT 1`, [newId(), operator, lead])
+      await saidToProtect(admin, styleId, true)
+      await refusedAs('LEAD_IS_CUTTER')
+      await saidToProtect(admin, styleId, false)
+      await world.othersBack()
+      await refusedAs('LEAD_IS_CUTTER')
+      await world.othersGone()
+      const answer = await ok('cutter', 'POST', anywayUrl(), self(), 201, body.clientEventId)
+      expect(await entryOf(answer.cut.id)).toMatchObject({ overrides: ['GRADE'], overrideLeadWorkerId: operator, workerId: operator })
+      expect(await world.lastSaidBy()).toBe(operator)
+    } finally {
+      await world.back()
+    }
+  })
+})

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { plusCalendarDays } from '../../timers/rules'
 import { COUNT_ITEM_KINDS } from '../counts/rules'
@@ -33,15 +33,15 @@ export interface ScheduleDraft extends ScheduleScope {
 export function scheduleProblems(draft: ScheduleDraft): Issue[] {
   const problems: Issue[] = []
   const name = draft.name.trim()
-  if (name.length === 0 || name.length > SCHEDULE_LIMITS.name) problems.push({ path: 'body/name', message: `A schedule has a name of 1 to ${SCHEDULE_LIMITS.name} characters.` })
+  if (name.length === 0 || name.length > SCHEDULE_LIMITS.name) problems.push({ path: 'body/name', ...inWords(`A schedule has a name of 1 to ${SCHEDULE_LIMITS.name} characters.`, `Un programma ha un nome da 1 a ${SCHEDULE_LIMITS.name} caratteri.`) })
   if (draft.locationId === null && draft.abcClass === null && draft.itemKind === null) {
-    problems.push({ path: 'body/locationId', message: 'A schedule counts something: a location, a class of materials (A, B, C) or a kind of material.' })
+    problems.push({ path: 'body/locationId', ...inWords('A schedule counts something: a location, a class of materials (A, B, C) or a kind of material.', 'Un programma conta qualcosa: un posto, una classe di materiali (A, B, C) o un tipo di materiale.') })
   }
-  if (draft.itemKind !== null && !(COUNT_ITEM_KINDS as readonly string[]).includes(draft.itemKind)) problems.push({ path: 'body/itemKind', message: `${draft.itemKind} is not a kind of material.` })
+  if (draft.itemKind !== null && !(COUNT_ITEM_KINDS as readonly string[]).includes(draft.itemKind)) problems.push({ path: 'body/itemKind', ...inWords(`${draft.itemKind} is not a kind of material.`, `${draft.itemKind} non è un tipo di materiale.`) })
   if (!Number.isInteger(draft.everyDays) || draft.everyDays < SCHEDULE_LIMITS.minDays || draft.everyDays > SCHEDULE_LIMITS.maxDays) {
-    problems.push({ path: 'body/everyDays', message: `A schedule counts every ${SCHEDULE_LIMITS.minDays} to ${SCHEDULE_LIMITS.maxDays} days.` })
+    problems.push({ path: 'body/everyDays', ...inWords(`A schedule counts every ${SCHEDULE_LIMITS.minDays} to ${SCHEDULE_LIMITS.maxDays} days.`, `Un programma conta ogni ${SCHEDULE_LIMITS.minDays}–${SCHEDULE_LIMITS.maxDays} giorni.`) })
   }
-  if (draft.nextDueOn !== null && !isBusinessDate(draft.nextDueOn)) problems.push({ path: 'body/nextDueOn', message: 'The next count is a calendar day written YYYY-MM-DD.' })
+  if (draft.nextDueOn !== null && !isBusinessDate(draft.nextDueOn)) problems.push({ path: 'body/nextDueOn', ...inWords('The next count is a calendar day written YYYY-MM-DD.', 'Il prossimo inventario è un giorno del calendario, scritto AAAA-MM-GG.') })
   return problems
 }
 

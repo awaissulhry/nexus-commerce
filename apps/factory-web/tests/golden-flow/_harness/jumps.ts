@@ -12,6 +12,8 @@ export interface Jump {
   readonly all: boolean
   /** What came, went, grew or shrank in front of it, with how many pixels: the reason. */
   readonly because: readonly string[]
+  /** The press was lost: the finger went down on this button and came up, and no click came of it. `because` names the part that was built anew, or what lay under the finger at the end. */
+  readonly lost?: true
 }
 
 /** Runs in the page, before its own scripts. `window.__jumped` is the walk's own door. */
@@ -50,6 +52,36 @@ export function watchJumps(): void {
     for (const [one, size] of was) if (!is.has(one)) reasons.push(`went: ${one.isConnected ? words(one) : String(one.className).slice(0, 60)} (${size.wide} × ${size.high})`)
     return reasons.slice(0, 5)
   }
+  // A press is a finger down and up on ONE button. When the page builds that button anew in between, or moves it away, the browser makes no click of it, and nobody is told.
+  let down: { readonly button: Element; readonly name: string; readonly line: readonly Element[]; clicked: boolean } | null = null
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      const button = event.isTrusted && event.target instanceof Element ? event.target.closest('button, a[href], [role="button"]') : null
+      const line: Element[] = []
+      for (let up: Element | null = button; up; up = up.parentElement) line.push(up)
+      down = button && { button, name: nameOf(button), line, clicked: false }
+    },
+    true,
+  )
+  window.addEventListener('click', (event) => down && event.isTrusted && event.target instanceof Element && down.button.contains(event.target) && (down.clicked = true), true)
+  window.addEventListener(
+    'pointerup',
+    (event) => {
+      const press = down
+      if (!event.isTrusted || !press) return
+      const { pathname } = location
+      const up = event.target instanceof Element ? event.target : undefined
+      setTimeout(() => {
+        if (press.clicked) return
+        const its = (one: Element | undefined) => (one ? `${one.tagName.toLowerCase()}.${String(one.getAttribute('class') ?? '').trim().replace(/\s+/g, '.').slice(0, 80)}` : 'the page')
+        const gone = press.line.filter((one) => !one.isConnected).at(-1)
+        const why = gone ? `built anew: ${its(gone)} in ${its(press.line[press.line.indexOf(gone) + 1])}` : `went away from under the finger: it came up on ${its(up)}`
+        ;(window as unknown as { __jumped?: (jump: unknown) => void }).__jumped?.({ page: pathname, pressed: press.name, moved: [], all: false, because: [why], lost: true })
+      }, 30)
+    },
+    true,
+  )
   window.addEventListener(
     'pointerdown',
     (event) => {

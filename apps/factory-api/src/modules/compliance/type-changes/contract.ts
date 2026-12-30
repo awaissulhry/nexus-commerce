@@ -23,6 +23,8 @@ export const reviewView = output({
   style: output({ id: id(), code: z.string(), name: z.string(), companyId: id().nullable() }),
   revision: revisionRef,
   comparedRevision: revisionRef.nullable(),
+  /** Nothing is on record of any version before this one and nobody has answered for one: a person says which version the notified body examined. */
+  asksExamined: z.boolean(),
   certificate: certificateRef,
   changes: z.array(changeView),
   status,

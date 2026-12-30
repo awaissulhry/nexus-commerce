@@ -6,7 +6,7 @@ import { inItaly, legalProblems } from '@nexus/factory-domain/documents/legal'
 import { INVENTORY_LOCATIONS_MANAGE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { NUMBERING_MANAGE, NUMBERING_VIEW } from '@nexus/factory-domain/numbering/permissions'
-import { missingStartKinds } from '@nexus/factory-domain/numbering/start'
+import { missingStartKinds, START_FISCAL_KINDS } from '@nexus/factory-domain/numbering/start'
 import type { CompanyStanding } from '@nexus/factory-domain/org/start'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '@nexus/factory-domain/privacy/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -29,6 +29,7 @@ import { actorOf } from '../../../core/context'
 import { reachesWholeWarehouse } from '../../../modules/inventory/ledger/access'
 import { openInvoices } from '../../../modules/receivables/store'
 import { whoMay } from '../../auth/roles/who'
+import { canNumber } from '../../numbering/first-use'
 import { noticeInForce } from '../../privacy/read'
 import { COMPANY, companyView } from '../org/org'
 import { mailStatesOf } from '../settings/read'
@@ -172,7 +173,8 @@ export async function companyStartOf(caller: CommandCaller, companyId: string): 
     return {
       company: { id: row.id, code: row.code, name: row.tradeName?.trim() || row.legalName, country: row.country, status: row.status, version: row.version },
       sites,
-      takesOrders: row.status === 'ACTIVE' && active.has('QUOTE') && active.has('SALES_ORDER'),
+      takesOrders: row.status === 'ACTIVE' && (await canNumber(client, companyId, 'QUOTE')) && (await canNumber(client, companyId, 'SALES_ORDER')),
+      lawNumbers: START_FISCAL_KINDS.every((kind) => active.has(kind)) ? 'THERE' : missingStartKinds(series).some((kind) => START_FISCAL_KINDS.includes(kind)) ? 'MISSING' : 'CLOSED',
       numbers: can(actor, NUMBERING_VIEW, { companyId }) ? { missing: missingStartKinds(series).length, may: can(actor, NUMBERING_MANAGE, { companyId }) } : null,
       papers: { missing: fields(legalProblems({ ...company, address: company.address })), may: manages },
       // The e-invoice through the Italian exchange is asked only of a company in Italy.

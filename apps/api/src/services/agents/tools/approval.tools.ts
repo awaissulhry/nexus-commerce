@@ -9,10 +9,12 @@
 
 import prisma from '../../../db.js'
 import { z } from 'zod'
+import { withoutPerson } from '@nexus/shared/message-privacy'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import { PLAN_TOOL, type AgentTool } from '../tool-types.js'
 import { planView } from '../change-plan.service.js'
 import { adGroupExternalIds, campaignStructureCounts } from '../../advertising/ads-entity-lookup.service.js'
+import { isNormalEdit, keptEditOf } from '../../advertising/take-back-hour.js'
 
 /** Each stored status, said plainly: the model repeats it to a person. */
 const MEANING: Record<string, string> = {
@@ -211,6 +213,25 @@ export function executedMeaning(toolName: string, queue: ChannelQueue | null): s
   return `${head} ${next}: ${plural(queue.queued, kind.what)} ${queue.queued === 1 ? 'was' : 'were'} queued for ${kind.products} since it was approved — ${states}.`
 }
 
+// ── Messages (round 36): what became of the words to buyers ───────────────────────────────────────────
+
+/** The tools whose run writes messages to buyers; each message carries the approval (BuyerMessage.approvalId). */
+const MESSAGE_TOOLS = new Set(['send-customer-message', 'answer-buyer', 'message-buyers'])
+const MESSAGE_WORDS: Record<string, string> = {
+  SENT: 'sent', QUEUED: 'on its way', SENDING: 'on its way', UNKNOWN: 'not sure it went out: a person looks at the chat in Messages', PENDING: 'not sure it went out: a person looks at the chat in Messages',
+  DRAFT: 'not sent: it is a draft in the chat', DRY_RUN: 'not sent: answers from Nexus are off for this channel', SUPPRESSED: 'not sent: the buyer wants no mails', FAILED: 'not sent: the channel did not take it',
+}
+/** By the rows as they stand NOW: a person may have pressed “Send again”, and a message may have left with the minute tick. Ids and states, no words. */
+export async function buyerMessagesOf(approvalId: string, toolName: string): Promise<{ meaning: string; messages: { chatId: string | null; orderId: string | null; state: string }[] } | null> {
+  if (!MESSAGE_TOOLS.has(toolName)) return null
+  const rows = await prisma.buyerMessage.findMany({ where: { approvalId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 50, select: { threadId: true, orderId: true, status: true } })
+  if (!rows.length) return null
+  const messages = rows.map((row) => ({ chatId: row.threadId, orderId: row.orderId, state: MESSAGE_WORDS[row.status] ?? row.status.toLowerCase() }))
+  const count = (state: string) => messages.filter((message) => message.state === state).length
+  const states = [...new Set(messages.map((message) => message.state))]
+  return { meaning: `Approved, and it ran. ${messages.length === 1 ? `The message: ${messages[0].state}.` : `${messages.length} messages: ${states.map((state) => `${count(state)} ${state}`).join('; ')}.`}`, messages }
+}
+
 // ── MCP full control A9 — what an approved ad change did at Amazon (and eBay) ─────────────────────────
 
 /** The Amazon ad tools whose writes carry their approval as change set (changeSetId = approvalId). */
@@ -261,6 +282,10 @@ export interface AdDelivery {
   notSent: number
   /** W4-5 — of `notSent`: Nexus-only records removed (a retire of a negative Amazon never held) — done in Nexus, nothing to send. */
   nexusOnly?: number
+  /** Bids that were in force already and are the normal bid now: done in Nexus, nothing to send (in none of the counts above). */
+  normalNow?: number
+  /** Bids kept for the end of a stop: Amazon gets them then, with the bids the stop gives back (in none of the counts above). */
+  afterStop?: number
   /** The write gate's own words, for the refused ones (at most 3): money may be named, so it is a money key. */
   gateReasons?: string[]
   /** Negatives and keywords the request created: how many exist at Amazon (they are created at once, not queued). */
@@ -302,7 +327,7 @@ export async function adDeliveryOf(approvalId: string, toolName: string, preview
   const reach = ((preview as { reach?: { reach?: unknown } } | null)?.reach?.reach ?? null) as AdDelivery['reach']
   const logs = await prisma.advertisingActionLog.findMany({
     where: { executionId: approvalId },
-    select: { outboundQueueId: true, amazonResponseStatus: true, payloadAfter: true },
+    select: { entityType: true, entityId: true, outboundQueueId: true, amazonResponseStatus: true, payloadBefore: true, payloadAfter: true },
   })
   const queueIds = logs.map((l) => l.outboundQueueId).filter((id): id is string => !!id)
   const queued = queueIds.length
@@ -312,6 +337,9 @@ export async function adDeliveryOf(approvalId: string, toolName: string, preview
   const out: AdDelivery = { reach, writes: logs.length, waiting: 0, sent: 0, refusedByGate: 0, failed: 0, notSent: 0 }
   const reasons: string[] = []
   for (const log of logs) {
+    const kept = keptEditOf(log)
+    if (kept === 'waits') { out.afterStop = (out.afterStop ?? 0) + 1; continue }
+    if (kept || isNormalEdit(log)) { out.normalNow = (out.normalNow ?? 0) + 1; continue }
     const q = log.outboundQueueId ? byId.get(log.outboundQueueId) : undefined
     const word = deliveryWord(q ? { syncStatus: q.syncStatus, errorCode: q.errorCode } : { amazonResponseStatus: log.amazonResponseStatus })
     out[word]++
@@ -484,6 +512,8 @@ export function adMeaning(d: AdDelivery, decided: { byRule?: boolean } = {}): st
     d.failed ? `${d.failed} failed` : '',
     d.notSent - (d.nexusOnly ?? 0) ? `${d.notSent - (d.nexusOnly ?? 0)} not sent (skipped or cancelled)` : '',
     d.nexusOnly ? `${d.nexusOnly} removed in Nexus only (Amazon never held ${d.nexusOnly === 1 ? 'it' : 'them'}: nothing to send)` : '',
+    d.normalNow ? `${d.normalNow} in force already, the normal bid from now on (nothing to send)` : '',
+    d.afterStop ? `${d.afterStop} kept for the end of a stop (sent when it ends)` : '',
   ].filter(Boolean)
   const created = d.created ? ` Created ${d.created.total}, ${d.created.atAmazon} of them confirmed at Amazon.` : ''
   if (!d.writes) return `Approved and run.${created}`.trim()
@@ -519,6 +549,7 @@ const approvalStatus: AgentTool = {
     + 'it made: waiting to be sent, sent, failed. For an approved ad change, ads counts its writes at Amazon: waiting, '
     + 'sent, refused by the write gate, failed (or says it ran in sandbox), and ebay counts eBay ad writes. For an approved '
     + 'publish, publication names its studio publication and its status (publication-status reads it in full). For an approved '
+    + 'message to buyers, messages says of each one whether it was sent, is on its way, was not sent or is not sure. For an approved '
     + 'run-ad-engine-now, engineRun says how the engine\'s run went (running, its summary, or why it failed). partlyRun: it ran, '
     + 'but not all of it, and this names what did not: ask for that again as a new request. Once it ran, '
     + 'change.changeId names the change for undo-change. For a change plan, plan says what became of each step (done, '
@@ -526,7 +557,7 @@ const approvalStatus: AgentTool = {
   async handler(args, ctx) {
     const id = String(args.approvalId ?? '')
     if (!id) return { ok: false, error: 'approvalId is required' }
-    const ap = await prisma.agentApproval.findUnique({
+    const found = await prisma.agentApproval.findUnique({
       where: { id },
       select: {
         id: true,
@@ -544,7 +575,9 @@ const approvalStatus: AgentTool = {
         decisionVia: true,
       },
     })
-    if (!ap) return { ok: false, error: 'Approval not found' }
+    if (!found) return { ok: false, error: 'Approval not found' }
+    // Why a message to a buyer did not go, as a mail service said it before the words were cleaned at the source: it can name the buyer.
+    const ap = MESSAGE_TOOLS.has(found.toolName) && found.reason ? { ...found, reason: withoutPerson(found.reason) } : found
     // Approvals grid — rejected (and why), replaced by an edit (and by which), handed back or failed (and why).
     const outcome = outcomeOf(ap, ap.status === 'superseded' ? await replacementOf(ap.id) : null)
     const preview = ap.preview == null ? null : (ctx.storedOutput?.(ap.toolName, ap.preview) ?? null)
@@ -553,6 +586,7 @@ const approvalStatus: AgentTool = {
     // A9 — an ad change's writes at Amazon, by its change set; eBay ad writes by theirs.
     const ads = ap.status === 'executed' ? await adDeliveryOf(ap.id, ap.toolName, ap.preview) : null
     const ebay = ap.status === 'executed' ? await ebayDeliveryOf(ap.id) : null
+    const written = ap.status === 'executed' ? await buyerMessagesOf(ap.id, ap.toolName) : null
     // C2 — the change it made, once it ran: undo-change takes its changeId.
     // C6 — a plan: each step's fate (the first 20), and the counts.
     const plan = ap.toolName === PLAN_TOOL ? await planView(ap.id, { limit: 20 }) : null
@@ -582,6 +616,7 @@ const approvalStatus: AgentTool = {
         status: ap.status,
         meaning: outcome ? outcome.meaning
           : ap.status !== 'executed' ? (MEANING[ap.status] ?? null)
+          : written ? written.meaning
           : publication ? publishedMeaning(publication.status)
           : engineRun ? engineRunMeaning(engineRun.run)
           : ads ? adMeaning(ads, { byRule: ap.decisionVia === 'auto' }) : EBAY_AD_TOOLS.has(ap.toolName) ? ebayMeaning(ebay) : executedMeaning(ap.toolName, channels),
@@ -593,6 +628,7 @@ const approvalStatus: AgentTool = {
         ...(channels ? { channels } : {}),
         ...(ads ? { ads } : {}),
         ...(ebay ? { ebay } : {}),
+        ...(written ? { messages: written.messages } : {}),
         ...(publication ? { publication } : {}),
         ...(engineRun ? { engineRun } : {}),
         ...(plan
@@ -603,7 +639,7 @@ const approvalStatus: AgentTool = {
                 planHash: plan.planHash,
                 steps: plan.steps,
                 byStatus: plan.byStatus,
-                list: plan.list.map(({ step, tool, status, reason, changeId }) => ({ step, tool, status, reason, changeId })),
+                list: plan.list.map(({ step, tool, status, reason, changeId }) => ({ step, tool, status, reason: MESSAGE_TOOLS.has(tool) && reason ? withoutPerson(reason) : reason, changeId })),
                 ...(plan.steps > plan.list.length ? { moreSteps: plan.steps - plan.list.length } : {}),
               },
             }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output, overrideField } from '../../core/contracts'
+import { bothWords, id, input, instant, output, overrideField } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { ORDER_LIFE } from '../../sales/order-life' // owb-pd1 1.1: the order's life word on "Where it is used"
 import { filterTerm } from '../../views/filters/term' // N33
@@ -84,6 +84,11 @@ export const createStyleBody = input({
    * nor does a category beside it. Left out: the body's category, else its type's, else "not said yet".
    */
   protectionSaid: z.literal(false).optional(),
+  /**
+   * Made for the customer whose order or quote asks for it (`brandPartyId`): any customer then, also a plain one (a shop, a club, a rider), as at a
+   * Confirm. Left out: a brand that a person picked.
+   */
+  ownCustomer: z.literal(true).optional(),
   /** Riding clothing made as "not protective": the reason of who keeps the declarations of conformity (./protection). */
   override: overrideField().optional(),
 })
@@ -465,7 +470,7 @@ export const styleView = output({
   /** Every SKU of the style, also the ones outside the range or switched off. */
   skus: z.array(skuView),
   revisions: z.array(revisionView),
-  warnings: z.array(output({ code: z.enum(STYLE_WARNINGS), message: z.string() })),
+  warnings: z.array(output({ code: z.enum(STYLE_WARNINGS), message: z.string(), words: bothWords().optional() })),
   createdAt: instant(),
   createdById: id().nullable(),
   /**

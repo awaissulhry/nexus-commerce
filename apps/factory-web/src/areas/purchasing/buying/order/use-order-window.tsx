@@ -5,6 +5,7 @@ import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { whatsappHref, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { UNDO_NOTICE_WAIT_MS } from '@nexus/factory-domain/portal/notifications/undo-wait'
+import { isApiError } from '../../../../lib/api/errors'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../lib/session/context'
@@ -21,6 +22,8 @@ import { useBuyingWords } from '../words'
 import { useBackHere } from './use-back-here'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
+import { moveParty } from '../../../parties/_shared/api'
+import { setStatus } from '../../suppliers/depth/api'
 
 /**
  * The "Order from …" window, for every page that orders: Buying › To buy (the ticked things of a supplier), a thing of the stock, a new
@@ -86,6 +89,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const [stops, setStops] = useState<{ readonly how: OrderHow | 'LATER'; readonly warnings: readonly OverrideWarning[]; readonly problem: string | null; /** What was said yes to already in this press. */ readonly passed: OverrideInput | undefined } | null>(null)
   /** Orders pressed a moment ago: the list says "goes now" for them until the server has sent them. */
   const [going, setGoing] = useState<readonly string[]>([])
+  const [approving, setApproving] = useState(false)
   const key = useRef(newIdempotencyKey())
   const read = useRef(0)
   const now = useRef(state)
@@ -322,10 +326,28 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
     [api, change],
   )
 
+  /** The supplier is approved here; what is typed in the window stays. The way back stands on the supplier's own page. */
+  const approve = async () => {
+    const facts = now.current?.facts.status === 'ready' ? now.current.facts.value : null
+    if (!facts?.potential || approving) return
+    setApproving(true)
+    try {
+      if (facts.potential.of === 'PARTY') await moveParty(api, facts.supplier.id, 'activate', { version: facts.potential.version })
+      else await setStatus(api, facts.supplier.id, { version: facts.potential.version, status: 'APPROVED', reason: null }, newIdempotencyKey())
+      change((current) => (current.facts.status === 'ready' && current.facts.value.supplier.id === facts.supplier.id ? { ...current, facts: { status: 'ready', value: { ...current.facts.value, potential: null } }, problem: null } : current))
+      toast(t('window.potential.done', { supplier: facts.supplier.name }), 'success')
+    } catch (error) {
+      // A paper that must be there first is named by the server.
+      toast(isApiError(error) && error.kind === 'conflict' ? error.message : t('window.potential.failed'), 'danger')
+    } finally {
+      setApproving(false)
+    }
+  }
+
   const element: ReactNode = state ? (
     <>
       <OrderWindow
-        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier, mayWriteCompany, mayAddSite, companyId }}
+        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier, mayWriteCompany, mayAddSite, companyId, approving }}
         actions={{
           onDraft: setDraft,
           onAdd: addThing,
@@ -336,6 +358,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
           onSite: (siteId) => change((current) => (current.pick ? { ...current, pick: { ...current.pick, siteId } } : current)),
           onSearch: (q) => void search(q),
           onSupplier: (supplierId) => void pickSupplier(supplierId),
+          onApprove: () => void approve(),
         }}
       />
       <DoItAnywayWindow open={stops !== null} onClose={() => setStops(null)} warnings={stops?.warnings ?? []} problem={stops?.problem ?? null} act={{ words: t(stops?.how === 'LATER' ? 'window.later' : `window.press.${stops?.how ?? 'MAIL'}`), run: (passed) => void press(stops?.how ?? 'MAIL', joined(stops?.passed, passed)), busy: state.busy !== null }} />

@@ -146,6 +146,10 @@ describe('rework, recuts and repair behind the wall (PW-06 rework)', { timeout: 
     await asUnknown('GET', `/production/rework/${schedule.reworkOrderId}`, schedule.reworkOrderId)
     await asUnknown('POST', `/production/rework/${schedule.reworkOrderId}/cancel`, schedule.reworkOrderId, { version: 1, reason: 'B was here' })
     await asUnknown('GET', `/production/repair/${schedule.reworkOrderId}`, schedule.reworkOrderId)
+    // Opened for A's bundle or A's scan: said as a bundle or a scan that is not there, not as its work order.
+    const more = { reworkAtOperationId: newId(), quantity: 1 }
+    await asUnknown('POST', '/production/rework', seeded.bundleIds[0]!, { bundleId: seeded.bundleIds[0], ...more })
+    await asUnknown('POST', '/production/rework', seeded.overLimitScanId, { sourceScanId: seeded.overLimitScanId, ...more })
     expect((await admin<{ status: string }>(`SELECT status FROM "ReworkOrder" WHERE id = $1`, [schedule.reworkOrderId]))[0]!.status).not.toBe('CANCELLED')
   })
 

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { TRACE_NODE_KINDS, type TraceNodeKind, type TraceReach, type TraceStartKind } from '../../inventory/trace/rules'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
 import { HOLD_LIMITS, subjectNoun, unholdableWords, type HoldStatus, type HoldSubjectType } from './rules'
@@ -276,11 +276,11 @@ export function extendedCounts(before: Readonly<Partial<Record<string, number>>>
 /** The body's own rules of a hold by genealogy (the trace, the reason list and the rights are the command's). */
 export function genealogyProblems(body: { readonly picks: readonly string[]; readonly reasonNote?: string | null; readonly note?: string | null; readonly expectedReleaseOn?: string | null }, today: string): Issue[] {
   const problems: Issue[] = []
-  if (body.picks.length === 0) problems.push({ path: 'picks', message: 'Tick what to hold: one or more branches of the trace.' })
-  else if (body.picks.length > GENEALOGY_PICK_LIMIT) problems.push({ path: 'picks', message: `At most ${GENEALOGY_PICK_LIMIT} records in one hold by genealogy.` })
-  if (body.expectedReleaseOn && body.expectedReleaseOn < today) problems.push({ path: 'expectedReleaseOn', message: 'The expected release is today or later.' })
-  if ((body.reasonNote ?? '').length > HOLD_LIMITS.reasonNote) problems.push({ path: 'reasonNote', message: `At most ${HOLD_LIMITS.reasonNote} characters.` })
-  if ((body.note ?? '').length > HOLD_LIMITS.note) problems.push({ path: 'note', message: `At most ${HOLD_LIMITS.note} characters.` })
+  if (body.picks.length === 0) problems.push({ path: 'picks', ...inWords('Tick what to hold: one or more branches of the trace.', 'Spunta che cosa bloccare: uno o più rami della catena.') })
+  else if (body.picks.length > GENEALOGY_PICK_LIMIT) problems.push({ path: 'picks', ...inWords(`At most ${GENEALOGY_PICK_LIMIT} records in one hold by genealogy.`, `Al massimo ${GENEALOGY_PICK_LIMIT} in un blocco a catena.`) })
+  if (body.expectedReleaseOn && body.expectedReleaseOn < today) problems.push({ path: 'expectedReleaseOn', ...inWords('The expected release is today or later.', 'La data prevista è oggi o più avanti.') })
+  if ((body.reasonNote ?? '').length > HOLD_LIMITS.reasonNote) problems.push({ path: 'reasonNote', ...inWords(`At most ${HOLD_LIMITS.reasonNote} characters.`, `Al massimo ${HOLD_LIMITS.reasonNote} caratteri.`) })
+  if ((body.note ?? '').length > HOLD_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${HOLD_LIMITS.note} characters.`, `Al massimo ${HOLD_LIMITS.note} caratteri.`) })
   return problems
 }
 

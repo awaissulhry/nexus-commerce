@@ -27,7 +27,8 @@
   },
   "row": {
     "notAll": "not all known",
-    "belowGoal": "below our goal"
+    "belowGoal": "below our goal",
+    "ofToday": "at today’s cost"
   },
   "more": {
     "label": "More",
@@ -74,7 +75,8 @@
     "wholeNote": "From the quote to now, each line, each work order, its papers",
     "notBooked": "{number} is finished, but nothing is booked for: {parts}.",
     "noPrice_one": "Material for {numbers} has no price yet, so its real cost is not known.",
-    "noPrice_other": "Material for {numbers} has no price yet, so their real cost is not known."
+    "noPrice_other": "Material for {numbers} has no price yet, so their real cost is not known.",
+    "fromProduct": "The order kept no cost: it counts at what its products cost today, until the real one is there."
   },
   "add": {
     "title": "Add a cost to {number}",

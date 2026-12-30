@@ -7,7 +7,7 @@ import { FIRST_LOAD_STEPS, STEP_STATES } from '@nexus/factory-domain/imports/fir
  * opening stock is money of the cost grain: `value` is present only for a reader who holds it.
  */
 
-const issue = z.object({ path: z.string(), message: z.string() })
+const issue = z.object({ path: z.string(), message: z.string(), words: z.object({ en: z.string(), it: z.string() }).optional() })
 
 export const reconciliationView = output({
   rows: z.number().int(),

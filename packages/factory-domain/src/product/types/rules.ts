@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidOf, inWords, type Issue } from '../../core/errors'
 import type { LocalisedNames } from '../materials/rules'
 import { declaredNo } from '../styles/protection'
 import { ppeProblems, type PpeCategory, type ProductType, type StyleField } from '../styles/rules'
@@ -186,17 +186,17 @@ export interface TypeFields {
 /** The type's own fields: code, name, the required attributes (each once, of REQUIRABLE_ATTRIBUTES). Paths are field names. */
 export function typeProblems(type: Pick<TypeFields, 'code' | 'name' | 'requiredAttributes' | 'defaultPpeStandard' | 'defaultPpeClass'>): Issue[] {
   const issues: Issue[] = []
-  if (!TYPE_CODE.test(type.code)) issues.push({ path: 'code', message: `A code is 1 to ${TYPE_LIMITS.code} characters without spaces.` })
-  if (type.name.trim() === '' || type.name.length > TYPE_LIMITS.name) issues.push({ path: 'name', message: `A name is 1 to ${TYPE_LIMITS.name} characters.` })
-  if (type.requiredAttributes.length > TYPE_LIMITS.required) issues.push({ path: 'requiredAttributes', message: `At most ${TYPE_LIMITS.required} required attributes.` })
+  if (!TYPE_CODE.test(type.code)) issues.push({ path: 'code', ...inWords(`A code is 1 to ${TYPE_LIMITS.code} characters without spaces.`, `Un codice ha da 1 a ${TYPE_LIMITS.code} caratteri, senza spazi.`) })
+  if (type.name.trim() === '' || type.name.length > TYPE_LIMITS.name) issues.push({ path: 'name', ...inWords(`A name is 1 to ${TYPE_LIMITS.name} characters.`, `Un nome ha da 1 a ${TYPE_LIMITS.name} caratteri.`) })
+  if (type.requiredAttributes.length > TYPE_LIMITS.required) issues.push({ path: 'requiredAttributes', ...inWords(`At most ${TYPE_LIMITS.required} required attributes.`, `Al massimo ${TYPE_LIMITS.required} campi obbligatori.`) })
   const seen = new Set<string>()
   type.requiredAttributes.forEach((name, index) => {
-    if (!(REQUIRABLE_ATTRIBUTES as readonly string[]).includes(name)) issues.push({ path: `requiredAttributes/${index}`, message: `${name} is not a style field a type can require (${REQUIRABLE_ATTRIBUTES.join(', ')}).` })
-    else if (seen.has(name)) issues.push({ path: `requiredAttributes/${index}`, message: `${name} is listed twice.` })
+    if (!(REQUIRABLE_ATTRIBUTES as readonly string[]).includes(name)) issues.push({ path: `requiredAttributes/${index}`, ...inWords(`${name} is not a style field a type can require (${REQUIRABLE_ATTRIBUTES.join(', ')}).`, `${name} non è un campo che un tipo può chiedere (${REQUIRABLE_ATTRIBUTES.join(', ')}).`) })
+    else if (seen.has(name)) issues.push({ path: `requiredAttributes/${index}`, ...inWords(`${name} is listed twice.`, `${name} c’è due volte.`) })
     seen.add(name)
   })
-  if (type.defaultPpeStandard !== null && type.defaultPpeStandard.length > TYPE_LIMITS.standard) issues.push({ path: 'defaultPpeStandard', message: `A standard is at most ${TYPE_LIMITS.standard} characters.` })
-  if (type.defaultPpeClass !== null && type.defaultPpeClass.length > TYPE_LIMITS.ppeClass) issues.push({ path: 'defaultPpeClass', message: `A class is at most ${TYPE_LIMITS.ppeClass} characters.` })
+  if (type.defaultPpeStandard !== null && type.defaultPpeStandard.length > TYPE_LIMITS.standard) issues.push({ path: 'defaultPpeStandard', ...inWords(`A standard is at most ${TYPE_LIMITS.standard} characters.`, `Una norma ha al massimo ${TYPE_LIMITS.standard} caratteri.`) })
+  if (type.defaultPpeClass !== null && type.defaultPpeClass.length > TYPE_LIMITS.ppeClass) issues.push({ path: 'defaultPpeClass', ...inWords(`A class is at most ${TYPE_LIMITS.ppeClass} characters.`, `Una classe ha al massimo ${TYPE_LIMITS.ppeClass} caratteri.`) })
   return issues
 }
 
@@ -209,10 +209,10 @@ export function inheritedPpeProblems(productType: ProductType, effective: Effect
   const standard = effective.defaults.defaultPpeStandard.value
   const ppeClass = effective.defaults.defaultPpeClass.value
   if (category === null) {
-    return standard === null && ppeClass === null ? [] : [{ path: 'defaultPpeCategory', message: 'Name the PPE category the standard and class go with (here or on a parent type).' }]
+    return standard === null && ppeClass === null ? [] : [{ path: 'defaultPpeCategory', ...inWords('Name the PPE category the standard and class go with (here or on a parent type).', 'Scrivi la categoria di DPI della norma e della classe (qui o nel tipo sopra).') }]
   }
   const field: Record<string, string> = { ppeCategory: 'defaultPpeCategory', ppeStandard: 'defaultPpeStandard', ppeClass: 'defaultPpeClass' }
-  return ppeProblems({ productType, ppeCategory: category, ppeStandard: standard, ppeClass }).map((issue) => ({ path: field[issue.path] ?? issue.path, message: issue.message }))
+  return ppeProblems({ productType, ppeCategory: category, ppeStandard: standard, ppeClass }).map((issue) => ({ path: field[issue.path] ?? issue.path, ...saidOf(issue) }))
 }
 
 /** A circle: the parent named is the type itself or one of its descendants (`chain` = the parent's chain up). */

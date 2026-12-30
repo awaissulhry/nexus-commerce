@@ -178,10 +178,10 @@ export interface ReleaseOutcome {
 export async function releaseReceiptInCommand(tools: CommandTools, inspection: { readonly id: string; readonly number: string; readonly subcontractReceiptId: string }, rejectedLineIds: ReadonlySet<string> | null): Promise<ReleaseOutcome> {
   const { tx } = tools
   const receipt = await readReceipt(tx, inspection.subcontractReceiptId)
-  if (!receipt) throw new InvalidStateError('The receipt of this inspection is not found.')
+  if (!receipt) throw new InvalidStateError('The receipt of this inspection is not found.', 'Il ricevimento di questo controllo non si trova.')
   await tx.$queryRaw`SELECT "id" FROM "SubcontractOrder" WHERE "id" = ${receipt.order.id}::uuid FOR UPDATE`
   const order = (await tx.subcontractOrder.findUnique({ where: { id: receipt.order.id }, select: { id: true, number: true, status: true, companyId: true, siteId: true, workOrderId: true } }))!
-  if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(`Subcontract order ${order.number} is ${order.status}: its counts change no more.`)
+  if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(`Subcontract order ${order.number} is ${order.status}: its counts change no more.`, `L’ordine al terzista ${order.number} è chiuso: i suoi numeri non cambiano più.`)
   const rejected = rejectedLineIds ?? new Set<string>()
   const moved = receipt.lines.filter((line) => rejected.has(line.id) && line.good > 0).map((line) => ({ lineId: line.id, operationId: line.operationId, pieces: line.good }))
   const perOperation = new Map<string, number>()

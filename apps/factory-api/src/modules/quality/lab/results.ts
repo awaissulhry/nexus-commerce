@@ -1,4 +1,5 @@
-import { ConflictError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { wordsBoth } from '@nexus/factory-domain/core/words-it'
+import { inWords, ConflictError, InvalidStateError, isDomainError, NotFoundError, ValidationError, bothOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_LOTS_TEST } from '@nexus/factory-domain/quality/lab/permissions'
@@ -46,10 +47,20 @@ export interface ReportUpload {
   readonly sha256: string
 }
 
+/** `resultEffect`'s refusals in Italian. */
+const noResultIt = (lot: { readonly code: string; readonly qualityStatus: string; readonly requiresCrViTest: boolean; readonly crViStatus: string }): string =>
+  lot.qualityStatus === 'REJECTED'
+    ? `Il lotto ${lot.code} è scartato: non prende altri risultati.`
+    : !lot.requiresCrViTest || lot.crViStatus === 'NOT_REQUIRED'
+      ? `Il lotto ${lot.code} non ha bisogno della prova del cromo VI: il suo materiale non la chiede.`
+      : lot.crViStatus === 'FAIL'
+        ? `Il lotto ${lot.code} non ha superato la prova del cromo VI, e il risultato è definitivo: scartalo.`
+        : `Il lotto ${lot.code} ha già superato la prova del cromo VI: lo cambia solo un risultato negativo più recente.`
+
 /** Refuses a lot that can take no result at all (whatever its verdict). */
 function assertTakesResults(lot: LotRow): void {
   const refusal = resultEffect(factsOf(lot), 'FAIL')
-  if (typeof refusal === 'string') throw new InvalidStateError(refusal)
+  if (typeof refusal === 'string') throw new InvalidStateError(refusal, noResultIt(factsOf(lot)))
 }
 
 /** POST /quality/lots/:lotId/results/report. */
@@ -80,8 +91,8 @@ export const LAB_COST_MAX = 100_000_000
 function labCostProblems(cost: LabCost | null | undefined): { path: string; message: string }[] {
   if (!cost) return []
   const problems: { path: string; message: string }[] = []
-  if (!Number.isInteger(cost.cents) || cost.cents < 0 || cost.cents > LAB_COST_MAX) problems.push({ path: 'body/cost/cents', message: `The lab's price in cents, a whole number from 0 to ${LAB_COST_MAX}.` })
-  if (!/^[A-Z]{3}$/.test(cost.currency)) problems.push({ path: 'body/cost/currency', message: 'The currency as its three capital letters ("EUR").' })
+  if (!Number.isInteger(cost.cents) || cost.cents < 0 || cost.cents > LAB_COST_MAX) problems.push({ path: 'body/cost/cents', ...inWords(`The lab's price in cents, a whole number from 0 to ${LAB_COST_MAX}.`, `Il prezzo del laboratorio in centesimi, un numero intero da 0 a ${LAB_COST_MAX}.`) })
+  if (!/^[A-Z]{3}$/.test(cost.currency)) problems.push({ path: 'body/cost/currency', ...inWords('The currency as its three capital letters ("EUR").', 'La valuta con le sue tre lettere maiuscole ("EUR").') })
   return problems
 }
 
@@ -95,7 +106,7 @@ async function reportFile(caller: CommandCaller, lot: LotRow, body: RecordResult
   if (!file) throw new NotFoundError('Report file not found.')
   if (file.recordType === 'Lot' && file.recordId === lot.id) {
     const confirmed = await completeUpload(processFiles(), caller, file.id, idempotencyKey, { viaModule: true })
-    if (confirmed.status !== 'AVAILABLE') throw new ConflictError(`The report did not arrive as announced (${confirmed.quarantineReason ?? confirmed.status}): announce it again and send the file.`)
+    if (confirmed.status !== 'AVAILABLE') throw new ConflictError(`The report did not arrive as announced (${confirmed.quarantineReason ?? confirmed.status}): announce it again and send the file.`, 'Il rapporto non è arrivato intero o è stato trattenuto: mandalo di nuovo.')
     return { id: file.id, reused: false }
   }
   // Another lot's supplier report: the same article (item) and supplier, the report already recorded as one, available.
@@ -107,8 +118,8 @@ async function reportFile(caller: CommandCaller, lot: LotRow, body: RecordResult
   })
   if (!reused) {
     throw new ValidationError('The result is not valid.', [
-      { path: 'body/fileId', message: "Not a report of this lot: upload the lab's report here, or name a supplier report already recorded for a lot of the same article and supplier." },
-    ])
+      { path: 'body/fileId', ...inWords("Not a report of this lot: upload the lab's report here, or name a supplier report already recorded for a lot of the same article and supplier.", 'Non è un rapporto di questo lotto: carica qui il rapporto del laboratorio, o indica un rapporto del fornitore già registrato per lo stesso articolo e lo stesso fornitore.') },
+    ], 'Il risultato non è valido.')
   }
   return { id: file.id, reused: true }
 }
@@ -120,13 +131,13 @@ export async function recordResult(caller: CommandCaller, lotId: string, body: R
   // Only what never changes on the lot is checked before the command (its limit, its receipt day): a repeat of the same
   // Idempotency-Key must reach command()'s stored answer. The lot's state is judged inside, under its row lock.
   const facts = factsOf(lot)
-  if (!lot.requiresCrViTest || facts.crViLimitMgKg === null) throw new InvalidStateError(`Lot ${lot.code} needs no chromium VI test: its material does not ask for one.`)
+  if (!lot.requiresCrViTest || facts.crViLimitMgKg === null) throw new InvalidStateError(`Lot ${lot.code} needs no chromium VI test: its material does not ask for one.`, `Il lotto ${lot.code} non ha bisogno della prova del cromo VI: il suo materiale non la chiede.`)
   const { rule } = await caller.withClient((client) => ruleFor(client, context.tenantId, lot.companyId))
   const zone = await caller.withClient((client) => siteZone(client, lot.siteId))
   const checked = resultProblems(body, { limitMgKg: facts.crViLimitMgKg, rule, lotCode: lot.code, receivedDay: lot.receivedAt ? businessDate(lot.receivedAt, zone) : null, today: businessDate(serverClock.now(), zone) })
   // B-W2b-288 (FU2:03): the lab's price, checked with the rest.
   const costProblems = labCostProblems(body.cost)
-  if (checked.problems.length > 0 || costProblems.length > 0) throw new ValidationError('The result is not valid.', [...checked.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), ...costProblems])
+  if (checked.problems.length > 0 || costProblems.length > 0) throw new ValidationError('The result is not valid.', [...checked.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), ...costProblems], 'Il risultato non è valido.')
   const file = await reportFile(caller, lot, body, idempotencyKey)
 
   const { result } = await command(
@@ -139,10 +150,10 @@ export async function recordResult(caller: CommandCaller, lotId: string, body: R
       // The rule and the lot again, in the transaction: what the result is judged against.
       const { rule: ruleNow } = await ruleFor(tx, context.tenantId, current.companyId)
       const again = resultProblems(body, { limitMgKg: inside.crViLimitMgKg!, rule: ruleNow, lotCode: current.code, receivedDay: current.receivedAt ? businessDate(current.receivedAt, zone) : null, today: businessDate(now, zone) })
-      if (again.problems.length > 0) throw new ValidationError('The result is not valid.', again.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })))
+      if (again.problems.length > 0) throw new ValidationError('The result is not valid.', again.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), 'Il risultato non è valido.')
       const verdict = again.verdict!
       const change = resultEffect(inside, verdict.verdict)
-      if (typeof change === 'string') throw new InvalidStateError(change)
+      if (typeof change === 'string') throw new InvalidStateError(change, noResultIt(inside))
 
       const previous = change.laterFail ? ((await processLabResults().list(tx, current.id)).find((row) => row.verdict === 'PASS') ?? null) : null
       let trace: Awaited<ReturnType<typeof workOrdersOf>> | null = null
@@ -249,7 +260,9 @@ function registerOfOthers(register: Awaited<ReturnType<typeof registerEntryFor>>
     entryId: null,
     reference: null,
     shippedGoods: null,
-    words: register.entryId ? 'A PPE register entry is open for the garments made from this lot; it also covers work orders of other customers.' : 'No PPE register entry was opened for the garments made from this lot: it is opened by hand, by a person who sees every customer.',
+    ...(register.entryId
+      ? wordsBoth('A PPE register entry is open for the garments made from this lot; it also covers work orders of other customers.', 'C’è una voce del registro DPI per i capi fatti con questo lotto; vale anche per ordini di lavoro di altri clienti.')
+      : wordsBoth('No PPE register entry was opened for the garments made from this lot: it is opened by hand, by a person who sees every customer.', 'Per i capi fatti con questo lotto non si è aperta nessuna voce del registro DPI: la apre a mano una persona che vede tutti i clienti.')),
   }
 }
 
@@ -265,7 +278,7 @@ async function registerEntryFor(tools: CommandTools, lot: LotRow, result: LabRes
   const styles = new Set((await tools.tx.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { styleId: true } })).map((order) => order.styleId))
   const numbers = trace.map((use) => use.number ?? use.workOrderId).join(', ')
   if (styles.size !== 1) {
-    return { opened: false, entryId: null, reference: null, shippedGoods: null, words: `Lot ${lot.code} went to work orders of ${styles.size} styles (${numbers}): open one PPE register entry per style by hand.` }
+    return { opened: false, entryId: null, reference: null, shippedGoods: null, ...wordsBoth(`Lot ${lot.code} went to work orders of ${styles.size} styles (${numbers}): open one PPE register entry per style by hand.`, `Il lotto ${lot.code} è andato a ordini di lavoro di ${styles.size} modelli (${numbers}): apri a mano una voce del registro DPI per ogni modello.`) }
   }
   try {
     const entry = await openRegisterEntryFor(tools, {
@@ -276,10 +289,10 @@ async function registerEntryFor(tools: CommandTools, lot: LotRow, result: LabRes
       risk: 'ASSESSING',
       source: { type: 'LabResult', id: result.id },
     })
-    return { ...entry, words: `PPE register entry ${entry.reference} ${entry.opened ? 'opened' : 'already open'} for the garments of work orders ${numbers}.` }
+    return { ...entry, ...wordsBoth(`PPE register entry ${entry.reference} ${entry.opened ? 'opened' : 'already open'} for the garments of work orders ${numbers}.`, `Voce ${entry.reference} del registro DPI ${entry.opened ? 'aperta' : 'già aperta'} per i capi degli ordini di lavoro ${numbers}.`) }
   } catch (error) {
     if (isDomainError(error) && ['not_found', 'invalid_state', 'conflict', 'validation_failed'].includes(error.code)) {
-      return { opened: false, entryId: null, reference: null, shippedGoods: null, words: `No PPE register entry was opened (${error.message}): open it by hand for work orders ${numbers}.` }
+      return { opened: false, entryId: null, reference: null, shippedGoods: null, ...wordsBoth(`No PPE register entry was opened (${error.message}): open it by hand for work orders ${numbers}.`, `Non si è aperta nessuna voce del registro DPI (${error.words?.it ?? bothOf(error.message)?.it ?? error.message}): aprila a mano per gli ordini di lavoro ${numbers}.`) }
     }
     throw error
   }

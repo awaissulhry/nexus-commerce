@@ -88,7 +88,7 @@ describe('composing the Annex IX points (PRD-292)', () => {
     expect(composeDeclaration(facts({ style: { ...facts().style, ppeCategory: 'NOT_PPE' } }), 'it', noLibrary).blocking.map((problem) => problem.code)).toContain('NOT_PPE')
     expect(composeDeclaration(facts({ maker: null }), 'it', noLibrary).blocking.map((problem) => problem.code)).toEqual(['NO_MAKER'])
     const lapsed = composeDeclaration(facts({ certificate: null, certificateProblem: 'DEMO-CERT-1 expired.' }), 'it', noLibrary)
-    expect(lapsed.blocking).toEqual([{ code: 'NO_CERTIFICATE', point: '7', message: 'DEMO-CERT-1 expired.' }])
+    expect(lapsed.blocking).toMatchObject([{ code: 'NO_CERTIFICATE', point: '7', message: 'DEMO-CERT-1 expired.' }])
     const german = composeDeclaration(facts(), 'de', noLibrary)
     expect(german.blocking.every((problem) => problem.code === 'PHRASE_MISSING')).toBe(true)
     expect(german.missingPhrases).toContain('doc.point1')

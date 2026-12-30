@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output, overrideField } from '../../core/contracts'
+import { bothWords, id, input, instant, output, overrideField } from '../../core/contracts'
 import { fitsDecimal } from '../../core/money'
 import { ITEM_KINDS, MATERIAL_STATUSES } from '../materials/rules'
 import { sizeCode } from '../sizes/contracts'
@@ -180,6 +180,7 @@ const issue = output({
   colourwayId: id().nullable(),
   stepId: id().nullable(),
   message: z.string(),
+  words: bothWords().optional(),
 })
 
 export const bomLineView = output({

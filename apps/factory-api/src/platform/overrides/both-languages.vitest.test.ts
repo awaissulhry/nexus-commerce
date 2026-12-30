@@ -35,7 +35,7 @@ const nameOf = (property: ts.ObjectLiteralElementLike): string | null => (proper
 
 /** `withSaid({ … })` puts the second language in; `words: z.string()` is a contract, not a check; `words: { en, it }` has both. */
 const addedAfter = (node: ts.Node): boolean => ts.isCallExpression(node.parent) && ts.isIdentifier(node.parent.expression) && node.parent.expression.text === 'withSaid'
-const isShape = (words: ts.ObjectLiteralElementLike): boolean => ts.isPropertyAssignment(words) && (words.initializer.getText().startsWith('z.') || /^\{ en\b.*\bit\b/s.test(words.initializer.getText()))
+const isShape = (words: ts.ObjectLiteralElementLike): boolean => ts.isPropertyAssignment(words) && (/^(z\.|bothWords\()/.test(words.initializer.getText()) || /^\{ en\b.*\bit\b/s.test(words.initializer.getText()))
 
 /** The lines of the file with a check that has one language only. */
 export function oneLanguage(file: string, text: string): number[] {

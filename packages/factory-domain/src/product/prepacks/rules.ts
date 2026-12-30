@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { sizeShown } from '../sizes/shown'
 
 /**
@@ -57,12 +57,12 @@ const CODE = /^[^\s]{1,40}$/
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
 
 export function codeProblems(code: string): Issue[] {
-  if (!CODE.test(code)) return [{ path: 'code', message: `The prepack code is 1 to ${PREPACK_LIMITS.code} characters without spaces.` }]
+  if (!CODE.test(code)) return [{ path: 'code', ...inWords(`The prepack code is 1 to ${PREPACK_LIMITS.code} characters without spaces.`, `Il codice dell’assortimento ha da 1 a ${PREPACK_LIMITS.code} caratteri, senza spazi.`) }]
   return []
 }
 
 export function nameProblems(name: string): Issue[] {
-  if (name.trim().length === 0 || name.length > PREPACK_LIMITS.name || CONTROL.test(name)) return [{ path: 'name', message: `The prepack's name says what it is, in at most ${PREPACK_LIMITS.name} characters.` }]
+  if (name.trim().length === 0 || name.length > PREPACK_LIMITS.name || CONTROL.test(name)) return [{ path: 'name', ...inWords(`The prepack's name says what it is, in at most ${PREPACK_LIMITS.name} characters.`, `Il nome dell’assortimento dice che cos’è, in al massimo ${PREPACK_LIMITS.name} caratteri.`) }]
   return []
 }
 
@@ -73,8 +73,8 @@ export function nameProblems(name: string): Issue[] {
  */
 export function linesProblems(lines: readonly PrepackLineInput[], context: PrepackContext): Issue[] {
   const problems: Issue[] = []
-  if (lines.length === 0) return [{ path: 'lines', message: 'A prepack has at least one size with its pieces.' }]
-  if (lines.length > PREPACK_LIMITS.lines) return [{ path: 'lines', message: `A prepack has at most ${PREPACK_LIMITS.lines} lines.` }]
+  if (lines.length === 0) return [{ path: 'lines', ...inWords('A prepack has at least one size with its pieces.', 'Un assortimento ha almeno una taglia con i suoi pezzi.') }]
+  if (lines.length > PREPACK_LIMITS.lines) return [{ path: 'lines', ...inWords(`A prepack has at most ${PREPACK_LIMITS.lines} lines.`, `Un assortimento ha al massimo ${PREPACK_LIMITS.lines} righe.`) }]
   const kept = new Set((context.existing ?? []).map(lineKey))
   const colourways = new Map(context.colourways.map((colourway) => [colourway.id, colourway]))
   const seen = new Set<string>()
@@ -83,25 +83,25 @@ export function linesProblems(lines: readonly PrepackLineInput[], context: Prepa
   lines.forEach((line, index) => {
     const at = `lines/${index}`
     const isKept = kept.has(lineKey(line))
-    if (!context.sizes.includes(line.size) && !isKept) problems.push({ path: `${at}/size`, message: `Size ${sizeShown(line.size)} is not one of ${context.sizesOf} (${sizeShown(context.sizes.join(', '))}).` })
+    if (!context.sizes.includes(line.size) && !isKept) problems.push({ path: `${at}/size`, ...inWords(`Size ${sizeShown(line.size)} is not one of ${context.sizesOf} (${sizeShown(context.sizes.join(', '))}).`, `La taglia ${sizeShown(line.size)} non è tra quelle possibili (${sizeShown(context.sizes.join(', '))}).`) })
     if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > PREPACK_LIMITS.quantity) {
-      problems.push({ path: `${at}/quantity`, message: `Size ${sizeShown(line.size)} has 1 to ${PREPACK_LIMITS.quantity.toLocaleString('en-GB')} pieces, a whole number.` })
+      problems.push({ path: `${at}/quantity`, ...inWords(`Size ${sizeShown(line.size)} has 1 to ${PREPACK_LIMITS.quantity.toLocaleString('en-GB')} pieces, a whole number.`, `La taglia ${sizeShown(line.size)} ha da 1 a ${PREPACK_LIMITS.quantity.toLocaleString('it-IT')} pezzi, un numero intero.`) })
     }
     if (line.colourwayId !== null) {
       const colourway = colourways.get(line.colourwayId)
-      if (context.scope === 'SCALE') problems.push({ path: `${at}/colourwayId`, message: 'A prepack of every style of a size scale names no colourway: give a style its own prepack for colours.' })
-      else if (!colourway) problems.push({ path: `${at}/colourwayId`, message: `The colourway of size ${sizeShown(line.size)} is not one of the style's.` })
-      else if (colourway.status !== 'ACTIVE' && !isKept) problems.push({ path: `${at}/colourwayId`, message: `Colourway ${colourway.code} is archived: a new line names an active colourway.` })
+      if (context.scope === 'SCALE') problems.push({ path: `${at}/colourwayId`, ...inWords('A prepack of every style of a size scale names no colourway: give a style its own prepack for colours.', 'Un assortimento per tutti i modelli di una scala taglie non dice un colore: per i colori fai un assortimento del modello.') })
+      else if (!colourway) problems.push({ path: `${at}/colourwayId`, ...inWords(`The colourway of size ${sizeShown(line.size)} is not one of the style's.`, `Il colore della taglia ${sizeShown(line.size)} non è di questo modello.`) })
+      else if (colourway.status !== 'ACTIVE' && !isKept) problems.push({ path: `${at}/colourwayId`, ...inWords(`Colourway ${colourway.code} is archived: a new line names an active colourway.`, `Il colore ${colourway.code} è archiviato: una riga nuova prende un colore attivo.`) })
     }
     const key = lineKey(line)
-    if (seen.has(key)) problems.push({ path: `${at}/size`, message: `Size ${sizeShown(line.size)}${line.colourwayId ? ` in colourway ${colourways.get(line.colourwayId)?.code ?? ''}` : ''} is given twice.` })
+    if (seen.has(key)) problems.push({ path: `${at}/size`, ...inWords(`Size ${sizeShown(line.size)}${line.colourwayId ? ` in colourway ${colourways.get(line.colourwayId)?.code ?? ''}` : ''} is given twice.`, `La taglia ${sizeShown(line.size)}${line.colourwayId ? ` nel colore ${colourways.get(line.colourwayId)?.code ?? ''}` : ''} c’è due volte.`) })
     seen.add(key)
     ;(line.colourwayId === null ? anyColour : perColour).add(line.size)
   })
   for (const size of anyColour) {
     if (perColour.has(size)) {
       const index = lines.findIndex((line) => line.size === size && line.colourwayId !== null)
-      problems.push({ path: `lines/${index}/colourwayId`, message: `Size ${sizeShown(size)} is given both for any colourway and per colourway: give it one way.` })
+      problems.push({ path: `lines/${index}/colourwayId`, ...inWords(`Size ${sizeShown(size)} is given both for any colourway and per colourway: give it one way.`, `La taglia ${sizeShown(size)} c’è sia per tutti i colori sia per un colore: scrivila in un modo solo.`) })
     }
   }
   return problems

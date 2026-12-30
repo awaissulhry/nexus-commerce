@@ -15,7 +15,7 @@ import type { CommandTx } from '../../core/command'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { parseInstant } from '@nexus/factory-domain/core/time'
-import type { AuditEntryView, AuditListEntryView, AuditViewName } from './contract'
+import type { AuditEntryView, AuditListEntryView, AuditTileName, AuditViewName } from './contract'
 
 /**
  * Reads the audit log (a read, so no command()). Row-level security keeps it to the tenant; scopeWhere keeps it to the
@@ -232,7 +232,7 @@ export async function readAuditHistory(client: FactoryClient, actor: Actor, quer
  * that removes, cancels, voids, revokes, archives or closes; Settings: the company structure, numbering, mail
  * identities, devices and floor times, connections and each area's settings.
  */
-export const AUDIT_VIEW_ACTIONS: Readonly<Record<AuditViewName, { prefixes: readonly string[]; contains?: readonly string[] }>> = {
+export const AUDIT_VIEW_ACTIONS: Readonly<Record<AuditTileName, { prefixes: readonly string[]; contains?: readonly string[] }>> = {
   roles: { prefixes: ['roles.', 'workers.setRoles'] },
   access: { prefixes: ['auth.', 'users.', 'floor.stepUp', 'floor.changePin', 'workers.issueBadge', 'workers.revokeBadge', 'workers.resetPin', 'workers.choosePin', 'floor.firstPin', 'workers.startsToSign', 'people.printBadges', 'people.addPeople', 'people.giveFloorSignIn', 'people.comeBack', 'people.takeBackAdded', 'people.takeBackComeBack'] },
   deletes: { prefixes: [], contains: ['.delete', '.cancel', '.void', '.revoke', '.archive', '.close', '.remove', '.reverse', '.retire', 'Delete', 'Cancel', 'Void', 'Revoke', 'Archive', 'Close', 'Remove', 'Reverse', 'Retire'] },
@@ -242,7 +242,9 @@ export const AUDIT_VIEW_ACTIONS: Readonly<Record<AuditViewName, { prefixes: read
   },
 }
 
-function viewWhere(view: AuditViewName): Prisma.AuditLogWhereInput {
+/** `alone`: the rows that say of themselves that one person did both (platform/approvals/alone). */
+export function viewWhere(view: AuditViewName): Prisma.AuditLogWhereInput {
+  if (view === 'alone') return { after: { path: ['alone'], equals: true } }
   const rule = AUDIT_VIEW_ACTIONS[view]
   return {
     OR: [...rule.prefixes.map((prefix) => ({ action: { startsWith: prefix } })), ...(rule.contains ?? []).map((part) => ({ action: { contains: part } }))],
@@ -321,7 +323,7 @@ export async function listAudit(
   client: FactoryClient,
   actor: Actor,
   query: AuditListQuery,
-): Promise<{ entries: AuditListEntryView[]; nextBefore: string | null; counts: Record<AuditViewName, number> | null }> {
+): Promise<{ entries: AuditListEntryView[]; nextBefore: string | null; counts: Record<AuditTileName, number> | null }> {
   // fix-pr-8: one record named → its history (through the record); else the log (rows of the person's customers).
   const scope = query.recordType && query.recordId ? await auditHistoryScope(client, actor, query.recordType, query.recordId) : await auditScope(client, actor)
   const from = instantOf(query.from, 'from')
@@ -369,11 +371,11 @@ export async function listAudit(
     actorName: row.audience === 'OFFICE' && row.actorId ? (personName.get(row.actorId) ?? null) : null,
     deviceName: row.deviceId ? (deviceName.get(row.deviceId) ?? null) : null,
   }))
-  let counts: Record<AuditViewName, number> | null = null
+  let counts: Record<AuditTileName, number> | null = null
   if (query.withCounts) {
     // N33: under the bar (and the record a history names), never under the view pressed now.
     const record = query.recordType && query.recordId ? { recordType: query.recordType, recordId: query.recordId } : {}
-    const count = (view: AuditViewName) => client.auditLog.count({ where: { AND: [scope, window, bar, record, viewWhere(view)] } })
+    const count = (view: AuditTileName) => client.auditLog.count({ where: { AND: [scope, window, bar, record, viewWhere(view)] } })
     const [roles, access, deletes, settings] = await Promise.all([count('roles'), count('access'), count('deletes'), count('settings')])
     counts = { roles, access, deletes, settings }
   }

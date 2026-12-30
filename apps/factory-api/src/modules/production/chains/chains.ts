@@ -100,7 +100,7 @@ function chainContextOf(caller: Pick<CommandCaller, 'factoryContext'>): { readon
   if (context.audience !== 'office' && context.audience !== 'floor') throw new ForbiddenError()
   const actor = actorOf(context)
   const right = context.audience === 'floor' ? PRODUCTION_SCAN : WORKORDERS_VIEW
-  if (!holds(actor, right)) throw new ForbiddenError(context.audience === 'floor' ? 'The chains are read on a floor device signed in to scan.' : 'The chains need the right to see the work orders.')
+  if (!holds(actor, right)) throw new ForbiddenError(context.audience === 'floor' ? 'The chains are read on a floor device signed in to scan.' : 'The chains need the right to see the work orders.', context.audience === 'floor' ? 'Le catene si leggono su un tablet del reparto, dopo l’accesso per scansionare.' : 'Per le catene serve il diritto di vedere gli ordini di lavoro.')
   return { context, right, actor }
 }
 

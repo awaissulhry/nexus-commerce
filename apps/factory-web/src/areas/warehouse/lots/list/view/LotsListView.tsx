@@ -175,11 +175,11 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
       // The material, the supplier and the second lines wrap and the row grows to them (AG autoHeight; the row height stays the floor).
       { colId: 'lot', headerName: t('lt.col.lot'), minWidth: 135, flex: 0.8, cellRenderer: LotCell },
       { colId: 'material', headerName: t('lt.col.material'), minWidth: 170, flex: 1.5, autoHeight: true, cellRenderer: MaterialCell },
-      { colId: 'supplier', headerName: t('lt.col.supplier'), minWidth: 120, flex: 1.1, autoHeight: true, cellRenderer: SupplierCell },
-      { colId: 'received', headerName: t('lt.col.received'), minWidth: 140, flex: 0.8, autoHeight: true, cellRenderer: ReceivedCell },
       { colId: 'quality', headerName: t('lt.col.quality'), minWidth: 130, flex: 1.3, autoHeight: true, cellRenderer: QualityCell },
       { colId: 'crVi', headerName: t('lt.col.crVi'), minWidth: 115, flex: 0.9, cellRenderer: CrViCell },
       { colId: 'evidence', headerName: t('lt.col.evidence'), minWidth: 120, flex: 0.8, cellRenderer: EvidenceCell },
+      { colId: 'supplier', headerName: t('lt.col.supplier'), minWidth: 120, flex: 1.1, autoHeight: true, cellRenderer: SupplierCell },
+      { colId: 'received', headerName: t('lt.col.received'), minWidth: 140, flex: 0.8, autoHeight: true, cellRenderer: ReceivedCell },
       { colId: 'onHand', headerName: t('lt.col.onHand'), minWidth: 135, flex: 0.9, type: 'rightAligned', cellRenderer: OnHandCell },
       { colId: 'issued', headerName: t('lt.col.issued'), minWidth: 120, flex: 0.6, type: 'rightAligned', cellRenderer: IssuedCell },
       { colId: 'lifecycle', headerName: td('ld.list.col'), minWidth: 130, flex: 0.9, cellRenderer: LifecycleCell },

@@ -185,7 +185,7 @@
       "open": "Apri la richiesta",
       "more_one": "Ancora {count} in Approvazioni",
       "more_other": "Ancora {count} in Approvazioni",
-      "note": "Le rettifiche che valgono più del valore delle regole di magazzino aspettano qui; chi approva decide in Home › Approvazioni."
+      "note": "Le rettifiche che valgono più del valore delle regole di magazzino aspettano qui; chi approva decide in Oggi › Approvazioni."
     },
     "loc": {
       "busy": "Un momento…",

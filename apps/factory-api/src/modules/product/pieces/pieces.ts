@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import type { AddPieceBody, ChangePiecesBody, PiecesView, RemovePiecesBody, ReorderPiecesBody, UpdatePieceBody } from '@nexus/factory-domain/product/pieces/contracts'
@@ -44,7 +44,7 @@ function recordChange(tools: CommandTools, draft: LockedDraft, pieceIds: readonl
 }
 
 const clashed = (error: unknown): never => {
-  if (isUniqueViolation(error)) throw new DomainError('conflict', 'Another change took this name or place in the pattern pieces at the same time: load them again.')
+  if (isUniqueViolation(error)) throw new DomainError('conflict', 'Another change took this name or place in the pattern pieces at the same time: load them again.', undefined, { en: 'Another change took this name or place in the pattern pieces at the same time: load them again.', it: 'Un’altra modifica ha preso questo nome o questo posto tra i pezzi del cartamodello nello stesso momento: rileggili.' })
   throw error
 }
 
@@ -57,14 +57,14 @@ async function loadInTx(tools: CommandTools, draft: LockedDraft, styleId: string
 
 function pieceOf(pieces: readonly PieceRecord[], pieceId: string): PieceRecord {
   const piece = isUuid(pieceId) ? pieces.find((entry) => entry.id === pieceId) : undefined
-  if (!piece) throw new NotFoundError('Pattern piece not found.')
+  if (!piece) throw new NotFoundError('Pattern piece not found.', 'Il pezzo del cartamodello non si trova.')
   return piece
 }
 
 function piecesOf(pieces: readonly PieceRecord[], pieceIds: readonly string[]): PieceRecord[] {
   const unknown = pieceIds.filter((id) => !pieces.some((piece) => piece.id === id))
-  if (unknown.length > 0) throw new NotFoundError(`${unknown.length} pattern piece(s) are not of this version.`)
-  if (new Set(pieceIds).size !== pieceIds.length) throw invalid([{ path: 'body/pieceIds', message: 'Each piece once.' }])
+  if (unknown.length > 0) throw new NotFoundError(`${unknown.length} pattern piece(s) are not of this version.`, `${unknown.length} pezzi del cartamodello non sono di questa versione.`)
+  if (new Set(pieceIds).size !== pieceIds.length) throw invalid([{ path: 'body/pieceIds', ...inWords('Each piece once.', 'Ogni pezzo una volta sola.') }])
   return pieceIds.map((id) => pieces.find((piece) => piece.id === id)!)
 }
 
@@ -78,9 +78,9 @@ export async function addPiece(caller: CommandCaller, styleId: string, revisionI
   const { result } = await command(caller, { name: 'product.pieces.add', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
     const draft = await lockDraft(tools, styleId, revisionId, version)
     const loaded = await loadInTx(tools, draft, styleId)
-    if (loaded.pieces.length >= MAX_PIECES) throw new ValidationError('The pattern piece list is full.', [{ path: 'body', message: `A version has at most ${MAX_PIECES} pattern pieces.` }])
+    if (loaded.pieces.length >= MAX_PIECES) throw new ValidationError('The pattern piece list is full.', [{ path: 'body', ...inWords(`A version has at most ${MAX_PIECES} pattern pieces.`, `Una versione ha al massimo ${MAX_PIECES} pezzi del cartamodello.`) }], 'La lista dei pezzi del cartamodello è piena.')
     const seq = nextPieceSeq(loaded.pieces)
-    if (seq > MAX_PIECE_SEQ) throw new ValidationError('The pattern piece list is full.', [{ path: 'body', message: 'Reorder the pieces first: their places ran out.' }])
+    if (seq > MAX_PIECE_SEQ) throw new ValidationError('The pattern piece list is full.', [{ path: 'body', ...inWords('Reorder the pieces first: their places ran out.', 'Prima rimetti in ordine i pezzi: i posti sono finiti.') }], 'La lista dei pezzi del cartamodello è piena.')
     const plan = planPiece(null, change, worldOf(loaded), seq)
     if (!plan.ok) throw invalid(prefixed(plan.issues))
     const id = newId()
@@ -192,7 +192,7 @@ export async function changePieces(caller: CommandCaller, styleId: string, revis
   const { style } = await readRevisionFor(caller, styleId, revisionId)
   assertMayWrite(context, PRODUCT_BOM_MANAGE, style.companyId)
   const { version, pieceIds, ...change } = body
-  if (Object.keys(change).length === 0) throw invalid([{ path: 'body', message: 'Name what changes: the minimum grade, the grain or the pieces per garment.' }], 'change')
+  if (Object.keys(change).length === 0) throw invalid([{ path: 'body', ...inWords('Name what changes: the minimum grade, the grain or the pieces per garment.', 'Scrivi che cosa cambia: la scelta minima, il verso o i pezzi per capo.') }], 'change')
 
   const { result } = await command(caller, { name: 'product.pieces.changeMany', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
     const draft = await lockDraft(tools, styleId, revisionId, version)

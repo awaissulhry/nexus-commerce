@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { ArrowLeftRight, CalendarClock, ChevronRight, Columns3, Image as ImageIcon, MapPin, MessageCircle, Pause, Play, Shirt, TriangleAlert, Truck, X } from 'lucide-react'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
-import type { AskDoor, DoorId } from '../ask-doors'
+import { asksAChange, type AskDoor, type DoorId } from '../ask-doors'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
 import './order-tabs.css'
@@ -74,7 +74,7 @@ export function AskChangeBody({ model, actions }: { model: AskChangeWindowModel;
     )
   return (
     <div className="fw-pord-stack">
-      <p className="fw-pord-choice-lead">{t('askFactory.lead')}</p>
+      {model.state === 'error' || asksAChange(model.doors) ? <p className="fw-pord-choice-lead">{t('askFactory.lead')}</p> : null}
       {model.state === 'error' ? (
         <div className="fw-pstate" role="alert">
           <span>{t('askFactory.failed')}</span>

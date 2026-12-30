@@ -61,14 +61,14 @@ export class RefusedError extends ConflictError {
 
 export const viewerOf = (caller: CommandCaller) => {
   const context = officeOf(caller)
-  return { userId: context.actorId, seesCost: seesCost(context) }
+  return { userId: context.actorId, seesCost: seesCost(context), office: context }
 }
 
 /** The record as the answers show it, read again in the command. */
 export async function detailInCommand(tools: Pick<CommandTools, 'tx' | 'context'>, invoiceId: string): Promise<DetailView> {
   const invoice = await invoiceInCommand(tools.tx, invoiceId)
   const context = tools.context
-  const viewer = context.audience === 'office' ? { userId: context.actorId, seesCost: seesCost(context) } : { userId: '', seesCost: false }
+  const viewer = context.audience === 'office' ? { userId: context.actorId, seesCost: seesCost(context), office: context } : { userId: '', seesCost: false, office: null }
   return detailOf(tools.tx, invoice, viewer)
 }
 

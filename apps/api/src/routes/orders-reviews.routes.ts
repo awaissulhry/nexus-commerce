@@ -59,6 +59,7 @@ import { FEATURES } from '@nexus/shared/permissions'
 import { planOfRule, queueOrdersForRule, ruleAsksAnybody } from '../services/reviews/review-scheduler.service.js'
 import { EBAY_RULE_WORDS, NOT_ASKED_RULE_WORDS } from '../services/reviews/review-queue-words.js'
 import { emailTextForSave, storedEmailText } from '../services/reviews/review-rule-text.js'
+import { changeReviewRule, createReviewRule, readTypeDays, saveTypeDays, timingFieldsFromBody } from '../services/reviews/review-rules.service.js'
 import { assertAnyRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import {
   bulkReviewQueue,
@@ -90,19 +91,6 @@ function sendFailure(reply: any, err: any) {
   const status = typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500
   if (status === 500) logger.error('[REVIEW QUEUE] request failed', { message: err?.message })
   return reply.status(status).send({ error: err?.message ?? 'failed' })
-}
-
-// RRT.4 — validate + normalize the operator-configurable timing fields shared by
-// POST/PATCH. anchor is advisory (the resolver forces Amazon→DELIVERY at send).
-function timingFieldsFromBody(body: any): Record<string, any> {
-  const out: Record<string, any> = {}
-  if (Array.isArray(body.productTypes)) out.productTypes = body.productTypes.map((p: any) => String(p).trim()).filter(Boolean)
-  if (body.sendDelayDays !== undefined) out.sendDelayDays = body.sendDelayDays == null ? null : Math.max(1, Math.min(60, Math.floor(Number(body.sendDelayDays))))
-  if (body.anchor !== undefined) out.anchor = ['DELIVERY', 'SHIP', 'PURCHASE'].includes(body.anchor) ? body.anchor : 'DELIVERY'
-  if (body.sendHourLocal !== undefined) out.sendHourLocal = body.sendHourLocal == null ? null : Math.max(0, Math.min(23, Math.floor(Number(body.sendHourLocal))))
-  if (body.skipWeekends !== undefined) out.skipWeekends = body.skipWeekends === true
-  if (body.shiftToBestDay !== undefined) out.shiftToBestDay = body.shiftToBestDay === true
-  return out
 }
 
 const ordersReviewsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -158,37 +146,9 @@ const ordersReviewsRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/review-rules', async (request, reply) => {
     try {
-      const body = request.body as any
-      if (!body?.name?.trim() || !body?.scope) {
-        return reply.status(400).send({ error: 'name + scope required' })
-      }
-      if (body.scope === 'AMAZON_PER_MARKETPLACE' && !body.marketplace) {
-        return reply.status(400).send({ error: 'marketplace required for AMAZON_PER_MARKETPLACE scope' })
-      }
-      // N3 — the rule's own e-mail text, checked (refused in words, nothing saved).
-      const emailText = emailTextForSave(body.emailText)
-      const created = await prisma.reviewRule.create({
-        data: {
-          name: body.name.trim(),
-          scope: body.scope,
-          marketplace: body.marketplace ?? null,
-          isActive: body.isActive ?? true,
-          minDaysSinceDelivery: Math.max(4, Math.floor(body.minDaysSinceDelivery ?? 7)),
-          maxDaysSinceDelivery: Math.min(30, Math.floor(body.maxDaysSinceDelivery ?? 25)),
-          exclusions: Array.isArray(body.exclusions) ? body.exclusions : [],
-          minOrderTotalCents: body.minOrderTotalCents ?? null,
-          notes: body.notes ?? null,
-          useSentimentDiversion: body.useSentimentDiversion === true,
-          fallbackOnNoResponse: body.fallbackOnNoResponse !== false,
-          ...timingFieldsFromBody(body),
-          ...(emailText !== undefined ? { emailText } : {}),
-          // The signed-in person (audit E6), never a fixed "default-user".
-          createdBy: requestUserId(request),
-        },
-      })
-      return created
+      // The signed-in person (audit E6), never a fixed "default-user".
+      return await createReviewRule(request.body as any, requestUserId(request))
     } catch (err: any) {
-      if (err.code === 'P2002') return reply.status(409).send({ error: 'A rule with this name and scope already exists' })
       return sendFailure(reply, err)
     }
   })
@@ -202,55 +162,7 @@ const ordersReviewsRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.patch('/review-rules/:id', async (request, reply) => {
     try {
-      const { id } = request.params as { id: string }
-      const body = request.body as any
-      const data: any = {}
-      if (body.name != null) data.name = body.name
-      // RV.9.1 follow-up — scope was missing from the allowlist, so
-      // flipping AMAZON_PER_MARKETPLACE → AMAZON_GLOBAL silently no-op'd
-      // and left the rule broken (scope unchanged, marketplace cleared).
-      if (body.scope != null) {
-        data.scope = body.scope
-        // Server-side guard: scopes other than per-marketplace must NOT
-        // carry a marketplace value (defensive — even if the client
-        // sends one, ignore it).
-        if (body.scope !== 'AMAZON_PER_MARKETPLACE') data.marketplace = null
-      }
-      if (body.isActive != null) data.isActive = body.isActive
-      if (body.minDaysSinceDelivery != null) data.minDaysSinceDelivery = Math.max(4, Math.floor(body.minDaysSinceDelivery))
-      if (body.maxDaysSinceDelivery != null) data.maxDaysSinceDelivery = Math.min(30, Math.floor(body.maxDaysSinceDelivery))
-      if (Array.isArray(body.exclusions)) data.exclusions = body.exclusions
-      if (body.minOrderTotalCents !== undefined) data.minOrderTotalCents = body.minOrderTotalCents
-      if (body.notes !== undefined) data.notes = body.notes
-      // RV.9.1 follow-up — only honor marketplace updates when the new
-      // (or current) scope is AMAZON_PER_MARKETPLACE. The `data.scope`
-      // branch above already cleared it for other scopes; this protects
-      // the case where only marketplace is sent.
-      if (body.marketplace !== undefined && data.marketplace === undefined) {
-        data.marketplace = body.scope === 'AMAZON_PER_MARKETPLACE' || body.scope == null
-          ? body.marketplace
-          : null
-      }
-      if (body.useSentimentDiversion !== undefined) data.useSentimentDiversion = body.useSentimentDiversion === true
-      if (body.fallbackOnNoResponse !== undefined) data.fallbackOnNoResponse = body.fallbackOnNoResponse === true
-      Object.assign(data, timingFieldsFromBody(body)) // RRT.4 — timing fields
-      // N3 — the rule's own e-mail text per language: checked by the editor's own check; a refusal is a 400 in words.
-      const emailText = emailTextForSave(body.emailText)
-      if (emailText !== undefined) data.emailText = emailText
-      // RV.9.1 follow-up — surface the (name, scope, marketplace) unique
-      // violation as a 409 with a useful message; this used to bubble up
-      // as a plain 500.
-      try {
-        const rule = await prisma.reviewRule.update({ where: { id }, data })
-        return rule
-      } catch (err: any) {
-        if (err.code === 'P2002') {
-          return reply.status(409).send({
-            error: 'Another rule with this name and scope already exists',
-          })
-        }
-        throw err
-      }
+      return await changeReviewRule((request.params as { id: string }).id, request.body as any)
     } catch (err: any) {
       return sendFailure(reply, err)
     }
@@ -783,7 +695,7 @@ const ordersReviewsRoutes: FastifyPluginAsync = async (fastify) => {
   // GET list (ordered by sortOrder).
   fastify.get('/review-timing-defaults', async (_request, reply) => {
     reply.header('Cache-Control', 'private, max-age=30')
-    const items = await prisma.reviewTimingDefault.findMany({ orderBy: { sortOrder: 'asc' } })
+    const items = await readTypeDays()
     return { items, count: items.length }
   })
 
@@ -791,26 +703,7 @@ const ordersReviewsRoutes: FastifyPluginAsync = async (fastify) => {
   // Empty list is allowed (operator empties the table → resolver falls back to the
   // hardcoded TIMING_RULES). delayDays clamped 1–60; pattern unique + lowercased.
   fastify.put('/review-timing-defaults', async (request, reply) => {
-    const b = (request.body ?? {}) as { items?: Array<{ pattern?: string; label?: string; delayDays?: number; sortOrder?: number; isActive?: boolean }> }
-    const clean = (Array.isArray(b.items) ? b.items : []).map((it) => ({
-      pattern: String(it.pattern ?? '').trim().toLowerCase(),
-      label: String(it.label ?? '').trim(),
-      delayDays: Math.max(1, Math.min(60, Math.floor(Number(it.delayDays) || 1))),
-      sortOrder: Math.floor(Number(it.sortOrder) || 0),
-      isActive: it.isActive !== false,
-    })).filter((it) => it.pattern && it.label)
-    const byPattern = new Map(clean.map((it) => [it.pattern, it]))
-    const final = [...byPattern.values()]
-    const patterns = final.map((f) => f.pattern)
-    await prisma.$transaction([
-      patterns.length ? prisma.reviewTimingDefault.deleteMany({ where: { pattern: { notIn: patterns } } }) : prisma.reviewTimingDefault.deleteMany({}),
-      ...final.map((f) => prisma.reviewTimingDefault.upsert({
-        where: { workspace_pattern: workspaceKey({ pattern: f.pattern }) },
-        create: f,
-        update: { label: f.label, delayDays: f.delayDays, sortOrder: f.sortOrder, isActive: f.isActive },
-      })),
-    ])
-    const items = await prisma.reviewTimingDefault.findMany({ orderBy: { sortOrder: 'asc' } })
+    const items = await saveTypeDays((request.body as { items?: [] } | undefined)?.items)
     reply.header('Cache-Control', 'no-store')
     return { ok: true, items, count: items.length }
   })

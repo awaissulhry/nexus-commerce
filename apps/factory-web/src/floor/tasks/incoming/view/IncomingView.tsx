@@ -485,12 +485,14 @@ export function IncomingView({ model, onAction, onFrame, camera }: IncomingViewP
             headingLevel={2}
             labels={ds.floorCard}
           />
-          <ChoiceRow
-            label={t('hide.shade')}
-            choices={record.choices.shadeGroups.map((group) => ({ id: group.id, label: group.outOfShade ? t('hide.outOfShade') : group.label, hint: group.swatchRef ?? undefined, tone: group.outOfShade ? 'warning' : undefined }))}
-            value={draft.shadeGroupId}
-            onPick={(id) => send({ type: 'shade', id })}
-          />
+          {record.choices.shadeGroups.length > 0 ? (
+            <ChoiceRow
+              label={t('hide.shade')}
+              choices={record.choices.shadeGroups.map((group) => ({ id: group.id, label: group.outOfShade ? t('hide.outOfShade') : group.label, hint: group.swatchRef ?? undefined, tone: group.outOfShade ? 'warning' : undefined }))}
+              value={draft.shadeGroupId}
+              onPick={(id) => send({ type: 'shade', id })}
+            />
+          ) : null}
           {record.choices.grades.length > 0 ? (
             <ChoiceRow label={t('hide.grade')} choices={record.choices.grades.map((grade) => ({ id: grade.id, label: grade.code, hint: label(grade, 'GRADE') }))} value={draft.gradeId} onPick={(id) => send({ type: 'grade', id })} />
           ) : null}

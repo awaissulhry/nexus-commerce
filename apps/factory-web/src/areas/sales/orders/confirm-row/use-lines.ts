@@ -6,7 +6,7 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import { readStyle, type StyleDetail } from '../../inquiries/api'
 import { useFlowWords } from '../record/flow-words'
 import { readFactoryTypes } from './api'
-import { entriesNowOf, kindOptionsOf, NOTHING_TYPED, withMake, withStyle, type FactoryType, type LineAsk, type LineColour, type LineEntry, type LineFacts, type LinesEntry, type NewProductEntry } from './model'
+import { answered, entriesNowOf, kindOptionsOf, NOTHING_TYPED, pickedWith, withMake, withStyle, type FactoryType, type LineAsk, type LineColour, type LineEntry, type LineFacts, type LinesEntry, type NewProductEntry } from './model'
 
 export interface ConfirmLinesActions {
   readonly onMake: (ask: LineAsk, make: LineEntry['make']) => void
@@ -56,6 +56,8 @@ export function useConfirmLines(input: { readonly api: ApiClient; readonly compa
   const facts = useMemo((): LineFacts => ({ mayMake, details, kinds }), [mayMake, details, kinds])
   const latest = useRef(entries)
   latest.current = entries
+  const latestAsks = useRef(asks)
+  latestAsks.current = asks
 
   // Another customer (another order in the same page): nothing read for the one before is kept.
   const asked = useRef(new Set<string>())
@@ -96,16 +98,21 @@ export function useConfirmLines(input: { readonly api: ApiClient; readonly compa
   }, [api, companyId, makes])
 
   const line = useCallback((id: string, change: (entry: LineEntry) => LineEntry) => setTyped((now) => ({ ...now, lines: { ...now.lines, [id]: change(now.lines[id] ?? latest.current.lines[id]!) } })), [])
+  const picked = useCallback(
+    (ask: LineAsk, change: (entry: LineEntry, of: LineAsk) => LineEntry) =>
+      setTyped((now) => ({ ...now, lines: { ...now.lines, ...pickedWith(latestAsks.current, { ...latest.current.lines, ...now.lines }, ask, change) } })),
+    [],
+  )
   const actions = useMemo(
     (): ConfirmLinesActions => ({
-      onMake: (ask, make) => line(ask.id, (entry) => withMake(entry, ask, make)),
-      onStyle: (ask, styleId) => line(ask.id, (entry) => withStyle(entry, styleId)),
-      onColour: (ask, colour) => line(ask.id, (entry) => ({ ...entry, colour })),
-      onEntry: (ask, patch) => line(ask.id, (entry) => ({ ...entry, ...patch })),
+      onMake: (ask, make) => picked(ask, (entry, of) => withMake(entry, of, make)),
+      onStyle: (ask, styleId) => picked(ask, (entry) => withStyle(entry, styleId)),
+      onColour: (ask, colour) => line(ask.id, (entry) => answered(entry, { colour })),
+      onEntry: (ask, patch) => line(ask.id, (entry) => answered(entry, patch)),
       onProduct: (group, patch) => setTyped((now) => ({ ...now, products: { ...now.products, [group]: { ...(now.products[group] ?? latest.current.products[group]!), ...patch } } })),
       onReadAgain: read,
     }),
-    [line, read],
+    [line, picked, read],
   )
   // What was picked belongs to its order: the page may go on to another one with this window's state still here, and then it starts empty.
   const of = useRef(keepAs)

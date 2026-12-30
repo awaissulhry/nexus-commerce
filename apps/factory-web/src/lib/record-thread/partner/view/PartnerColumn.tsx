@@ -246,7 +246,26 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
                     }
                   : unsent?.state === 'failed'
                     ? { lines: { words: [], end: [{ key: 'failed', draw: (foot: ReactNode) => <NotSentLine reason={unsent.reason} onBack={() => actions?.onUndo?.(message.id)} foot={foot} /> }] } }
-                    : {})}
+                    : message.source.byHand && !message.source.deleted
+                      ? {
+                          // Their own mail, that the factory put into the chat: said, without a name.
+                          lines: {
+                            words: [],
+                            end: [
+                              {
+                                key: 'byHand',
+                                draw: (foot: ReactNode) => (
+                                  <p className="fw-rt-bline is-quiet" role="note">
+                                    <Mail size={13} aria-hidden />
+                                    <span>{words('byHand')}</span>
+                                    {foot}
+                                  </p>
+                                ),
+                              },
+                            ],
+                          },
+                        }
+                      : {})}
                 menu={{ rows: unsent ? [] : partnerMenuOf(message.source, { reply: canReply && Boolean(actions?.onReply), delete: Boolean(actions?.onDelete) && (actions?.mayDelete?.(message.source) ?? false) }), onPick: (action) => (action === 'reply' ? reply(message.id) : action === 'copyText' ? copy(message) : action === 'delete' ? actions?.onDelete?.(message.id) : undefined) }}
                 // The portal's foot: a mail on an email only — never a lock, a globe or a tick (everything here is in the portal).
                 foot={{ marks: email ? <FootIcon word={card('foot.email')} icon={<Mail size={13} aria-hidden />} /> : null, ...(unsent?.state === 'waiting' ? { time: <UndoFoot until={unsent.until} onUndo={actions?.onUndo ? () => actions.onUndo?.(message.id) : undefined} done={<span>{card('outbox.sending')}</span>} /> } : unsent?.state === 'sending' ? { time: <span>{card('outbox.sending')}</span> } : {}) }}

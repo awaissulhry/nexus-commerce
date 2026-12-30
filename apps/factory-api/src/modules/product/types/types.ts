@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -89,7 +89,7 @@ type Row = Prisma.ProductTypeProfileGetPayload<{ select: typeof TYPE_SELECT }>
 type Reader = FactoryClient | CommandTx
 
 const fits = (rowCompany: string | null, ownerCompany: string | null): boolean => rowCompany === null || rowCompany === ownerCompany
-const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The product type is not valid.', issues)
+const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The product type is not valid.', issues, 'Il tipo di prodotto così non va bene.')
 
 /** The type and its parents, the type first (at most MAX_DEPTH; a circle the database refuses stops the walk). */
 export async function chainOf(db: Reader, first: Row): Promise<Row[]> {
@@ -162,7 +162,7 @@ async function typeViewOf(db: Reader, row: Row): Promise<TypeView> {
 async function readType(caller: CommandCaller, typeId: string): Promise<Row> {
   const context = contextOf(caller)
   const row = await caller.withClient((client) => client.productTypeProfile.findUnique({ where: { id: typeId }, select: TYPE_SELECT }))
-  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Product type not found.')
+  if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Product type not found.', 'Il tipo di prodotto non si trova.')
   return row
 }
 
@@ -216,53 +216,53 @@ const PPE_INPUTS = ['defaultPpeCategory', 'defaultPpeStandard', 'defaultPpeClass
 
 /** Every rule of the database's ProductTypeProfile_check, in words, for the fields set or changed (`changed`). */
 async function draftProblems(tx: CommandTx, draft: TypeDraft, changed: ReadonlySet<string>): Promise<Issue[]> {
-  const issues: Issue[] = typeProblems(draft).map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+  const issues: Issue[] = typeProblems(draft).map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) }))
   const owner = draft.companyId
   const whose = owner === null ? 'every company' : "the type's company"
   if (changed.has('code') && (await tx.productTypeProfile.findFirst({ where: { code: draft.code, id: { not: draft.id } }, select: { id: true } }))) {
-    issues.push({ path: 'body/code', message: `The product type code ${draft.code} is taken.` })
+    issues.push({ path: 'body/code', ...inWords(`The product type code ${draft.code} is taken.`, `Il codice ${draft.code} è già di un altro tipo di prodotto.`) })
   }
   let parentChain: Row[] = []
   if (draft.parentId !== null) {
     const parent = await tx.productTypeProfile.findUnique({ where: { id: draft.parentId }, select: TYPE_SELECT })
     const at = 'body/parentId'
-    if (!parent) issues.push({ path: at, message: 'No such product type.' })
+    if (!parent) issues.push({ path: at, ...inWords('No such product type.', 'Questo tipo di prodotto non c’è.') })
     else {
       parentChain = await chainOf(tx, parent)
-      if (parent.id === draft.id || parentCircle(draft.id, parentChain)) issues.push({ path: at, message: `${parent.code} is this type or one of its children: no circle of types.` })
-      else if (parent.productType !== draft.productType) issues.push({ path: at, message: `${parent.code} is a type of ${parent.productType.toLowerCase()}, not ${draft.productType.toLowerCase()}.` })
-      else if (!fits(parent.companyId, owner)) issues.push({ path: at, message: `${parent.code} is not a type of ${whose}.` })
-      else if (changed.has('parentId') && parent.status === 'ARCHIVED') issues.push({ path: at, message: `${parent.code} is archived.` })
+      if (parent.id === draft.id || parentCircle(draft.id, parentChain)) issues.push({ path: at, ...inWords(`${parent.code} is this type or one of its children: no circle of types.`, `${parent.code} è questo tipo, o uno sotto di lui: un tipo non sta sotto se stesso.`) })
+      else if (parent.productType !== draft.productType) issues.push({ path: at, ...inWords(`${parent.code} is a type of ${parent.productType.toLowerCase()}, not ${draft.productType.toLowerCase()}.`, `${parent.code} è un altro tipo di capo.`) })
+      else if (!fits(parent.companyId, owner)) issues.push({ path: at, ...inWords(`${parent.code} is not a type of ${whose}.`, `${parent.code} è di un’altra società.`) })
+      else if (changed.has('parentId') && parent.status === 'ARCHIVED') issues.push({ path: at, ...inWords(`${parent.code} is archived.`, `${parent.code} è archiviato.`) })
     }
   }
   if (changed.has('defaultSizeScaleId') && draft.defaultSizeScaleId !== null) {
     const scale = await tx.sizeScale.findUnique({ where: { id: draft.defaultSizeScaleId }, select: { code: true, status: true, companyId: true } })
     const at = 'body/defaultSizeScaleId'
-    if (!scale) issues.push({ path: at, message: 'No such size scale.' })
-    else if (scale.status !== 'ACTIVE') issues.push({ path: at, message: `Size scale ${scale.code} is archived.` })
-    else if (!fits(scale.companyId, owner)) issues.push({ path: at, message: `Size scale ${scale.code} is not of ${whose}.` })
+    if (!scale) issues.push({ path: at, ...inWords('No such size scale.', 'Questa scala taglie non c’è.') })
+    else if (scale.status !== 'ACTIVE') issues.push({ path: at, ...inWords(`Size scale ${scale.code} is archived.`, `La scala taglie ${scale.code} è archiviata.`) })
+    else if (!fits(scale.companyId, owner)) issues.push({ path: at, ...inWords(`Size scale ${scale.code} is not of ${whose}.`, `La scala taglie ${scale.code} è di un’altra società.`) })
   }
   if (changed.has('routeTemplateId') && draft.routeTemplateId !== null) {
     const route = await tx.routeTemplate.findUnique({ where: { id: draft.routeTemplateId }, select: { name: true, status: true, companyId: true } })
     const at = 'body/routeTemplateId'
-    if (!route) issues.push({ path: at, message: 'No such ready route.' })
-    else if (route.status !== 'OPEN') issues.push({ path: at, message: `The ready route "${route.name}" is closed.` })
-    else if (!fits(route.companyId, owner)) issues.push({ path: at, message: `The ready route "${route.name}" is not of ${whose}.` })
+    if (!route) issues.push({ path: at, ...inWords('No such ready route.', 'Questo percorso già pronto non c’è.') })
+    else if (route.status !== 'OPEN') issues.push({ path: at, ...inWords(`The ready route "${route.name}" is closed.`, `Il percorso già pronto «${route.name}» è chiuso.`) })
+    else if (!fits(route.companyId, owner)) issues.push({ path: at, ...inWords(`The ready route "${route.name}" is not of ${whose}.`, `Il percorso già pronto «${route.name}» è di un’altra società.`) })
   }
   if (changed.has('labelTemplateId') && draft.labelTemplateId !== null) {
     const label = await tx.labelTemplate.findUnique({ where: { id: draft.labelTemplateId }, select: { code: true, status: true, companyId: true } })
     const at = 'body/labelTemplateId'
-    if (!label) issues.push({ path: at, message: 'No such label template.' })
-    else if (label.status === 'RETIRED') issues.push({ path: at, message: `Label template ${label.code} is retired.` })
-    else if (!fits(label.companyId, owner)) issues.push({ path: at, message: `Label template ${label.code} is not of ${whose}.` })
+    if (!label) issues.push({ path: at, ...inWords('No such label template.', 'Questo modello di etichetta non c’è.') })
+    else if (label.status === 'RETIRED') issues.push({ path: at, ...inWords(`Label template ${label.code} is retired.`, `Il modello di etichetta ${label.code} non si usa più.`) })
+    else if (!fits(label.companyId, owner)) issues.push({ path: at, ...inWords(`Label template ${label.code} is not of ${whose}.`, `Il modello di etichetta ${label.code} è di un’altra società.`) })
   }
   if ((changed.has('measurementTemplateId') || changed.has('productType')) && draft.measurementTemplateId !== null) {
     const template = await tx.measurementTemplate.findUnique({ where: { id: draft.measurementTemplateId }, select: { code: true, status: true, companyId: true, productType: true } })
     const at = 'body/measurementTemplateId'
-    if (!template) issues.push({ path: at, message: 'No such measurement template.' })
-    else if (changed.has('measurementTemplateId') && template.status !== 'ACTIVE') issues.push({ path: at, message: `Measurement template ${template.code} is archived.` })
-    else if (template.productType !== draft.productType) issues.push({ path: at, message: `Measurement template ${template.code} is for ${template.productType.toLowerCase()}, not ${draft.productType.toLowerCase()}.` })
-    else if (!fits(template.companyId, owner)) issues.push({ path: at, message: `Measurement template ${template.code} is not of ${whose}.` })
+    if (!template) issues.push({ path: at, ...inWords('No such measurement template.', 'Questo modello di misure non c’è.') })
+    else if (changed.has('measurementTemplateId') && template.status !== 'ACTIVE') issues.push({ path: at, ...inWords(`Measurement template ${template.code} is archived.`, `Il modello di misure ${template.code} è archiviato.`) })
+    else if (template.productType !== draft.productType) issues.push({ path: at, ...inWords(`Measurement template ${template.code} is for ${template.productType.toLowerCase()}, not ${draft.productType.toLowerCase()}.`, `Il modello di misure ${template.code} è per un altro tipo di capo.`) })
+    else if (!fits(template.companyId, owner)) issues.push({ path: at, ...inWords(`Measurement template ${template.code} is not of ${whose}.`, `Il modello di misure ${template.code} è di un’altra società.`) })
   }
   // The PPE defaults a style of the type would take, after inheritance, against W1's rules. owr-s4-29 (F1; the lead's D1 = option 2):
   // asked only when a PPE field, the parent or the kind is set or changed (as every check above): a write of the name or the rough
@@ -270,7 +270,7 @@ async function draftProblems(tx: CommandTx, draft: TypeDraft, changed: ReadonlyS
   // style is still checked by its own rules at release).
   if (PPE_INPUTS.some((field) => changed.has(field))) {
     const self: TypeRow = { ...draft }
-    issues.push(...inheritedPpeProblems(draft.productType, effectiveType([self, ...parentChain.map(asTypeRow)])).map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+    issues.push(...inheritedPpeProblems(draft.productType, effectiveType([self, ...parentChain.map(asTypeRow)])).map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) })))
   }
   return issues
 }
@@ -284,7 +284,7 @@ export async function createType(caller: CommandCaller, body: CreateTypeBody, id
   assertMayWrite(context, PRODUCT_SETTINGS_MANAGE, companyId)
   const { result } = await command(caller, { name: 'product.types.create', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', message: 'No such company.' }])
+    if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }])
     const id = newId()
     const draft: TypeDraft = {
       id,
@@ -313,7 +313,7 @@ export async function createType(caller: CommandCaller, body: CreateTypeBody, id
     tools.emit({ type: 'product_type.changed', subject: id, companyId, payload: { productTypeId: id, code: draft.code, change: 'CREATED' } })
     return typeViewOf(tx, (await tx.productTypeProfile.findUniqueOrThrow({ where: { id }, select: TYPE_SELECT })))
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError(`The product type code ${body.code} is taken.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`The product type code ${body.code} is taken.`, `Il codice ${body.code} è già di un altro tipo di prodotto.`)
     throw error
   })
   return result
@@ -376,7 +376,7 @@ export async function updateType(caller: CommandCaller, typeId: string, body: Up
     async (tools) => {
       const { tx } = tools
       const row = await tx.productTypeProfile.findUniqueOrThrow({ where: { id: typeId }, select: TYPE_SELECT })
-      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Product type ${row.code} is archived: restore it before changing it.`)
+      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Product type ${row.code} is archived: restore it before changing it.`, `Il tipo di prodotto ${row.code} è archiviato: prima ripristinalo, poi cambialo.`)
       const changed = FIELDS.filter((field) => body[field] !== undefined && !same(body[field], row[field]))
       if (changed.length === 0) {
         tools.audit({ action: 'product.types.update', recordType: 'ProductTypeProfile', recordId: typeId, companyId: row.companyId, before: {}, after: {} })
@@ -387,7 +387,7 @@ export async function updateType(caller: CommandCaller, typeId: string, body: Up
         const styles = await tx.style.count({ where: { productTypeProfileId: typeId } })
         const children = await tx.productTypeProfile.count({ where: { parentId: typeId } })
         if (styles > 0 || children > 0) {
-          throw new ConflictError(`Product type ${row.code} has ${styles} style(s) and ${children} child type(s) of ${row.productType.toLowerCase()}: its kind of garment stays (another kind is a new type).`)
+          throw new ConflictError(`Product type ${row.code} has ${styles} style(s) and ${children} child type(s) of ${row.productType.toLowerCase()}: its kind of garment stays (another kind is a new type).`, `Il tipo di prodotto ${row.code} ha già ${styles} modelli e ${children} tipi sotto di lui: il suo tipo di capo resta (per un altro fai un tipo nuovo).`)
         }
       }
       const problems = await draftProblems(tx, { ...next, id: typeId, companyId: row.companyId, requiredAttributes: next.requiredAttributes ?? [] }, new Set(changed))
@@ -409,7 +409,7 @@ export async function updateType(caller: CommandCaller, typeId: string, body: Up
       return typeViewOf(tx, await tx.productTypeProfile.findUniqueOrThrow({ where: { id: typeId }, select: TYPE_SELECT }))
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('The product type code is taken.')
+    if (isUniqueViolation(error)) throw new ConflictError('The product type code is taken.', 'Questo codice è già di un altro tipo di prodotto.')
     throw error
   })
   return result
@@ -427,10 +427,10 @@ export async function moveType(caller: CommandCaller, typeId: string, direction:
     async (tools) => {
       const { tx } = tools
       const row = await tx.productTypeProfile.findUniqueOrThrow({ where: { id: typeId }, select: TYPE_SELECT })
-      if (row.status === to) throw new InvalidStateError(`Product type ${row.code} is already ${to.toLowerCase()}.`)
+      if (row.status === to) throw new InvalidStateError(`Product type ${row.code} is already ${to.toLowerCase()}.`, `Il tipo di prodotto ${row.code} è già ${to === 'ARCHIVED' ? 'archiviato' : 'attivo'}.`)
       if (to === 'ACTIVE' && row.parentId !== null) {
         const parent = await tx.productTypeProfile.findUnique({ where: { id: row.parentId }, select: { code: true, status: true } })
-        if (parent?.status === 'ARCHIVED') throw new InvalidStateError(`Its parent type ${parent.code} is archived: restore it first.`)
+        if (parent?.status === 'ARCHIVED') throw new InvalidStateError(`Its parent type ${parent.code} is archived: restore it first.`, `Il tipo sopra di lui, ${parent.code}, è archiviato: prima ripristina quello.`)
       }
       await tx.productTypeProfile.update({ where: { id: typeId }, data: { status: to, updatedById: updatedByOf(tools) /* B-W2b-283 */ }, select: { id: true } })
       tools.audit({ action: `product.types.${direction}`, recordType: 'ProductTypeProfile', recordId: typeId, companyId: row.companyId, before: { status: row.status }, after: { status: to }, ...(body.reason ? { reason: body.reason } : {}) })
@@ -465,10 +465,10 @@ export async function typeDefaultsForNewStyle(db: Reader, typeId: string, style:
 }
 
 function typeForStyleProblem(row: Row | null, style: { readonly productType: ProductType; readonly companyId: string | null }): string | null {
-  if (!row) return 'No such product type.'
-  if (row.status === 'ARCHIVED') return `Product type ${row.code} is archived.`
-  if (row.productType !== style.productType) return `Product type ${row.code} is a type of ${row.productType.toLowerCase()}, not ${style.productType.toLowerCase()}.`
-  if (!fits(row.companyId, style.companyId)) return `Product type ${row.code} belongs to another company than the style's.`
+  if (!row) return said('No such product type.', 'Questo tipo di prodotto non c’è.')
+  if (row.status === 'ARCHIVED') return said(`Product type ${row.code} is archived.`, `Il tipo di prodotto ${row.code} è archiviato.`)
+  if (row.productType !== style.productType) return said(`Product type ${row.code} is a type of ${row.productType.toLowerCase()}, not ${style.productType.toLowerCase()}.`, `Il tipo di prodotto ${row.code} è per un altro tipo di capo.`)
+  if (!fits(row.companyId, style.companyId)) return said(`Product type ${row.code} belongs to another company than the style's.`, `Il tipo di prodotto ${row.code} è di un’altra società rispetto al modello.`)
   return null
 }
 
@@ -517,7 +517,7 @@ export async function setStyleType(caller: CommandCaller, styleId: string, body:
     async (tools) => {
       const { tx } = tools
       const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true, name: true, nameI18n: true, description: true, status: true, companyId: true, productType: true, productTypeProfileId: true, ppeCategory: true, protectionSaid: true } })
-      if (style.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing it.')
+      if (style.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing it.', 'Questo modello è archiviato: prima riattivalo, poi cambialo.')
       let opened: { ppeCategory?: 'CATEGORY_II'; protectionSaid?: false } = {}
       if (style.productTypeProfileId !== body.typeId) {
         await requireEditRule(tx, styleId, 'SPEC')

@@ -614,6 +614,8 @@ export const depositRequestSchema = z.object({
   link: z.object({ id: z.string().optional(), sentAt: instant, to: z.string().nullable(), expiresAt: instant, state: z.enum(LINK_STATES) }).nullable().default(null),
   /** B-W2a-F2: the schedule step the request pays — DEPOSIT, or BEFORE_SHIPPING (the balance before shipping, not the deposit). */
   stepKind: z.enum(['DEPOSIT', 'BEFORE_SHIPPING']).nullable().default(null),
+  /** It stopped asking because the invoice of the goods asks for it: not given away. */
+  onInvoice: z.boolean().optional(),
   /** B-W2b-16: the owner's waive of a request no schedule step names is sent at it. */
   version: z.number().default(1),
 })
@@ -1393,6 +1395,7 @@ export const milestoneSchema = z.object({
   status: z.enum(MILESTONE_STATUSES),
   paidAt: instant.nullable(),
   statusNote: z.string().nullable(),
+  onInvoice: z.boolean().optional(),
   version: z.number(),
   // F-OM-103 (B-OM-004, optional): paid on its request so far · what settled it · what the goods' invoices covered · the hand change.
   paidSoFar: z.number().nullable().optional(),

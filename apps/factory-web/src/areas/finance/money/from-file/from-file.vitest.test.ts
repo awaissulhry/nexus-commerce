@@ -80,7 +80,7 @@ describe('suppliers’ invoices from their files: the window', () => {
 
   it('asks once for a sender who may be a supplier of ours without a tax number: yes stands there already when the file names our order', () => {
     const sender = { name: 'TESSUTI DEMO S.R.L.', taxNumber: 'IT00000000004' }
-    const maybe = { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by: 'ORDER' as const, order: 'PO-2026-00007' }
+    const maybe = { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by: 'ORDER' as const, order: 'PO-2026-00007', may: true }
     const rows = [row('A-1'), row('T-1', { state: 'NEW', sender, maybe }), row('T-2', { state: 'NEW', sender, maybe })]
     expect(rows.map((one) => asksOurs(rows, one))).toEqual([false, true, false])
     expect([oursSaid(rows, {}), newOnes(rows), oursWaits(rows, {})]).toEqual([[{ key: 'T-1', partyId: 'ours' }], [], false])
@@ -97,10 +97,19 @@ describe('suppliers’ invoices from their files: the window', () => {
     expect(draw(state({ rows, ours: no }))).toContain('Viene aggiunto un fornitore nuovo.')
   })
 
+  it('a supplier of every company: who may not change them reads who says yes, and only no can be pressed', () => {
+    const sender = { name: 'TESSUTI DEMO S.R.L.', taxNumber: 'IT00000000004' }
+    const rows = [row('E-1', { state: 'NEW', sender, maybe: { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by: 'ORDER', order: 'PO-2026-00007', may: false } })]
+    expect([oursWaits(rows, {}), oursWaits(rows, { IT00000000004: 'NO' })]).toEqual([true, false])
+    const page = draw(state({ rows }))
+    expect(page).toContain('È un fornitore di tutte le società: il sì lo dice chi lo può cambiare per tutte.')
+    expect(page.match(/role="radio"[^>]*disabled=""/g) ?? []).toHaveLength(1)
+  })
+
   it('a name alone decides nothing: no answer stands there, and the press waits for one', () => {
     const sender = { name: 'TESSUTI DEMO S.R.L.', taxNumber: 'IT00000000004' }
     for (const [by, words] of [['NAME', 'The name is the same, and here it has no tax number yet.'], ['LIKE', 'The name is nearly the same, and here it has no tax number yet.']] as const) {
-      const rows = [row('N-1', { state: 'NEW', sender, maybe: { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by, order: null } })]
+      const rows = [row('N-1', { state: 'NEW', sender, maybe: { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by, order: null, may: true } })]
       expect([oursWaits(rows, {}), oursWaits(rows, { IT00000000004: 'YES' }), oursWaits(rows, { IT00000000004: 'NO' })]).toEqual([true, false, false])
       const page = draw(state({ rows }), 'en')
       for (const text of [words, '| First say if it is our supplier, or somebody else']) expect(page).toContain(text)

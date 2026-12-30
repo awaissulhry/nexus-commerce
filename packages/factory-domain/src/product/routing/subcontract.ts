@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { decimalOf, decimalText } from '../units/units'
 
@@ -42,12 +42,12 @@ export type SubcontractChange =
 export type SubcontractPlan = { readonly ok: true; readonly subcontract: Subcontract | null } | { readonly ok: false; readonly issues: readonly Issue[] }
 
 export function feeProblem(value: string): string | null {
-  if (!/^\d+(?:\.\d+)?$/.test(value) || !fitsDecimal(value, FEE_PRECISION, FEE_SCALE)) return `Expected a fee per piece of 0 or more, with at most ${FEE_PRECISION - FEE_SCALE} digits and ${FEE_SCALE} decimals.`
+  if (!/^\d+(?:\.\d+)?$/.test(value) || !fitsDecimal(value, FEE_PRECISION, FEE_SCALE)) return said(`Expected a fee per piece of 0 or more, with at most ${FEE_PRECISION - FEE_SCALE} digits and ${FEE_SCALE} decimals.`, `Qui va un prezzo al pezzo da 0 in su, con al massimo ${FEE_PRECISION - FEE_SCALE} cifre e ${FEE_SCALE} decimali.`)
   return null
 }
 
 export function transitProblem(value: number): string | null {
-  return Number.isInteger(value) && value >= 0 && value <= MAX_TRANSIT_DAYS ? null : `Transit days are a whole number from 0 to ${MAX_TRANSIT_DAYS}.`
+  return Number.isInteger(value) && value >= 0 && value <= MAX_TRANSIT_DAYS ? null : said(`Transit days are a whole number from 0 to ${MAX_TRANSIT_DAYS}.`, `I giorni di viaggio sono un numero intero da 0 a ${MAX_TRANSIT_DAYS}.`)
 }
 
 /** The step's subcontract details after the change, or every problem at once (paths under `subcontract/`). */
@@ -56,7 +56,7 @@ export function planSubcontract(current: Subcontract | null, change: Subcontract
   const issues: Issue[] = []
   const supplierId = change.supplierId ?? current?.supplierId
   if (supplierId === undefined) {
-    return { ok: false, issues: [{ path: 'subcontract/supplierId', message: 'Name the workshop that does the step before its fee or transit days.' }] }
+    return { ok: false, issues: [{ path: 'subcontract/supplierId', ...inWords('Name the workshop that does the step before its fee or transit days.', 'Prima scegli il terzista che fa la fase, poi scrivi il prezzo o i giorni di viaggio.') }] }
   }
   // Another workshop starts with its own terms: what the change leaves out is cleared, never carried over.
   const sameWorkshop = current !== null && current.supplierId === supplierId

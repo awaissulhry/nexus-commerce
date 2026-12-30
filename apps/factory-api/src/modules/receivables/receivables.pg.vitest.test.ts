@@ -358,7 +358,7 @@ describe("the Owner's switch, sending, a letter by hand, skip, the statement e-m
   it('the switch: only the owner, with a fresh step-up, and only once the late-payment rule is recorded', async () => {
     expect((await call('finance', 'PUT', '/receivables/settings/switch', { companyId: null, on: true, version: 1 })).statusCode).toBe(403)
     const noStepUp = await asOwner('PUT', '/receivables/settings/switch', { companyId: null, on: true, version: 1 })
-    expect([noStepUp.status, noStepUp.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([noStepUp.status, noStepUp.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     await stepUp(h, owner.browser, owner.secret)
     const undecided = await asOwner('PUT', '/receivables/settings/switch', { companyId: null, on: true, version: 1 })
     expect([undecided.status, undecided.body.error.issues.map((issue: Json) => issue.path)]).toEqual([409, ['switch/INTEREST_UNDECIDED']])

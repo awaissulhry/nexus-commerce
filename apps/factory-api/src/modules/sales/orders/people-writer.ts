@@ -2,6 +2,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { addedReason, type FollowReason } from '@nexus/factory-domain/threads/followers'
 import { followInCommand, type FollowedRecord, type FollowTools } from '../../../platform/threads/followers'
+import { notFound } from './not-found'
 import { ORDER_RECORD, REQUEST_RECORD } from './on-the-order'
 
 /**
@@ -31,7 +32,7 @@ export async function putPeopleOnOrder(tools: FollowTools, input: { salesOrderId
  */
 export async function putPeopleOnRequest(tools: FollowTools, input: { requestId: string; userIds: readonly string[]; byUserId: string | null }): Promise<number> {
   const request = isUuid(input.requestId) ? await tools.tx.portalOrderRequest.findUnique({ where: { id: input.requestId }, select: { id: true, companyId: true } }) : null
-  if (!request) throw new NotFoundError('Order request not found.')
+  if (!request) throw notFound('Order request')
   return putPeopleOn(tools, { type: REQUEST_RECORD, id: request.id, companyId: request.companyId, siteId: null }, input.userIds, input.byUserId)
 }
 

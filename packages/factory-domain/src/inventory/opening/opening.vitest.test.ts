@@ -215,11 +215,11 @@ describe('the importer: cells, the row check, a line imported before (PLT-176 dr
   })
 
   it('refuses a negative quantity, a bad unit, a hide count that does not match, both quantity and areas', () => {
-    expect(parse(['cs-2', 'a1', 'x', 'lin', null, null, '-3', 'm', null, null, null, null, null, null, null, null]).errors).toEqual([{ column: 'quantity', message: 'The quantity is above 0: opening stock is what lies there.' }])
+    expect(parse(['cs-2', 'a1', 'x', 'lin', null, null, '-3', 'm', null, null, null, null, null, null, null, null]).errors).toEqual([{ column: 'quantity', message: 'The quantity is above 0: opening stock is what lies there.', words: { en: 'The quantity is above 0: opening stock is what lies there.', it: 'La quantità è sopra 0: la giacenza iniziale è ciò che c’è lì.' } }])
     expect(parse(['cs-3', 'a1', 'x', 'lin', null, null, '3', 'barili', null, null, null, null, null, null, null, null]).errors.map((error) => error.column)).toEqual(['unit'])
-    expect(parse(['cs-4', 'a1', 'x', 'lea', null, null, null, 'ft2', '5;6', '3', null, null, null, null, null, null]).errors).toEqual([{ column: 'hides', message: 'The row holds 2 hides, not 3.' }])
+    expect(parse(['cs-4', 'a1', 'x', 'lea', null, null, null, 'ft2', '5;6', '3', null, null, null, null, null, null]).errors).toEqual([{ column: 'hides', message: 'The row holds 2 hides, not 3.', words: { en: 'The row holds 2 hides, not 3.', it: 'Nella riga ci sono 2 pelli, non 3.' } }])
     expect(parse(['cs-5', 'a1', 'x', 'lea', null, null, '5', 'ft2', '5;6', null, null, null, null, null, null, null]).errors.map((error) => error.column)).toEqual(['areas'])
-    expect(parse(['cs-6', 'a1', 'x', 'lea', null, null, null, 'ft2', '5;0', null, null, null, null, null, null, null]).errors).toEqual([{ column: 'areas', message: 'Every hide has an area above 0.' }])
+    expect(parse(['cs-6', 'a1', 'x', 'lea', null, null, null, 'ft2', '5;0', null, null, null, null, null, null, null]).errors).toEqual([{ column: 'areas', message: 'Every hide has an area above 0.', words: { en: 'Every hide has an area above 0.', it: 'Ogni pelle ha una superficie sopra 0.' } }])
     expect(parse(['cs-7', 'a1', 'x', 'lea', null, null, null, 'ft2', null, null, '-1', null, null, null, null, null]).errors.map((error) => error.column)).toEqual(['unitCost'])
   })
 
@@ -230,7 +230,7 @@ describe('the importer: cells, the row check, a line imported before (PLT-176 dr
     expect(planLine(values, imported)).toEqual({ action: 'UNCHANGED' })
     expect(planLine({ ...values, areas: '50;52.4' }, imported)).toEqual({
       action: 'ERROR',
-      errors: [{ column: 'line', message: 'Line CS-1 was imported before (LEA-100 BLK, lot LA-000041 at A1 A1-STORE) with other values: a line is never posted twice. Correct the stock with an adjustment, or give this row a line of its own.' }],
+      errors: [{ column: 'line', message: 'Line CS-1 was imported before (LEA-100 BLK, lot LA-000041 at A1 A1-STORE) with other values: a line is never posted twice. Correct the stock with an adjustment, or give this row a line of its own.', words: { en: 'Line CS-1 was imported before (LEA-100 BLK, lot LA-000041 at A1 A1-STORE) with other values: a line is never posted twice. Correct the stock with an adjustment, or give this row a line of its own.', it: 'La riga CS-1 è già stata importata (LEA-100 BLK, lot LA-000041 at A1 A1-STORE) con altri valori: una riga non si registra due volte. Correggi la giacenza con una rettifica, o da’ a questa riga un numero suo.' } }],
     })
     expect(openingMoveKey('c-1', 'CS-1', 2)).toBe('inventory.opening:c-1:CS-1:2')
   })

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, said, saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PLANT_JOBS_WORK, PLANT_REPORT, PLANT_REQUESTS_TRIAGE, PLANT_SIGN_SAFE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { lockDescription, lockedAlready } from '@nexus/factory-domain/plant/requests/lock'
@@ -33,16 +33,16 @@ export type ProgressMove = 'ACKNOWLEDGE' | 'ON_THE_WAY' | 'WORKS_AGAIN'
 const STEP_PERMISSION = { ACKNOWLEDGE: PLANT_JOBS_WORK, ON_THE_WAY: PLANT_JOBS_WORK, WORKS_AGAIN: PLANT_REPORT } as const
 const STEP_COMMAND = { ACKNOWLEDGE: 'plant.acknowledgeOnFloor', ON_THE_WAY: 'plant.onTheWay', WORKS_AGAIN: 'plant.confirmWorks' } as const
 const STEP_WORDS = {
-  ACKNOWLEDGE: 'Machine requests are acknowledged on the floor by a technician.',
-  ON_THE_WAY: 'A technician says they are on the way.',
-  WORKS_AGAIN: 'The person who reported a machine problem confirms it works again.',
+  ACKNOWLEDGE: saidAlways('Machine requests are acknowledged on the floor by a technician.', 'In reparto le richieste delle macchine le prende in carico un tecnico.'),
+  ON_THE_WAY: saidAlways('A technician says they are on the way.', 'Che sta arrivando lo dice un tecnico.'),
+  WORKS_AGAIN: saidAlways('The person who reported a machine problem confirms it works again.', 'Che la macchina funziona di nuovo lo conferma chi ha segnalato il problema.'),
 } as const
 
 /** A request the caller may see for this step (else 404) and make it (else 403 in words). */
 async function knownFor(caller: CommandCaller, context: PlantContext, requestId: string, permission: typeof PLANT_JOBS_WORK | typeof PLANT_REPORT | typeof PLANT_REQUESTS_TRIAGE): Promise<RequestRow> {
   const known = isUuid(requestId) ? await caller.withClient((client) => readRequest(client, requestId)) : null
   if (!known || (!may(context, permission, known) && (context.audience === 'floor' || !may(context, PLANT_VIEW, known)))) throw new NotFoundError('Request not found.')
-  if (!may(context, permission, known)) throw new ForbiddenError(permission === PLANT_REQUESTS_TRIAGE ? 'Machine requests are merged by a role that triages them.' : permission === PLANT_JOBS_WORK ? STEP_WORDS.ON_THE_WAY : STEP_WORDS.WORKS_AGAIN)
+  if (!may(context, permission, known)) throw new ForbiddenError(permission === PLANT_REQUESTS_TRIAGE ? said('Machine requests are merged by a role that triages them.', 'Le richieste delle macchine le unisce chi le smista.') : permission === PLANT_JOBS_WORK ? STEP_WORDS.ON_THE_WAY : STEP_WORDS.WORKS_AGAIN)
   return known
 }
 
@@ -180,19 +180,19 @@ export async function mergeMany(caller: CommandCaller, body: MergeBody, idempote
   const context = officeOf(caller)
   const nothing = mergeNothing(body.requests.length)
   if (nothing) refused(nothing)
-  if ((body.intoId === undefined) === (body.intoJobId === undefined)) throw new ValidationError('Merge into one request or into one job.', [{ path: 'body/intoId', message: 'Name the request or the job to merge into: exactly one.' }])
+  if ((body.intoId === undefined) === (body.intoJobId === undefined)) throw new ValidationError('Merge into one request or into one job.', [{ path: 'body/intoId', ...inWords('Name the request or the job to merge into: exactly one.', 'Indica la richiesta o il lavoro in cui unire: uno solo dei due.') }], 'Unisci in una sola richiesta o in un solo lavoro.')
   const ids = body.requests.map((entry) => entry.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A request is named twice.', [{ path: 'body/requests', message: 'A request is named twice.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A request is named twice.', [{ path: 'body/requests', ...inWords('A request is named twice.', 'Una richiesta è indicata due volte.') }])
   const known: RequestRow[] = []
   for (const [index, entry] of body.requests.entries()) {
     const row = isUuid(entry.id) ? await caller.withClient((client) => readRequest(client, entry.id)) : null
-    if (!row || !may(context, PLANT_VIEW, row)) throw new ValidationError('A request named is not there.', [{ path: `body/requests/${index}`, message: 'Request not found.' }])
-    if (!may(context, PLANT_REQUESTS_TRIAGE, row)) throw new ValidationError('A request named is of a site you do not triage.', [{ path: `body/requests/${index}`, message: 'Merged only by a role that triages its requests.' }])
+    if (!row || !may(context, PLANT_VIEW, row)) throw new ValidationError('A request named is not there.', [{ path: `body/requests/${index}`, ...inWords('Request not found.', 'La richiesta non si trova.') }], 'Una delle richieste indicate non c’è.')
+    if (!may(context, PLANT_REQUESTS_TRIAGE, row)) throw new ValidationError('A request named is of a site you do not triage.', [{ path: `body/requests/${index}`, ...inWords('Merged only by a role that triages its requests.', 'Le unisce solo chi smista le sue richieste.') }], 'Una delle richieste indicate è di uno stabilimento che non smisti tu.')
     known.push(row)
   }
   const machineId = known[0]!.machineId
   known.forEach((row, index) => {
-    if (row.machineId !== machineId) throw new ValidationError('The requests are about different machines.', [{ path: `body/requests/${index}`, message: 'Merge only requests of the same machine.' }])
+    if (row.machineId !== machineId) throw new ValidationError('The requests are about different machines.', [{ path: `body/requests/${index}`, ...inWords('Merge only requests of the same machine.', 'Unisci solo richieste della stessa macchina.') }], 'Le richieste riguardano macchine diverse.')
   })
   const { result, replayed } = await command(caller, { name: 'plant.mergeRequests', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
@@ -200,8 +200,8 @@ export async function mergeMany(caller: CommandCaller, body: MergeBody, idempote
     // One lock order: the machine, the target, then the requests by id.
     const target = body.intoId ? await lockRequest(tx, body.intoId) : null
     const job = body.intoJobId ? await lockJob(tx, body.intoJobId) : null
-    if (body.intoId && !target) throw new ValidationError('Not a request of the group.', [{ path: 'body/intoId', message: 'Not a request of the group.' }])
-    if (body.intoJobId && !job) throw new ValidationError('Not a maintenance job of the group.', [{ path: 'body/intoJobId', message: 'Not a maintenance job of the group.' }])
+    if (body.intoId && !target) throw new ValidationError('Not a request of the group.', [{ path: 'body/intoId', ...inWords('Not a request of the group.', 'Non è una richiesta del gruppo.') }])
+    if (body.intoJobId && !job) throw new ValidationError('Not a maintenance job of the group.', [{ path: 'body/intoJobId', ...inWords('Not a maintenance job of the group.', 'Non è un lavoro di manutenzione del gruppo.') }])
     if (job) {
       const refusal = joinJobRefusal({ machineId, job: { machineId: job.machineId, status: job.status as JobStatus, number: job.number } })
       if (refusal) refused(refusal)

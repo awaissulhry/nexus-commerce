@@ -305,7 +305,7 @@ export async function getRequest(caller: CommandCaller, kindSegment: string, ref
   return caller.withClient(async (client) => {
     const raws = kind === 'PLAN' ? await planRaws(client, null, { id: refId, action: 'BUY' }) : kind === 'REORDER' ? await reorderRaws(client, { id: refId }) : kind === 'ASKED' ? await askedRaws(client, { AND: [{ id: refId }, askedWall(actor)] }) : []
     const [built] = await buildRequests(client, raws, { today: await groupToday(client, now), triggeredOnly: false })
-    if (!built || !reaches(actor, built)) throw new NotFoundError('Request not found.')
+    if (!built || !reaches(actor, built)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
     if (built.kind === 'PLAN') assertEveryPartyAt(actor, PURCHASING_VIEW, built) // gh-c WS-PU-1: a line of the plan that mixes customers
     const withCost = seesCost(context)
     const sources = rankedSources(await activeSourcesOf(client, [built.item.id]), { companyId: built.companyId, itemId: built.item.id, itemColourId: built.colour?.id ?? null })

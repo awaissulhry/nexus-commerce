@@ -278,6 +278,12 @@
       "fail_one": "{count} fattura di un fornitore di {month} aspetta ancora un sì o un no.",
       "fail_other": "{count} fatture dei fornitori di {month} aspettano ancora un sì o un no."
     },
+    "SELF_INVOICES_MADE": {
+      "title": "Ogni fattura dall’estero ha la sua integrazione",
+      "pass": "Ogni fattura di {month} dall’estero ha la sua integrazione (TD16–TD19), o le fa il commercialista.",
+      "fail_one": "{count} fattura di {month} dall’estero non ha ancora la sua integrazione all’Agenzia delle Entrate. Aprila: la fai tu, o di’ che la fa il commercialista.",
+      "fail_other": "{count} fatture di {month} dall’estero non hanno ancora la loro integrazione all’Agenzia delle Entrate. Aprile: le fai tu, o di’ che le fa il commercialista."
+    },
     "PAYMENTS_PLACED": {
       "title": "Incassi abbinati",
       "pass": "Ogni incasso di {month} è abbinato a ciò che paga.",

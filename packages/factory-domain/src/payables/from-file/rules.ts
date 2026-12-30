@@ -25,5 +25,7 @@ export const STAYS_OUT = [
   'OTHER_SUM', 'OTHER_ACCOUNT',
   // Meanwhile somebody made a supplier who may be the sender: it is asked first.
   'MAYBE_OURS',
+  // It is ours, and it belongs to every company: who may change it for every company says yes.
+  'OURS_NOT_YOU',
 ] as const
 export type StaysOut = (typeof STAYS_OUT)[number]

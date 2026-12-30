@@ -81,7 +81,7 @@ export async function checkStyleOptions(db: Db, styleId: string, picks: readonly
 async function revisionFor(db: Db, styleId: string, revisionId: string | undefined) {
   if (revisionId !== undefined) {
     const row = isUuid(revisionId) ? await db.styleRevision.findFirst({ where: { id: revisionId, styleId }, select: { id: true, revision: true, status: true } }) : null
-    if (!row) throw new NotFoundError('Version not found.')
+    if (!row) throw new NotFoundError('Version not found.', 'La versione non si trova.')
     return row
   }
   return (

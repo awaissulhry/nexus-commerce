@@ -130,7 +130,7 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
             return 'said'
           }
         },
-        undone: [t(suppliers > 0 ? 'file.undoneNew' : 'file.undone'), ...(given.length > 0 ? [t('file.undoneOurs')] : [])].join(' '),
+        undone: [t(suppliers > 0 ? 'file.undoneNew' : 'file.undone'), ...(given.length > 0 ? [t('file.undoneOurs', { count: given.length })] : [])].join(' '),
         refusal: () => t('file.noBack'),
         onAnswer: onTaken,
       })

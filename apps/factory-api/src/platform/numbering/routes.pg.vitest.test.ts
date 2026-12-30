@@ -5,6 +5,7 @@ import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { buildApp } from '../../core/app'
 import { callerFor, command } from '../../core/command'
 import { testAuthenticator, type RequestContext, type SessionContext } from '../../core/context'
@@ -246,7 +247,7 @@ describe('B-W2b-24 (PLT-125): the number preview and the controlled override of 
     // No series of the kind, and a person who neither sees series nor makes such documents.
     expect((await call('buyer', 'GET', `/numbering/preview?companyId=${companyThree}&kind=WORK_ORDER`)).statusCode).toBe(403)
     // The first paper of a kind makes its series, so its number is shown; a paper of the law waits for a person.
-    expect((await call('admin', 'GET', `/numbering/preview?companyId=${companyThree}&kind=WORK_ORDER`)).json().preview).toMatchObject({ number: 'WO-2026-•••••', code: 'MAIN', newPeriod: true, held: null })
+    expect((await call('admin', 'GET', `/numbering/preview?companyId=${companyThree}&kind=WORK_ORDER`)).json().preview).toMatchObject({ number: `WO-${businessDate(new Date()).slice(0, 4)}-•••••`, code: 'MAIN', newPeriod: true, held: null })
     expect((await call('admin', 'GET', `/numbering/preview?companyId=${companyThree}&kind=SELF_INVOICE`)).json().preview).toMatchObject({ number: null, held: 'noSeries' })
     expect((await call('stranger', 'GET', `/numbering/preview?companyId=${companyThree}&kind=PURCHASE_ORDER`)).statusCode).toBe(403)
     expect((await call('admin-b', 'GET', `/numbering/preview?companyId=${companyThree}&kind=PURCHASE_ORDER`)).statusCode).toBe(404)

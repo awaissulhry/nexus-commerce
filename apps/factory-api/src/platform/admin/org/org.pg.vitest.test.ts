@@ -204,7 +204,7 @@ describe("a site's structure: lines, work centres, stations (SCR-009)", () => {
 
     // Archive is held while active stations use the line; move the station off it first.
     const heldLine = await call('admin', 'PATCH', `/org/lines/${line.id}`, { version: line.version, status: 'ARCHIVED' })
-    expect([heldLine.statusCode, heldLine.json().error.issues]).toEqual([409, [{ path: 'uses/stations', message: '1' }]])
+    expect([heldLine.statusCode, heldLine.json().error.issues]).toMatchObject([409, [{ path: 'uses/stations', message: '1' }]])
     const moved = (await ok('admin', 'PATCH', `/org/stations/${station.id}`, { version: station.version, lineId: null, name: 'Postazione uno' })).station
     expect([moved.lineId, moved.name]).toEqual([null, 'Postazione uno'])
     const archived = (await ok('admin', 'PATCH', `/org/lines/${line.id}`, { version: line.version, status: 'ARCHIVED' })).line

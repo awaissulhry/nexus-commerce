@@ -18,6 +18,8 @@ import type { CreditYes } from '../../shipments/holds/api'
 import { CREDIT_NS, CreditYesPart, leadOf, type CreditYesActions, type CreditYesState } from '../../shipments/holds/view/CreditYes'
 import type { PackFacts } from '../api'
 import { OpenPoints } from '../../leaving/view/OpenPoints'
+import type { WhereModel } from '../../../sales/orders/record/shipments/ways/where'
+import { WhereStep, type WhereActions } from '../../../sales/orders/record/shipments/ways/view/WhereStep'
 import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, isPacked, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type CompanyNeed, type PackProblem, type Said } from '../model'
 import { sized } from '../../../../lib/size'
 import '../pack-window.css'
@@ -30,6 +32,8 @@ import '../pack-window.css'
 export interface PackWindowModel {
   readonly target: PackFor
   readonly facts: PackFacts | null
+  /** An order has no delivery address yet: where it goes is asked before anything else. */
+  readonly where?: WhereModel | null
   readonly readFailed: boolean
   readonly draft: PackDraft | null
   /** Somebody else packs this box now (null: nobody, or me). `name` null: a person the site does not name. */
@@ -46,7 +50,7 @@ export interface PackWindowModel {
   /** Why it is on hold, once that is read: the app's own hold for the credit with its press, or who holds it and why. */
   readonly hold?: { readonly yes: { readonly of: CreditYes; readonly state: CreditYesState } } | { readonly yes?: undefined; readonly by: string | null; readonly why: string | null } | null
 }
-export interface PackWindowActions {
+export interface PackWindowActions extends WhereActions {
   readonly onClose: () => void
   readonly onRetry: () => void
   readonly onDraft: (draft: PackDraft) => void
@@ -92,7 +96,7 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
     >
       <div className="fw-pww">
         {model.readFailed && !taken ? <Banner tone="danger" title={t('readFailed')} action={<Button size="sm" onClick={actions.onRetry}>{t('retry')}</Button>} /> : null}
-        {!facts && !model.readFailed ? <PartReading rows={4} /> : null}
+        {facts || model.readFailed ? null : model.where ? <WhereStep where={model.where} busy={model.busy} actions={actions} /> : <PartReading rows={4} />}
         {model.other ? (
           <Banner tone="warning" title={model.other.name ? t('other.named', { name: model.other.name }) : t('other.somebody')} action={<Button size="sm" onClick={actions.onTakeOver}><Hand size={14} aria-hidden /> {t('other.take')}</Button>}>
             {t('other.why')}

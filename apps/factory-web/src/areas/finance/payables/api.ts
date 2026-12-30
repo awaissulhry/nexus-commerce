@@ -160,7 +160,7 @@ export const invoiceSchema = z.object({
   lines: z.array(lineSchema),
   matches: z.array(matchSchema),
   tolerance: z.object({ basis: z.enum(MATCH_BASES), quantityTolerancePct: z.string(), priceTolerancePct: z.string(), decided: z.boolean(), words }),
-  approval: z.object({ approvedAt: z.string().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal), /** It waits for a yes: whose, by name. */ whose: z.array(z.string()).nullable().optional() }),
+  approval: z.object({ approvedAt: z.string().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal), /** Their own work, and they are alone: MAY, or SWITCH (the company's switch would let them). */ alone: z.enum(['MAY', 'SWITCH']).nullable().optional(), /** One person prepared it and said the yes. */ saidAlone: z.boolean().optional(), /** It waits for a yes: whose, by name. */ whose: z.array(z.string()).nullable().optional() }),
   dispute: z.object({ at: z.string(), by: person.nullable(), reason: z.string() }).nullable(),
   payment: z.object({ dueDate: z.string().nullable(), paidOn: z.string().nullable(), paymentRef: z.string().nullable() }),
   voided: z.object({ at: z.string(), reason: z.string() }).nullable(),

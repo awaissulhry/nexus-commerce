@@ -1,5 +1,5 @@
 import { heldGrains } from '../../auth/grains/grains'
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { can, type Actor } from '../../core/permissions'
 import { businessDate } from '../../core/time'
 import { KIND_RULES, taskAboutOf, taskArea, type PartnerTaskKind, type PartnerTaskStatus, type PortalArea } from './kinds'
@@ -167,8 +167,8 @@ export const UNDO_WINDOW_MS = 10 * 60_000
 
 /** Undo of a portal "done": the same person, the task still DONE, within the window. */
 export function undoProblem(task: { readonly status: PartnerTaskStatus; readonly doneById: string | null; readonly closedAt: Date | null }, personId: string, now: Date): string | null {
-  if (task.status !== 'DONE' || task.closedAt === null) return 'This request is not done: there is nothing to undo.'
-  if (task.doneById !== personId) return 'Only the person who marked it done can undo it.'
-  if (now.getTime() - task.closedAt.getTime() > UNDO_WINDOW_MS) return 'It is too late to undo: ask us to reopen it.'
+  if (task.status !== 'DONE' || task.closedAt === null) return said('This request is not done: there is nothing to undo.', 'Questa richiesta non è segnata come fatta: non c’è niente da annullare.')
+  if (task.doneById !== personId) return said('Only the person who marked it done can undo it.', 'La può annullare solo chi l’ha segnata come fatta.')
+  if (now.getTime() - task.closedAt.getTime() > UNDO_WINDOW_MS) return said('It is too late to undo: ask us to reopen it.', 'È troppo tardi per annullare: chiedeteci di riaprirla.')
   return null
 }

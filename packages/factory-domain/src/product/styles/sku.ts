@@ -1,3 +1,4 @@
+import { said, type BothWords } from '../../core/errors'
 /**
  * SKUs and barcodes of the colour x size matrix (features PRD-005, PRD-047), pure.
  *
@@ -42,7 +43,7 @@ export function skuOf(codes: SkuCodes, pattern: SkuPattern = DEFAULT_SKU_PATTERN
 
 /** What is wrong with a SKU the pattern made (too long, or a character a SKU may not hold), or null. */
 export function skuProblem(sku: string): string | null {
-  return SKU.test(sku) ? null : `SKU ${sku.slice(0, 80)} is not 1 to 64 capital letters or digits with . _ - inside: shorten the style, colourway or size code.`
+  return SKU.test(sku) ? null : said(`SKU ${sku.slice(0, 80)} is not 1 to 64 capital letters or digits with . _ - inside: shorten the style, colourway or size code.`, `Lo SKU ${sku.slice(0, 80)} non ha da 1 a 64 lettere maiuscole o cifre (con . _ - dentro): accorcia il codice del modello, del colore o della taglia.`)
 }
 
 // ---- GTIN --------------------------------------------------------------------------------------------------------------
@@ -59,7 +60,7 @@ export function gtinCheckDigit(body: string): number {
   return (10 - (sum % 10)) % 10
 }
 
-export type GtinOutcome = { readonly ok: true; readonly gtin: string } | { readonly ok: false; readonly message: string }
+export type GtinOutcome = { readonly ok: true; readonly gtin: string } | { readonly ok: false; readonly message: string; readonly words?: BothWords | undefined }
 
 /**
  * A GTIN as typed (spaces allowed between digit groups): checked and put in its canonical form. Messages never repeat
@@ -68,11 +69,11 @@ export type GtinOutcome = { readonly ok: true; readonly gtin: string } | { reado
 export function parseGtin(value: string): GtinOutcome {
   const digits = value.replace(/[\s-]+/g, '')
   if (!/^\d+$/.test(digits) || !(GTIN_LENGTHS as readonly number[]).includes(digits.length)) {
-    return { ok: false, message: 'A GTIN is 8, 12, 13 or 14 digits (EAN-13 for a garment sold in the EU).' }
+    return { ok: false, message: said('A GTIN is 8, 12, 13 or 14 digits (EAN-13 for a garment sold in the EU).', 'Un GTIN ha 8, 12, 13 o 14 cifre (13 per un capo venduto in Europa).') }
   }
-  if (/^0+$/.test(digits)) return { ok: false, message: 'A GTIN is not all zeros.' }
+  if (/^0+$/.test(digits)) return { ok: false, message: said('A GTIN is not all zeros.', 'Un GTIN non è fatto di soli zeri.') }
   const check = gtinCheckDigit(digits.slice(0, -1))
-  if (check !== digits.charCodeAt(digits.length - 1) - 48) return { ok: false, message: 'The last digit of the GTIN is not its check digit: it was mistyped.' }
+  if (check !== digits.charCodeAt(digits.length - 1) - 48) return { ok: false, message: said('The last digit of the GTIN is not its check digit: it was mistyped.', 'L’ultima cifra del GTIN non torna: un numero è scritto male.') }
   const padded = digits.padStart(14, '0')
   const gtin = padded.startsWith('000000') ? padded.slice(6) : padded.startsWith('0') ? padded.slice(1) : padded
   return { ok: true, gtin }

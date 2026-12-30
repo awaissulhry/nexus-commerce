@@ -71,7 +71,7 @@ const NEWCOMERS = {
   rows: [
     { itemId: uid('7373', 1), version: 1, receivedOn: '2026-10-26', fileName: 'demo-1.xml', sender: { name: 'Demo Needles S.r.l.', taxNumber: 'IT00000006064' }, known: null, invoices: [{ number: '2026/88', day: '2026-10-24', kind: 'INVOICE' as const, amount: 6100, currency: 'EUR', dueDate: null }] },
     { itemId: uid('7373', 2), version: 1, receivedOn: '2026-10-27', fileName: 'demo-2.xml', sender: { name: 'Demo Leather Goods S.r.l.', taxNumber: 'IT00000007070' }, known: { id: uid('7474', 1), name: 'Demo Leather Goods' }, invoices: [{ number: '14', day: '2026-10-27', kind: 'INVOICE' as const, amount: 1464, currency: 'EUR', dueDate: null }] },
-    { itemId: uid('7373', 3), version: 1, receivedOn: '2026-10-27', fileName: 'demo-3.xml', sender: { name: 'DEMO FABRICS S.R.L.', taxNumber: 'IT00000008086' }, known: null, maybe: { id: uid('7474', 2), code: 'DEMO-FABRICS', name: 'Demo Fabrics', by: 'ORDER' as const, order: 'PO-2026-00012' }, invoices: [{ number: 'A/31', day: '2026-10-26', kind: 'INVOICE' as const, amount: 24400, currency: 'EUR', dueDate: null }] },
+    { itemId: uid('7373', 3), version: 1, receivedOn: '2026-10-27', fileName: 'demo-3.xml', sender: { name: 'DEMO FABRICS S.R.L.', taxNumber: 'IT00000008086' }, known: null, maybe: { id: uid('7474', 2), code: 'DEMO-FABRICS', name: 'Demo Fabrics', by: 'ORDER' as const, order: 'PO-2026-00012', may: true }, invoices: [{ number: 'A/31', day: '2026-10-26', kind: 'INVOICE' as const, amount: 24400, currency: 'EUR', dueDate: null }] },
   ],
 }
 const two = new Set([ROWS[0]!.id, ROWS[1]!.id])

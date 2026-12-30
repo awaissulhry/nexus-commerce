@@ -1,0 +1,18 @@
+/* A person who is alone: the sentence, then the worker who is them; and the card on the company's page. */
+.fw-aln-card {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+
+.fw-aln-card > p {
+  margin: 0;
+}
+
+.fw-aln-card > button,
+.fw-aln-card > label {
+  justify-self: start;
+}
+
+.fw-aln-hint {
+  color: var(--nds-text-2);
+}

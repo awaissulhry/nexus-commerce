@@ -161,6 +161,7 @@ import advertisingWorksRoutes from './routes/advertising-works.routes.js';
 import advertisingRoomRoutes from './routes/advertising-room.routes.js';
 import advertisingRuleMakerRoutes from "./routes/advertising-rule-maker.routes.js";
 import advertisingMoneyPagesRoutes from "./routes/advertising-money-pages.routes.js";
+import advertisingTaxSwitchRoutes from "./routes/advertising-tax-switch.routes.js";
 import advertisingOverviewRoutes from "./routes/advertising-overview.routes.js";
 // KT.6 — the Keyword Tracker's action endpoints. A separate file: see its header.
 import keywordActionsRoutes from "./routes/keyword-actions.routes.js";
@@ -834,6 +835,7 @@ app.register(advertisingManagerRoutes, { prefix: '/api' }); // Ad Manager — it
 app.register(advertisingRuleMakerRoutes, { prefix: '/api' }); // New rule / Change a rule — the places it can be given, and the test of a rule that is not saved
 app.register(advertisingOverviewRoutes, { prefix: '/api' }); // Overview — today by the hour, winners and losers, profit by day, what is not set up yet, one product, the file
 app.register(advertisingMoneyPagesRoutes, { prefix: '/api' }); // Budgets and Placements — each page in one read, the rules of both, many campaigns in one request
+app.register(advertisingTaxSwitchRoutes, { prefix: '/api' }); // Ads settings — take the sales tax out of what a sale leaves for ads: the two switches, and what they change
 app.register(advertisingIntelRoutes, { prefix: '/api' });
 app.register(keywordActionsRoutes, { prefix: '/api' });
 app.register(advertisingAiRoutes, { prefix: '/api' }); // AIAD — AI Advertising goal wiring

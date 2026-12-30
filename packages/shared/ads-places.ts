@@ -185,7 +185,13 @@ export interface AdsShopChange {
  * beside. That field holds the one in force; `held` says why it is still the one with the tax (null: the one without it is).
  * Not there at all: the tax rate of the market is not known, so there is only the number with the tax in it.
  */
-export interface AdsTaxPair { withTax?: number; withoutTax?: number; held: 'off' | 'not_proven' | null }
+export interface AdsTaxPair {
+  withTax?: number
+  withoutTax?: number
+  held: 'off' | 'not_proven' | 'waits' | null
+  /** Several products or markets together, and so many of them lose money: `withTax` does not count a loss (it stops at 0), `withoutTax` does. */
+  loses?: number
+}
 /**
  * A market or a product that loses money before any ad, once the tax in its sales is taken out: what it sold with that tax, its costs, and
  * the tax. The amounts are not there for a person who may not see margins and the sales of the shop both.
@@ -204,10 +210,12 @@ export interface AdsProfitSum {
   spendCents?: number
   /** Before ads minus ads. null while too few sales have a known cost (`ADS_PROFIT_MIN_KNOWN_PCT`): it would be wrong. */
   profitAfterAdsCents?: number | null
-  /** What a sale leaves for ads, percent: the number in force, and both beside it. All places added up, each with its own tax, then counted once. null: too few costs are known. */
+  /** Beside `profitAfterAdsCents`. */
+  profitAfterAdsTax?: AdsTaxPair
+  /** What a sale leaves for ads, percent: the number in force, and both beside it. `goalTogether`: each market with its own tax. null: too few costs are known. */
   leavesPct?: number | null
   leavesTax?: AdsTaxPair
-  /** The places of it that lose money before any ad, the biggest loss first. They count as a loss in both numbers. */
+  /** The places of it that lose money before any ad, the biggest loss first. */
   losing?: AdsLosing[]
   /** The share of the sales with a known product cost, 0 to 100. */
   costKnownPct: number

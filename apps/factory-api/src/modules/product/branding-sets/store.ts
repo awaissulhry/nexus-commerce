@@ -154,9 +154,9 @@ export async function viewOf(db: Reader, actor: Actor, set: SetRowData): Promise
 
 /** A set the caller may see (product.styles.view over its company and brand); else not found. */
 export async function readSet(caller: CommandCaller, setId: string): Promise<SetRowData> {
-  if (!isUuid(setId)) throw new NotFoundError('Branding set not found.')
+  if (!isUuid(setId)) throw new NotFoundError('Branding set not found.', 'Il kit di marca non si trova.')
   const row = await caller.withClient((client) => client.brandingSet.findUnique({ where: { id: setId }, select: SET_COLUMNS }))
-  if (!row || !can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { companyId: row.companyId, partyId: row.partyId })) throw new NotFoundError('Branding set not found.')
+  if (!row || !can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { companyId: row.companyId, partyId: row.partyId })) throw new NotFoundError('Branding set not found.', 'Il kit di marca non si trova.')
   return row
 }
 

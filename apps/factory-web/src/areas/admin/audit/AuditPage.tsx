@@ -12,6 +12,7 @@ import { AuditView } from './view/AuditView'
 import { AUDIT_READS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { useWhoLooked } from './reads/use-who-looked'
 import { entryCountry, readAudit } from './search/api'
+import { lookedAlone } from '../../../lib/alone/api'
 
 /** Rows a page reads (Owner L3: 50). */
 export const AUDIT_PAGE_SIZE = 50
@@ -60,12 +61,17 @@ export function AuditPage() {
     [pathname, router],
   )
 
+  const companyId = session.company?.id ?? null
   const load = useCallback(async () => {
     if (!canRead) return
     const mine = ++seq.current
     const now = new Date()
     setEntries(loading())
     setOlder({ loading: false, problem: null })
+    // Today's line to a second person is answered: they open what was said yes to alone (their own stays for somebody else). Before the list is read, so
+    // that a yes said in between is either in the list or still told.
+    if (filtersOf(filterKey).view === 'alone' && companyId) await lookedAlone(api, companyId).catch(() => undefined)
+    if (mine !== seq.current) return
     try {
       const page = await readAudit(api, { ...queryOf(filtersOf(filterKey)), limit: AUDIT_PAGE_SIZE })
       if (mine !== seq.current) return
@@ -81,7 +87,7 @@ export function AuditPage() {
       (page) => mine === seq.current && setCounts(page.counts),
       () => mine === seq.current && setCounts(null),
     )
-  }, [api, canRead, filterKey])
+  }, [api, canRead, companyId, filterKey])
 
   useEffect(() => {
     void load()

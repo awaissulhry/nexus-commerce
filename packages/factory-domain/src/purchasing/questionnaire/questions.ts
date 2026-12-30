@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The supplier questionnaire's questions, as data (B-W2b-172; SCM-023; design links.onboard; portal-supply.prisma
@@ -90,66 +90,66 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= max
 
 function wordsProblems(value: unknown, path: string, max: number): Issue[] {
-  if (!isRecord(value)) return [{ path, message: 'Words in Italian and English: { it, en }.' }]
-  return (['it', 'en'] as const).flatMap((language) => (isText(value[language], max) ? [] : [{ path: `${path}/${language}`, message: `1 to ${max} characters.` }]))
+  if (!isRecord(value)) return [{ path, ...inWords('Words in Italian and English: { it, en }.', 'Scrivi il testo in italiano e in inglese.') }]
+  return (['it', 'en'] as const).flatMap((language) => (isText(value[language], max) ? [] : [{ path: `${path}/${language}`, ...inWords(`1 to ${max} characters.`, `Da 1 a ${max} caratteri.`) }]))
 }
 
 /** What is wrong with a version's questions (the API refuses a version with any), each at its place. */
 export function questionProblems(questions: unknown): Issue[] {
-  if (!Array.isArray(questions)) return [{ path: 'body/questions', message: 'A list of questions.' }]
-  if (questions.length === 0) return [{ path: 'body/questions', message: 'At least one question.' }]
-  if (questions.length > QUESTIONNAIRE_LIMITS.questions) return [{ path: 'body/questions', message: `At most ${QUESTIONNAIRE_LIMITS.questions} questions.` }]
+  if (!Array.isArray(questions)) return [{ path: 'body/questions', ...inWords('A list of questions.', 'Una lista di domande.') }]
+  if (questions.length === 0) return [{ path: 'body/questions', ...inWords('At least one question.', 'Almeno una domanda.') }]
+  if (questions.length > QUESTIONNAIRE_LIMITS.questions) return [{ path: 'body/questions', ...inWords(`At most ${QUESTIONNAIRE_LIMITS.questions} questions.`, `Al massimo ${QUESTIONNAIRE_LIMITS.questions} domande.`) }]
   const seen = new Set<string>()
   const issues: Issue[] = []
   questions.forEach((question: unknown, index) => {
     const at = `body/questions/${index}`
     if (!isRecord(question)) {
-      issues.push({ path: at, message: 'A question: { key, section, kind, required, text }.' })
+      issues.push({ path: at, ...inWords('A question: { key, section, kind, required, text }.', 'Questa domanda non è completa.') })
       return
     }
     const key = question.key
-    if (typeof key !== 'string' || !QUESTION_KEY.test(key)) issues.push({ path: `${at}/key`, message: 'A key: lower case letters, digits, . _ - (starting with a letter).' })
-    else if (seen.has(key)) issues.push({ path: `${at}/key`, message: `The key ${key} is used twice.` })
+    if (typeof key !== 'string' || !QUESTION_KEY.test(key)) issues.push({ path: `${at}/key`, ...inWords('A key: lower case letters, digits, . _ - (starting with a letter).', 'Il nome interno della domanda ha lettere minuscole, cifre, . _ - e comincia con una lettera.') })
+    else if (seen.has(key)) issues.push({ path: `${at}/key`, ...inWords(`The key ${key} is used twice.`, `Il nome interno ${key} c’è due volte.`) })
     else seen.add(key)
-    if (!(QUESTION_SECTIONS as readonly unknown[]).includes(question.section)) issues.push({ path: `${at}/section`, message: `One of ${QUESTION_SECTIONS.join(', ')}.` })
-    if (!(QUESTION_KINDS as readonly unknown[]).includes(question.kind)) issues.push({ path: `${at}/kind`, message: `One of ${QUESTION_KINDS.join(', ')}.` })
+    if (!(QUESTION_SECTIONS as readonly unknown[]).includes(question.section)) issues.push({ path: `${at}/section`, ...inWords(`One of ${QUESTION_SECTIONS.join(', ')}.`, 'Scegli una parte dell’elenco.') })
+    if (!(QUESTION_KINDS as readonly unknown[]).includes(question.kind)) issues.push({ path: `${at}/kind`, ...inWords(`One of ${QUESTION_KINDS.join(', ')}.`, 'Scegli un tipo di domanda dell’elenco.') })
     if (typeof question.required !== 'boolean') issues.push({ path: `${at}/required`, message: 'true or false.' })
     issues.push(...wordsProblems(question.text, `${at}/text`, QUESTIONNAIRE_LIMITS.questionText))
     if (question.help !== undefined && question.help !== null) issues.push(...wordsProblems(question.help, `${at}/help`, QUESTIONNAIRE_LIMITS.help))
     if (question.explain !== undefined && question.explain !== null) {
-      if (question.kind !== 'YES_NO') issues.push({ path: `${at}/explain`, message: 'Only a YES_NO question asks for words on one answer.' })
-      else if (question.explain !== 'YES' && question.explain !== 'NO') issues.push({ path: `${at}/explain`, message: 'YES or NO.' })
+      if (question.kind !== 'YES_NO') issues.push({ path: `${at}/explain`, ...inWords('Only a YES_NO question asks for words on one answer.', 'Solo una domanda sì/no chiede due parole per una delle risposte.') })
+      else if (question.explain !== 'YES' && question.explain !== 'NO') issues.push({ path: `${at}/explain`, ...inWords('YES or NO.', 'Sì o no.') })
     }
     if (question.kind === 'CHOICE') {
       const options = question.options
-      if (!Array.isArray(options) || options.length < 2 || options.length > QUESTIONNAIRE_LIMITS.options) issues.push({ path: `${at}/options`, message: `2 to ${QUESTIONNAIRE_LIMITS.options} choices.` })
+      if (!Array.isArray(options) || options.length < 2 || options.length > QUESTIONNAIRE_LIMITS.options) issues.push({ path: `${at}/options`, ...inWords(`2 to ${QUESTIONNAIRE_LIMITS.options} choices.`, `Da 2 a ${QUESTIONNAIRE_LIMITS.options} scelte.`) })
       else {
         const codes = new Set<string>()
         options.forEach((option: unknown, at2) => {
           const place = `${at}/options/${at2}`
-          if (!isRecord(option) || typeof option.code !== 'string' || !OPTION_CODE.test(option.code)) issues.push({ path: `${place}/code`, message: 'A code in capitals (A-Z, 0-9, _).' })
-          else if (codes.has(option.code)) issues.push({ path: `${place}/code`, message: `The choice ${option.code} is listed twice.` })
+          if (!isRecord(option) || typeof option.code !== 'string' || !OPTION_CODE.test(option.code)) issues.push({ path: `${place}/code`, ...inWords('A code in capitals (A-Z, 0-9, _).', 'Un codice in maiuscolo (A-Z, 0-9, _).') })
+          else if (codes.has(option.code)) issues.push({ path: `${place}/code`, ...inWords(`The choice ${option.code} is listed twice.`, `La scelta ${option.code} c’è due volte.`) })
           else codes.add(option.code)
           if (isRecord(option)) issues.push(...wordsProblems(option.text, `${place}/text`, QUESTIONNAIRE_LIMITS.optionText))
         })
       }
-    } else if (question.options !== undefined && question.options !== null) issues.push({ path: `${at}/options`, message: 'Only a CHOICE question has choices.' })
+    } else if (question.options !== undefined && question.options !== null) issues.push({ path: `${at}/options`, ...inWords('Only a CHOICE question has choices.', 'Solo una domanda a scelta ha delle scelte.') })
     if (question.category !== undefined && question.category !== null) {
-      if (question.kind !== 'FILE') issues.push({ path: `${at}/category`, message: 'Only a FILE question says what its document is.' })
-      else if (!(DOCUMENT_CATEGORIES as readonly unknown[]).includes(question.category)) issues.push({ path: `${at}/category`, message: `One of ${DOCUMENT_CATEGORIES.join(', ')}.` })
+      if (question.kind !== 'FILE') issues.push({ path: `${at}/category`, ...inWords('Only a FILE question says what its document is.', 'Solo una domanda che chiede un file dice che documento è.') })
+      else if (!(DOCUMENT_CATEGORIES as readonly unknown[]).includes(question.category)) issues.push({ path: `${at}/category`, ...inWords(`One of ${DOCUMENT_CATEGORIES.join(', ')}.`, 'Scegli un tipo di documento dell’elenco.') })
     }
     if (question.document !== undefined && question.document !== null) {
-      if (question.kind !== 'SIGN') issues.push({ path: `${at}/document`, message: 'Only a SIGN question carries a document to sign.' })
-      else if (!isRecord(question.document)) issues.push({ path: `${at}/document`, message: 'A document: { title, paragraphs: { it, en } }.' })
+      if (question.kind !== 'SIGN') issues.push({ path: `${at}/document`, ...inWords('Only a SIGN question carries a document to sign.', 'Solo una domanda da firmare ha un documento da firmare.') })
+      else if (!isRecord(question.document)) issues.push({ path: `${at}/document`, ...inWords('A document: { title, paragraphs: { it, en } }.', 'Il documento ha un titolo e un testo in italiano e in inglese.') })
       else {
         issues.push(...wordsProblems(question.document.title, `${at}/document/title`, QUESTIONNAIRE_LIMITS.questionText))
         const paragraphs = question.document.paragraphs
-        if (!isRecord(paragraphs)) issues.push({ path: `${at}/document/paragraphs`, message: 'Paragraphs in Italian and English.' })
+        if (!isRecord(paragraphs)) issues.push({ path: `${at}/document/paragraphs`, ...inWords('Paragraphs in Italian and English.', 'Scrivi i paragrafi in italiano e in inglese.') })
         else
           for (const language of ['it', 'en'] as const) {
             const list = paragraphs[language]
             if (!Array.isArray(list) || list.length === 0 || list.length > QUESTIONNAIRE_LIMITS.documentParagraphs || !list.every((line) => isText(line, QUESTIONNAIRE_LIMITS.documentParagraph))) {
-              issues.push({ path: `${at}/document/paragraphs/${language}`, message: `1 to ${QUESTIONNAIRE_LIMITS.documentParagraphs} paragraphs of at most ${QUESTIONNAIRE_LIMITS.documentParagraph} characters.` })
+              issues.push({ path: `${at}/document/paragraphs/${language}`, ...inWords(`1 to ${QUESTIONNAIRE_LIMITS.documentParagraphs} paragraphs of at most ${QUESTIONNAIRE_LIMITS.documentParagraph} characters.`, `Da 1 a ${QUESTIONNAIRE_LIMITS.documentParagraphs} paragrafi, ognuno di al massimo ${QUESTIONNAIRE_LIMITS.documentParagraph} caratteri.`) })
             }
           }
       }

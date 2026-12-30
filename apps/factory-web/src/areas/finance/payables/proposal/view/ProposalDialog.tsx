@@ -59,10 +59,10 @@ export interface ProposalDialogActions {
  * too; it is sent back or cancelled with why; once the transfers left the bank (made in the bank's own site: nothing is paid
  * from here) a person records the day and the bank's reference and every invoice is paid. Amounts only with the cost grain.
  */
-export function ProposalDialog({ model, actions }: { model: ProposalDialogModel; actions?: ProposalDialogActions }) {
+export function ProposalDialog({ model, actions, alone = null }: { model: ProposalDialogModel; actions?: ProposalDialogActions; /** Beside a list one made oneself that nobody else could say yes to (lib/alone/Alone). */ alone?: ReactNode }) {
   return (
     <WithMessages namespaces={PAY_DEPTH_NAMESPACES}>
-      <Dialog model={model} actions={actions} />
+      <Dialog model={model} actions={actions} alone={alone} />
     </WithMessages>
   )
 }
@@ -73,12 +73,12 @@ function useWords() {
   return { p, s, say: (phrase: Phrase | null) => (phrase ? s(phrase.key, phrase.params) : null) }
 }
 
-function Dialog({ model, actions }: { model: ProposalDialogModel; actions?: ProposalDialogActions }) {
+function Dialog({ model, actions, alone }: { model: ProposalDialogModel; actions?: ProposalDialogActions; alone: ReactNode }) {
   const stage = model.stage
   if (stage.kind === 'start') return <StartStage model={model} stage={stage} actions={actions} />
   if (stage.kind === 'reason') return <ReasonStage model={model} stage={stage} actions={actions} />
   if (stage.kind === 'paid') return <PaidStage model={model} proposal={stage.proposal} actions={actions} />
-  return <ProposalStageView model={model} proposal={stage.proposal} problem={stage.problem} actions={actions} />
+  return <ProposalStageView model={model} proposal={stage.proposal} problem={stage.problem} actions={actions} alone={alone} />
 }
 
 function Notice({ model, actions }: { model: ProposalDialogModel; actions?: ProposalDialogActions }) {
@@ -234,7 +234,7 @@ function StartStage({ model, stage, actions }: { model: ProposalDialogModel; sta
   )
 }
 
-function ProposalStageView({ model, proposal, problem, actions }: { model: ProposalDialogModel; proposal: Proposal | null; problem: string | null; actions?: ProposalDialogActions }) {
+function ProposalStageView({ model, proposal, problem, actions, alone }: { model: ProposalDialogModel; proposal: Proposal | null; problem: string | null; actions?: ProposalDialogActions; alone: ReactNode }) {
   const { p, say } = useWords()
   const t = useT('finance')
   const locale = useLocale()
@@ -366,7 +366,8 @@ function ProposalStageView({ model, proposal, problem, actions }: { model: Propo
       {proposal.totals.held > 0 && <Banner tone="warning" title={p('proposal.heldLines', { count: proposal.totals.held })}>{p('refusal.proposal.HELD')}</Banner>}
       <div className="fw-fin-stack-tight">
         <h3 className="fw-fin-h3">{p('proposal.approval')}</h3>
-        <p className="fw-fin-hint">{say(fourEyesPhrase(proposal))}</p>
+        {alone}
+        {proposal.approval.saidAlone ? <p className="fw-fin-hint">{p('proposal.saidAlone')}</p> : proposal.approval.alone ? null : <p className="fw-fin-hint">{say(fourEyesPhrase(proposal))}</p>}
         <p className="fw-fin-hint">{say(dualPhrase(proposal, threshold))}</p>
         {!proposal.approval.dual.decided && <p className="fw-fin-hint">{p('proposal.dual.undecided')}</p>}
         <p className="fw-fin-hint">{proposal.remittance.on ? p('proposal.remittance.on') : p('proposal.remittance.off')}</p>

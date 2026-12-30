@@ -12,6 +12,7 @@ import { ERASED_NAME } from '@nexus/factory-domain/privacy/retention/erasure'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../core/command'
 import { actorOf, requireContext } from '../../core/context'
+import { saidTo } from '../../core/said-to'
 import { asPerson } from '../portal/tasks/as-person'
 import { commandOn } from '../portal/tasks/clock'
 import { portalSessionOf } from '../auth/portal/authenticator'
@@ -124,7 +125,7 @@ export async function holdAnswers(app: FastifyInstance, request: FastifyRequest,
       if (left !== null) undoSeconds = Math.min(left, undoSeconds ?? left)
     } catch (error) {
       if (!isDomainError(error)) throw error
-      rows.push({ requestId: row.id, holdId: null, held: false, refusal: { code: error.code, message: error.message } })
+      rows.push({ requestId: row.id, holdId: null, held: false, refusal: { code: error.code, message: saidTo(error, who.locale) } })
     }
   }
   return { rows, notFound, undoSeconds }
@@ -160,7 +161,7 @@ export async function undoHolds(app: FastifyInstance, request: FastifyRequest, h
       rows.push({ holdId, requestId: hold.requestId, takenBack: true, refusal: null })
     } catch (error) {
       if (!isDomainError(error)) throw error
-      rows.push({ holdId, requestId: hold.requestId, takenBack: false, refusal: { code: error.code, message: error.message } })
+      rows.push({ holdId, requestId: hold.requestId, takenBack: false, refusal: { code: error.code, message: saidTo(error, who.locale) } })
     }
   }
   return { rows, notFound }

@@ -12,6 +12,8 @@ import { floorTime } from '../../format'
 import { useFloorDeviceSettings } from '../../me/settings'
 import { CrewStrip } from '../../sign-in/view/CrewStrip'
 import { UndoBar, type UndoBarModel } from '../../basket/undo/view/UndoBar'
+import type { UsedState } from '../../basket/used/store'
+import { UsedCard, type UsedAct } from '../../basket/used/view/UsedCard'
 import { departmentToneClass } from '../../../lib/department/model'
 // owr-s5-25 step 7: the no-network line in the foot (BASE's part, owr-b-32) and where the DS card still stands.
 import { FloorDeviceContext, FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'
@@ -80,6 +82,8 @@ export interface FrameModel {
   locales?: readonly FloorLocale[]
   /** owb-fl6: the Undo bar of this person's last move or give (null: none); in the foot, above the screen's actions. */
   undo?: UndoBarModel | null
+  /** "All used?" of the basket this person just cut (null: nothing asked), over the Undo bar. */
+  used?: UsedState | null
   online: boolean
   /**
    * owr-a-gh5 (glitch hunt 2026-12-07, row A10): the network is there but the office is out of reach — the queue's last send got no
@@ -167,6 +171,8 @@ export type FrameAction =
   /** owb-fl6: the Undo bar's Undo and its cross. */
   | { type: 'undo' }
   | { type: 'undo-close' }
+  /** The card "All used?": yes, other numbers, its Undo, its cross. */
+  | { type: 'used'; act: UsedAct }
   /** The count of the Done on the bar was wrong. */
   | { type: 'undo-correct'; scanId: string }
   /** Video build PR-12: the "Do it anyway" of the Undo's held give back — its reason (the same Undo goes again), and its Cancel. */
@@ -229,8 +235,10 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const undoBar = frame.undo ? (
     <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
   ) : null
-  const dock = undoBar || actions ? (
+  const usedCard = frame.used ? <UsedCard used={frame.used} locale={locale} onAct={(act) => send({ type: 'used', act })} /> : null
+  const dock = undoBar || usedCard || actions ? (
     <>
+      {usedCard}
       {undoBar}
       {actions}
     </>

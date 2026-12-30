@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isCountryCode } from '../../parties/geo'
 import { cleanNote, cleanText, type PartyRole, type PartyStatus } from '../../parties/rules'
 import { TANNAGES, type Tannage } from '../../product/materials/rules'
@@ -79,13 +79,13 @@ export const cleanReason = (value: string | null | undefined): string | null => 
  */
 export function statusChangeProblems(from: SupplierStatus | null, to: SupplierStatus, reason: string | null): Issue[] {
   const issues: Issue[] = []
-  if (!isSupplierStatus(to)) return [{ path: 'status', message: `Expected one of ${SUPPLIER_STATUSES.join(', ')}.` }]
-  if (reason !== null && reason.length > REASON_MAX) issues.push({ path: 'reason', message: `At most ${REASON_MAX} characters.` })
-  if (REASON_NEEDED.includes(to) && reason === null) issues.push({ path: 'reason', message: `Say why the supplier is ${STATUS_WORDS[to]}: the reason is kept with the status.` })
+  if (!isSupplierStatus(to)) return [{ path: 'status', ...inWords(`Expected one of ${SUPPLIER_STATUSES.join(', ')}.`, 'Scegli uno stato dell’elenco.') }]
+  if (reason !== null && reason.length > REASON_MAX) issues.push({ path: 'reason', ...inWords(`At most ${REASON_MAX} characters.`, `Al massimo ${REASON_MAX} caratteri.`) })
+  if (REASON_NEEDED.includes(to) && reason === null) issues.push({ path: 'reason', ...inWords(`Say why the supplier is ${STATUS_WORDS[to]}: the reason is kept with the status.`, 'Scrivi perché lo stato del fornitore cambia: il motivo resta scritto.') })
   if (from === to) {
-    if (reason === null) issues.push({ path: 'status', message: `The supplier is ${STATUS_WORDS[to]} already.` })
+    if (reason === null) issues.push({ path: 'status', ...inWords(`The supplier is ${STATUS_WORDS[to]} already.`, 'Il fornitore è già in questo stato.') })
   } else if (from !== null && !STATUS_MOVES[from].includes(to)) {
-    issues.push({ path: 'status', message: `A supplier that is ${STATUS_WORDS[from]} is not made ${STATUS_WORDS[to]}: ${STATUS_MOVES[from].map((status) => STATUS_WORDS[status]).join(', ')} only.` })
+    issues.push({ path: 'status', ...inWords(`A supplier that is ${STATUS_WORDS[from]} is not made ${STATUS_WORDS[to]}: ${STATUS_MOVES[from].map((status) => STATUS_WORDS[status]).join(', ')} only.`, 'Il fornitore non può passare a questo stato da quello di ora: scegli uno di quelli offerti.') })
   }
   return issues
 }
@@ -153,7 +153,7 @@ export function sendProblemIt(standing: Standing, orderKind: 'STANDARD' | 'SAMPL
 export function sendProblem(standing: Standing, orderKind: 'STANDARD' | 'SAMPLE' = 'STANDARD'): string | null {
   const problem = newOrderProblem(standing)
   if (problem) return problem
-  if (standing.supplierStatus === 'PROSPECT' && orderKind !== 'SAMPLE') return `${standing.name} is still a prospect: only a sample order goes to it; approve it as a supplier first.`
+  if (standing.supplierStatus === 'PROSPECT' && orderKind !== 'SAMPLE') return said(`${standing.name} is still a prospect: only a sample order goes to it; approve it as a supplier first.`, `${standing.name} è ancora un potenziale fornitore: riceve solo un ordine di campioni; prima approvalo come fornitore.`)
   return null
 }
 
@@ -164,8 +164,8 @@ export const normaliseKinds = (kinds: readonly string[]): SupplierKind[] => SUPP
 
 export function kindsProblems(kinds: readonly string[], roles: readonly string[]): Issue[] {
   const unknown = kinds.filter((kind) => !(SUPPLIER_KINDS as readonly string[]).includes(kind))
-  if (unknown.length > 0) return [{ path: 'kinds', message: `Expected kinds from ${SUPPLIER_KINDS.join(', ')}.` }]
-  if (kinds.length > 0 && !hasSupplierRole(roles)) return [{ path: 'kinds', message: 'Supplier kinds are a supplier’s: give the party the supplier, subcontractor or carrier role first.' }]
+  if (unknown.length > 0) return [{ path: 'kinds', ...inWords(`Expected kinds from ${SUPPLIER_KINDS.join(', ')}.`, 'Scegli tra i tipi dell’elenco.') }]
+  if (kinds.length > 0 && !hasSupplierRole(roles)) return [{ path: 'kinds', ...inWords('Supplier kinds are a supplier’s: give the party the supplier, subcontractor or carrier role first.', 'I tipi di fornitore sono solo per un fornitore: prima dai all’azienda il ruolo di fornitore, terzista o corriere.') }]
   return []
 }
 
@@ -186,15 +186,15 @@ export const normaliseTannages = (tannages: readonly string[]): Tannage[] => TAN
 
 export function originProblems(origin: OriginFields, kinds: readonly string[]): Issue[] {
   const issues: Issue[] = []
-  if (origin.originCountry !== null && !isCountryCode(origin.originCountry)) issues.push({ path: 'originCountry', message: 'Expected a country code (ISO 3166-1 alpha-2, IT, PK, IN …).' })
-  if (origin.originRegion !== null && (origin.originRegion.length > LIMITS.region || /[\r\n]/.test(origin.originRegion))) issues.push({ path: 'originRegion', message: `One line, at most ${LIMITS.region} characters.` })
-  if (origin.originNote !== null && origin.originNote.length > LIMITS.note) issues.push({ path: 'originNote', message: `At most ${LIMITS.note} characters.` })
+  if (origin.originCountry !== null && !isCountryCode(origin.originCountry)) issues.push({ path: 'originCountry', ...inWords('Expected a country code (ISO 3166-1 alpha-2, IT, PK, IN …).', 'Qui va il codice di un paese (IT, PK, IN …).') })
+  if (origin.originRegion !== null && (origin.originRegion.length > LIMITS.region || /[\r\n]/.test(origin.originRegion))) issues.push({ path: 'originRegion', ...inWords(`One line, at most ${LIMITS.region} characters.`, `Una riga, al massimo ${LIMITS.region} caratteri.`) })
+  if (origin.originNote !== null && origin.originNote.length > LIMITS.note) issues.push({ path: 'originNote', ...inWords(`At most ${LIMITS.note} characters.`, `Al massimo ${LIMITS.note} caratteri.`) })
   const bad = origin.hideOriginCountries.filter((country) => !isCountryCode(country))
-  if (bad.length > 0) issues.push({ path: 'hideOriginCountries', message: `Not a country code: ${bad.join(', ')}.` })
-  if (origin.hideOriginCountries.length > LIMITS.hideCountries) issues.push({ path: 'hideOriginCountries', message: `At most ${LIMITS.hideCountries} countries.` })
-  if (origin.tannages.some((tannage) => !(TANNAGES as readonly string[]).includes(tannage))) issues.push({ path: 'tannages', message: `Expected tannages from ${TANNAGES.join(', ')}.` })
+  if (bad.length > 0) issues.push({ path: 'hideOriginCountries', ...inWords(`Not a country code: ${bad.join(', ')}.`, `Questi non sono codici di paesi: ${bad.join(', ')}.`) })
+  if (origin.hideOriginCountries.length > LIMITS.hideCountries) issues.push({ path: 'hideOriginCountries', ...inWords(`At most ${LIMITS.hideCountries} countries.`, `Al massimo ${LIMITS.hideCountries} paesi.`) })
+  if (origin.tannages.some((tannage) => !(TANNAGES as readonly string[]).includes(tannage))) issues.push({ path: 'tannages', ...inWords(`Expected tannages from ${TANNAGES.join(', ')}.`, 'Scegli tra le conce dell’elenco.') })
   if ((origin.hideOriginCountries.length > 0 || origin.tannages.length > 0) && !kinds.includes('TANNERY')) {
-    issues.push({ path: origin.hideOriginCountries.length > 0 ? 'hideOriginCountries' : 'tannages', message: 'The raw hides’ origin and the tannages are a tannery’s: give the supplier the tannery kind, or leave them empty.' })
+    issues.push({ path: origin.hideOriginCountries.length > 0 ? 'hideOriginCountries' : 'tannages', ...inWords('The raw hides’ origin and the tannages are a tannery’s: give the supplier the tannery kind, or leave them empty.', 'L’origine delle pelli grezze e la concia sono solo di una conceria: da’ al fornitore il tipo «conceria», o lasciale vuote.') })
   }
   return issues
 }
@@ -220,7 +220,7 @@ export type ProfilePatch = { readonly [Field in ProfileField]?: SupplierProfile[
 export function changeProfile(current: SupplierProfile, patch: ProfilePatch, roles: readonly string[]): { readonly ok: true; readonly profile: SupplierProfile; readonly changed: ProfileField[] } | { readonly ok: false; readonly issues: Issue[] } {
   const kindsIssues = patch.kinds === undefined ? [] : kindsProblems(patch.kinds, roles)
   if (kindsIssues.length > 0) return { ok: false, issues: kindsIssues }
-  if (patch.tannages !== undefined && patch.tannages.some((tannage) => !(TANNAGES as readonly string[]).includes(tannage))) return { ok: false, issues: [{ path: 'tannages', message: `Expected tannages from ${TANNAGES.join(', ')}.` }] }
+  if (patch.tannages !== undefined && patch.tannages.some((tannage) => !(TANNAGES as readonly string[]).includes(tannage))) return { ok: false, issues: [{ path: 'tannages', ...inWords(`Expected tannages from ${TANNAGES.join(', ')}.`, 'Scegli tra le conce dell’elenco.') }] }
   const next: SupplierProfile = {
     kinds: patch.kinds === undefined ? current.kinds : normaliseKinds(patch.kinds),
     leadTimeDays: patch.leadTimeDays === undefined ? current.leadTimeDays : patch.leadTimeDays,
@@ -231,7 +231,7 @@ export function changeProfile(current: SupplierProfile, patch: ProfilePatch, rol
     tannages: patch.tannages === undefined ? current.tannages : normaliseTannages(patch.tannages),
   }
   const issues: Issue[] = []
-  if (next.leadTimeDays !== null && (!Number.isSafeInteger(next.leadTimeDays) || next.leadTimeDays < 0 || next.leadTimeDays > LIMITS.leadTimeDays)) issues.push({ path: 'leadTimeDays', message: `Whole days from 0 to ${LIMITS.leadTimeDays}.` })
+  if (next.leadTimeDays !== null && (!Number.isSafeInteger(next.leadTimeDays) || next.leadTimeDays < 0 || next.leadTimeDays > LIMITS.leadTimeDays)) issues.push({ path: 'leadTimeDays', ...inWords(`Whole days from 0 to ${LIMITS.leadTimeDays}.`, `Giorni interi, da 0 a ${LIMITS.leadTimeDays}.`) })
   issues.push(...originProblems(next, next.kinds))
   if (issues.length > 0) return { ok: false, issues }
   // Kinds and tannages are sets (each once): another order of the same ones is no change.
@@ -248,6 +248,6 @@ export function supplierRoleProblem(name: string, before: readonly string[], aft
   if (!hasSupplierRole(before) || hasSupplierRole(after)) return null
   if (held.kinds.length === 0 && held.supplierStatus === null) return null
   return held.supplierStatus !== null
-    ? `${name} has a supplier status (${STATUS_WORDS[held.supplierStatus]}): it keeps a supplier, subcontractor or carrier role. Set its supplier status to inactive instead.`
-    : `${name} has supplier kinds: remove them on its supplier record before it loses its supplier, subcontractor or carrier role.`
+    ? said(`${name} has a supplier status (${STATUS_WORDS[held.supplierStatus]}): it keeps a supplier, subcontractor or carrier role. Set its supplier status to inactive instead.`, `${name} ha uno stato da fornitore: tiene il ruolo di fornitore, terzista o corriere. Metti invece il suo stato su «non attivo».`)
+    : said(`${name} has supplier kinds: remove them on its supplier record before it loses its supplier, subcontractor or carrier role.`, `${name} ha dei tipi di fornitore: prima toglili nella sua scheda, poi perde il ruolo.`)
 }

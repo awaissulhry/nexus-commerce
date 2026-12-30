@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { badgeCodeHash, normalizeBadgeCode } from '@nexus/factory-domain/auth/floor/badge'
-import { UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { ClockWay } from '@nexus/factory-domain/people/clock/rules'
 import type { CommandTx } from '../../../core/command'
 import type { DeviceRequest } from '../../../platform/auth/floor/device'
@@ -26,7 +26,7 @@ import type { OfficeAuth } from '../../../platform/auth/sessions/office-auth'
  * No biometric factor exists (GDPR art. 9). The code and the PIN never reach a command's input, result, audit row or log.
  */
 
-const wrongCredentials = () => new UnauthenticatedError('The badge or PIN is wrong, or this worker is locked for a few minutes after too many wrong PINs.')
+const wrongCredentials = () => new UnauthenticatedError('The badge or PIN is wrong, or this worker is locked for a few minutes after too many wrong PINs.', 'Il badge o il PIN è sbagliato, o questa persona è bloccata per qualche minuto dopo troppi PIN sbagliati.')
 
 export interface ProvedClocker {
   readonly worker: { readonly id: string; readonly displayName: string }
@@ -44,7 +44,7 @@ export interface ClockCredentials {
 /** The worker the credentials name at the device's site, or a uniform 401 (a wrong PIN counted first); 403 on another person's phone. */
 export async function proveClocker(auth: OfficeAuth, request: FastifyRequest, place: DeviceRequest, body: ClockCredentials): Promise<ProvedClocker> {
   if ((body.badgeCode === undefined) === (body.workerId === undefined)) {
-    throw new ValidationError('Scan your badge, or pick your name and enter your PIN.', [{ path: 'badgeCode', message: 'Send a badge code or a worker id, not both.' }])
+    throw new ValidationError('Scan your badge, or pick your name and enter your PIN.', [{ path: 'badgeCode', ...inWords('Send a badge code or a worker id, not both.', 'Il badge o il nome, non tutti e due.') }], 'Scansiona il tuo badge, o scegli il tuo nome e metti il PIN.')
   }
   if (body.badgeCode !== undefined && body.pin === undefined) {
     const code = normalizeBadgeCode(body.badgeCode)

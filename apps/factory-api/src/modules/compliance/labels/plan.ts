@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
 import { activationProblems, hasWholeRange } from '@nexus/factory-domain/compliance/labels/render'
 import { compositionOf, DEFAULT_LAYOUT, hundredthsOf, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
-import { STANDARD_LABEL_SIZE, standardLanguages, type StandardLanguages } from '@nexus/factory-domain/compliance/labels/standard'
+import { STANDARD_LABEL_HEIGHTS, standardLanguages, standardSize, type StandardLanguages } from '@nexus/factory-domain/compliance/labels/standard'
 import { computeComposition, type Component, type LacksOnMaterial } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { DOCUMENT_KINDS, documentStatus, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
@@ -21,7 +21,7 @@ import { labelMeasuresOf } from '../certificates/gate'
 import { countryOf } from '../gates/facts'
 import { fibresLacking, revisionLines } from '../textile-rules/facts'
 import { ownLabelOf } from './own-label'
-import { assertMayManage, labelStyleOf, officeOf, readVisibleStyle, TEMPLATE_SELECT, type Reader, type StyleRow, labelDay } from './store'
+import { assertMayManage, factsOf, labelStyleOf, officeOf, readVisibleStyle, TEMPLATE_SELECT, type Reader, type StyleRow, type TemplateRow, labelDay } from './store'
 import { usualNumberOf } from './usual-number'
 
 /**
@@ -89,7 +89,8 @@ async function compositionOfStyle(client: Reader, styleId: string): Promise<{ re
 
 /** The label's content from the product's own facts. A product of the whole factory names no company: the maker is the one the work is for. */
 export async function standardContent(client: Reader, style: StyleRow, companyId: string | null, languages: readonly string[]) {
-  const maker = await readMaker(client, { brandPartyId: style.brandPartyId, companyId: style.companyId ?? companyId }, null)
+  const owner = style.companyId ?? companyId
+  const maker = await readMaker(client, { brandPartyId: style.brandPartyId, companyId: owner }, null)
   const { coloursDiffer, ...composition } = await compositionOfStyle(client, style.id)
   const content = {
     name: `${style.name} garment label`.slice(0, 120),
@@ -100,9 +101,28 @@ export async function standardContent(client: Reader, style: StyleRow, companyId
     ...composition,
     care: [],
     layout: DEFAULT_LAYOUT as unknown as Prisma.InputJsonValue,
-    ...STANDARD_LABEL_SIZE,
   }
-  return { content, coloursDiffer }
+  const facts = { id: style.id, code: style.code, revision: 1, status: 'DRAFT' as const, styleId: style.id, companyId: style.companyId, storedProblems: [], importerName: null, importerAddress: null, ...content, layout: DEFAULT_LAYOUT }
+  const labelStyle = labelStyleOf(style, await usualNumberOf(client, style, owner))
+  const day = await labelDay(client, owner)
+  const size = standardSize((tried) => activationProblems({ ...facts, ...tried }, labelStyle, day))
+  return { content: { ...content, ...size }, coloursDiffer, problems: activationProblems({ ...facts, ...size }, labelStyle, day) }
+}
+
+/**
+ * The next version of a label the product has already: its own content, and its own height or a taller one where each language needs the room.
+ * `problems`: what keeps it from being taken into use, asked before the press.
+ */
+export async function nextVersion(client: Reader, style: StyleRow, own: TemplateRow, companyId: string | null) {
+  const owner = own.companyId ?? style.companyId ?? companyId
+  const facts = { ...factsOf(own), status: 'DRAFT' as const }
+  const labelStyle = labelStyleOf(style, await usualNumberOf(client, style, owner))
+  const day = await labelDay(client, owner)
+  const height = own.heightMm.toFixed(2)
+  const asked = (heightMm: string) => activationProblems({ ...facts, heightMm }, labelStyle, day)
+  const short = (heightMm: string) => asked(heightMm).some(({ path }) => path === 'heightMm')
+  const heightMm = short(height) ? (STANDARD_LABEL_HEIGHTS.find((taller) => Number(taller) > Number(height) && !short(taller)) ?? height) : height
+  return { widthMm: own.widthMm.toFixed(2), heightMm, problems: asked(heightMm) }
 }
 
 /** The languages the declaration and the leaflet of this revision are on file in: those of both, else those of one. */
@@ -208,15 +228,13 @@ export async function planStandardLabel(caller: CommandCaller, question: LabelQu
     }
     const fibres = await fibresLacking(client, { styleId: style.id, revisionIds: await madeTo(client, style.id) }, inUse ? compositionOf(inUse.composition).composition : [])
     if (fibres) asks.push({ kind: 'FIBRES', ...fibres })
-    const size = own ? { widthMm: own.widthMm.toFixed(2), heightMm: own.heightMm.toFixed(2) } : STANDARD_LABEL_SIZE
-    asks.push(...(await printerAsks(client, style, question, size)))
+    const fromFacts = own ? null : await standardContent(client, style, question.companyId ?? null, languages)
+    const next = own && !inUse ? await nextVersion(client, style, own, question.companyId ?? null) : null
+    asks.push(...(await printerAsks(client, style, question, inUse ? { widthMm: inUse.widthMm.toFixed(2), heightMm: inUse.heightMm.toFixed(2) } : (next ?? fromFacts!.content))))
     let missing: string[] = []
     let maker: { readonly kind: 'COMPANY' | 'PARTY'; readonly id: string } | null = null
-    if (!own) {
-      const { content, coloursDiffer } = await standardContent(client, style, question.companyId ?? null, languages)
-      const facts = { id: style.id, code: style.code, revision: 1, status: 'DRAFT' as const, styleId: style.id, companyId: style.companyId, storedProblems: [], importerName: null, importerAddress: null, ...content, layout: DEFAULT_LAYOUT }
-      missing = [...(coloursDiffer ? [COLOURS_DIFFER] : []), ...activationProblems(facts, labelStyleOf(style, await usualNumberOf(client, style, companyId)), await labelDay(client, companyId)).map((problem) => problem.path)]
-    }
+    if (next) missing = next.problems.map((problem) => problem.path)
+    if (fromFacts) missing = [...(fromFacts.coloursDiffer ? [COLOURS_DIFFER] : []), ...fromFacts.problems.map((problem) => problem.path)]
     if (missing.some((path) => path === 'makerName' || path === 'makerAddress')) maker = style.brandPartyId ? { kind: 'PARTY', id: style.brandPartyId } : companyId ? { kind: 'COMPANY', id: companyId } : null
     return { style, inUse, plan, languages, asks, missing, maker, others: await othersOf(client, context, question) }
   })

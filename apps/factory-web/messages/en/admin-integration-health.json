@@ -162,7 +162,7 @@
       "approvals": {
         "officeMail": {
           "name": "Approvals by e-mail",
-          "what": "Every 5 minutes: Home › Approvals goes out by e-mail to the people who asked for it."
+          "what": "Every 5 minutes: Today › Approvals goes out by e-mail to the people who asked for it."
         }
       },
       "approvalsOut": {
@@ -449,6 +449,10 @@
         "confirmationReminders": {
           "name": "Supplier confirmation reminders",
           "what": "Every day at 09:00: suppliers who did not confirm an order are reminded (only where switched on)."
+        },
+        "completeOrders": {
+          "name": "Orders that are complete",
+          "what": "Every quarter of an hour: an order whose goods are all here, because less may be missing now, is received."
         }
       },
       "quality": {

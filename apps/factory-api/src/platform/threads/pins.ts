@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -60,7 +60,7 @@ export const PIN_WORDS = Object.freeze({
   },
 })
 
-const refusal = (code: keyof typeof PIN_WORDS): DomainError => new DomainError('conflict', PIN_WORDS[code].en, [{ path: `refusal/${code}`, message: PIN_WORDS[code].en }])
+const refusal = (code: keyof typeof PIN_WORDS): DomainError => new DomainError('conflict', PIN_WORDS[code].en, [{ path: `refusal/${code}`, ...inWords(PIN_WORDS[code].en, PIN_WORDS[code].it) }], { en: PIN_WORDS[code].en, it: PIN_WORDS[code].it })
 
 const keyOf = (threadId: string, messageId: string): string => `pin:${threadId}:${messageId}`
 

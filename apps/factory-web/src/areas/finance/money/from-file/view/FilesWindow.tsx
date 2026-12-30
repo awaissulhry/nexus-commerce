@@ -113,8 +113,9 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onOurs, onDa
                         disabled={busy}
                         value={oursOf(row, model.ours) ?? ''}
                         onChange={(value) => onOurs(senderOf(row), value === 'YES' ? 'YES' : 'NO')}
-                        options={[{ value: 'YES', label: t('ours.yes') }, { value: 'NO', label: t('ours.no') }]}
+                        options={[{ value: 'YES', label: t('ours.yes'), disabled: !row.maybe.may }, { value: 'NO', label: t('ours.no') }]}
                       />
+                      {!row.maybe.may && <span className="fw-fin-hint">{t('ours.notYou')}</span>}
                       {oursOf(row, model.ours) && <span className="fw-fin-hint">{oursOf(row, model.ours) === 'YES' ? t('ours.then', { number: row.sender?.taxNumber ?? '' }) : t('ours.thenNew')}</span>}
                     </div>
                   )}

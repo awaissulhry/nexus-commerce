@@ -80,7 +80,7 @@ async function sheetOf(tx: CommandTx | Reader, cache: SheetCache, target: CostTa
  * A line's cost now: every size's cell of its colourway, × its pieces. owr-s4-5 step 2 (`standardFallback`, the quote and order lines
  * only — drift and the price lists read the sheet alone): a line whose sheet is not complete counts with the product's standard.
  */
-export async function costLine(tx: CommandTx | Reader, cache: SheetCache, target: CostTarget, company: CostingCompany, now: Date, options: { readonly standardFallback?: boolean; /** what a person wrote for this product in this offer (handCostOf) */ readonly byHand?: string | null } = {}): Promise<CostedLine> {
+export async function costLine(tx: CommandTx | Reader, cache: SheetCache, target: CostTarget, company: CostingCompany, now: Date, options: { readonly standardFallback?: boolean; /** what a person wrote for this product in this offer (handWrittenOf) */ readonly byHand?: HandCost | null } = {}): Promise<CostedLine> {
   const sheet = await sheetCostLine(tx, cache, target, company, now)
   if (options.standardFallback !== true || sheet.cost.complete || company.id === null) return sheet
   return (await standardLine(tx, target, { id: company.id, currency: company.currency }, now, sheet, options.byHand ?? null)) ?? sheet
@@ -95,19 +95,19 @@ export async function costLine(tx: CommandTx | Reader, cache: SheetCache, target
  * `byHand`: the cost of one piece a person wrote for this product in this offer (lines.ts setCost). It says more than the rough standard of its
  * kind and less than a standard kept for the product itself.
  */
-async function standardLine(tx: CommandTx | Reader, target: CostTarget, company: { readonly id: string; readonly currency: string }, now: Date, sheet: CostedLine, byHand: string | null): Promise<CostedLine | null> {
+async function standardLine(tx: CommandTx | Reader, target: CostTarget, company: { readonly id: string; readonly currency: string }, now: Date, sheet: CostedLine, byHand: HandCost | null): Promise<CostedLine | null> {
   const pieces = target.sizes.reduce((total, row) => total + row.quantity, 0)
   if (pieces <= 0) return null
   const style = await tx.style.findUnique({ where: { id: target.styleId }, select: { baseSize: true, sizes: true } })
   if (!style) return null
   const found = await standardOf(tx, target.styleId, company, await companyDay(tx, company.id, now), style.baseSize ?? style.sizes[0] ?? null)
   const usable = found.amount !== null && (found.from !== 'KEPT' || company.currency === 'EUR')
-  const standard = byHand !== null && !(usable && found.from === 'KEPT') ? { from: BY_HAND, amount: byHand, kind: null, fromTypeId: null } : usable ? { ...found, amount: found.amount! } : null
+  const standard = byHand !== null && !(usable && found.from === 'KEPT') ? { from: BY_HAND, amount: byHand.amount, kind: null, fromTypeId: null } : usable ? { ...found, amount: found.amount! } : null
   if (standard === null) return null
   const unit = new Dec(standard.amount)
   const cost: LineCost = { complete: true, unitCost: decimalText(unit.toDecimalPlaces(6)), amount: toMinorUnits(unit.times(pieces), company.currency) }
   const base = (sheet.snapshot ?? { computedAt: toUtcIso(now), currency: company.currency, companyId: company.id, cells: [], missing: [] }) as Record<string, unknown>
-  const snapshot = { ...base, complete: true, standard: { from: standard.from, amount: standard.amount, kind: standard.kind, fromTypeId: standard.fromTypeId } }
+  const snapshot = { ...base, complete: true, standard: { from: standard.from, amount: standard.amount, kind: standard.kind, fromTypeId: standard.fromTypeId, ...(standard.from === BY_HAND && byHand ? { by: byHand.by } : {}) } }
   return { cost, snapshot: snapshot as unknown as Prisma.InputJsonValue }
 }
 
@@ -145,6 +145,17 @@ async function sheetCostLine(tx: CommandTx | Reader, cache: SheetCache, target: 
 }
 
 const BY_HAND = 'HAND'
+/** What one piece costs, as a person wrote it, and who that was (null: not kept). */
+export interface HandCost {
+  readonly amount: string
+  readonly by: string | null
+}
+export function handWrittenOf(snapshot: unknown): HandCost | null {
+  const amount = handCostOf(snapshot)
+  if (amount === null) return null
+  const by = (snapshot as { standard: { by?: unknown } }).standard.by
+  return { amount, by: typeof by === 'string' ? by : null }
+}
 /** The cost of one piece a person wrote by hand for the product of this line (its snapshot keeps it); null: none, or its cost is known since. */
 export function handCostOf(snapshot: unknown): string | null {
   const standard = (snapshot as { standard?: { from?: unknown; amount?: unknown } } | null)?.standard
@@ -155,6 +166,11 @@ export function handCostOf(snapshot: unknown): string | null {
 export function snapshotStandard(snapshot: unknown): boolean {
   const standard = (snapshot as { standard?: unknown } | null)?.standard
   return typeof standard === 'object' && standard !== null && !Array.isArray(standard)
+}
+
+/** The standard that stood in was kept for the product itself (the rough one of its kind, and a cost by hand, say less). */
+export function keptStandard(snapshot: unknown): boolean {
+  return (snapshot as { standard?: { from?: unknown } } | null)?.standard?.from === 'KEPT'
 }
 
 /** The cost sheet's missing inputs a line's snapshot names, in words (no figure). */
@@ -191,7 +207,7 @@ const sameDecimal = (stored: Prisma.Decimal | null, value: string | null): boole
  * Inside a command on a DRAFT version: the party's VAT decided again, the lines in `recost` costed again from today's
  * sheets ('all' for a recompute), then every line's money and the version's totals written. Returns what was computed.
  */
-export async function refreshVersion(tools: CommandTools, quote: QuoteRow, version: VersionRow, recost: ReadonlySet<string> | 'all', /** a cost written by hand now, by product (null: taken away) */ written: ReadonlyMap<string, string | null> = new Map()): Promise<Refreshed> {
+export async function refreshVersion(tools: CommandTools, quote: QuoteRow, version: VersionRow, recost: ReadonlySet<string> | 'all', /** a cost written by hand now, by product (null: taken away) */ written: ReadonlyMap<string, HandCost | null> = new Map()): Promise<Refreshed> {
   const { tx, now } = tools
   const party = await quotePartyOf(tx, quote.partyId, now, quote.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
@@ -207,7 +223,7 @@ export async function refreshVersion(tools: CommandTools, quote: QuoteRow, versi
     lines = await readLineRecords(tx, version.id)
   }
   // A cost written by hand is the product's in this offer: its next colour takes it too, and a line costed again keeps it.
-  const byHand = new Map<string, string | null>(lines.flatMap((line) => (handCostOf(line.costSnapshot) === null ? [] : [[line.styleId, handCostOf(line.costSnapshot)] as const])))
+  const byHand = new Map<string, HandCost | null>(lines.flatMap((line) => (handWrittenOf(line.costSnapshot) === null ? [] : [[line.styleId, handWrittenOf(line.costSnapshot)] as const])))
   for (const [styleId, amount] of written) byHand.set(styleId, amount)
   const costed = new Map<string, CostedLine>()
   for (const line of lines) {
