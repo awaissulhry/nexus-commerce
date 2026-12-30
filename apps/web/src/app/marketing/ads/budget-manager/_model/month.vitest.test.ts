@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsMonthBrands, AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
-import { backWords, curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, lineOf, monthName, oldLimits, pausedWhy, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
+import { backWords, curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, laneTag, lineOf, monthName, oldLimits, pausedWhy, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
 
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
@@ -52,6 +52,9 @@ describe('a line with its changes', () => {
     expect([pausedWords([at]), pausedWords([row()])]).toEqual(['Nexus paused 2 campaigns of Sponsored Brands and Display, because very low bids do not stop them. 1 campaign is on the way back.', ''])
     expect([pausedWhy([at]), pausedWhy([row()])]).toEqual(['Very low bids do not stop Sponsored Brands, and Display that pays for views: those are paused. 1 campaign is on the way back.', ''])
     expect([backWords('1 January', 'on'), backWords('1 January', 'on', true), backWords('1 January', 'stopped')]).toEqual(['All of it comes back on 1 January, or when you raise the budget.', 'All of it comes back on 1 January, or in at most 30 minutes after you raise the budget.', 'Everything is stopped now, so it comes back only after you press Start, on 1 January or when you raise the budget.'])
+    // The Overview: only paused is stopped too, and never "Stops …" or "… over" beside "Nexus stopped".
+    const tag = (x: Parameters<typeof row>[0]) => laneTag(line(row(x)), '2026-12'), spent = { plan: plan({ stop: true }), spendCents: 200_000 }
+    expect([tag({ ...spent, brands: at.brands }), tag({ ...spent, stopped: at.stopped, brands: at.brands }), tag(spent)?.word, tag({ ...spent, plan: plan({ stop: false }) })?.tone, tag({ plan: plan({ stop: true }), spendCents: 0, dailySpendCents: [] })]).toEqual([{ word: 'Stopped: paused', tone: 'danger' }, { word: 'Stopped: very low bids', tone: 'danger' }, expect.stringMatching(/^Stops/), 'warning', null])
     // What is on its way back does not hold the market any more.
     expect(haltOf(row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: [c('d', { coming: true })] } }) }))).toBeNull()
     const save = saveBrands(at, false); expect([save.send, save.back(null)]).toEqual([{ method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: false } }, { method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: true } }])

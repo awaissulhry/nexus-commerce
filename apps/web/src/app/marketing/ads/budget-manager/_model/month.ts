@@ -118,6 +118,14 @@ export function lineOf(r: AdsMonthRow, draft: MonthDraft, at: Pick<AdsMonthAnswe
   return { id: r.id, row: r, budget, next: of('next', r.next ? r.next.budgetCents : null), pace: pace === null ? 'NONE' : pace ? 'AUTO' : 'OFF', stop, cap, look, fits: adsMonthFits(look, cap), stops, held: r.noWrite }
 }
 
+/** The word beside the bar of a market on the Overview: held at its limit, by what, or it stops, or it ends over. null: it fits. */
+export function laneTag(l: MonthLine, month: string): { word: string; tone: 'danger' | 'warning' } | null {
+  const halt = haltOf(l.row)
+  if (halt) return { word: halt.low ? 'Stopped: very low bids' : 'Stopped: paused', tone: 'danger' }
+  if (l.fits) return null
+  return l.stops ? { word: l.look.emptyDay ? `Stops ${dayWords(month, l.look.emptyDay)}` : 'Stops', tone: 'danger' } : { word: `${euro0(l.look.overCents, l.row.currency)} over`, tone: 'warning' }
+}
+
 /** What is wrong with a month budget, in one sentence. An empty box is right: no budget. */
 export const monthFault = (cents: number | null | undefined): string | null => (cents == null ? null : Number.isNaN(cents) ? 'Type the budget as a number, for example 1500' : cents > 1_000_000_000 ? 'This is too much for one month' : null)
 /** The first wrong number of a draft, with whose it is. */
