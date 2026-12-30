@@ -42,10 +42,10 @@ describe('N33 — the Orders bar', () => {
   })
 
   it('every read of the page sends the term, and the bar stands over both views', () => {
-    expect(page).toMatch(/fetchSheet\(api, \{ chip: chipNow, q, f, \.\.\.\(ordersNow/)
+    expect(page).toMatch(/fetchWholeSheet\(api, \{ chip: chipNow, q, f, /)
     expect(page).toContain("fetchRequests(api, { state: 'ALL', limit: 200, f })")
     expect(page).toContain('fetchSheet(api, { chip: chipNow, q, f, offset: nextOffsetOf(rows) })')
-    expect(page).toContain('fetchSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions')
+    expect(page).toContain('fetchWholeSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions')
     expect(page).toContain('groupQuery(nextGroup, nextQ, f)')
     expect(page.match(/<ListFilterBar filter=\{bar\} \/>/g)).toHaveLength(2)
     expect(page.match(/empty=\{noRows\.instead \?\? undefined\}/g)).toHaveLength(2)

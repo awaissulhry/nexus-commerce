@@ -10,7 +10,7 @@ import { closedHere } from '../../shell/model'
 import { fetchRequests, type RequestRow } from '../requests/api'
 import type { OrderRow, OrdersRead } from './api'
 // B-TH-246: the customer's own sheet — the list's rows with the portal columns, and "Download (Excel)" written by the server.
-import { downloadSheet, fetchSheet } from './api'
+import { downloadSheet, fetchSheet, fetchWholeSheet } from './api'
 import { sheetFileName } from './model'
 import { saveBytes } from './hooks'
 import { listBandOf } from './band'
@@ -184,9 +184,8 @@ function ListContainer() {
   // owb-po-lm2d: the Sheet reads every row once (ALL) and its tabs filter them here — the counts and the rows follow ONE rule.
   // owr-s2-15 (look round 2, C-P2; prototype portal.js: the List keeps the Sheet's card and tabs): the List reads the same rows.
   const chipNow = 'ALL'
-  const ordersNow = true
 
-  const readList = useCallback((control: { readonly signal?: AbortSignal } = {}) => fetchSheet(api, { chip: chipNow, q, f, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}), withdrawn: true }, control.signal), [api, q, f, chipNow, ordersNow, frame.me.permissions])
+  const readList = useCallback((control: { readonly signal?: AbortSignal; readonly onFirst?: (first: OrdersRead) => void } = {}) => fetchWholeSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}), withdrawn: true }, control), [api, q, f, chipNow, frame.me.permissions])
   const load = useCallback(async () => {
     reading.current?.abort()
     const control = new AbortController()
@@ -196,16 +195,23 @@ function ListContainer() {
       // requests hold no order: the read then brings the band's numbers only.
       // owb-po7: the drafts come with the sheet (the drafts bar holds them) for a reader who keeps drafts.
       // PR-16: and the withdrawn and refused requests (the ‹Withdrawn n› chip shows them; the server never counts them).
-      const next = await readList(control)
+      // Many orders come in parts: the first part stands there at once when nothing does yet; a list that is there waits for the whole.
+      const onFirst = (first: OrdersRead) => {
+        if (control.signal.aborted) return
+        setRead((now) => now ?? first)
+        setRows((now) => (now.length > 0 ? now : first.items))
+        setState((now) => (now === 'loading' ? 'ready' : now))
+      }
+      const next = await readList({ signal: control.signal, onFirst })
       if (control.signal.aborted) return
       setRead(next)
-      setRows(ordersNow ? next.items : [])
+      setRows(next.items)
       setState('ready')
     } catch (error) {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
     }
-  }, [readList, ordersNow])
+  }, [readList])
 
   const loadRequests = useCallback(async () => {
     if (!seesRequests) return
@@ -237,7 +243,7 @@ function ListContainer() {
 
   // N9 (owner round 2026-12-17, Session 3 PR 2; contract § 9.4): somebody chose another picture of an order — its row's pictures read again in place.
   const rereadPictures = useCallback(() => {
-    fetchSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) })
+    fetchWholeSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) })
       .then((next) => {
         const fresh = new Map(next.items.map((row) => [row.id, row]))
         setRows((current) => current.map((row) => (fresh.has(row.id) ? { ...row, pictures: fresh.get(row.id)!.pictures } : row)))
@@ -257,7 +263,7 @@ function ListContainer() {
   })
 
   const more = async () => {
-    if (!read || loadingMore || !ordersNow) return
+    if (!read || loadingMore) return
     setLoadingMore(true)
     try {
       const next = await fetchSheet(api, { chip: chipNow, q, f, offset: nextOffsetOf(rows) }) // B-TH-246: the server's own offset (no drafts)

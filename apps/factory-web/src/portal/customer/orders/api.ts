@@ -1,4 +1,5 @@
 import { fetchWaiting } from '../waiting/api'
+import { nextOffsetOf } from './list-view-model'
 import { boxesSchema } from '../../../lib/box-receipt/api' // box labels with a QR
 import { recordOwnColumnsSchema } from '../../../lib/order-lines/schema' // owb-po6.1
 import { z } from 'zod'
@@ -243,6 +244,34 @@ export const fetchSheet = (api: ApiClient, query: { chip?: string | null; q?: st
     schema: ordersSchema,
     signal,
   })
+
+/** The most rows one read brings (the server's own limit), and the most the page brings by itself: more come with "Show more". */
+const READ_MAX = 200
+export const WHOLE_MAX = 1000
+
+/**
+ * Every order of the reader: the first page, then the rest. The page's tabs, its board and the line after Send count and look in what was
+ * read, so they need all of it. `onFirst` gives the first page at once. A later page that fails: what came is shown, with "Show more".
+ */
+export async function fetchWholeSheet(api: ApiClient, query: Parameters<typeof fetchSheet>[1], options: { readonly signal?: AbortSignal | undefined; readonly onFirst?: ((first: OrdersRead) => void) | undefined } = {}): Promise<OrdersRead> {
+  const first = await fetchSheet(api, query, options.signal)
+  if (nextOffsetOf(first.items) >= first.count) return first
+  options.onFirst?.(first)
+  let whole = first
+  try {
+    while (nextOffsetOf(whole.items) < Math.min(first.count, WHOLE_MAX)) {
+      const next = await fetchSheet(api, { chip: query.chip, q: query.q, f: query.f, offset: nextOffsetOf(whole.items), limit: READ_MAX }, options.signal)
+      const items = whole.items
+      const fresh = next.items.filter((row) => !items.some((old) => old.id === row.id))
+      if (fresh.length === 0) break
+      const columns = whole.ownColumns ?? []
+      whole = { ...whole, items: [...items, ...fresh], ownColumns: [...columns, ...(next.ownColumns ?? []).filter((column) => !columns.some((old) => old.id === column.id))] }
+    }
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+  }
+  return whole
+}
 
 /**
  * "Download (Excel)": the server writes the file in the customer's own scope (its rows and its columns only; never the office's

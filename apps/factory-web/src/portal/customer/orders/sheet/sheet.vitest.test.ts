@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { everyCase, leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
-import { fetchSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
+import { fetchSheet, fetchWholeSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
 import { productsOf } from '../../../../lib/orders-sheet/rows'
 import { productFaceOf } from '../../../../lib/product-cell/model'
 import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrderOfInquiry, sheetOrdersOf, sheetOrdersOfInquiries, sheetRowsOf, sheetRowsOfOrder, tabHolds, withdrawnInquiries } from './adapter'
@@ -89,6 +89,32 @@ describe('owb-po7.1: the adapter', () => {
       { path: '/portal/sales-orders/sheet', query: { chip: 'OPEN', q: undefined, limit: 50, offset: 0, drafts: 'true' } },
       { path: '/portal/sales-orders/sheet', query: { chip: 'OPEN', q: undefined, limit: 50, offset: 0, drafts: undefined } },
     ])
+  })
+
+  it('every order is read, also past the first page: the tabs, the board and the line after Send count in what was read', async () => {
+    const all = Array.from({ length: 260 }, (_, index) => row('ORDER', { id: `o-${index}` }))
+    const asked: { offset: number; limit: number; drafts?: string }[] = []
+    let failFrom = Number.POSITIVE_INFINITY
+    const api = {
+      get: async (_path: string, init: { query: { offset: number; limit: number; drafts?: string } }) => {
+        const { offset, limit, drafts } = init.query
+        asked.push({ offset, limit, ...(drafts ? { drafts } : {}) })
+        if (offset >= failFrom) throw new Error('no network')
+        // The drafts come with the first page only and are not counted.
+        return { asOf: 'x', seesPrices: false, chip: 'ALL', chips: [], count: all.length, items: [...(drafts ? [row('DRAFT', { id: 'd-1' })] : []), ...all.slice(offset, offset + limit)], live: { events: [] } }
+      },
+    } as unknown as Parameters<typeof fetchSheet>[0]
+    const first: number[] = []
+    const whole = await fetchWholeSheet(api, { chip: 'ALL', drafts: true }, { onFirst: (part) => first.push(part.items.length) })
+    expect(first).toEqual([51])
+    expect(asked).toEqual([{ offset: 0, limit: 50, drafts: 'true' }, { offset: 50, limit: 200 }, { offset: 250, limit: 200 }])
+    expect(new Set(whole.items.map((entry) => entry.id)).size).toBe(261)
+    // A later page that fails: what came stands there, and "Show more" goes on from it.
+    failFrom = 250
+    expect(nextOffsetOf((await fetchWholeSheet(api, { chip: 'ALL' })).items)).toBe(250)
+    // The first page that fails is an error, as before.
+    failFrom = 0
+    await expect(fetchWholeSheet(api, { chip: 'ALL' })).rejects.toThrow('no network')
   })
 
   it('no price key ever, even from a price holder’s read (the orders sheet has no price column for anybody)', () => {
@@ -607,7 +633,7 @@ describe('PR-16 — a withdrawn or refused request is kept under ‹Withdrawn›
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("count={withdrawnCount(rows) + withdrawnInquiries(group, q, requests.state === 'ready' ? requests.rows : [], locale === 'it' ? 'it' : 'en')}")
     // The page asks the read for them (Home never does: its read stays as it was).
-    expect(page).toMatch(/fetchSheet\(api, \{ chip: chipNow, q, f, \.\.\.\(ordersNow \? \{\} : \{ limit: 1 \}\), .*withdrawn: true \}, control\.signal\)/)
+    expect(page).toMatch(/fetchWholeSheet\(api, \{ chip: chipNow, q, f, .*withdrawn: true \}, control\)/)
   })
 
   it('"Show more" asks from the server\u2019s own offset: a withdrawn request is no counted row (a cancelled order is)', () => {
