@@ -13,7 +13,7 @@
   "band": {
     "ask": "Chiedi di acquistare"
   },
-  "foot": "I buyer la vedono in Richieste d'acquisto. Non si ordina ancora nulla al fornitore.",
+  "foot": "Chi compra la vede in Acquisti › Da comprare. Non si ordina ancora nulla al fornitore.",
   "action": {
     "send": "Invia la richiesta",
     "draft": "Prepara l'ordine d'acquisto"
@@ -35,12 +35,12 @@
     "needDate": "Serve entro",
     "needDateHint": "Il giorno in cui deve essere in sede.",
     "description": "Che cosa esattamente (facoltativo)",
-    "descriptionHint": "Taglia, modello, marca: parole per il buyer.",
+    "descriptionHint": "Taglia, modello, marca: parole per chi compra.",
     "workOrder": "Ordine di lavoro",
     "workOrderHint": "L'ordine di lavoro aperto per cui serve, se c'è.",
     "noWorkOrder": "Nessuno",
     "reason": "Perché",
-    "reasonHint": "A che cosa serve, perché il buyer possa decidere.",
+    "reasonHint": "A che cosa serve, perché chi compra possa decidere.",
     "note": "Nota per chi approva (facoltativa)",
     "noteHint": "Letta solo se una regola di approvazione chiede prima un sì.",
     "say": "Di che cosa hai bisogno?",
@@ -62,18 +62,18 @@
       "body": "Aggiunge una riga alla bozza aperta del fornitore (o a una nuova bozza). Al fornitore non si invia ancora nulla."
     },
     "REQUEST": {
-      "title": "Invia ai buyer",
-      "body": "Resta in Richieste d'acquisto; una regola di approvazione può chiedere prima un sì."
+      "title": "Invia a chi compra",
+      "body": "Resta in Acquisti › Da comprare; una regola di approvazione può chiedere prima un sì."
     }
   },
   "done": {
     "sent": {
       "title": "Richiesta inviata",
-      "body": "Attende i buyer in Richieste d'acquisto."
+      "body": "Attende chi compra in Acquisti › Da comprare."
     },
     "waiting": {
       "title": "Inviata: attende prima un sì",
-      "body": "Una regola di approvazione chiede un sì prima che i buyer la vedano. Decide una persona diversa da te."
+      "body": "Una regola di approvazione chiede un sì prima che chi compra la veda. Decide una persona diversa da te."
     },
     "drafted": {
       "title": "Ordine d'acquisto preparato",
@@ -82,11 +82,11 @@
       "open": "Apri {number}"
     },
     "another": "Chiedi qualcos'altro",
-    "inQueue": "Puoi seguirla in Richieste d'acquisto."
+    "inQueue": "Puoi seguirla in Acquisti › Da comprare."
   },
   "held": {
     "noAsk": "Il tuo ruolo non può chiedere agli acquisti di comprare. Chiedi a un amministratore.",
-    "noDraft": "Preparare un ordine d'acquisto spetta ai buyer: inviala ai buyer.",
+    "noDraft": "Preparare un ordine d'acquisto spetta a chi compra: inviala a loro.",
     "busy": "Invio in corso…",
     "offline": "Offline: inviala quando la connessione torna.",
     "done": "Già inviata.",
@@ -122,11 +122,11 @@
     "workOrderId": "L'ordine di lavoro non è un ordine aperto di questa sede.",
     "siteId": "Per questa sede non si può chiedere.",
     "shortageGone": "Questo ordine di lavoro non manca più di questo materiale: non c'è nulla da chiedere.",
-    "shortageAsked": "Questa mancanza è già stata chiesta: la sua richiesta attende i buyer.",
+    "shortageAsked": "Questa mancanza è già stata chiesta: la sua richiesta attende chi compra.",
     "approverSelf": "Ogni regola di approvazione che vale indica te come approvatore: chiedi a un amministratore di cambiare la regola."
   },
   "status": {
-    "OPEN": "Attende i buyer",
+    "OPEN": "Attende chi compra",
     "PENDING_APPROVAL": "Attende un sì",
     "CONVERTED": "In un ordine d'acquisto",
     "inOrder": "In {number}",
@@ -158,16 +158,16 @@
     "failed": "Impossibile caricare le tue richieste",
     "empty": {
       "title": "Non hai ancora chiesto nulla",
-      "body": "Chiedi ai buyer un materiale: che cosa, quanto, entro quando e perché."
+      "body": "Chiedi a chi compra un materiale: che cosa, quanto, entro quando e perché."
     },
     "takeBack_one": "Ritira {count}",
     "takeBack_other": "Ritira {count}",
     "takeBackTitle_one": "Ritira {count} richiesta",
     "takeBackTitle_other": "Ritira {count} richieste",
-    "takeBackBody": "I buyer non la vedranno più. Una richiesta che attende un sì viene ritirata insieme.",
+    "takeBackBody": "Chi compra non la vedrà più. Una richiesta che attende un sì viene ritirata insieme.",
     "reason": "Perché",
     "reasonFirst": "Di' prima perché.",
-    "notYours": "Solo chi l'ha chiesta (o un buyer) può ritirarla.",
+    "notYours": "Solo chi l'ha chiesta (o chi compra) può ritirarla.",
     "decided": "È già decisa: non si può ritirare."
   },
   "uom": {

@@ -586,7 +586,14 @@
     "identity": {
       "none": "No tax details yet: purchase orders and its invoices name its tax numbers."
     },
-    "questionnaireLabel": "Supplier questionnaire"
+    "questionnaireLabel": "Supplier questionnaire",
+    "taxModeHint": {
+      "IT_B2B": "Partita IVA; its invoices reach us through SDI.",
+      "IT_B2C": "Codice fiscale only: a private person.",
+      "EU_B2B": "VAT number of its state. We buy without its VAT; VIES says if the number is valid.",
+      "EU_B2C": "No tax number: a private person.",
+      "EXTRA_EU": "Optional foreign tax id; its goods come in through customs."
+    }
   },
   "quoteStatus": {
     "DRAFT": "Draft",
@@ -723,7 +730,8 @@
       "VALID": "VIES: {name} is valid. The answer is kept as the proof.",
       "INVALID": "VIES answered that the VAT number of {name} is not valid.",
       "ERROR": "VIES didn't answer for {name}: not a refusal. Try again later."
-    }
+    },
+    "afterCreateRefused": "Created. VIES was not asked: our own company may have no VAT number yet (Admin › Companies & sites), or the VIES connection is not set up. Check again from Tax & terms when it is there."
   },
   "list": {
     "updated": "Updated {time}",

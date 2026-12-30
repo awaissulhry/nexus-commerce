@@ -158,7 +158,7 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
   const [asOf, setAsOf] = useState<string | null>(null)
   const [changedAt, setChangedAt] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState<Notice | null>(params?.get('vies') === 'failed' ? { key: 'vies.afterCreateFailed', tone: 'warning' } : null)
+  const [notice, setNotice] = useState<Notice | null>(params?.get('vies') === 'failed' ? { key: 'vies.afterCreateFailed', tone: 'warning' } : params?.get('vies') === 'refused' ? { key: 'vies.afterCreateRefused', tone: 'warning' } : null)
   const [dialog, setDialog] = useState<RecordDialog | null>(null)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [refused, setRefused] = useState<readonly string[]>([])

@@ -54,6 +54,7 @@
   "no": "No…",
   "pick": "Scegli {thing}",
   "pickAll": "Scegli tutto di {supplier}",
+  "pickAllBare": "Scegli tutto ciò che non ha un fornitore",
   "waitsYes": "attende un sì",
   "left": "restano {quantity} {uom}",
   "always": "ne vuoi sempre {quantity}",
@@ -170,7 +171,8 @@
       "quantity": "Indica quanti di {thing}.",
       "price": "Il prezzo di {thing} non è un numero.",
       "day": "Indica quando ti serve.",
-      "past": "Quel giorno è passato."
+      "past": "Quel giorno è passato.",
+      "whole": "{thing} si ordina solo intero."
     },
     "problem": {
       "lost": "Nessuna risposta. Guarda in Ordinati prima di riprovare.",
@@ -216,6 +218,13 @@
       "approve": "Approva come fornitore",
       "done": "{supplier} è approvato. Si cambia nella pagina del fornitore.",
       "failed": "Non è stato possibile approvarlo. Riprova, o apri la pagina del fornitore."
+    },
+    "daysUnknown": "Non sappiamo quanto impiega questo fornitore: scegli tu il giorno.",
+    "wrong": {
+      "quantity": "Scrivi un numero sopra lo zero.",
+      "whole": "Solo numeri interi: {less} o {more}.",
+      "wholeOne": "Solo numeri interi: 1 o più.",
+      "price": "Scrivi un prezzo, per esempio 9,80, o lascia vuoto."
     }
   },
   "how": {
@@ -274,7 +283,8 @@
   "supplierWindow": {
     "title": "Da chi?",
     "remember": "Compralo lì anche la prossima volta",
-    "failed": "Non è riuscito. Nulla è cambiato: riprova."
+    "failed": "Non è riuscito fino in fondo. Riprova.",
+    "notKept": "Ordini da {supplier} anche {things}, ma non resta il fornitore abituale. {why}"
   },
   "noWindow": {
     "titleAsked": "Non comprarlo",
@@ -409,7 +419,9 @@
     "whoExample": "per esempio: Zoe, per telefono",
     "write": "Registra",
     "later": "Il loro sì resta. Se poi un giorno si sposta, cambia il giorno nell’ordine.",
-    "done": "{supplier} ha detto sì a {number}. È registrato."
+    "done": "{supplier} ha detto sì a {number}. È registrato.",
+    "ordered": "Ordinato: {quantity}",
+    "dayMissing": "Indica il giorno di {thing}."
   },
   "uom": {
     "PCS": "pz",

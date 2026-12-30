@@ -187,7 +187,8 @@ function MaterialsContainer() {
       return
     }
     setNewMaterial({
-      draft: draftFor('LEATHER', companyId),
+      // Somebody asked for it in words: they are its name until a person writes another.
+      draft: { ...draftFor('LEATHER', companyId), name: askedNew ? (params?.get('name') ?? '').trim().slice(0, 200) : '' },
       companies: session.companies.map((company) => ({ id: company.id, name: company.name })),
       suppliers: null,
       busy: false,

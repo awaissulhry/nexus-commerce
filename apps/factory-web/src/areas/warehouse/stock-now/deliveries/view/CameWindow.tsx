@@ -12,7 +12,8 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
 import type { DeliveryFacts, DueLine } from '../api'
-import { cameHeld, hidesCame, nameOf, newHide, oddHideOf, placeSaid, stateOf, supplierReads, troubleOf, type CameDraft, type CameLineDraft, type HideDraft, type LeatherWay, type Phrase } from '../model'
+import { cameHeld, hidesCame, nameOf, newHide, oddHideOf, placeSaid, stateOf, supplierReads, troubleOf, wrongArea, wrongHides, type CameDraft, type CameLineDraft, type HideDraft, type LeatherWay, type Phrase } from '../model'
+import { readTwoWays } from '../../../../../lib/typed-quantity'
 import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
 import { cannotGo } from '../photos'
@@ -89,7 +90,7 @@ export function CameWindow({ model, actions }: { readonly model: CameWindowModel
       ) : (
         <div className="fw-bn-stack">
           {model.problem ? <Banner tone="danger" title={t(model.problem.key, model.problem.params)} /> : null}
-          <p className="fw-bn-hint">{t('came.filled')}</p>
+          <p className="fw-bn-hint">{t(facts.lines.every((line) => line.item.tracking === 'HIDE') ? 'came.filledHides' : 'came.filled')}</p>
           <Things settingsHref={model.settingsHref ?? null} facts={facts} draft={draft} actions={actions} />
           <div className="fw-bn-two">
             <Field label={t('came.paper')} hint={t('came.paperHint')}>
@@ -165,6 +166,7 @@ function Things({ settingsHref, facts, draft, actions }: { readonly settingsHref
                     <Input size="sm" inputMode="decimal" className="fw-sn-number" aria-label={t('came.howManyOf', { thing })} aria-invalid={state.came === null} value={own.came} onChange={(event) => actions.onLine(own.id, { came: event.target.value })} />
                   )}
                   {leather ? null : <Doubt text={own.came} />}
+                  {!leather && own.came.trim() !== '' && readTwoWays(own.came) === null && state.came === null ? <WrongHere words={t('came.wrongNumber')} /> : null}
                 </td>
                 <td className="fw-bn-end">
                   {state.missing ? <Tag tone="warning">{t('came.missing', { quantity: quantity(state.missing, locale), uom: wordFor(quantity(state.missing, locale), t(`uom.${state.missingUom}`)) })}</Tag> : null}
@@ -265,10 +267,10 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
       </div>
       {own.way === 'SUM' ? (
         <div className="fw-bn-two">
-          <Field label={t('leather.sumArea', { uom })} error={doubt(own.sum.area)}>
+          <Field label={t('leather.sumArea', { uom })} error={doubt(own.sum.area) ?? (wrongArea(own.sum.area) ? t('leather.wrongArea', { uom }) : undefined)}>
             <Input inputMode="decimal" value={own.sum.area} onChange={(event) => actions.onLine(own.id, { sum: { ...own.sum, area: event.target.value } })} />
           </Field>
-          <Field label={t('leather.sumHides')} hint={t('leather.sumHint')}>
+          <Field label={t('leather.sumHides')} hint={t('leather.sumHint')} error={wrongHides(own.sum.hides) ? t('leather.wrongHides') : undefined}>
             <Input inputMode="numeric" value={own.sum.hides} onChange={(event) => actions.onLine(own.id, { sum: { ...own.sum, hides: event.target.value } })} />
           </Field>
         </div>
@@ -290,7 +292,7 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
             {own.hides.map((hide, index) => (
               <li key={hide.key}>
                 <span className="fw-sn-no">{index + 1}</span>
-                <Input size="sm" inputMode="decimal" suffix={uom} aria-label={t('leather.areaOf', { number: index + 1 })} value={hide.area} onChange={(event) => set(hide.key, { area: event.target.value })} onKeyDown={nextHide(index)} />
+                <Input size="sm" inputMode="decimal" suffix={uom} aria-label={t('leather.areaOf', { number: index + 1 })} aria-invalid={wrongArea(hide.area)} value={hide.area} onChange={(event) => set(hide.key, { area: event.target.value })} onKeyDown={nextHide(index)} />
                 <Input size="sm" aria-label={t('leather.theirNumberOf', { number: index + 1 })} placeholder={t('leather.theirNumber')} value={hide.supplierCode} maxLength={60} onChange={(event) => set(hide.key, { supplierCode: event.target.value })} onKeyDown={nextHide(index)} />
                 {facts.grades.length > 0 ? (
                   <span className="fw-sn-grades" role="radiogroup" aria-label={t('leather.gradeOf', { number: index + 1 })}>
@@ -308,6 +310,7 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
                   <X size={14} aria-hidden />
                 </Button>
                 <Doubt text={hide.area} />
+                {wrongArea(hide.area) ? <WrongHere words={t('leather.wrongArea', { uom })} /> : null}
               </li>
             ))}
           </ul>
@@ -418,5 +421,14 @@ function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowMod
         <p className="fw-bn-hint">{t('wrong.mayNot')}</p>
       )}
     </section>
+  )
+}
+
+/** Under a field: what is wrong with the number in it, where the eye is. */
+function WrongHere({ words }: { readonly words: string }) {
+  return (
+    <span className="fw-sn-wrong" role="status">
+      {words}
+    </span>
   )
 }

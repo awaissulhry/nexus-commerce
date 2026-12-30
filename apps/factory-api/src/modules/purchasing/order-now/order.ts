@@ -5,6 +5,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { JUST_ORDERED_MINUTES, justOrderedCheck } from '@nexus/factory-domain/purchasing/order-now/just-ordered'
 import { orderChatText, orderGoesAt, orderLeftStands, whatsappDigits, type GoingHow, type OrderBack, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
+import { wholeAround } from '@nexus/factory-domain/purchasing/order-now/whole'
 import { GOODS_ARE_HERE, GOODS_ARE_HERE_REASON } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { supplierLanguageOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_MANAGE, PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
@@ -212,6 +213,8 @@ export async function orderNow(caller: CommandCaller, body: OrderNowBody, idempo
     const listed = body.lines.flatMap((line, index) => (line.request ? [{ ...line.request, supplierId: body.supplierId, index }] : []))
     body.lines.forEach((line, index) => {
       if (!line.request && !line.itemId) throw new ValidationError('Name the thing to order.', [{ path: `body/lines/${index}/itemId`, message: 'Required.' }], 'Scegli la cosa da ordinare.')
+      const whole = wholeAround(line.quantity, line.uom)
+      if (whole) throw new ValidationError('This is ordered only whole.', [{ path: `body/lines/${index}/quantity`, ...inWords(`Only whole ones: ${[whole.less, whole.more].filter((one) => one !== '0').join(' or ')}.`, `Solo numeri interi: ${[whole.less, whole.more].filter((one) => one !== '0').join(' o ')}.`) }], 'Questo si ordina solo intero.')
     })
     const byHand = body.lines.flatMap((line) => (line.request ? [] : [{ siteId: body.siteId, itemId: line.itemId!, itemColourId: line.itemColourId ?? null }]))
     await lockRequests(tools, context.tenantId, listed, byHand)

@@ -189,6 +189,10 @@ export const countsHides = (line: { readonly uom: Uom; readonly cameHides: numbe
 /** A tolerance of area is for the size of the hides. Where the order counts them their size decides nothing, and it must let none of them be missing or too many. */
 export const withoutAreaTolerance = <Line extends { readonly uom: Uom; readonly cameHides: number | null; readonly areaTolerancePct: unknown }>(line: Line, came: Decimal): Line => (countsHides(line, came) ? { ...line, areaTolerancePct: null } : line)
 
+/** How many hides an order line brings: where it counts them, what the supplier confirmed (else what was asked); where it asks an area, what is thought. */
+export const hidesExpected = (line: Pick<OrderLineRow, 'uom' | 'quantity' | 'confirmedQuantity' | 'estimatedHides'>): number | null =>
+  line.uom === 'HIDE' ? new Dec((line.confirmedQuantity ?? line.quantity).toString()).ceil().toNumber() : line.estimatedHides
+
 /** What an order line expects in the base unit, with what came of it (`now`: what this delivery brings, not written yet). */
 export function expectedOf(
   line: Pick<OrderLineRow, 'quantity' | 'baseQuantity' | 'confirmedQuantity' | 'uom'> & { readonly cameHides: number | null },

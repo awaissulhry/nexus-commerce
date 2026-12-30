@@ -18,7 +18,7 @@ import { differenceTolerance, lineTolerancesOf, toleranceShown, underShown } fro
 import { gradesOf } from '../hides/facts'
 import { officeContextOf } from '../ledger/access'
 import { expectedOrdersOf } from '../receipts/filters'
-import { countsHides, expectedOf, readEarlierLots, readItems, readOrderLines } from '../receipts/store'
+import { countsHides, expectedOf, hidesExpected, readEarlierLots, readItems, readOrderLines } from '../receipts/store'
 import { mayTellSupplier } from './came'
 import { holdPlaceOf, materialPlaces, placeKey, STORING_KINDS } from './places'
 
@@ -61,7 +61,7 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
       const measured = item.tracking === 'HIDE' && !isAreaUnit(line.uom)
       const inUnit = (value: InstanceType<typeof Dec>) => quantityText(base.gt(0) && !measured ? value.times(line.quantity.toString()).dividedBy(base) : value)
       // How many: the hides of the order itself where it counts them (what the supplier confirmed), else what is thought.
-      const number = line.uom === 'HIDE' ? new Dec((line.confirmedQuantity ?? line.quantity).toString()).ceil().toNumber() : line.estimatedHides
+      const number = hidesExpected(line)
       const colour = line.itemColourId ? colours.get(line.itemColourId) : undefined
       const found = usual.get(placeKey(line))
       return [

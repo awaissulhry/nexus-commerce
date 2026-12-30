@@ -315,19 +315,20 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
     }
     try {
       const party = await createParty(api, body as NewPartyBody, createKey.current)
-      let viesProblem = false
+      let viesProblem: 'failed' | 'refused' | null = null
       if (party.taxMode === 'EU_B2B' && viesApplies(party) && can.vies) {
         try {
           await checkVies(api, party.id, viesBody(party))
-        } catch {
-          viesProblem = true
+        } catch (error) {
+          // Refused before VIES was asked (our own number is missing, no connection), or VIES itself did not answer.
+          viesProblem = isApiError(error) && error.kind === 'conflict' ? 'refused' : 'failed'
         }
       }
       closeDialog()
       // B-TH-260: a customer's Tax & terms is inside Terms & requirements.
       // A customer without tax details opens on its Overview: they are optional, its strip there says what an invoice needs.
       const tab = side === 'customers' && party.taxMode !== null && (party.invoiceBlocked || party.taxMode === 'EU_B2B') ? 'terms' : undefined
-      router.push(`${recordHref(prefix, config, party.id, tab)}${viesProblem ? `${tab ? '&' : '?'}vies=failed` : ''}`)
+      router.push(`${recordHref(prefix, config, party.id, tab)}${viesProblem ? `${tab ? '&' : '?'}vies=${viesProblem}` : ''}`)
       return true
     } catch (error) {
       if (isApiError(error) && error.kind === 'conflict') {

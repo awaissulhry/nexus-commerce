@@ -16,7 +16,7 @@ import type { HideRow, StateCount } from '../../../../_shared/stock/api'
 import { convertArea, movesHref, otherAreaUnit, quantity, sumPerUnit, unitTotals } from '../../../../_shared/stock/model'
 import { HideStatePill, NoAccess, QualityPill } from '../../../../_shared/stock/parts'
 import { KeysModal, useWords, type Words } from '../../../lots/shared/parts'
-import { holdOfHide, holdReasonWords, reserveSelectionHeld, scrapSelectionHeld } from '../../../lots/shared/daily'
+import { hideGone, holdOfHide, holdReasonWords, reserveSelectionHeld, scrapSelectionHeld } from '../../../lots/shared/daily'
 import { demandLabel, demandRecord } from '../../../stock/daily/model'
 import { ReserveDialog } from '../../../stock/daily/ReserveDialog'
 import { WriteOffDialog } from '../../../stock/daily/WriteOffDialog'
@@ -103,8 +103,8 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
       ) : null
     const ArticleCell = ({ data }: ICellRendererParams<HideRow>) =>
       data ? (
-        <span className="fw-stock-cell">
-          <span className="fw-stock-ellipsis">{`${data.item.code} · ${data.item.name}`}</span>
+        <span className="fw-stock-cell fw-stock-grow">
+          <span className="fw-stock-wrap">{`${data.item.code} · ${data.item.name}`}</span>
           {data.colour ? <span className="fw-stock-sub">{`${data.colour.code} ${data.colour.name}`}</span> : null}
         </span>
       ) : null
@@ -189,7 +189,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
     return [
       { colId: 'tag', headerName: t('hd.col.tag'), minWidth: 150, flex: 1, cellRenderer: TagCell },
       ...(model.photos ? [{ colId: 'photo', headerName: h('photo.col'), minWidth: 76, maxWidth: 90, sortable: false, cellRenderer: PhotoCell } satisfies ColDef<HideRow>] : []),
-      { colId: 'article', headerName: t('hd.col.article'), minWidth: 185, flex: 1.4, cellRenderer: ArticleCell },
+      { colId: 'article', headerName: t('hd.col.article'), minWidth: 185, flex: 1.4, autoHeight: true, cellRenderer: ArticleCell },
       { colId: 'lot', headerName: t('hd.col.lot'), minWidth: 200, flex: 1, cellRenderer: LotCell },
       { colId: 'batch', headerName: t('hd.col.batch'), minWidth: 105, flex: 0.7, cellRenderer: BatchCell },
       { colId: 'grade', headerName: t('hd.col.grade'), field: 'grade', minWidth: 90, flex: 0.4, valueFormatter: (params) => params.value ?? '—' },
@@ -210,6 +210,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
           { id: 'moves', label: t('hd.openMoves'), href: movesHref(model.prefix, { siteId: data.siteId, itemId: data.item.id, lotId: data.lot.id, hideId: data.id }) },
           ...(model.can.printLabels && !tagHeldKey(data) ? [{ id: 'print', label: t('hd.printTag'), onSelect: () => actions?.print?.onOpen?.([data.id]) }] : []),
           ...(model.daily.reserve && !reserveSelectionHeld([data], model.daily) ? [{ id: 'reserve', label: t('hd.daily.reserveOne'), onSelect: () => actions?.onReserve?.([data.id]) }] : []),
+          ...(actions?.onAside && model.daily.holdsPlace && !hideGone(data) && !holdOfHide(model.holds, data) ? [{ id: 'aside', label: t('hd.daily.asideOne'), onSelect: () => actions?.onAside?.(data.id) }] : []),
           ...(model.daily.scrap && !scrapSelectionHeld([data], model.daily) ? [{ id: 'scrap', label: t('hd.daily.scrapOne'), onSelect: () => actions?.onScrap?.([data.id]) }] : []),
         ],
         menuLabel: (data) => t('hd.rowMenu', { code: data.code }),

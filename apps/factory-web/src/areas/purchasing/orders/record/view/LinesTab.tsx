@@ -103,7 +103,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
       ) : null
     const SpecsCell = ({ data }: ICellRendererParams<PoLine>) => {
       if (!data) return null
-      const specs = leatherSpecs(data)
+      const specs = leatherSpecs(data, locale)
       const kind = depth?.kinds.value?.lines.find((line) => line.id === data.id)
       const own = specs.length === 0 ? null : <span className="fw-by-wrap">{specs.map((spec) => t(spec.key, spec.params)).join(' · ')}</span>
       // B-W2b-333: fabric and trim by rolls, a protector's certificate, the variant (B-W2b-328).
@@ -143,7 +143,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">{money(data.netAmount ?? null, order.currency, locale)}</span>
-          <span className="fw-by-cell-sub fw-sum-line">{data.noInvoice ? t(`po.line.free.${data.noInvoice}`) : t('po.line.unitPrice', { price: unitPrice(data.unitPrice ?? null, order.currency, locale), unit: t(`uom.${data.uom}`) })}</span>
+          <span className="fw-by-cell-sub fw-sum-line">{data.noInvoice ? t(`po.line.free.${data.noInvoice}`) : t('po.line.unitPrice', { price: unitPrice(data.unitPrice ?? null, order.currency, locale), unit: wordFor('1', t(`uom.${data.uom}`)) })}</span>
         </span>
       ) : null
     const PlanCell = ({ data }: ICellRendererParams<PoLine>) =>
@@ -189,7 +189,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
       ...(order.status !== 'DRAFT' ? [{ colId: 'received', headerName: t('po.col.received'), minWidth: 170, flex: 1.1, cellRenderer: ReceivedCell } satisfies ColDef<PoLine>] : []),
       ...(model.can.cost ? [{ colId: 'net', headerName: t('po.col.net'), minWidth: 140, flex: 0.9, type: 'rightAligned', cellRenderer: PriceCell } satisfies ColDef<PoLine>] : []),
       // B-W2b-333 (design rec lines "For orders (W2b: what it blocks if late)"): the work and customer orders it supplies.
-      ...(depth ? [{ colId: 'blocks', headerName: tw('blocks.col'), minWidth: 180, flex: 1.1, cellRenderer: BlocksCell } satisfies ColDef<PoLine>] : []),
+      ...(depth ? [{ colId: 'blocks', headerName: tw('blocks.col'), minWidth: 180, flex: 1.1, autoHeight: true, cellRenderer: BlocksCell } satisfies ColDef<PoLine>] : []),
       { colId: 'plan', headerName: t('po.col.plan'), minWidth: 124, flex: 0.6, cellRenderer: PlanCell },
       ...(selectable ? [actionsColumn<PoLine>({ items: lineItems, menuLabel: (data) => t('po.line.menu', { seq: data.seq }) })] : []),
     ]
