@@ -105,7 +105,7 @@ describe('the windows', () => {
     expect(daysUntil(VITO.accessUntil!, new Date('2026-12-22T09:30:00Z'))).toBe(5)
   })
   it('give the link with the words that fit it', () => {
-    const who = { id: 'u4', name: 'Vera de Vries', email: 'vera@people.example.com', phone: null, language: 'en' as const, version: 3 }
+    const who = { id: 'u4', name: 'Vera de Vries', email: 'vera@people.example.com', phone: null, language: 'en' as const, version: 3, kind: 'CUSTOMER' as const }
     const answer = { expiresAt: '2026-12-29T09:00:00.000Z', link: 'https://factory.example.com/p/welcome#token=x', delivery: 'link' as const }
     expect(linkToGive(BRANDS[2]!, who, 'PASSWORD', answer)).toMatchObject({ first: false, again: true, brand: 'Volta Riders' })
     expect(linkToGive(BRANDS[3]!, { ...who, id: TINA.id }, 'SIGN_IN', answer)).toMatchObject({ again: true, signIn: true })

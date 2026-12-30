@@ -129,7 +129,7 @@ async function personOfToken(app: FastifyInstance, token: unknown) {
 export async function unsubscribePreview(app: FastifyInstance, token: string) {
   const person = await personOfToken(app, token)
   const stored = await officeAuthOf(app).inTenant(person.tenantId, person.userId, (client) => preferencesOf(client, person.userId))
-  return { email: mask(person.email), topics: topicsFor(person.guest).filter((topic) => !isTransactional(topic)).map((topic) => ({ topic, words: topicWords(topic, person.guest) })), alreadyOff: allNonEssentialOff(stored, person.guest), keeps: LOCKED_REASON, settingsPath: person.settingsPath }
+  return { email: mask(person.email), topics: topicsFor(person.guest).filter((topic) => !isTransactional(topic)).map((topic) => ({ topic, words: topicWords(topic, person.guest) })), alreadyOff: allNonEssentialOff(stored, person.guest), keeps: person.guest ? null : LOCKED_REASON, settingsPath: person.settingsPath }
 }
 
 export async function unsubscribe(app: FastifyInstance, request: FastifyRequest, token: string) {
@@ -140,5 +140,5 @@ export async function unsubscribe(app: FastifyInstance, request: FastifyRequest,
   await auth.command(auth.contextFor(request, person.tenantId, person.userId), { name: 'portalEmail.unsubscribe', idempotencyKey: `portal-unsubscribe:${person.userId}:${auth.clock.now().toISOString().slice(0, 16)}`, input: { userId: person.userId } }, (tools) =>
     writeInCommand(tools, { userId: person.userId, partyId: person.partyId }, { nonEssential: 'OFF' }, true),
   )
-  return { email: mask(person.email), unsubscribed: true, keeps: LOCKED_REASON, settingsPath: person.settingsPath }
+  return { email: mask(person.email), unsubscribed: true, keeps: person.guest ? null : LOCKED_REASON, settingsPath: person.settingsPath }
 }

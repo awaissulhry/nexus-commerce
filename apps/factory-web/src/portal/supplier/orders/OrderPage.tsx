@@ -212,7 +212,8 @@ function OrderContainer({ id }: { id: string }) {
           done: done !== null,
           confirmHeld,
           notices: notices.state === 'ready' ? notices.items.length : null,
-          announceHref: announce && announce.heldReason === null ? announce.href : null,
+          // A notice they took back announces nothing.
+          announceHref: announce && announce.heldReason === null && !notices.items.some((notice) => notice.status !== 'CANCELLED') ? announce.href : null,
           onConfirmAll: () => setDialog({ kind: 'confirmAll', supplierRef: draft.supplierRef }),
           onDecline: () => setDialog({ kind: 'decline', draft: DECLINE }),
           onVersion: openVersion,
