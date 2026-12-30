@@ -257,7 +257,7 @@ describe('the material contracts', () => {
     expect(seen).not.toHaveProperty('standardCostPerPurchaseUnit')
     expect(seen).not.toHaveProperty('standardCostPerConsumptionUnit')
     expect(unheldMoneyInput(createMaterialBody, { code: 'X', name: 'x', kind: 'TRIM', baseUom: 'PCS', standardCost: '1' }, new Set())).toEqual([
-      { path: 'standardCost', message: 'Needs the cost grain.' },
+      { path: 'standardCost', message: 'Needs the cost grain.', words: { en: 'Needs the cost grain.', it: 'Serve il permesso di vedere questi importi.' } },
     ])
     expect(unheldMoneyInput(standardCostBody, { version: 1, standardCost: null }, new Set())).toHaveLength(1)
     expect(unheldMoneyInput(standardCostBody, { version: 1, standardCost: '1' }, new Set(['cost']))).toEqual([])

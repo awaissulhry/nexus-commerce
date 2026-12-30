@@ -65,8 +65,8 @@ describe('the commercial terms columns of the parties import (B-W2b-25)', () => 
     expect(plan({ code: 'C-1', incoterm: 'XYZ', defaultDepositPct: '120' }, party())).toEqual({
       action: 'ERROR',
       errors: [
-        { column: 'defaultDepositPct', message: expect.stringContaining('at most 100 percent') },
-        { column: 'incoterm', message: expect.stringContaining('Incoterms 2020') },
+        { column: 'defaultDepositPct', message: expect.stringContaining('at most 100 percent'), words: { en: 'A default deposit above 0 and at most 100 percent of the gross total, or none.', it: 'Un acconto di base sopra 0 e al massimo il 100 % del totale con IVA; oppure nessuno.' } },
+        { column: 'incoterm', message: expect.stringContaining('Incoterms 2020'), words: { en: 'An Incoterms 2020 rule: EXW, FCA, CPT, CIP, DAP, DPU, DDP, FAS, FOB, CFR, CIF.', it: 'Una regola Incoterms 2020: sceglila dall’elenco.' } },
       ],
     })
     expect(termsOfRow({ code: 'C-1', minimumOrder: '10.005' }, { roles: ['CUSTOMER'], currency: 'EUR' })).toEqual({ ok: false, issues: [{ column: 'minimumOrder', message: 'At most 2 decimals in EUR.', words: { en: 'At most 2 decimals in EUR.', it: 'Al massimo 2 decimali in EUR.' } }] })
