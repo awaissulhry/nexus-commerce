@@ -5,7 +5,7 @@ import { canonicalJson, differenceOf, heldDocuments, parseManifest, type Differe
 import { DEFAULT_LAYOUT, LAYOUT_WORDS, PACKAGE_RULES, packageGrains, packageProblems, sortPackages, type AccountingPackage } from '@nexus/factory-domain/accounting/packages'
 import { ACCOUNTING_EXPORT, ACCOUNTING_LOCK, ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
 import { isYearEndPeriod, monthLabel, periodOfDays, periodOfMonth, type Period } from '@nexus/factory-domain/accounting/periods'
-import { said, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, type BothWords, inWords, saidOf, saidTogether } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'

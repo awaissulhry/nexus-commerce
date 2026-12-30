@@ -7,7 +7,7 @@ import { accessEndsSoon, type AccessChoice } from '@nexus/factory-domain/auth/pa
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 // B-CP-011 (follow-up 13): `may.give`, the API's own rule (only the Owner gives a role that sees prices).
 import { seesPrices } from '@nexus/factory-domain/auth/roles/roles'
-import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { codeChoices } from '@nexus/factory-domain/parties/new-customer'
 import { newParty } from '@nexus/factory-domain/parties/rules'
