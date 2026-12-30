@@ -196,10 +196,10 @@ test('a helper that is cut, is something else or does not work here is not taken
 // `on` asks a person in a terminal: `script` gives it one. A machine without the two programs leaves these out (the server and the checks have them).
 const canOn = ['script', 'flock'].every((name) => spawnSync('bash', ['-c', `command -v ${name}`]).status === 0)
 /** `on` from another folder, as the Owner's line runs it; `before`: what the machine does meanwhile. */
-function on(text, before = '') {
+function on(text, before = '', how = 'well') {
   mkdirSync(at('download'), { recursive: true })
   writeFileSync(at('download', 'factory-auto.sh'), text)
-  writeFileSync(at('how'), 'well')
+  writeFileSync(at('how'), how)
   const env = { ...process.env, FACTORY_SETTINGS: settings, FACTORY_AUTO_NO_TIMER: '1', FACTORY_AUTO_TOOLS: `https://made.up/${NEW}/server`, PATH: `${at('bin')}:${process.env.PATH}` }
   return spawnSync('bash', ['-c', `${before}\n(sleep 1; echo YES; sleep 6) | script -qec "bash '${at('download', 'factory-auto.sh')}' on" /dev/null`], { env, encoding: 'utf8' })
 }
@@ -216,6 +216,17 @@ test('`on` waits for a look that runs, moves the scripts into place and keeps th
   assert.equal(read('ended'), 'whole\n')
   assert.deepEqual([read('auto', 'auto.sh') === REAL, read('auto', 'auto.sh.first') === running, read('auto', 'auto.sh.before') === running], [true, true, true])
   assert.match(read('auto', 'update.sh'), /FACTORY_UPDATE_IMAGES/)
+})
+
+test('`on` that could not put the waiting build in says so, and why; never DONE with the old one', { skip: !canOn }, () => {
+  start()
+  const full = on(REAL, '', 'disk')
+  assert.match(full.stdout, /a finished build waits and did not go in: sha-fedcba9876\. The disk is too full: 8 GB free, it needs 9 GB[^]*runs the build sha-0123456789, as before/)
+  assert.doesNotMatch(full.stdout, /DONE/)
+  start()
+  const well = on(REAL)
+  assert.match(well.stdout, /DONE\. The factory runs the build sha-fedcba9876/)
+  assert.doesNotMatch(well.stdout, /did not go in/)
 })
 
 test('`on` with tools that do not arrive changes nothing', { skip: !canOn }, () => {
