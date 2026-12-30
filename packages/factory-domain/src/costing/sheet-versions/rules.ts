@@ -1,4 +1,4 @@
-import { saidAlways, inWords } from '../../core/errors'
+import { said, saidAlways, inWords } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { ApprovalField } from '../../approvals/rules'
 import { decimalText } from '../../product/units/units'
@@ -85,7 +85,7 @@ export const VERSION_REFUSAL_WORDS: Readonly<Record<VersionRefusal, string>> = O
 
 /** The words of a LEFT_OUT refusal with how many inputs were left out. */
 export const leftOutWords = (count: number): string =>
-  `The components left ${count === 1 ? '1 input' : `${count} inputs`} out when this version was written: write them again once they are there, or type lines for them and say they cover what was left out.`
+  said(`The components left ${count === 1 ? '1 input' : `${count} inputs`} out when this version was written: write them again once they are there, or type lines for them and say they cover what was left out.`, count === 1 ? 'Quando è stata scritta questa versione mancava un dato: scrivi di nuovo i componenti quando c’è, o scrivi tu le righe e di’ che coprono ciò che manca.' : `Quando è stata scritta questa versione mancavano ${count} dati: scrivi di nuovo i componenti quando ci sono, o scrivi tu le righe e di’ che coprono ciò che manca.`)
 
 const UUID = / ?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 const SHEET = /^costing: (cost sheet |the company, style, revision, season, version, currency and base size of cost sheet |the base size )/

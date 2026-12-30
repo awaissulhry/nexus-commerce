@@ -1,5 +1,5 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { said, saidAlways, inWords, DomainError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, said, saidAlways, inWords, DomainError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { holdWords } from '@nexus/factory-domain/planning/milestones/rules'
@@ -94,7 +94,7 @@ function resolveMoves(world: ScheduleWorld, inputs: readonly WhatIfMoveInput[]):
   const problems: Issue[] = []
   inputs.forEach((input, index) => {
     const path = `body/moves/${index}`
-    const fail = (field: string, message: string, it: string) => problems.push({ path: `${path}/${field}`, ...inWords(message, it) })
+    const fail = (field: string, message: string, it?: string) => problems.push({ path: `${path}/${field}`, ...(it === undefined ? asSaid(message) : inWords(message, it)) })
     try {
       if (input.kind === 'MOVE' || input.kind === 'REMOVE') {
         const slot = input.slotId ? world.slots.find((candidate) => candidate.id === input.slotId) : undefined

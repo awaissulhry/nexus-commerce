@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { saidAlways, inWords, type Issue } from '../../core/errors'
+import { said, saidAlways, inWords, type Issue } from '../../core/errors'
 import { isCurrencyCode } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { ItemKind } from '../../product/materials/rules'
@@ -307,7 +307,7 @@ export const COMPONENT_REFUSAL_WORDS: Readonly<Record<Exclude<ComponentRefusal, 
 
 /** The words of an incomplete sheet that was not written. */
 export const incompleteWords = (count: number): string =>
-  `${count} input${count === 1 ? ' is' : 's are'} missing: the lines would leave ${count === 1 ? 'it' : 'them'} out. Complete ${count === 1 ? 'it' : 'them'}, or write the lines leaving ${count === 1 ? 'it' : 'them'} out (the sheet keeps the list).`
+  said(`${count} input${count === 1 ? ' is' : 's are'} missing: the lines would leave ${count === 1 ? 'it' : 'them'} out. Complete ${count === 1 ? 'it' : 'them'}, or write the lines leaving ${count === 1 ? 'it' : 'them'} out (the sheet keeps the list).`, count === 1 ? 'Manca un dato: le righe lo lascerebbero fuori. Aggiungilo, o scrivi le righe senza (la scheda tiene l’elenco).' : `Mancano ${count} dati: le righe li lascerebbero fuori. Aggiungili, o scrivi le righe senza (la scheda tiene l’elenco).`)
 
 /** UNVERIFIED (GATE-ACCOUNTANT): what a cost sheet's components change. */
 export const COMPONENTS_UNVERIFIED =
