@@ -30,7 +30,8 @@
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { getAutomationState } from './ads-automation-state.service.js'
-import { NON_CHANGE_ACTION_TYPES, engineActorWhere, engineCaps, type EngineKey } from './ads-engine-actors.js'
+import { NON_CHANGE_ACTION_TYPES, engineActorWhere, engineCaps, engineForActor, type EngineKey } from './ads-engine-actors.js'
+import { firstStopWrites } from './stop-writes-count.js'
 import { marketActionCaps, strategySourceWords } from './ads-strategy/effective.js'
 
 export type EnginePosture = 'auto' | 'suggest' | 'stopped'
@@ -100,8 +101,11 @@ export interface EngineGuard {
   readonly posture: EnginePosture
   /** Ask once per campaign, before its first write. `market`: the campaign's, so that market's own cap applies (W1-6). */
   permit(opts?: { market?: string | null }): CampaignPermit
-  /** After the campaign: what it wrote and what it held back. */
-  settle(permit: CampaignPermit, changes: number, held: HeldBack): void
+  /**
+   * After the campaign: what it wrote and what it held back. `counted`: how many of these changes count for the engine's own limits a run and a day, when
+   * not all of them do (a stop and its way back: stop-writes-count.ts). A market's own cap counts every change.
+   */
+  settle(permit: CampaignPermit, changes: number, held: HeldBack, counted?: number): void
   report(): EngineGuardReport
 }
 
@@ -122,13 +126,15 @@ export async function readEnginePosture(): Promise<{ posture: EnginePosture; why
   }
 }
 
-/** This engine's changes since 00:00 UTC (the breaker's rule: action-log rows, records of non-changes left out). */
+/** This engine's changes since 00:00 UTC (the breaker's rule: action-log rows, records of non-changes and the first writes of a stop left out). */
 async function changesToday(engine: EngineKey, now: Date): Promise<number | null> {
   const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
   try {
-    return await prisma.advertisingActionLog.count({
+    const rows = await prisma.advertisingActionLog.count({
       where: { ...engineActorWhere(engine), createdAt: { gte: since }, actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] } },
     })
+    const first = rows ? [...(await firstStopWrites(since))].reduce((n, [by, k]) => n + (engineForActor(by) === engine ? k : 0), 0) : 0
+    return Math.max(0, rows - first)
   } catch (err) {
     // Unknown is not zero: with no count, the daily cap cannot be honoured, so nothing new is written this run.
     logger.warn('[ads-engine-guard] could not count today\'s changes — no new changes this run', { engine, error: String(err) })
@@ -147,12 +153,12 @@ export function makeEngineGuard(input: {
 }): EngineGuard {
   const { engine, posture, why, caps, todayBefore } = input
   const marketCaps = input.marketCaps === undefined ? new Map<string, MarketActionCap>() : input.marketCaps
-  let changes = 0, wouldApply = 0, waiting = 0, deferredByCap = 0
+  let changes = 0, countedNow = 0, wouldApply = 0, waiting = 0, deferredByCap = 0
   const inMarket = new Map<string, { changes: number; deferred: number }>()
   const hasRoom = (): boolean => {
     if (caps.perDay != null && todayBefore == null) return false
-    if (caps.perTick != null && changes >= caps.perTick) return false
-    if (caps.perDay != null && (todayBefore ?? 0) + changes >= caps.perDay) return false
+    if (caps.perTick != null && countedNow >= caps.perTick) return false
+    if (caps.perDay != null && (todayBefore ?? 0) + countedNow >= caps.perDay) return false
     return true
   }
   /** The market's own cap leaves room (no cap: room). Unread caps leave none, in every market. */
@@ -173,8 +179,8 @@ export function makeEngineGuard(input: {
       if (posture === 'suggest') return { forward: false, floor: false, restore: true, capped: false, ...(market ? { market } : {}) }
       return { forward: false, floor: room, restore: false, capped: !room, ...where }
     },
-    settle(permit, n, held) {
-      changes += Math.max(0, n)
+    settle(permit, n, held, counted = n) {
+      changes += Math.max(0, n); countedNow += Math.max(0, counted)
       const mine = permit.market ? inMarket.get(permit.market) ?? { changes: 0, deferred: 0 } : null
       if (mine) { mine.changes += Math.max(0, n); inMarket.set(permit.market!, mine) }
       const deferred = () => { deferredByCap++; if (mine && permit.marketCapped) mine.deferred++ }

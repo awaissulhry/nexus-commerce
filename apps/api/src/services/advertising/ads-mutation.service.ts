@@ -50,6 +50,7 @@ import { PressStopped, stillOpen, stopWords } from './press-record.js'
 import { NO_LIMITS, bidLimitsFor, limitSources, strategyWords, stepClamp, type StrategyBidLimits, type WriteSources } from './ads-strategy/bids.js'
 import { isPersonApprovedRun } from '../agents/tool-types.js'
 import type { LowBidWrite } from './low-bid-memory.js'
+import { stopBidNote } from './stop-writes-count.js'
 import { HOLD_ACTIONS, HOLD_SELECT, NO_HOLD, actorNames, holdActive, holdData, holderWords, holdOf, keptPausedRefusal, logKeptPausedRefusal, recordHoldChange, resolveTurnedOn, type HoldColumns, type KeepPausedAsk } from './waste/hold.js'
 
 // Conservative grace window. Operators have 5 min to cancel before
@@ -2285,6 +2286,7 @@ export async function updateAdGroupWithSync(args: {
     ...(replacesMemory ? { suppressedFromBidCents: args.patch.defaultBidCents } : {}),
     ...(notes ? { normalBidCents: data.baseBidFromCents ?? existing.baseBidFromCents } : {}),
     ...(args.lowBid === 'back' ? { gaveBack: true } : {}), // no Undo of it alone (rollback.service.ts isGiveBackLog)
+    ...stopBidNote({ lowBid: args.lowBid, from: existing.defaultBidCents, to: args.patch.defaultBidCents, remembered: existing.suppressedFromBidCents }), // what the brake counts
     ...(newName ? { name: newName } : {}),
   }
   const actionLogId = await writeAdvertisingActionLog({
@@ -2476,6 +2478,8 @@ export async function updateAdTargetWithSync(args: {
   lowBid?: LowBidWrite | null
   /** The bid brain ends what it had lowered itself: the bid from before (normal-bid.ts endsBrainFloor). */
   backTo?: number | null
+  /** The bid brain lowers it for a stop of its own (stop-writes-count.ts); only with `force`. */
+  asStop?: boolean
   /** The bid memory saved in the SAME write as the bid, so no crash or concurrent settle can leave one without the other. */
   remember?: BidMemoryToSave | null
   /** Editing correctness (group 3) — the values this write is judged against (see updateCampaignWithSync `expected`). */
@@ -2781,6 +2785,7 @@ export async function updateAdTargetWithSync(args: {
     ...(replacesMemory ? { suppressedFromBidCents: args.patch.bidCents } : {}),
     ...(notes ? { normalBidCents: data.baseBidFromCents ?? existing.baseBidFromCents } : {}),
     ...(args.lowBid === 'back' ? { gaveBack: true } : {}), // no Undo of it alone (rollback.service.ts isGiveBackLog)
+    ...stopBidNote({ lowBid: args.lowBid, asStop: args.asStop === true && args.force === true, from: existing.bidCents, to: args.patch.bidCents, remembered: existing.suppressedFromBidCents ?? args.backTo }), // what the brake counts
     // Negative Targeting — this pause set the hold: an Undo of it releases the hold (rollback.service.ts reverseOne).
     ...(keeping ? { keptPaused: true } : {}),
   }

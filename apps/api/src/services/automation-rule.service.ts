@@ -1071,9 +1071,12 @@ export async function evaluateRule(input: EvaluateRuleArgs): Promise<EvaluateRul
   if (rule.maxWritesPerDay != null && levelActs(level) && !args.forceDryRun && !args.noPersist) {
     const dayStart = new Date()
     dayStart.setUTCHours(0, 0, 0, 0)
-    const writesToday = await prisma.advertisingActionLog.count({
+    const rowsToday = await prisma.advertisingActionLog.count({
       where: { userId: `automation:${rule.id}`, createdAt: { gte: dayStart } },
     })
+    // A stop is one decision and many writes: the first of each for a bid does not count (stop-writes-count.ts).
+    const writesToday = rowsToday < rule.maxWritesPerDay ? rowsToday
+      : Math.max(0, rowsToday - ((await (await import('./advertising/stop-writes-count.js')).firstStopWrites(dayStart)).get(`automation:${rule.id}`) ?? 0))
     if (writesToday >= rule.maxWritesPerDay) {
       writeCapReached = true
       logger.warn('[automation-rule] write cap reached — execution demoted to dry-run', {

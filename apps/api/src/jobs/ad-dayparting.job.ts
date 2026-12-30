@@ -34,6 +34,7 @@ import { allowChange, engineGuardNote, nothingHeld, openEngineGuard, readEngineP
 import { isRankOwnedFloor } from '../services/advertising/rank-release.service.js'
 import { isHeldLow, isLifting, isStopped } from '../services/advertising/normal-bid.js'
 import { STOP_SOURCE_SELECT, noLowBidsWhy } from '../services/advertising/stop-truth.js'
+import { asOne } from '../services/advertising/stop-writes-count.js'
 import { brainOwnedCampaignIds } from '../services/advertising/bid-brain/live.js'
 import { leverHeldNote, readLeverHolds, type LeverHeld } from '../services/advertising/brain/engine-skips.js'
 
@@ -395,7 +396,9 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     const permit = guard!.permit({ market: campaign.marketplace })
     const held = nothingHeld()
     const allow = (kind: 'forward' | 'floor' | 'restore') => allowChange(true, permit, held, kind)
-    let writes = 0
+    let writes = 0, less = 0
+    // One change for the engine's own limits, however many bids it has (stop-writes-count.ts).
+    const ofStop = (n: number): number => { less += n - asOne(n); return n }
     let floored = isStopped(campaign)
 
     // ── NP — never pause (Amazon algo disruption). Window OPEN: lift any no-pause
@@ -406,7 +409,7 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     // floor stays until its owner lifts it.
     // A floor lifted before whose bids are not all back at Amazon is asked again (restoreCampaignBids).
     if (inWindow && (isLifting(campaign) || (floored && isRankOwnedFloor(campaign.bidsSuppressedBy))) && allow('restore')) {
-      try { writes += await restoreCampaignBids(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window open → restore bids' }); changed++ } catch (e) { logger.warn('[dayparting] restore failed', { scheduleId: s.id, error: (e as Error).message }) }
+      try { writes += ofStop(await restoreCampaignBids(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window open → restore bids' })); changed++ } catch (e) { logger.warn('[dayparting] restore failed', { scheduleId: s.id, error: (e as Error).message }) }
       floored = await isFloored(s.campaignId)
     }
 
@@ -492,13 +495,13 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     // (stopped), this floor remembers the multiplied bids; the next run's exit moves the base into that memory.
     // Closed already: a bid still above the stop (one the database could not save, a keyword added since) comes down.
     if (!inWindow && isStopped(campaign) && isRankOwnedFloor(campaign.bidsSuppressedBy) && (await stopsLeftOpen([s.campaignId]).catch(() => new Set<string>())).has(s.campaignId) && allow('floor')) {
-      try { writes += await finishStop(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window closed, a bid was still above the stop' }) } catch (e) { logger.warn('[dayparting] a stop could not be finished', { scheduleId: s.id, error: (e as Error).message }) }
+      try { writes += ofStop(await finishStop(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window closed, a bid was still above the stop' })) } catch (e) { logger.warn('[dayparting] a stop could not be finished', { scheduleId: s.id, error: (e as Error).message }) }
     }
     if (!inWindow && !isStopped(campaign) && noLowBidsWhy(campaign)) notStopped++
     else if (!inWindow && !isStopped(campaign) && allow('floor')) {
-      try { writes += await suppressCampaignBids(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window closed → bids floored (no-pause)' }); changed++ } catch (e) { logger.warn('[dayparting] suppress failed', { scheduleId: s.id, error: (e as Error).message }) }
+      try { writes += ofStop(await suppressCampaignBids(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window closed → bids floored (no-pause)' })); changed++ } catch (e) { logger.warn('[dayparting] suppress failed', { scheduleId: s.id, error: (e as Error).message }) }
     }
-    guard!.settle(permit, writes, held)
+    guard!.settle(permit, writes, held, writes - less)
     // SYNC.1 — a PAUSED campaign is left PAUSED. Twin of the block removed from ad-rank-defend:
     // it re-enabled any paused campaign under a schedule and pushed that to Amazon, which meant an
     // operator pausing in Seller Central was overridden within a tick. Worse here than there — it

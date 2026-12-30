@@ -61,6 +61,7 @@ import { readLeverHolds, type LeverHeld } from './brain/engine-skips.js'
 import { planWantsLow } from './plan-wants-low.js'
 import { LIMIT_SELECT, limitRule } from './limit-pause.js'
 import { STOP_SOURCE_SELECT, noLowBidsWhy } from './stop-truth.js'
+import { asOne } from './stop-writes-count.js'
 
 const FLOOR_CENTS = 100 // €1/day — Amazon's minimum campaign budget
 /** Actor prefix this engine stamps on Campaign.bidsSuppressedBy when it suppresses. */
@@ -476,23 +477,25 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
         // W1-6 — the market's own "most actions per run" (the ads strategy) counts this campaign's changes too.
         const permit = guard.permit({ market: plan.marketplace })
         const held = nothingHeld()
-        let writes = 0
+        let writes = 0, less = 0
+        // One change for the engine's own limits, however many bids it has (stop-writes-count.ts).
+        const ofStop = (n: number): number => { less += n - asOne(n); return n }
         try {
           if (paces && allowChange(true, permit, held, 'forward')) {
             const r = await updateCampaignWithSync({ campaignId: d.id, patch: { dailyBudget: d.targetDailyCents! / 100 }, actor, reason: `budget pacing: ${plan.marketplace} ${plan.month} → €${(d.targetDailyCents! / 100).toFixed(2)}/day` })
             if (r.ok) { budgetApplied++; writes++ } else { failed++; cutWaits ||= d.deltaCents < 0 && r.error === PERSONS_TURN }
           }
-          if (d.suppress && allowChange(true, permit, held, 'floor')) { writes += await suppressCampaignBids(d.id, { actor, floorCents: d.stopBidCents ?? null, reason: stopReason(plan, d), allowSbSd: true }); suppressed++ }
+          if (d.suppress && allowChange(true, permit, held, 'floor')) { writes += ofStop(await suppressCampaignBids(d.id, { actor, floorCents: d.stopBidCents ?? null, reason: stopReason(plan, d), allowSbSd: true })); suppressed++ }
           else if (d.pause && allowChange(true, permit, held, 'floor')) {
             const { onAtAmazon, pauseAtLimit } = await import('./limit-pause.service.js')
             there ??= await onAtAmazon(plan.campaigns.filter((x) => x.pause).map((x) => x.id))
             const did = await pauseAtLimit(d.id, { month: plan.month, capCents: plan.stopCapCents!, there })
             if (did.asked) { writes++; paused++ } else if (did.error) failed++
           }
-          else if (restore && allowChange(true, permit, held, 'restore')) { writes += await restoreCampaignBids(d.id, { actor, allowSbSd: true, reason: plan.stopCapCents == null ? `stop over spend: ${plan.marketplace} has no monthly cap in force any more` : `stop over spend: ${plan.marketplace} back under cap` }); restored++ }
-          else if (leftOpen.has(d.id) && allowChange(true, permit, held, 'floor')) writes += await finishStop(d.id, { actor, allowSbSd: true, reason: `stop over spend: ${plan.marketplace} — a bid was still above the stop` })
+          else if (restore && allowChange(true, permit, held, 'restore')) { writes += ofStop(await restoreCampaignBids(d.id, { actor, allowSbSd: true, reason: plan.stopCapCents == null ? `stop over spend: ${plan.marketplace} has no monthly cap in force any more` : `stop over spend: ${plan.marketplace} back under cap` })); restored++ }
+          else if (leftOpen.has(d.id) && allowChange(true, permit, held, 'floor')) writes += ofStop(await finishStop(d.id, { actor, allowSbSd: true, reason: `stop over spend: ${plan.marketplace} — a bid was still above the stop` }))
         } catch (e) { failed++; logger.warn('[budget-enforce] apply failed', { campaignId: d.id, error: (e as Error).message }) }
-        guard.settle(permit, writes, held)
+        guard.settle(permit, writes, held, writes - less)
       }
       // W1-6b — after the campaigns: the ad groups a category or product cap floors, and the ones it gives back. An ad
       // group asks for its permit once, like a campaign; a give-back inside a campaign floored by anyone only hands its
@@ -501,13 +504,15 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
         if (!g.suppress && !g.restore && !groupsLeftOpen.has(g.id)) continue
         const permit = guard.permit({ market: plan.marketplace })
         const held = nothingHeld()
-        let writes = 0
+        let writes = 0, less = 0
+        // One change for the engine's own limits, however many bids it has (stop-writes-count.ts).
+        const ofStop = (n: number): number => { less += n - asOne(n); return n }
         try {
-          if (g.suppress && allowChange(true, permit, held, 'floor')) { writes += await suppressAdGroupBids(g.id, { actor, floorCents: g.stopBidCents ?? null, reason: adGroupStopReason(plan, g) }); adGroupsSuppressed++ }
-          else if (g.restore && allowChange(true, permit, held, 'restore')) { writes += await restoreAdGroupBids(g.id, { actor, reason: `stop over spend: ${plan.marketplace} ad group ${g.name} — no category or product cap of it is reached any more` }); adGroupsRestored++ }
-          else if (groupsLeftOpen.has(g.id) && allowChange(true, permit, held, 'floor')) writes += await finishAdGroupStop(g.id, { actor, reason: `stop over spend: ${plan.marketplace} ad group ${g.name} — a bid was still above the stop` })
+          if (g.suppress && allowChange(true, permit, held, 'floor')) { writes += ofStop(await suppressAdGroupBids(g.id, { actor, floorCents: g.stopBidCents ?? null, reason: adGroupStopReason(plan, g) })); adGroupsSuppressed++ }
+          else if (g.restore && allowChange(true, permit, held, 'restore')) { writes += ofStop(await restoreAdGroupBids(g.id, { actor, reason: `stop over spend: ${plan.marketplace} ad group ${g.name} — no category or product cap of it is reached any more` })); adGroupsRestored++ }
+          else if (groupsLeftOpen.has(g.id) && allowChange(true, permit, held, 'floor')) writes += ofStop(await finishAdGroupStop(g.id, { actor, reason: `stop over spend: ${plan.marketplace} ad group ${g.name} — a bid was still above the stop` }))
         } catch (e) { failed++; logger.warn('[budget-enforce] ad group apply failed', { adGroupId: g.id, error: (e as Error).message }) }
-        guard.settle(permit, writes, held)
+        guard.settle(permit, writes, held, writes - less)
       }
     }
   }

@@ -10,7 +10,8 @@
  *   1. rule actions — AutomationRuleExecution rows, against `maxActionsPerHour`. Rules only: adding engine writes
  *      here would halt the account on every morning restore tick.
  *   2. engine changes — AdvertisingActionLog rows in the last 60 minutes, per engine (`ads-engine-actors.ts`), each
- *      against its own hourly limit; writes no engine or rule claims count as "unknown".
+ *      against its own hourly limit; writes no engine or rule claims count as "unknown". A stop and its way back write
+ *      many bids for one decision: the first of each for a bid is left out (stop-writes-count.ts).
  *   3. spend — the latest ENDED hour with hourly data (the current hour is partial: the data lands 1–4 h late).
  * A trip stops the whole account; one Resume clears it (Owner decision S4).
  */
@@ -21,6 +22,7 @@ import { getAutomationState, haltAutomation, markGuardChecked } from './ads-auto
 import {
   NON_CHANGE_ACTION_TYPES, breakerLimits, classifyActor, countWritesByEngine, engineLabel, type BreakerBucket,
 } from './ads-engine-actors.js'
+import { firstStopWrites } from './stop-writes-count.js'
 
 const DEFAULT_MAX_ACTIONS_PER_HOUR = 250
 const DEFAULT_MAX_HOURLY_SPEND_CENTS = 50_000 // €500/hr account-wide
@@ -64,7 +66,9 @@ export async function engineWritesSince(since: Date): Promise<EngineWritesRow[]>
     logger.warn('[ads-anomaly-guard] engine write count failed', { error: String(err) })
     return [] as Array<{ userId: string | null; _count: { _all: number } }>
   })
-  const rows = groups.map((g) => ({ userId: g.userId, count: g._count._all }))
+  // The first lowering of a bid by a stop, and its first way back, do not count (stop-writes-count.ts).
+  const first = groups.length ? await firstStopWrites(since) : new Map<string, number>()
+  const rows = groups.map((g) => ({ userId: g.userId, count: Math.max(0, g._count._all - (first.get(g.userId ?? '') ?? 0)) }))
   // `automation:<id>` with no engine is a rule only if that id is one; otherwise nobody we know wrote it.
   // If the lookup fails they are taken as rules: an unreadable table must not trip the account.
   const candidates = [...new Set(rows.flatMap((r) => {
