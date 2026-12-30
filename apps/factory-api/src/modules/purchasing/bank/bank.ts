@@ -121,8 +121,10 @@ export async function getBank(caller: CommandCaller, partyId: string) {
       callBack: mine && (await isAloneForParty(client, { companyId: supplier.companyId, personId: context.actorId, permission: PURCHASING_BANK_CALL_BACK, door: 'BANK_ACCOUNTS' })),
       verify: mine && (await isAloneForParty(client, { companyId: supplier.companyId, personId: context.actorId, permission: PURCHASING_BANK_VERIFY, door: 'BANK_ACCOUNTS' })),
     }
+    // A rule of the company that asks one more yes for a new account: who proposes it is not told that they confirm it themselves.
+    const ruled = mine && (await client.approvalRule.count({ where: { kind: KIND, active: true, OR: [{ companyId: null }, { companyId: supplier.companyId }] } })) > 0
     const { zone } = await ownClock(client, supplier.companyId, serverClock.now())
-    return { accounts, onFile, names, tasks, files, alone, zone }
+    return { accounts, onFile, names, tasks, files, alone, ruled, zone }
   })
   const onFileById = new Map(read.onFile.map((row) => [row.id, row]))
   const mays = {
@@ -158,7 +160,7 @@ export async function getBank(caller: CommandCaller, partyId: string) {
     accounts,
     payable,
     emptyWords: payable.length === 0 ? said('No bank account — payments to this supplier are held.', 'Nessun conto bancario: i pagamenti a questo fornitore sono fermi.') : null,
-    may: { propose: mays.propose, alone: mays.propose && mays.callBack && mays.verify && read.alone.callBack && read.alone.verify },
+    may: { propose: mays.propose, alone: mays.propose && mays.callBack && mays.verify && read.alone.callBack && read.alone.verify && !read.ruled },
   }
 }
 

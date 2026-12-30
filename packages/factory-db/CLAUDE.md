@@ -916,7 +916,7 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    asks and marks the second person's line in one (for guards), both with `_all` for a record of every company; `factory_material_protects` and
    `factory_checked_protects` (what a check or a non-conformity is about; unknown: it protects). It redefines the guards of QuoteApproval,
    StockCount and its scans, ScanCorrectionRequest, ScrapApproval, ReplacementRequest, ApprovalTask, SupplierBankAccount, MaterialSubstitution,
-   InspectionPlanVersion, WorkInstructionVersion, OperationTimeVersion, MeasurementProfile, OffStandardEntry, InspectionAmendment,
+   OperationTimeVersion, MeasurementProfile, OffStandardEntry, InspectionAmendment,
    NcrDispositionLine and ApprovalRequest (an answer of a customer written down by who asked: with who gave it, when and how). No column says
    "alone" on these rows: the same person on both sides is possible in no other way, and the history says it,
    `…_document_looks_guards` (how the papers look, 2026-12-22, after its generated `…_designer_packages_looks_help_schema`: DocumentLook — a version

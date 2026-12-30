@@ -314,6 +314,11 @@ describe('one person alone (platform/approvals/alone, door BANK_ACCOUNTS)', () =
       expect(await alone()).toBe(false)
       await world.switched(true)
       expect(await alone()).toBe(true)
+      // While a rule asks one more yes, the window does not say that they confirm it themselves.
+      const rule = (active: boolean) => sql(`UPDATE "ApprovalRule" SET active = $2 WHERE "tenantId" = $1 AND kind = 'SUPPLIER_BANK_CHANGE'`, [tenant, active])
+      await rule(true)
+      expect(await alone()).toBe(false)
+      await rule(false)
       const threeDaysAgo = new Date(h.clock.now().getTime() - 3 * 86_400_000)
       await changed(threeDaysAgo)
       const day = aloneNumberDay({ createdAt: stood!.updatedAt, updatedAt: threeDaysAgo })
