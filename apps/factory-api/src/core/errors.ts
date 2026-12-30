@@ -1,7 +1,8 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 import { databaseHardLockWords, PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
-import { bothOf, saidAlways, said, inWords, BUSY_WORDS, DomainError, issuesInBoth, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, saidAlways, said, inWords, BUSY_WORDS, DomainError, issuesInBoth, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidToOutside } from '@nexus/factory-domain/core/said-to-outside'
 // B-W2b-220 (PRD-167): a write that reached the database's lock of a released revision is a 409 in words.
 import { databaseLockWords, LOCKED_ISSUE } from '@nexus/factory-domain/product/versions/lock'
 // B-W2b-277 (W2b-5 schema wave 36/44): a move that reached the database's warehouse rules is a 409 in words.
@@ -150,13 +151,10 @@ function validationIssues(error: unknown): Issue[] {
   const where = (error as { validationContext?: string }).validationContext
   return error.validation.map((issue) => ({
     path: [where, ...issue.instancePath.split('/').filter(Boolean)].filter(Boolean).join('/'),
-    ...inWords(issue.message ?? 'Invalid value.', bothOf(issue.message ?? '')?.it ?? shapeInItalian(issue.message ?? '')),
+    // A sentence of the house has both languages. What the checker wrote itself has one: the page says it in small words (factory-web lib/api/shape-sentence).
+    ...asSaid(issue.message ?? 'Invalid value.'),
   }))
 }
-
-/** What the shape of a request refuses is said by the checker in English, for a programmer: an Italian reader hears which kind of fault it is. */
-const shapeInItalian = (message: string): string =>
-  /received undefined|^Required/.test(message) ? 'Questo dato manca.' : /^Too (big|long)/.test(message) ? 'Questo valore è troppo grande o troppo lungo.' : /^Too (small|short)/.test(message) ? 'Questo valore è troppo piccolo o troppo corto.' : 'Questo valore non va bene.'
 
 /**
  * B-W2a-F8: the database's own refusal of a write dated inside a HARD period lock (…_money_w2a_guards
@@ -504,9 +502,26 @@ export function errorBodyFor(code: ErrorCode, requestId: string, message: string
   return { error: { code, message, ...(both ? { words: both } : {}), requestId, ...(issues && issues.length > 0 ? { issues: issuesInBoth(issues) } : {}) } }
 }
 
+/** Is it a customer, a supplier or the holder of a link who reads this answer? Before a sign-in the route says it. */
+export function readOutside(request: FastifyRequest): boolean {
+  const { audience } = contextFields(request)
+  if (audience !== undefined) return CUSTOMER_AUDIENCES.has(audience)
+  const audiences = request.routeOptions?.config?.manifest?.audiences
+  if (Array.isArray(audiences)) return audiences.length > 0 && audiences.every((one: string) => CUSTOMER_AUDIENCES.has(one))
+  return /^\/(portal|l|link|public|privacy\/public|shipping\/link|tracking)\//.test(request.routeOptions?.url ?? '')
+}
+
+/** The answer with "voi" where a sentence of the common ground says "tu" (factory-domain core/said-to-outside). */
+export function answerToOutside(body: ErrorBody): ErrorBody {
+  const voi = <T extends { readonly words?: BothWords | undefined }>(one: T): T => (one.words ? { ...one, words: { ...one.words, it: saidToOutside(one.words.it) } } : one)
+  return { error: { ...voi(body.error), ...(body.error.issues ? { issues: body.error.issues.map(voi) } : {}) } }
+}
+
+const answerFor = (request: FastifyRequest, body: ErrorBody): ErrorBody => (readOutside(request) ? answerToOutside(body) : body)
+
 /** Sends an error answer for a code (used by hooks that answer before a route runs). */
 export function sendError(reply: FastifyReply, code: ErrorCode, message: string = MESSAGE_OF[code]): FastifyReply {
-  return reply.code(STATUS_OF[code]).type('application/json; charset=utf-8').send(errorBodyFor(code, String(reply.request.id), message))
+  return reply.code(STATUS_OF[code]).type('application/json; charset=utf-8').send(answerFor(reply.request, errorBodyFor(code, String(reply.request.id), message)))
 }
 
 /** The audience and tenant of a request that had a context (an error report keeps no person). */
@@ -537,7 +552,7 @@ export function installErrorHandling(app: FastifyInstance): void {
     void reply
       .code(mapped.status)
       .type('application/json; charset=utf-8')
-      .send(errorBodyFor(mapped.code, String(request.id), mapped.message, mapped.issues, mapped.words))
+      .send(answerFor(request, errorBodyFor(mapped.code, String(request.id), mapped.message, mapped.issues, mapped.words)))
   })
   app.setNotFoundHandler((_request, reply) => {
     void sendError(reply, 'route_not_found')
