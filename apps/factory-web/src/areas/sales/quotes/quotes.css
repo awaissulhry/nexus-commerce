@@ -87,9 +87,9 @@
   top: calc(var(--fw-head-room, 0px) + var(--nds-space-8));
 }
 
-/* The green line leads here: the heading stands free under the page's head. */
+/* The green line leads here: the heading stands free under the page's head (the page itself keeps the head's room). */
 .fw-quo-proof {
-  scroll-margin-top: calc(var(--fw-head-room, 0px) + var(--nds-space-16));
+  scroll-margin-top: var(--nds-space-16);
 }
 
 .fw-quo-h2,
