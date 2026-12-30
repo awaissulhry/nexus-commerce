@@ -151,7 +151,8 @@ export async function reverseReport(caller: CommandCaller, workOrderId: string, 
     if (short.length > 0) {
       const labelOf = new Map(facts.cells.map((cell) => [facts.skus.get(skuKey(cell.colourwayId, cell.size))?.itemId ?? '', cellLabel(cell)]))
       const parts = short.map((item) => `${labelOf.get(item.itemId) ?? 'a size'}: ${item.wanted - item.stillIn} of ${item.wanted} left with a shipment`)
-      throw new InvalidStateError(`This report's garments are not all in finished goods any more (${parts.join('; ')}). A report is taken back whole, so it stays.`, 'I capi di questo carico non sono più tutti nei prodotti finiti: alcuni sono partiti con una spedizione. Un carico si annulla per intero, quindi resta.')
+      const partsIt = short.map((item) => `${labelOf.get(item.itemId) ?? 'una taglia'}: ${item.wanted - item.stillIn} di ${item.wanted} partiti con una spedizione`)
+      throw new InvalidStateError(`This report's garments are not all in finished goods any more (${parts.join('; ')}). A report is taken back whole, so it stays.`, `I capi di questo carico non sono più tutti nei prodotti finiti (${partsIt.join('; ')}). Un carico si annulla per intero, quindi resta.`)
     }
     const { moves, overReserved } = await reverseFinishedReceipts(tools, context.tenantId, originals, reason, key)
     const pieces = originals.reduce((sum, move) => sum + Number(move.baseQuantity.toFixed(0)), 0)

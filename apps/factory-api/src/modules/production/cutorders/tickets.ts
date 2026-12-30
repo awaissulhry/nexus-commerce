@@ -159,7 +159,7 @@ async function holdRefusal(tx: CommandTx, workOrderIds: readonly string[]) {
   const holds = await activeHoldsOf(tx, 'WorkOrder', workOrderIds)
   if (holds.length > 0) {
     const held = orders.find((order) => holds.some((hold) => hold.subjectIds.includes(order.id)))
-    return { code: 'WORK_ORDER_ON_HOLD' as const, ...inWords(`Work order ${held?.number ?? ''} is on hold by quality: nothing is cut for it.`, `L’ordine di lavoro ${held?.number ?? ''} è bloccato dalla qualità: per lui non si taglia nulla.`) }
+    return { code: 'WORK_ORDER_ON_HOLD' as const, ...inWords(`Work order ${held?.number ?? ''} is on hold by quality: nothing is cut for it.`, `L’ordine di lavoro ${held?.number ?? ''} è in sospeso per la qualità: per lui non si taglia nulla.`) }
   }
   return null
 }

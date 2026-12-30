@@ -1,6 +1,7 @@
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, said, type Issue } from '../../core/errors'
 import type { ReasonList } from '../../reasons/lists'
 import type { WorkOrderStatus } from '../work-orders/machine'
+import { workOrderIs } from '../work-orders/status-words'
 import { HOLD_BRAND_WORDS_MAX, HOLD_LIFT_REASON_MAX, HOLD_NOTE_MAX, PRODUCTION_HOLD_LIST } from './kinds'
 
 /**
@@ -89,8 +90,8 @@ export function productionHoldMove(status: WorkOrderStatus): ProductionHoldMove 
 /** Why a work order of this status takes no production hold, in words (null: it takes one). */
 export function unholdableWords(number: string, status: WorkOrderStatus): string | null {
   if (productionHoldMove(status) !== 'REFUSED') return null
-  if (status === 'COMPLETED') return `Work order ${number} is completed: no work is left to stop. Hold its garments with a quality hold instead.`
-  return `Work order ${number} is ${status.toLowerCase()}: nothing is left to hold.`
+  if (status === 'COMPLETED') return said(`Work order ${number} is completed: no work is left to stop. Hold its garments with a quality hold instead.`, `L’ordine di lavoro ${number} è completato: non c’è più lavoro da fermare. Blocca invece i suoi capi con un blocco qualità.`)
+  return said(`Work order ${number} is ${status.toLowerCase()}: nothing is left to hold.`, `L’ordine di lavoro ${number} è ${workOrderIs(status)}: non c’è più nulla da mettere in sospeso.`)
 }
 
 /** The words a customer reads beside "On hold": the words meant for it, else the reason's words. Never the office's note. */

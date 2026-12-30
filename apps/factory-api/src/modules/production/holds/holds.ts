@@ -1,5 +1,5 @@
 import type { WorkOrderStatus as DbWorkOrderStatus } from '@nexus/factory-db'
-import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { bothOf, said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_HOLD_LIST, type WorkOrderHoldKind } from '@nexus/factory-domain/production/holds/kinds'
@@ -233,7 +233,7 @@ export async function placeWorkOrderHoldsInCommand(tools: CommandTools, input: P
     const words = unholdableWords(row.number, row.status as WorkOrderStatus)
     return words ? [words] : []
   })
-  if (refused.length > 0) throw new InvalidStateError(refused.length === 1 ? refused[0]! : `${refused.length} of these work orders take no hold now. ${refused.join(' ')}`, refused.length === 1 ? undefined : `${refused.length} di questi ordini di lavoro ora non si possono mettere in sospeso.`)
+  if (refused.length > 0) throw new InvalidStateError(refused.length === 1 ? refused[0]! : `${refused.length} of these work orders take no hold now. ${refused.join(' ')}`, refused.length === 1 ? undefined : `${refused.length} di questi ordini di lavoro ora non si possono mettere in sospeso. ${refused.map((words) => bothOf(words)?.it ?? words).join(' ')}`)
   const placed = new Map<string, PlacedWorkOrderHold>()
   for (const row of rows) placed.set(row.id, await placeOne(tools, row, { ...input, note, brandWords, holdReason }))
   return input.workOrderIds.map((id) => placed.get(id)!)

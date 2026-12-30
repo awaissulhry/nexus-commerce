@@ -78,7 +78,7 @@ export async function createCode(caller: CommandCaller, body: CreateCodeBody, id
   const actor = actorOf(context)
   const company = await caller.withClient((db) => db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))
   if (!company || !can(actor, PRODUCTION_OFFSTANDARD_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
-  if (!can(actor, PRODUCTION_OFFSTANDARD_CODES, { companyId: body.companyId })) throw new ForbiddenError("You may not keep this company's off-standard codes.", 'Non puoi gestire i codici fuori cottimo di questa azienda.')
+  if (!can(actor, PRODUCTION_OFFSTANDARD_CODES, { companyId: body.companyId })) throw new ForbiddenError("You may not keep this company's off-standard codes.", 'Non puoi gestire i codici fuori standard di questa azienda.')
   const code = body.code.trim().toUpperCase()
   checkDraft({ code, labelIt: body.labelIt, labelEn: body.labelEn, labelI18n: body.labelI18n, icon: body.icon, colour: body.colour })
   const { result } = await command(caller, { name: 'production.offStandardCodeCreate', idempotencyKey, input: { ...body, code } }, async (tools: CommandTools) => {
@@ -116,7 +116,7 @@ export async function editCode(caller: CommandCaller, codeId: string, body: Edit
   const actor = actorOf(context)
   const found = await caller.withClient((db) => readCode(db, codeId))
   if (!found || !can(actor, PRODUCTION_OFFSTANDARD_VIEW, { companyId: found.companyId })) throw new NotFoundError('Off-standard code not found.')
-  if (!can(actor, PRODUCTION_OFFSTANDARD_CODES, { companyId: found.companyId })) throw new ForbiddenError("You may not keep this company's off-standard codes.", 'Non puoi gestire i codici fuori cottimo di questa azienda.')
+  if (!can(actor, PRODUCTION_OFFSTANDARD_CODES, { companyId: found.companyId })) throw new ForbiddenError("You may not keep this company's off-standard codes.", 'Non puoi gestire i codici fuori standard di questa azienda.')
   if (body.kind !== undefined && body.kind !== found.kind) refuse(KIND_FIXED)
   checkDraft({ labelIt: body.labelIt, labelEn: body.labelEn, labelI18n: body.labelI18n, icon: body.icon, colour: body.colour })
   const { result } = await command(

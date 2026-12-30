@@ -254,7 +254,7 @@ export function endRefusal(status: BlockStatus): OffStandardRefusal | null {
   return { code: 'NOT_RUNNING', ...inWords(`This block is not running: it is ${STATUS_WORDS[status]}.`, `Questo periodo non è in corso: è ${offStandardIs(status)}.`), fix: 'Nothing to end.' }
 }
 
-export const NONE_RUNNING: OffStandardRefusal = Object.freeze({ code: 'NONE_RUNNING', ...inWords('No off-standard time is running here.', 'Qui non è in corso nessun tempo fuori cottimo.'), fix: 'Pick a tile to start one, or scan a bundle to work on it.' })
+export const NONE_RUNNING: OffStandardRefusal = Object.freeze({ code: 'NONE_RUNNING', ...inWords('No off-standard time is running here.', 'Qui non è in corso nessun tempo fuori standard.'), fix: 'Pick a tile to start one, or scan a bundle to work on it.' })
 export const CODE_INACTIVE: OffStandardRefusal = Object.freeze({ code: 'CODE_INACTIVE', ...inWords('This code is no longer used.', 'Questo codice non si usa più.'), fix: 'Pick another tile.' })
 /**
  * owr-s5-ov-c3 (BLOCKS.md C22; the Owner 12-04: a business stop is a warning passed with a reason): a tile tapped while a bundle runs —

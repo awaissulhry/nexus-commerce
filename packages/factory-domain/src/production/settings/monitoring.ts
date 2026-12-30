@@ -116,10 +116,10 @@ export function legalBasisProblems(input: LegalBasisInput | null | undefined, in
     if (input.kind !== LETTER_BASIS) return [{ path: `${at}/kind`, message: isMonitoringBasis(input.kind) ? basisKindProblem(input.kind, inItaly)! : LETTER_WORDS }]
     return letterDayOf(input.reference) === null ? [{ path: `${at}/reference`, ...inWords(`Give the day of the letter: "${letterReference('YYYY-MM-DD')}".`, `Indica il giorno della lettera: «${letterReference('YYYY-MM-DD')}».`) }] : []
   }
-  if (!input || typeof input !== 'object') return [{ path: at, ...inWords(`Give the legal basis for naming workers (${MONITORING_LAW}) and its reference.`, `Indica la base legale per nominare i lavoratori (${MONITORING_LAW}) e il suo riferimento.`) }]
+  if (!input || typeof input !== 'object') return [{ path: at, ...inWords(`Give the legal basis for naming workers (${MONITORING_LAW}) and its reference.`, `Indica la base giuridica per nominare i lavoratori (${MONITORING_LAW}) e il suo riferimento.`) }]
   const problems: Issue[] = []
   if (!isMonitoringBasis(input.kind)) {
-    problems.push({ path: `${at}/kind`, ...inWords('Choose the legal basis: an agreement with the RSU or RSA, the labour inspectorate\'s authorisation, or counsel\'s written opinion that neither is needed.', 'Scegli la base legale: un accordo con la RSU o la RSA, l’autorizzazione dell’Ispettorato del lavoro, o il parere scritto di un legale che dice che non servono.') })
+    problems.push({ path: `${at}/kind`, ...inWords('Choose the legal basis: an agreement with the RSU or RSA, the labour inspectorate\'s authorisation, or counsel\'s written opinion that neither is needed.', 'Scegli la base giuridica: un accordo con la RSU o la RSA, l’autorizzazione dell’Ispettorato del lavoro, o il parere scritto di un legale che dice che non servono.') })
   } else if (!basisFits(input.kind, inItaly)) {
     problems.push({ path: `${at}/kind`, message: basisKindProblem(input.kind, inItaly)! })
   }

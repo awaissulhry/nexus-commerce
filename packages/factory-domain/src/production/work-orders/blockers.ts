@@ -82,7 +82,7 @@ export function materialReadinessCheck(lines: readonly MaterialLine[], readiness
   return {
     code: 'MATERIAL',
     state: 'OK',
-    ...inWords(`${short.length} material(s) short on hand now are expected in time${last ? ` (the last by ${last})` : ''} or set aside for this work order: ${covered.map((entry) => entry.readiness!.reason).join(' ')}`, `Di ${short.length} ${short.length === 1 ? 'materiale' : 'materiali'} ora qui non ce n’è abbastanza, ma ${short.length === 1 ? 'arriva' : 'arrivano'} in tempo${last ? ` (l’ultimo entro il ${last})` : ''} o ${short.length === 1 ? 'è messo' : 'sono messi'} da parte per questo ordine di lavoro.`),
+    ...inWords(`${short.length} material(s) short on hand now are expected in time${last ? ` (the last by ${last})` : ''} or set aside for this work order: ${covered.map((entry) => entry.readiness!.reason).join(' ')}`, `Di ${short.length} ${short.length === 1 ? 'materiale' : 'materiali'} ora qui non ce n’è abbastanza, ma ${short.length === 1 ? 'arriva' : 'arrivano'} in tempo${last ? ` (l’ultimo entro il ${last})` : ''} o ${short.length === 1 ? 'è messo' : 'sono messi'} da parte per questo ordine di lavoro${covered.some((entry) => bothOf(entry.readiness!.reason)) ? `: ${covered.map((entry) => bothOf(entry.readiness!.reason)?.it ?? '').join(' ')}` : '.'}`),
     problems: [],
   }
 }

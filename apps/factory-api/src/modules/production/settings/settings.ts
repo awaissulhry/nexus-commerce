@@ -343,7 +343,7 @@ export async function recordLegalBasis(caller: CommandCaller, siteId: string, bo
   const { context, site } = await siteOf(caller, siteId, PRODUCTION_SETTINGS_MANAGE)
   const reason = trimmedOrNull(body.reason)
   const { existing, inItaly } = await caller.withClient(async (client) => ({ existing: await readRow(client, site.id), inItaly: (await italianSites(client, [site.id])).has(site.id) }))
-  refuse([...legalBasisProblems(body, inItaly), ...basisReasonProblems(reason)], said('The legal basis is not complete.', 'La base legale non è completa.'))
+  refuse([...legalBasisProblems(body, inItaly), ...basisReasonProblems(reason)], said('The legal basis is not complete.', 'La base giuridica non è completa.'))
   if (!existing && body.version !== undefined) throw new NotFoundError('This site has no floor rules yet; record the basis without a version.')
   if (sameBasis(existing, body)) return unchanged(caller, site)
   const subject = scanSubjectOf(existing as { scanSubject: ScanSubject } | null)

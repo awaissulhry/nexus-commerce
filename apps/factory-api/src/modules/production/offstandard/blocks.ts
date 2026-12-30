@@ -272,7 +272,7 @@ export async function approveMany(caller: CommandCaller, body: { readonly blocks
       if (approved.includes(sent.id) || skipped.some((entry) => entry.id === sent.id)) continue
       const block = rows.get(sent.id)
       if (!block || !can(actor, PRODUCTION_OFFSTANDARD_APPROVE, { companyId: block.companyId, siteId: block.siteId })) {
-        skip(sent.id, { code: 'NOT_FOUND', ...inWords('Off-standard block not found.', 'Il periodo fuori cottimo non è stato trovato.') })
+        skip(sent.id, { code: 'NOT_FOUND', ...inWords('Off-standard block not found.', 'Il periodo fuori standard non è stato trovato.') })
         continue
       }
       if (block.version !== sent.version) {
@@ -380,7 +380,7 @@ export async function correctBlock(caller: CommandCaller, blockId: string, body:
     let code: CodeRow = (await readCode(tools.tx, block.codeId))!
     if (body.codeId !== undefined && body.codeId !== block.codeId) {
       const next = await readCode(tools.tx, body.codeId)
-      if (!next || next.companyId !== block.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/codeId', ...inWords("Not an off-standard code of this block's company.", 'Non è un codice fuori cottimo dell’azienda di questo periodo.') }], 'Il codice non è valido.')
+      if (!next || next.companyId !== block.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/codeId', ...inWords("Not an off-standard code of this block's company.", 'Non è un codice fuori standard dell’azienda di questo periodo.') }], 'Il codice non è valido.')
       if (!next.active) refuse(CODE_INACTIVE)
       code = next
     }
@@ -443,7 +443,7 @@ export async function recordBlock(caller: CommandCaller, body: RecordBlockBody, 
     const problems = timesProblems({ startedAt, endedAt }, tools.now)
     if (problems.length > 0) throw new ValidationError('The times are not valid.', problems, 'Le ore non sono valide.')
     const code = await readCode(tools.tx, body.codeId)
-    if (!code || code.companyId !== site.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/codeId', ...inWords("Not an off-standard code of the site's company.", 'Non è un codice fuori cottimo dell’azienda dello stabilimento.') }], 'Il codice non è valido.')
+    if (!code || code.companyId !== site.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/codeId', ...inWords("Not an off-standard code of the site's company.", 'Non è un codice fuori standard dell’azienda dello stabilimento.') }], 'Il codice non è valido.')
     if (!code.active) refuse(CODE_INACTIVE)
     const station = body.stationId ? ((await stationsById(tools.tx, [body.stationId])).get(body.stationId) ?? null) : null
     if (body.stationId && (!station || !(await tools.tx.station.findFirst({ where: { id: body.stationId, siteId: site.id }, select: { id: true } })))) throw new ValidationError('The station is not valid.', [{ path: 'body/stationId', ...inWords('Not a station of this site.', 'Non è una postazione di questo stabilimento.') }], 'La postazione non è valida.')
