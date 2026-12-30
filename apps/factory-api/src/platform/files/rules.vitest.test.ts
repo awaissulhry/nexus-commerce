@@ -68,7 +68,7 @@ describe('what each kind may hold', () => {
     expect(uploadProblems({ kind: 'DOCUMENT', contentType: 'application/zip', sizeBytes: 25 * 1_048_576, sha256: SHA })).toEqual([])
     expect(uploadProblems({ kind: 'DOCUMENT', contentType: 'application/zip', sizeBytes: 25 * 1_048_576 + 1, sha256: SHA })[0]?.path).toBe('body/sizeBytes')
     for (const kind of FILE_KINDS.filter((other) => other !== 'DOCUMENT')) {
-      expect(uploadProblems({ kind, contentType: 'application/zip', sizeBytes: 10, sha256: SHA }), kind).toEqual([{ path: 'body/contentType', message: expect.any(String) }])
+      expect(uploadProblems({ kind, contentType: 'application/zip', sizeBytes: 10, sha256: SHA }), kind).toEqual([{ path: 'body/contentType', message: expect.any(String), words: { en: 'A design file is download-only: an Illustrator, EPS or Photoshop file goes as a file or a document, a ZIP as a document — never as a photo.', it: 'Un file di progetto si può solo scaricare: un file Illustrator, EPS o Photoshop va come file o documento, uno ZIP come documento, mai come foto.' } }])
     }
   })
 
