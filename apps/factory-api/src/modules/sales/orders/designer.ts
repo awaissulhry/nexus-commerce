@@ -50,7 +50,8 @@ export async function giveToDesigner(caller: CommandCaller, body: { readonly ord
   const requestIds = [...new Set(body.requestIds ?? [])]
   if (ids.length + requestIds.length === 0 || ids.length + requestIds.length > GIVE_DESIGNER_MAX) {
     const words = `Pick 1 to ${GIVE_DESIGNER_MAX} orders.`
-    throw new ValidationError(words, [{ path: 'body/orderIds', message: words }])
+    const it = `Scegli da 1 a ${GIVE_DESIGNER_MAX} ordini.`
+    throw new ValidationError(words, [{ path: 'body/orderIds', ...inWords(words, it) }], it)
   }
   const { orders, requests } = await caller.withClient(async (client) => {
     const rows = ids.length > 0 ? await client.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, partyId: true } }) : []

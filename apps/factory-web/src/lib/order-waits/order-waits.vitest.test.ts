@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createElement, Fragment, type ReactElement, type ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ORDER_WAIT_KINDS, WAIT_DOORS } from '@nexus/factory-domain/sales/orders/waits'
 import { LOCALES } from '../i18n/locales'
 import { ReaderProvider } from '../i18n/provider'
@@ -12,6 +12,10 @@ import { WaitsButton } from './view/WaitsButton'
 import { WaitsWindow, type WaitsWindowActions } from './view/WaitsWindow'
 import { waitsWordsFor } from './words'
 import { z } from 'zod'
+
+// The made-up days below are of this year for the page: it adds the year to a day of another one, so its clock stands on their December.
+beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T10:00:00Z') }))
+afterAll(() => void vi.useRealTimers())
 
 /**
  * N14 (owner round 2026-12-17, Session 3 PR 2; contract § 9.1, § 9.2; pictures 01, 04, 07–09): ONE number — the button in the header, the rows

@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * owr-s2-ov2b (design/finish-audit-2026-12-03 BLOCKS A11, A13 "Sizes to follow"; plan-S2-ov3.md row ov2b; the prototype office.js:149
  * "Line N: sizes come later") — an order line may keep its COUNT (SalesOrderLine.quantity) with only the sizes known so far as its
@@ -28,9 +29,9 @@ const linesNamed = (seqs: readonly number[]): string => (seqs.length === 1 ? `Li
 
 export const SIZES_TO_FOLLOW_WORDS = Object.freeze({
   /** The warning of the office Confirm and the typed order (P office.js:149). */
-  confirm: (seqs: readonly number[]): string => `${linesNamed(seqs)}: sizes come later.`,
+  confirm: (seqs: readonly number[]): string => said(`${linesNamed(seqs)}: sizes come later.`, `${linesNamed(seqs)}: le taglie arrivano dopo.`),
   /** Print and start's warning: its known sizes print now, the rest when their sizes come. */
-  print: (seq: number, pieces: number): string => `Line ${seq}: ${pieces} ${pieces === 1 ? 'piece still follows' : 'pieces still follow'}.`,
+  print: (seq: number, pieces: number): string => said(`Line ${seq}: ${pieces} ${pieces === 1 ? 'piece still follows' : 'pieces still follow'}.`, `Riga ${seq}: ${pieces === 1 ? 'manca ancora' : 'mancano ancora'} ${pieces} ${pieces === 1 ? 'pezzo' : 'pezzi'}.`),
   /** A typed line's pieces under the pieces of its own sizes. */
-  piecesUnder: (sized: number): string => `At least the pieces of its sizes (${sized}).`,
+  piecesUnder: (sized: number): string => said(`At least the pieces of its sizes (${sized}).`, `Almeno i pezzi delle sue taglie (${sized}).`),
 })

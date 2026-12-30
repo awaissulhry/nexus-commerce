@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -128,7 +128,7 @@ function sweepViewOf(row: SweepRow, recordType: string, names: ReadonlyMap<strin
 
 function assertManage(context: OfficeContext, rule: { readonly companyId: string | null }): void {
   if (rule.companyId === null) {
-    if (!holdsEverywhere(context.grants, PRIVACY_RETENTION_MANAGE)) throw new ForbiddenError('A rule of the whole group is changed only with the permission over every company.')
+    if (!holdsEverywhere(context.grants, PRIVACY_RETENTION_MANAGE)) throw new ForbiddenError('A rule of the whole group is changed only with the permission over every company.', 'Una regola di tutto il gruppo la cambia solo chi ha il permesso su tutte le società.')
     return
   }
   assertMay(context, PRIVACY_RETENTION_MANAGE, rule.companyId, 'Retention rule not found.')
@@ -260,14 +260,14 @@ export async function createRule(caller: CommandCaller, body: CreateRuleBody, id
   assertManage(context, body)
   const type = retentionTypeOf(body.recordType)
   if (!type) {
-    const words = (APPEND_ONLY_LEDGERS as readonly string[]).includes(body.recordType) ? LEDGER_KEPT_WORDS : `The sweep knows nothing of "${body.recordType}": pick a record type it knows.`
+    const words = (APPEND_ONLY_LEDGERS as readonly string[]).includes(body.recordType) ? LEDGER_KEPT_WORDS : said(`The sweep knows nothing of "${body.recordType}": pick a record type it knows.`, `La pulizia non conosce «${body.recordType}»: scegli un tipo che conosce.`)
     refuse([{ path: 'recordType', message: words }], words)
   }
-  if (body.companyId !== null && !type!.companyScoped) refuse([{ path: 'companyId', message: `${body.recordType} belongs to the whole group: its rule is one for every company.` }], 'This rule is one for the whole group.')
-  refuse(ruleProblems(body, type!.actions), 'The rule is not valid.')
+  if (body.companyId !== null && !type!.companyScoped) refuse([{ path: 'companyId', ...inWords(`${body.recordType} belongs to the whole group: its rule is one for every company.`, 'Questi dati sono di tutto il gruppo: la regola è una per tutte le società.') }], 'This rule is one for the whole group.', 'Questa regola è una per tutto il gruppo.')
+  refuse(ruleProblems(body, type!.actions), 'The rule is not valid.', 'La regola non va bene.')
   const key = ruleKey(body.recordType, body.companyId)
   const { result } = await command(caller, { name: 'privacy.retentionAdd', idempotencyKey, input: body }, async (tools) => {
-    if (await tools.tx.retentionRule.findFirst({ where: { key }, select: { id: true } })) throw new ConflictError(`A rule for ${body.recordType} ${body.companyId === null ? 'of the whole group' : 'of this company'} exists already: change it instead.`)
+    if (await tools.tx.retentionRule.findFirst({ where: { key }, select: { id: true } })) throw new ConflictError(`A rule for ${body.recordType} ${body.companyId === null ? 'of the whole group' : 'of this company'} exists already: change it instead.`, 'C’è già una regola per questi dati: cambia quella.')
     const id = newId()
     const row = await tools.tx.retentionRule.create({
       data: { id, companyId: body.companyId, key, recordType: body.recordType, keepMonths: body.keepMonths, thenAction: body.thenAction, legalReason: body.legalReason.trim(), active: true, applyOn: false, createdById: context.actorId },
@@ -294,7 +294,7 @@ export async function changeRule(caller: CommandCaller, ruleId: string, body: Ch
   const type = retentionTypeOf(rule.recordType)
   if (!type) throw new InvalidStateError(RULE_HELD_WORDS.UNKNOWN_TYPE)
   const next = { keepMonths: body.keepMonths ?? rule.keepMonths, thenAction: body.thenAction ?? (rule.thenAction as RetentionAction), legalReason: body.legalReason ?? rule.legalReason }
-  refuse(ruleProblems({ ...next, recordType: rule.recordType }, type.actions), 'The rule is not valid.')
+  refuse(ruleProblems({ ...next, recordType: rule.recordType }, type.actions), 'The rule is not valid.', 'La regola non va bene.')
   // "Shortening needs the Owner (fresh code)"; another action while the rule applies changes what the sweep does to records.
   if (isShortening(rule.keepMonths, next.keepMonths) || (rule.applyOn && next.thenAction !== rule.thenAction)) writes.stepUp()
   await command(caller, { name: 'privacy.retentionChange', idempotencyKey: writes.idempotencyKey, input: { ruleId, ...body }, record: { type: 'RetentionRule', id: ruleId, expectedVersion: body.version } }, async (tools) => {

@@ -1,6 +1,6 @@
 import { LEATHER_NAME, type ReaderLocale, leatherNameIn } from '../../../platform/portal/product-name'
 import { isMaterialTopic } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
-import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
+import { choicesOf, type DraftChoice } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import type { Reader } from './store'
 
 /**
@@ -85,10 +85,17 @@ export async function styleLeatherNamesOf(db: Reader, styleIds: readonly string[
   return out
 }
 
+const isPickedLeather = (choice: Pick<DraftChoice, 'topic' | 'picked'>): boolean => isMaterialTopic(choice.topic) && choice.picked !== null && choice.picked.trim() !== ''
+
 /** The picked word of the line's material choice (the first material topic with a pick); null: none picked. */
 export function pickedLeatherWord(choices: unknown): string | null {
-  const chosen = (choicesOf(choices) ?? []).find((choice) => isMaterialTopic(choice.topic) && choice.picked !== null && choice.picked.trim() !== '')
-  return chosen ? chosen.picked!.trim() : null
+  return (choicesOf(choices) ?? []).find(isPickedLeather)?.picked?.trim() ?? null
+}
+
+/** The choices without the leather that stands on the line as its option: the one `pickedLeatherWord` reads. A second material keeps its words. */
+export function withoutLeather(choices: readonly DraftChoice[] | null): readonly DraftChoice[] | null {
+  const leather = choices?.find(isPickedLeather)
+  return choices?.filter((choice) => choice !== leather) ?? null
 }
 
 const same = (a: string, b: string): boolean => a.trim().toLocaleLowerCase('en') === b.trim().toLocaleLowerCase('en')

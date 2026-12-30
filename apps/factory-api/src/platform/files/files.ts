@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, FileCategory, Prisma } from '@nexus/factory-db'
 import { FILES_DELETE, FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission, type ScopeColumns, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -521,15 +521,15 @@ export async function storeAccountOf(caller: CommandCaller, companyId: string | 
   )
   const own = accounts.filter((account) => companyId !== null && account.companyId === companyId)
   const chosen = own.length > 0 ? own : accounts.filter((account) => account.companyId === null)
-  if (chosen.length === 0) throw new ConflictError('Files are not set up: this tenant has no file store (an R2 account).')
-  if (chosen.length > 1) throw new ConflictError('This tenant has more than one file store for these files; disable the ones not in use.')
+  if (chosen.length === 0) throw new ConflictError('Files are not set up: this tenant has no file store (an R2 account).', 'L’archivio dei file non è ancora pronto: chiedi a chi gestisce il sistema.')
+  if (chosen.length > 1) throw new ConflictError('This tenant has more than one file store for these files; disable the ones not in use.', 'Per questi file ci sono più archivi: spegni quelli che non si usano.')
   return chosen[0]!.id
 }
 
 export async function checkSite(tx: Pick<FactoryClient, 'site'>, sharing: Sharing): Promise<void> {
   if (sharing.floorSiteId === null) return
   const site = await tx.site.findFirst({ where: { id: sharing.floorSiteId, companyId: sharing.companyId ?? undefined }, select: { id: true } })
-  if (!site) throw new ValidationError('The site is not one of the file\'s company.', [{ path: 'body/floorSiteId', message: 'Expected a site of the file\'s company.' }])
+  if (!site) throw new ValidationError('The site is not one of the file\'s company.', [{ path: 'body/floorSiteId', ...inWords('Expected a site of the file\'s company.', 'Scegli uno stabilimento della società del file.') }], 'Lo stabilimento non è della società del file.')
 }
 
 export const presignedView = (request: PresignedRequest) => ({ method: request.method, url: request.url, headers: { ...request.headers }, expiresAt: toUtcIso(request.expiresAt) })
@@ -561,8 +561,8 @@ export interface UploadRequest {
 
 /** The office's words for a share outside that does not reach the record's own party (only the office shares files). */
 export const RECORD_PARTY_WORDS = Object.freeze({
-  noParty: "This record has no customer or supplier: its files are not shared with a portal or a link. Share the file from the customer's or supplier's own record.",
-  otherParty: "A file is shared only with its record's own customer or supplier, never with another one.",
+  noParty: saidAlways("This record has no customer or supplier: its files are not shared with a portal or a link. Share the file from the customer's or supplier's own record.", 'Questa scheda non ha un cliente o un fornitore: i suoi file non si condividono con un portale o un link. Condividi il file dalla scheda del cliente o del fornitore.'),
+  otherParty: saidAlways("A file is shared only with its record's own customer or supplier, never with another one.", 'Un file si condivide solo con il cliente o il fornitore della sua scheda, mai con un altro.'),
 })
 
 /**
@@ -619,7 +619,7 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
   if (path.generic && contextOf(caller).audience === 'office') {
     if (!(await officeReachesRecord(caller, input))) throw new NotFoundError('Record not found.')
     if (input.kind === 'FISCAL_ARCHIVE' && (input.recordType === 'SalesOrder' || input.recordType === 'SalesOrderLine')) {
-      throw new ValidationError('Fiscal papers are made by Finance and the warehouse, not added to an order.', [{ path: 'body/kind', message: 'Pick a document, an attachment or a photo.' }])
+      throw new ValidationError('Fiscal papers are made by Finance and the warehouse, not added to an order.', [{ path: 'body/kind', ...inWords('Pick a document, an attachment or a photo.', 'Scegli un documento, un allegato o una foto.') }], 'I documenti fiscali li fanno Amministrazione e magazzino: non si aggiungono a un ordine.')
     }
   }
   // ---- end B-OF-014
@@ -635,13 +635,13 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
   const pricedProblem = pricedFileProblem({ priced, visibility: sharing.visibility })
   const problems: Issue[] = [
     ...uploadProblems({ kind: input.kind, contentType, sizeBytes: input.sizeBytes, sha256: input.sha256, clip: path.clip }),
-    ...(originalName === null ? [{ path: 'body/originalName', message: 'The file needs a name.' }] : []),
+    ...(originalName === null ? [{ path: 'body/originalName', ...inWords('The file needs a name.', 'Il file ha bisogno di un nome.') }] : []),
     ...sharingProblems(sharing),
     ...retention.problems,
     ...(sheetProblem ? [{ path: 'body/measurementSheet', message: sheetProblem }] : []),
     ...(pricedProblem ? [{ path: 'body/priced', message: pricedProblem }] : []), // B-CP-014
   ]
-  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems, 'Il file da caricare non va bene.')
   mayWrite(caller, FILES_UPLOAD, sharing)
   // Sharing with a floor, a portal or links is files.manage, at upload as afterwards (COL-050).
   if (sharing.visibility.length > 1) mayWrite(caller, FILES_MANAGE, sharing)
@@ -777,12 +777,12 @@ export async function putGeneratedFile(runtime: FilesRuntime, caller: CommandCal
   const pricedProblem = pricedFileProblem({ priced: file.priced === true, visibility: sharing.visibility })
   const problems: Issue[] = [
     ...uploadProblems({ kind: file.kind, contentType, sizeBytes: body.length, sha256 }),
-    ...(originalName === null ? [{ path: 'body/originalName', message: 'The file needs a name.' }] : []),
+    ...(originalName === null ? [{ path: 'body/originalName', ...inWords('The file needs a name.', 'Il file ha bisogno di un nome.') }] : []),
     ...sharingProblems(sharing),
     ...retention.problems,
     ...(pricedProblem ? [{ path: 'body/priced', message: pricedProblem }] : []),
   ]
-  if (problems.length > 0) throw new ValidationError('The generated file is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The generated file is not valid.', problems, 'Il file creato non va bene.')
   const storeAccountId = await storeAccountOf(caller, sharing.companyId)
   const storageKey = storageKeyFor({ tenantId: tenantOf(context), companyId: sharing.companyId, kind: file.kind, now, random: randomUUID() })
   await storeCall(() => runtime.storage.put(caller, storeAccountId, { key: storageKey, contentType, body, sha256 }))
@@ -919,10 +919,10 @@ export async function prepareFileCopy(runtime: FilesRuntime, caller: CommandCall
   const context = contextOf(caller)
   if (context.audience !== 'office' && context.audience !== 'system') throw new ForbiddenError()
   const source = await readOffice(caller, sourceFileId)
-  if (source.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${source.status}; only an available file is copied.`)
+  if (source.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${source.status}; only an available file is copied.`, 'Questo file non è disponibile: si copia solo un file disponibile.')
   const body = await storeCall(() => runtime.storage.read(caller, source.storeAccountId, source.storageKey, source.sizeBytes))
-  if (!body) throw new ConflictError('The file is missing from the file store; nothing was copied.')
-  if (createHash('sha256').update(body).digest('hex') !== source.sha256) throw new ConflictError('The stored file does not match its SHA-256; nothing was copied.')
+  if (!body) throw new ConflictError('The file is missing from the file store; nothing was copied.', 'Il file non è più nell’archivio: non è stato copiato niente.')
+  if (createHash('sha256').update(body).digest('hex') !== source.sha256) throw new ConflictError('The stored file does not match its SHA-256; nothing was copied.', 'Il file salvato non corrisponde all’originale: non è stato copiato niente.')
   // Session 5 N23 (the brand wall): a copy of a floor person's file out of a chat with the brand starts with its plain name — on the new
   // record nothing says where it came from to a portal reader; the office still reads the own name as the copy's origin.
   const originalName = target.originalName ?? (await caller.withClient((client) => plainFloorNames(client, [source])))[0]!.originalName
@@ -1004,11 +1004,11 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
   // B-W2a-42 (PLT-245): a file held for its virus scan is scanned again (the person's Try again).
   const again = processScanner()
   if (again && waitsForScan(before)) return (await scanFile(runtime, again, caller, fileId)).file
-  if (before.status !== 'PENDING_UPLOAD') throw new InvalidStateError(`This file is ${before.status}; only a pending upload is confirmed.`)
+  if (before.status !== 'PENDING_UPLOAD') throw new InvalidStateError(`This file is ${before.status}; only a pending upload is confirmed.`, 'Questo file non aspetta più di essere caricato.')
   // B-W2b-160 (COL-052): a large upload in parts is completed through its own session (the store joins the parts first).
   await refuseLargeUploadConfirm(caller, fileId)
   const object = await storeCall(() => runtime.storage.head(caller, before.storeAccountId, before.storageKey))
-  if (!object) throw new ConflictError('The upload has not arrived yet: send the file to its upload URL, then confirm it.')
+  if (!object) throw new ConflictError('The upload has not arrived yet: send the file to its upload URL, then confirm it.', 'Il file non è ancora arrivato: finisci di caricarlo, poi conferma.')
   const reason = mismatchOf(before, object)
   if (reason === null && !(await arrivedOpens(runtime, caller, before))) {
     await refuseUpload(runtime, caller, fileId, doesNotOpenWords(before.contentType)!.en, path)
@@ -1070,7 +1070,7 @@ export function systemCallerOf(request: FastifyRequest): (tenantId: string) => C
 export async function downloadFile(runtime: FilesRuntime, callers: Callers, fileId: string, path: UploadPath & { /** A module that shows what was taken back to the office opens it (its own page, its own right). */ readonly takenBack?: boolean } = {}) {
   const context = contextOf(callers.caller)
   const row = await readVisible(callers.caller, fileId, path)
-  if (row.status !== 'AVAILABLE' && !(path.takenBack && row.status === 'REMOVED' && context.audience === 'office')) throw new InvalidStateError(`This file is ${row.status}; only an available file can be downloaded.`)
+  if (row.status !== 'AVAILABLE' && !(path.takenBack && row.status === 'REMOVED' && context.audience === 'office')) throw new InvalidStateError(`This file is ${row.status}; only an available file can be downloaded.`, 'Questo file non è disponibile: non si può scaricare.')
   // B-TH-083: a measurement sheet's opening is recorded (who, when, how).
   await recordSheetOpening(callers.caller, row, 'download')
   const storeCaller = context.audience === 'office' ? callers.caller : callers.system(tenantOf(context))
@@ -1283,17 +1283,17 @@ export async function writeSharing(
   spec: { readonly name: Permission; readonly input: unknown; readonly version: number; readonly idempotencyKey: string | undefined; /** The person's yes to a file the factory has already. */ readonly override?: OverrideInput | undefined },
 ): Promise<FileView> {
   const fileId = before.id
-  if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.')
-  if (before.status === 'PENDING_UPLOAD') throw new InvalidStateError('This file has not arrived yet: share it when it is here.')
-  if (before.status === 'REMOVED') throw new InvalidStateError('This file is removed: put it back first.') // s3-files (N11)
+  if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.', 'Questo file è eliminato.')
+  if (before.status === 'PENDING_UPLOAD') throw new InvalidStateError('This file has not arrived yet: share it when it is here.', 'Questo file non è ancora arrivato: condividilo quando c’è.')
+  if (before.status === 'REMOVED') throw new InvalidStateError('This file is removed: put it back first.', 'Questo file è stato tolto: prima rimettilo.') // s3-files (N11)
   // B-W2b-160 (COL-046): a superseded version is read-only: its sharing may only narrow (the database holds the same rule).
   if (before.supersededAt !== null && !sharingNarrows(before, sharing)) {
-    throw new InvalidStateError('This is an earlier version: it is never shared more widely. Share the current version instead.')
+    throw new InvalidStateError('This is an earlier version: it is never shared more widely. Share the current version instead.', 'Questa è una versione vecchia: non si condivide con altri. Condividi quella di adesso.')
   }
   // B-CP-014: a priced file is never shared with a floor.
   const pricedProblem = pricedFileProblem({ priced: before.priced, visibility: sharing.visibility })
   const problems = [...sharingProblems(sharing), ...(pricedProblem ? [{ path: 'body/visibility', message: pricedProblem }] : [])]
-  if (problems.length > 0) throw new ValidationError('The sharing is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The sharing is not valid.', problems, 'La condivisione non va bene.')
   const { result } = await command(
     caller,
     { name: spec.name, idempotencyKey: spec.idempotencyKey, input: spec.input, record: { type: 'StoredFile', id: fileId, expectedVersion: spec.version } },
@@ -1340,15 +1340,15 @@ export async function setRetention(
 ): Promise<FileView> {
   const before = await readOfficeReached(caller, fileId) // B-PR-44
   mayWrite(caller, FILES_MANAGE, { companyId: before.companyId, floorSiteId: null, partyId: null })
-  if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.')
+  if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.', 'Questo file è eliminato.')
   if (input.legalHold === undefined && input.retainUntil === undefined) {
-    throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send legalHold, retainUntil or both.' }])
+    throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send legalHold, retainUntil or both.', 'Scegli il blocco legale, la data di conservazione o tutti e due.') }], 'Non c’è niente da cambiare.')
   }
   const retainUntil = input.retainUntil === undefined ? undefined : new Date(input.retainUntil)
   if (retainUntil !== undefined && (retainUntil <= runtime.clock.now() || (before.retainUntil !== null && retainUntil < before.retainUntil))) {
     throw new ValidationError('The retention date only moves later.', [
-      { path: 'body/retainUntil', message: before.retainUntil ? `Expected ${toUtcIso(before.retainUntil)} or later.` : 'Expected a date in the future.' },
-    ])
+      { path: 'body/retainUntil', ...inWords(before.retainUntil ? `Expected ${toUtcIso(before.retainUntil)} or later.` : 'Expected a date in the future.', before.retainUntil ? `Scegli ${toUtcIso(before.retainUntil)} o più tardi.` : 'Scegli una data futura.') },
+    ], 'La data di conservazione si sposta solo in avanti.')
   }
   const { result } = await command(
     caller,
@@ -1402,6 +1402,25 @@ async function pricedReachOf(tx: Pick<CommandTx, 'storedFile'>, root: string, ma
     }
   }
   return [...found.values()].slice(0, PRICED_REACH_MAX)
+}
+
+/**
+ * "This file shows prices" said of a file that lies here already, inside another command (the same file came again with a mail, and the person ticked it):
+ * what the mark of `setPriced` does, to every version and copy, off every floor, with an audit row for each and one event.
+ */
+export async function pricedInCommand(tools: Pick<CommandTools, 'tx' | 'audit' | 'emit' | 'context'>, fileId: string): Promise<void> {
+  const { tx, audit, emit } = tools
+  const file = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: { id: true, companyId: true, recordType: true, recordId: true, seriesId: true, priced: true } })
+  if (file.priced) return
+  const changed: string[] = []
+  for (const other of await pricedReachOf(tx, file.seriesId ?? file.id, true)) {
+    const floorless = other.visibility.includes('FLOOR') ? { visibility: other.visibility.filter((audience) => audience !== 'FLOOR'), floorSiteId: null } : null
+    if (other.priced && floorless === null) continue
+    await tx.storedFile.update({ where: { id: other.id }, data: { priced: true, ...(floorless ?? {}), version: { increment: 1 } }, select: { id: true } })
+    audit({ action: 'files.setPriced', recordType: 'StoredFile', recordId: other.id, companyId: other.companyId, before: { priced: markMoney('price', other.priced), ...(floorless ? { visibility: other.visibility, floorSiteId: other.floorSiteId } : {}) }, after: { priced: markMoney('price', true), byFileId: fileId, ...(floorless ?? {}) } })
+    changed.push(other.id)
+  }
+  emit({ type: 'file.priced_changed', subject: fileId, companyId: file.companyId, payload: { fileId, recordType: file.recordType, recordId: file.recordId, priced: true, fileIds: changed.slice(0, PRICED_REACH_MAX), partyId: await fileLivePartyId(tx, tenantOf(tools.context), file) } })
 }
 
 /**

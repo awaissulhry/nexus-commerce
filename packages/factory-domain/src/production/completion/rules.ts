@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { WorkOrderKind, WorkOrderStatus } from '../work-orders/machine'
 import { sizeShown } from '../../product/sizes/shown'
@@ -87,10 +87,10 @@ export function reportShapeProblems(lines: readonly ReportLine[], cellIds: Reado
   const seen = new Set<string>()
   lines.forEach((line, index) => {
     const at = `${path}/${index}`
-    if (!cellIds.has(line.cellId)) problems.push({ path: `${at}/cellId`, message: 'Not a cell of this work order.' })
-    else if (seen.has(line.cellId)) problems.push({ path: `${at}/cellId`, message: 'Name each cell once.' })
+    if (!cellIds.has(line.cellId)) problems.push({ path: `${at}/cellId`, ...inWords('Not a cell of this work order.', 'Non è una cella di questo ordine di lavoro.') })
+    else if (seen.has(line.cellId)) problems.push({ path: `${at}/cellId`, ...inWords('Name each cell once.', 'Indica ogni cella una volta sola.') })
     seen.add(line.cellId)
-    if (!Number.isInteger(line.quantity) || line.quantity < 1) problems.push({ path: `${at}/quantity`, message: 'Whole garments, from 1.' })
+    if (!Number.isInteger(line.quantity) || line.quantity < 1) problems.push({ path: `${at}/quantity`, ...inWords('Whole garments, from 1.', 'Capi interi, almeno 1.') })
   })
   return problems
 }

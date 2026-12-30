@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { Actor, Grant } from '../core/permissions'
+import { actMark } from './act-mark'
 import { createCatalogue } from './catalogue'
 import { defineEvent } from './define'
 import type { EventEnvelope } from './envelope'
@@ -103,7 +104,26 @@ describe('liveMessageFor', () => {
       occurredAt: '2026-10-28T09:00:00.000Z',
       fields: { number: 'Q-1' },
       partyIds: [],
+      act: expect.stringMatching(/^[0-9a-f]{16}$/),
     })
+  })
+
+  it('the mark of the request goes to the office and to the portal, never the number itself; the floor gets none', () => {
+    const told = envelope(scanAccepted, { bundleId: 'b', operation: 'o', pieceRate: '1' })
+    const message = liveMessageFor(told, scanAccepted)!
+    expect([message.act, JSON.stringify(message).includes(told.correlationId)]).toEqual([actMark(told.correlationId), false])
+    const catalogue = { find: () => scanAccepted } as never
+    const grants = [{ permissions: ['production.read', 'production.scan'], companies: 'all', sites: 'all', parties: 'all' }]
+    const viewer = (over: object) => ({ tenantId: TENANT, actorId: 'a', grants, ...over }) as never
+    expect(liveViewFor(message, viewer({ audience: 'office' }), catalogue)).toMatchObject({ act: message.act })
+    const floor = liveViewFor({ ...message, siteId: SITE }, viewer({ audience: 'floor', siteId: SITE }), catalogue)
+    expect(floor).not.toBeNull()
+    expect(floor).not.toHaveProperty('act')
+    // What a job wrote later under the same number is news to the one who pressed as well.
+    expect(liveMessageFor({ ...told, causationId: '0190a000-0000-7000-8000-0000000000e9' }, scanAccepted)).not.toHaveProperty('act')
+    // An older worker's message has none.
+    const { act: _act, ...older } = message
+    expect(liveViewFor(older, viewer({ audience: 'office' }), catalogue)).not.toHaveProperty('act')
   })
 
   it('is null for an event without a live rule, or a definition of another type', () => {
@@ -145,8 +165,8 @@ describe('liveViewFor', () => {
     const hold = liveMessageFor(envelope(holdPlaced, { holdId: 'H1' }), holdPlaced)!
 
     it('sends a floor viewer holding the floor permission the floor events of its own site', () => {
-      const { tenantId: _plan, partyIds: _planParties, ...planView } = plan
-      const { tenantId: _hold, partyIds: _holdParties, ...holdView } = hold
+      const { tenantId: _plan, partyIds: _planParties, act: _planAct, ...planView } = plan
+      const { tenantId: _hold, partyIds: _holdParties, act: _holdAct, ...holdView } = hold
       expect(liveViewFor(plan, floor(), catalogue)).toEqual(planView)
       expect(liveViewFor(hold, floor(), catalogue)).toEqual(holdView)
       expect(liveViewFor(scan, floor(), catalogue)?.fields).toEqual({ bundleId: 'B1', operation: 'SEW' })

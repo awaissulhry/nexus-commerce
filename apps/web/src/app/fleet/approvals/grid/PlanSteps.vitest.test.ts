@@ -15,8 +15,8 @@ const step = (n: number, over: Partial<PlanStep> = {}): PlanStep => ({
   step: n, tool: 'set-product-tags', title: 'Set product tags', status: 'pending', reason: null, changeId: null,
   undoesChangeId: null, outbound: false, preview: { sku: `TEST-SKU-${n}`, changes: { tags: { from: [], to: ['Winter'] } } }, ...over,
 })
-const html = (steps: PlanStep[], editable: boolean, unticked: number[] = []) =>
-  renderToStaticMarkup(createElement(PlanStepsList, { steps, editable, unticked: new Set(unticked), busy: false, onToggle: () => undefined }))
+const html = (steps: PlanStep[], editable: boolean, unticked: number[] = [], whole = false) =>
+  renderToStaticMarkup(createElement(PlanStepsList, { steps, whole, editable, unticked: new Set(unticked), busy: false, onToggle: () => undefined }))
 /** Focusable elements: controls not taken out of the order, and anything with tabindex="0". */
 const tabStops = (markup: string) =>
   [...markup.matchAll(/<(input|select|button|a|textarea)\b[^>]*>/g)].filter(([tag]) => !/tabindex="-1"|disabled=""/.test(tag)).length
@@ -38,6 +38,15 @@ describe('the steps of a plan are one tab stop, and never a grid', () => {
     expect(markup).toMatch(/<ol[^>]*tabindex="0"/)
     expect(markup).toContain('Why it failed: Price below the floor')
     expect(markup).toContain('Done')
+  })
+
+  it('with every change shown, each line of a step stands there, and the list is still one tab stop', () => {
+    const long = step(1, { changes: Array.from({ length: 24 }, (_, i) => ({ label: `Size ${i + 1}`, from: '€50.00', to: i === 23 ? '€1.00' : '€45.00' })), changeCount: 24 })
+    expect(html([long, step(2)], true)).not.toContain('€1.00')
+    const markup = html([long, step(2)], true, [], true)
+    expect(markup).toContain('Size 24: €50.00 → €1.00')
+    expect(markup).toContain('TEST-SKU-2')
+    expect(tabStops(markup)).toBe(1)
   })
 
   it('each step says what it is: its number, change, what it touches, where it lands, its fate', () => {

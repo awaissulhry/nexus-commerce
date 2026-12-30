@@ -13,6 +13,8 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { AMAZON_PRICE_OUTSIDE_SELLER_BOUNDS } from '../amazon/offer-attributes.js'
+import { runningShopSales } from '../pricing/sales/running-shop-sale.js'
+import { storedCompareAt } from './compare-at-price.js'
 import { priceRowsReplacedBy, REPLACED_PRICE_MESSAGE } from './follower-price.js'
 
 export const PRICE_REPLACED_CODE = 'PRICE_REPLACED'
@@ -30,6 +32,35 @@ function onlyInTheOlder(older: Payload, newer: Payload): Payload {
   }
 }
 
+/**
+ * The crossed-out price (Shopify) that Nexus asked for and the store has not got yet, by listing: a new price of the listing must say it too, or
+ * the store keeps the crossed-out price of a sale that is over. The newest row that names one counts; when the store took that one, or it is on
+ * its way now, there is nothing to carry. One that was refused for good still counts: the store never got it.
+ *
+ * Only while it is still what the listing holds (`storedCompareAt`; no note = none): a sale writes the row and that note together. Another note means
+ * that the row is history: the sale ended since, and the clean-up took the good row of the end (it keeps refused ones for longer), or a person
+ * wrote a crossed-out price in Shopify, and Nexus read it from there.
+ */
+export async function struckNotThereYet(db: Pick<Prisma.TransactionClient, '$queryRaw'>, listingIds: readonly string[]): Promise<Map<string, number | null>> {
+  if (!listingIds.length) return new Map()
+  const rows = await db.$queryRaw<Array<{ listingId: string; status: string; struck: unknown; bag: unknown }>>`
+    SELECT DISTINCT ON (q."channelListingId") q."channelListingId" AS "listingId", q."syncStatus"::text AS status, q.payload->'compareAtPrice' AS struck, l."platformAttributes" AS bag
+      FROM "OutboundSyncQueue" q JOIN "ChannelListing" l ON l.id = q."channelListingId"
+     WHERE q."channelListingId" = ANY(${[...listingIds]}::text[]) AND q."syncType"::text = 'PRICE_UPDATE' AND q."syncStatus"::text <> 'CANCELLED' AND q.payload ? 'compareAtPrice'
+     ORDER BY q."channelListingId", q."createdAt" DESC, q.id DESC`
+  return new Map(rows.flatMap((r) => {
+    const struck = r.struck === null ? null : Number(r.struck)
+    return r.status === 'SUCCESS' || r.status === 'IN_PROGRESS' || storedCompareAt(r.bag).value !== struck ? [] : [[r.listingId, struck] as const]
+  }))
+}
+
+/** The rows of new prices say it from the start. Asked before the rows they replace are taken away. */
+export async function carryStruck(db: Pick<Prisma.TransactionClient, '$queryRaw'>, rows: ReadonlyArray<{ channelListingId?: string | null; targetChannel?: unknown; payload?: unknown }>): Promise<void> {
+  const shop = rows.filter((row) => row.targetChannel === 'SHOPIFY' && row.channelListingId)
+  const struck = await struckNotThereYet(db, shop.map((row) => row.channelListingId!))
+  for (const row of shop) if (struck.has(row.channelListingId!)) (row as { payload: Payload }).payload = { ...(row.payload as Payload), compareAtPrice: struck.get(row.channelListingId!)! }
+}
+
 /** The newest price of the listing after this row, or null: this one is still the newest. */
 export async function newerPriceThan(row: PriceRow): Promise<{ id: string; syncStatus: string; payload: unknown } | null> {
   if (row.syncType !== 'PRICE_UPDATE' || !row.channelListingId || (row.payload as Payload | null)?.price == null || !row.createdAt) return null
@@ -44,12 +75,24 @@ export async function newerPriceThan(row: PriceRow): Promise<{ id: string; syncS
 }
 
 /**
+ * A row that names a crossed-out price leaves with the one the listing holds now: a person can have written another one since (`struckNotThereYet`).
+ * Not while a sale has the price: what is crossed out beside a sale price is the business of the sale alone.
+ */
+async function withStruckOfNow<T extends PriceRow>(row: T): Promise<T> {
+  const payload = (row.payload ?? {}) as Payload
+  if (payload.compareAtPrice === undefined || !row.channelListingId) return row
+  const holds = storedCompareAt((await prisma.channelListing.findUnique({ where: { id: row.channelListingId }, select: { platformAttributes: true } }))?.platformAttributes)
+  if (holds.state === 'inherited' || holds.value === payload.compareAtPrice || (await runningShopSales(prisma, [row.channelListingId])).size) return row
+  return { ...row, payload: { ...payload, compareAtPrice: holds.value } }
+}
+
+/**
  * The row as it may leave now, or the words why it stays. What only the older row carries is handed to the newer one while that
  * one still waits; when it went already, the older row leaves once more with the NEWER price and what it carried.
  */
-export async function priceToSend<T extends PriceRow>(row: T): Promise<{ row: T } | { replaced: string }> {
+export async function priceToSend<T extends PriceRow>(asked: T): Promise<{ row: T } | { replaced: string }> {
+  const [row, newest] = await Promise.all([withStruckOfNow(asked), newerPriceThan(asked)])
   const older = (row.payload ?? {}) as Payload
-  const newest = await newerPriceThan(row)
   if (!newest) return { row }
   const carried = onlyInTheOlder(older, newest.payload as Payload)
   if (newest.syncStatus === 'CANCELLED' || Object.keys(carried).length === 0) return { replaced: REPLACED_PRICE_MESSAGE }

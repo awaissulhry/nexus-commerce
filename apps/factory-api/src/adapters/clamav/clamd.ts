@@ -1,3 +1,4 @@
+import { said, saidAlways } from '@nexus/factory-domain/core/errors'
 import { createConnection, type Socket } from 'node:net'
 import { ordinaryForm, unreadForm } from '../../platform/files/scan/packed'
 import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '../../platform/files/scan/port'
@@ -36,8 +37,8 @@ const MAX_REPLY = 4096
 /** Never clean: a part of it was not read. */
 const TOO_MUCH_INSIDE = 'The file holds more than the scanner can read to its end.'
 /** Never clean: nobody looked into it. */
-const NOT_READ = 'The file is packed in a form that the scanner cannot read. Pack it again, or send what is in it.'
-const LOCKED = 'The packed file has a password, so the scanner cannot look into it. Send it without one.'
+const NOT_READ = saidAlways('The file is packed in a form that the scanner cannot read. Pack it again, or send what is in it.', 'Il file è compresso in un modo che il controllo dei virus non legge. Comprimerlo di nuovo, o mandare ciò che c’è dentro.')
+const LOCKED = saidAlways('The packed file has a password, so the scanner cannot look into it. Send it without one.', 'Il file compresso ha una password, quindi il controllo dei virus non ci può guardare. Mandarlo senza.')
 
 /** One command on a fresh connection: the reply up to its NUL (or the end of the stream). */
 function exchange(options: ClamdOptions, write: (socket: Socket) => void, patienceMs?: number): Promise<string> {
@@ -107,7 +108,7 @@ export function verdictOf(reply: string, engine: string): ScanVerdict {
   if (found && /^Heuristics\.Limits\.Exceeded/i.test(found[1]!)) return { verdict: 'FAILED', engine, finding: TOO_MUCH_INSIDE }
   if (found && /^Heuristics\.Encrypted\./i.test(found[1]!)) return { verdict: 'FAILED', engine, finding: LOCKED }
   if (found) return { verdict: 'INFECTED', engine, finding: found[1]!.trim().slice(0, 200) }
-  if (/size limit exceeded/i.test(text)) return { verdict: 'FAILED', engine, finding: 'The file is larger than the scanner takes.' }
+  if (/size limit exceeded/i.test(text)) return { verdict: 'FAILED', engine, finding: said('The file is larger than the scanner takes.', 'Il file è troppo grande per il controllo dei virus.') }
   return { verdict: 'FAILED', engine, finding: `The scanner could not read this file (${text.replace(/\s*ERROR$/i, '').slice(0, 160) || 'no answer'}).` }
 }
 

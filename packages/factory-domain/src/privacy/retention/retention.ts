@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import { businessDate, type BusinessDate } from '../../core/time'
 
 /**
@@ -68,7 +68,7 @@ export interface RuleInput {
  * kept as long as that paper (c.c. art. 2220: ten years). No rule is shorter; the database refuses it too (factory_retention_rule_guard).
  */
 export const LEAST_KEEP_MONTHS = Object.freeze({ ApprovalRequest: 120, LinkEvidence: 120 } as const)
-export const LEAST_KEEP_WORDS = 'The law keeps such a proof for ten years. Ask your adviser before it is shorter.'
+export const LEAST_KEEP_WORDS = saidAlways('The law keeps such a proof for ten years. Ask your adviser before it is shorter.', 'La legge conserva questa prova per dieci anni. Prima di accorciarla chiedi al tuo consulente.')
 /** The fewest months a rule of this record type may say. */
 export const leastMonthsOf = (recordType: string | undefined): number => (recordType !== undefined && Object.hasOwn(LEAST_KEEP_MONTHS, recordType) ? LEAST_KEEP_MONTHS[recordType as keyof typeof LEAST_KEEP_MONTHS] : RULE_LIMITS.minMonths)
 
@@ -76,16 +76,16 @@ export const leastMonthsOf = (recordType: string | undefined): number => (record
 export function ruleProblems(input: RuleInput, actions: readonly RetentionAction[]): Issue[] {
   const problems: Issue[] = []
   if (!Number.isInteger(input.keepMonths) || input.keepMonths < RULE_LIMITS.minMonths || input.keepMonths > RULE_LIMITS.maxMonths) {
-    problems.push({ path: 'keepMonths', message: `Keep it for whole months, from ${RULE_LIMITS.minMonths} to ${RULE_LIMITS.maxMonths} (100 years).` })
+    problems.push({ path: 'keepMonths', ...inWords(`Keep it for whole months, from ${RULE_LIMITS.minMonths} to ${RULE_LIMITS.maxMonths} (100 years).`, `Tienilo per mesi interi, da ${RULE_LIMITS.minMonths} a ${RULE_LIMITS.maxMonths} (100 anni).`) })
   } else if (input.keepMonths < leastMonthsOf(input.recordType)) {
     problems.push({ path: 'keepMonths', message: LEAST_KEEP_WORDS })
   }
   if (!actions.includes(input.thenAction as RetentionAction)) {
-    problems.push({ path: 'thenAction', message: actions.length === 0 ? 'This record type is kept: no sweep may delete, anonymise or archive it.' : `This record type can only be: ${actions.map((action) => ACTION_WORDS[action]).join(', ')}.` })
+    problems.push({ path: 'thenAction', ...inWords(actions.length === 0 ? 'This record type is kept: no sweep may delete, anonymise or archive it.' : `This record type can only be: ${actions.map((action) => ACTION_WORDS[action]).join(', ')}.`, actions.length === 0 ? 'Questi dati si tengono: nessuna pulizia li può eliminare, rendere anonimi o archiviare.' : 'Per questi dati questa azione non va bene: scegline un’altra dall’elenco.') })
   }
   const reason = input.legalReason.trim()
-  if (reason.length < 3) problems.push({ path: 'legalReason', message: 'Say the legal reason for the period (3 characters or more), e.g. c.c. art. 2220: 10 years.' })
-  else if (reason.length > RULE_LIMITS.legalReason) problems.push({ path: 'legalReason', message: `The legal reason is at most ${RULE_LIMITS.legalReason} characters.` })
+  if (reason.length < 3) problems.push({ path: 'legalReason', ...inWords('Say the legal reason for the period (3 characters or more), e.g. c.c. art. 2220: 10 years.', 'Scrivi il motivo di legge del periodo (almeno 3 caratteri), per esempio c.c. art. 2220: 10 anni.') })
+  else if (reason.length > RULE_LIMITS.legalReason) problems.push({ path: 'legalReason', ...inWords(`The legal reason is at most ${RULE_LIMITS.legalReason} characters.`, `Il motivo di legge ha al massimo ${RULE_LIMITS.legalReason} caratteri.`) })
   return problems
 }
 
@@ -165,12 +165,12 @@ export const RULE_HELD = ['SWITCHED_OFF', 'ACTIVE', 'APPLYING', 'NOT_APPLYING', 
 export type RuleHeld = (typeof RULE_HELD)[number]
 
 export const RULE_HELD_WORDS: Readonly<Record<RuleHeld, string>> = Object.freeze({
-  SWITCHED_OFF: 'The rule is switched off: switch it on again first.',
-  ACTIVE: 'The rule is on already.',
-  APPLYING: 'The sweep already applies this rule.',
-  NOT_APPLYING: 'The sweep only reports this rule (it is not switched on to apply).',
-  UNKNOWN_TYPE: 'The sweep knows nothing of this record type: the rule can only report.',
-  NO_ACTION: 'No sweep may delete, anonymise or archive this record type: the rule can only report.',
+  SWITCHED_OFF: saidAlways('The rule is switched off: switch it on again first.', 'La regola è spenta: prima riaccendila.'),
+  ACTIVE: saidAlways('The rule is on already.', 'La regola è già accesa.'),
+  APPLYING: saidAlways('The sweep already applies this rule.', 'La pulizia applica già questa regola.'),
+  NOT_APPLYING: saidAlways('The sweep only reports this rule (it is not switched on to apply).', 'La pulizia di questa regola fa solo un rapporto (non è accesa per applicarla).'),
+  UNKNOWN_TYPE: saidAlways('The sweep knows nothing of this record type: the rule can only report.', 'La pulizia non conosce questi dati: la regola può solo fare un rapporto.'),
+  NO_ACTION: saidAlways('No sweep may delete, anonymise or archive this record type: the rule can only report.', 'Nessuna pulizia può eliminare, rendere anonimi o archiviare questi dati: la regola può solo fare un rapporto.'),
 })
 
 /**

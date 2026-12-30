@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -140,22 +140,22 @@ export const intakeOutcomeOf = (injured: boolean | null | undefined): AccidentOu
 export function intakeProblems(facts: IntakeFacts, today: BusinessDate, outside: boolean): Issue[] {
   const problems: Issue[] = []
   const what = (facts.whatHappened ?? '').trim()
-  if (what.length === 0) problems.push({ path: 'body/whatHappened', message: 'Say what happened, and to the garment.' })
-  else if (what.length > SAFETY_LIMITS.whatHappened || !cleanText(what)) problems.push({ path: 'body/whatHappened', message: `At most ${SAFETY_LIMITS.whatHappened} characters.` })
-  if (outside && typeof facts.injured !== 'boolean') problems.push({ path: 'body/injured', message: 'Say whether anyone was hurt (yes or no).' })
-  if (outside && blank(facts.serial) && blank(facts.batchNumber)) problems.push({ path: 'body/serial', message: "Give the serial or the batch on the garment's label." })
+  if (what.length === 0) problems.push({ path: 'body/whatHappened', ...inWords('Say what happened, and to the garment.', 'Scrivi che cosa è successo, anche al capo.') })
+  else if (what.length > SAFETY_LIMITS.whatHappened || !cleanText(what)) problems.push({ path: 'body/whatHappened', ...inWords(`At most ${SAFETY_LIMITS.whatHappened} characters.`, `Al massimo ${SAFETY_LIMITS.whatHappened} caratteri.`) })
+  if (outside && typeof facts.injured !== 'boolean') problems.push({ path: 'body/injured', ...inWords('Say whether anyone was hurt (yes or no).', 'Scrivi se qualcuno si è fatto male (sì o no).') })
+  if (outside && blank(facts.serial) && blank(facts.batchNumber)) problems.push({ path: 'body/serial', ...inWords("Give the serial or the batch on the garment's label.", 'Scrivi il numero di serie o il lotto che è sull’etichetta del capo.') })
   problems.push(...injuryProblems(facts))
   if (accidentNeeded(facts)) {
-    if (!facts.occurredOn) problems.push({ path: 'body/occurredOn', message: 'Say the day it happened: an accident goes in the accident log.' })
-    if (blank(facts.place)) problems.push({ path: 'body/place', message: 'Say where it happened (one line): an accident goes in the accident log.' })
+    if (!facts.occurredOn) problems.push({ path: 'body/occurredOn', ...inWords('Say the day it happened: an accident goes in the accident log.', 'Scrivi il giorno in cui è successo: un incidente va nel registro degli incidenti.') })
+    if (blank(facts.place)) problems.push({ path: 'body/place', ...inWords('Say where it happened (one line): an accident goes in the accident log.', 'Scrivi dove è successo (una riga): un incidente va nel registro degli incidenti.') })
   }
-  if (facts.occurredOn && facts.occurredOn > today) problems.push({ path: 'body/occurredOn', message: 'It happened today or earlier.' })
-  if (!blank(facts.place) && (facts.place!.trim().length > SAFETY_LIMITS.place || !cleanLine(facts.place!.trim()))) problems.push({ path: 'body/place', message: `One line of at most ${SAFETY_LIMITS.place} characters.` })
+  if (facts.occurredOn && facts.occurredOn > today) problems.push({ path: 'body/occurredOn', ...inWords('It happened today or earlier.', 'È successo oggi o prima.') })
+  if (!blank(facts.place) && (facts.place!.trim().length > SAFETY_LIMITS.place || !cleanLine(facts.place!.trim()))) problems.push({ path: 'body/place', ...inWords(`One line of at most ${SAFETY_LIMITS.place} characters.`, `Una riga di al massimo ${SAFETY_LIMITS.place} caratteri.`) })
   for (const field of ['serial', 'batchNumber'] as const) {
     const value = facts[field]
-    if (!blank(value) && (value!.trim().length > SAFETY_LIMITS.label || !cleanLine(value!.trim()))) problems.push({ path: `body/${field}`, message: `One line of at most ${SAFETY_LIMITS.label} characters.` })
+    if (!blank(value) && (value!.trim().length > SAFETY_LIMITS.label || !cleanLine(value!.trim()))) problems.push({ path: `body/${field}`, ...inWords(`One line of at most ${SAFETY_LIMITS.label} characters.`, `Una riga di al massimo ${SAFETY_LIMITS.label} caratteri.`) })
   }
-  if (!blank(facts.size) && (facts.size!.trim().length > SAFETY_LIMITS.size || !cleanLine(facts.size!.trim()))) problems.push({ path: 'body/size', message: `One line of at most ${SAFETY_LIMITS.size} characters.` })
+  if (!blank(facts.size) && (facts.size!.trim().length > SAFETY_LIMITS.size || !cleanLine(facts.size!.trim()))) problems.push({ path: 'body/size', ...inWords(`One line of at most ${SAFETY_LIMITS.size} characters.`, `Una riga di al massimo ${SAFETY_LIMITS.size} caratteri.`) })
   problems.push(...reporterProblems(facts.reporter ?? null))
   return problems
 }
@@ -165,9 +165,9 @@ export function injuryProblems(facts: Pick<IntakeFacts, 'injured' | 'injuryConse
   const problems: Issue[] = []
   const words = (facts.injuryWords ?? '').trim()
   if (words === '') return problems
-  if (facts.injured !== true) problems.push({ path: 'body/injuryWords', message: 'The injury is described only when someone was hurt.' })
-  else if (facts.injuryConsent !== true) problems.push({ path: 'body/injuryConsent', message: 'Tick the consent first: the injury words are health data (GDPR art. 9), kept only with an explicit consent.' })
-  if (words.length > SAFETY_LIMITS.injuryWords || !cleanText(words)) problems.push({ path: 'body/injuryWords', message: `At most ${SAFETY_LIMITS.injuryWords} characters.` })
+  if (facts.injured !== true) problems.push({ path: 'body/injuryWords', ...inWords('The injury is described only when someone was hurt.', 'La ferita si descrive solo se qualcuno si è fatto male.') })
+  else if (facts.injuryConsent !== true) problems.push({ path: 'body/injuryConsent', ...inWords('Tick the consent first: the injury words are health data (GDPR art. 9), kept only with an explicit consent.', 'Prima metti la spunta al consenso: le parole sulla ferita sono dati sulla salute (GDPR art. 9) e si tengono solo con un consenso esplicito.') })
+  if (words.length > SAFETY_LIMITS.injuryWords || !cleanText(words)) problems.push({ path: 'body/injuryWords', ...inWords(`At most ${SAFETY_LIMITS.injuryWords} characters.`, `Al massimo ${SAFETY_LIMITS.injuryWords} caratteri.`) })
   return problems
 }
 
@@ -175,9 +175,9 @@ export function injuryProblems(facts: Pick<IntakeFacts, 'injured' | 'injuryConse
 export function reporterProblems(reporter: IntakeFacts['reporter']): Issue[] {
   if (!reporter) return []
   const problems: Issue[] = []
-  if (!blank(reporter.name) && (reporter.name!.trim().length > SAFETY_LIMITS.reporterName || !cleanLine(reporter.name!.trim()))) problems.push({ path: 'body/reporter/name', message: `One line of at most ${SAFETY_LIMITS.reporterName} characters.` })
-  if (!blank(reporter.email) && (reporter.email!.trim().length > SAFETY_LIMITS.email || !EMAIL_SHAPE.test(reporter.email!.trim()))) problems.push({ path: 'body/reporter/email', message: 'An e-mail address such as name@example.com.' })
-  if (!blank(reporter.phone) && !PHONE_SHAPE.test(reporter.phone!.trim())) problems.push({ path: 'body/reporter/phone', message: 'A phone number: digits, spaces and + ( ) . / - only.' })
+  if (!blank(reporter.name) && (reporter.name!.trim().length > SAFETY_LIMITS.reporterName || !cleanLine(reporter.name!.trim()))) problems.push({ path: 'body/reporter/name', ...inWords(`One line of at most ${SAFETY_LIMITS.reporterName} characters.`, `Una riga di al massimo ${SAFETY_LIMITS.reporterName} caratteri.`) })
+  if (!blank(reporter.email) && (reporter.email!.trim().length > SAFETY_LIMITS.email || !EMAIL_SHAPE.test(reporter.email!.trim()))) problems.push({ path: 'body/reporter/email', ...inWords('An e-mail address such as name@example.com.', 'Un indirizzo e-mail come nome@example.com.') })
+  if (!blank(reporter.phone) && !PHONE_SHAPE.test(reporter.phone!.trim())) problems.push({ path: 'body/reporter/phone', ...inWords('A phone number: digits, spaces and + ( ) . / - only.', 'Un numero di telefono: solo cifre, spazi e + ( ) . / -.') })
   return problems
 }
 
@@ -217,7 +217,23 @@ const HELD_WORDS: Readonly<Record<HeldCode, string>> = Object.freeze({
   NO_PHOTOS_LEFT: `holds ${SAFETY_LIMITS.photos} photos already`,
   NOT_FROM_HERE: 'cannot move that way',
 })
+const HELD_WORDS_IT: Readonly<Record<HeldCode, string>> = Object.freeze({
+  CLOSED: 'è chiusa e non cambia più (solo il registro infortuni e una cancellazione richiesta restano possibili)',
+  ALREADY: 'è già a questo punto',
+  SEEN: 'è già stata vista (resta chi l’ha vista per primo)',
+  NOT_SEEN: 'non è ancora stata vista dalla qualità',
+  NO_STYLE: 'non dice quale prodotto: una voce del registro DPI riguarda un prodotto solo, indicalo prima',
+  FILED: 'è già nel registro DPI',
+  INJURY_RECORDED: 'dice già se qualcuno si è fatto male (non cambia più; una cancellazione richiesta toglie le parole)',
+  NO_INJURY: 'non dice se qualcuno si è fatto male',
+  NO_WORDS: 'non ha parole sull’infortunio da cancellare',
+  ERASED: 'non ha più le parole sull’infortunio: sono già state cancellate su richiesta',
+  NOTHING_TO_ERASE: 'non ha dati personali di chi ha segnalato',
+  NO_PHOTOS_LEFT: `ha già ${SAFETY_LIMITS.photos} foto`,
+  NOT_FROM_HERE: 'non può passare a questo punto',
+})
 export const heldWords = (code: HeldCode): string => HELD_WORDS[code]
+export const heldWordsIt = (code: HeldCode): string => HELD_WORDS_IT[code]
 
 /** Why a move is held, or null: NEW → ASSESSING | CLOSED, ASSESSING → CLOSED; CLOSED is final. */
 export function moveHeld(from: ReportStatus, to: MoveTarget): HeldCode | null {
@@ -229,15 +245,15 @@ export function moveHeld(from: ReportStatus, to: MoveTarget): HeldCode | null {
 
 export function closeProblems(note: string | null | undefined): Issue[] {
   const words = (note ?? '').trim()
-  if (words.length === 0) return [{ path: 'body/note', message: 'Say what quality found and what was done (the closing words).' }]
-  if (words.length > SAFETY_LIMITS.closeNote || !cleanText(words)) return [{ path: 'body/note', message: `At most ${SAFETY_LIMITS.closeNote} characters.` }]
+  if (words.length === 0) return [{ path: 'body/note', ...inWords('Say what quality found and what was done (the closing words).', 'Scrivi che cosa ha trovato la qualità e che cosa si è fatto.') }]
+  if (words.length > SAFETY_LIMITS.closeNote || !cleanText(words)) return [{ path: 'body/note', ...inWords(`At most ${SAFETY_LIMITS.closeNote} characters.`, `Al massimo ${SAFETY_LIMITS.closeNote} caratteri.`) }]
   return []
 }
 
 export function eraseReasonProblems(reason: string | null | undefined): Issue[] {
   const words = (reason ?? '').trim()
-  if (words.length === 0) return [{ path: 'body/reason', message: 'Say whose request it is and when it came (the erasure is recorded with it, GDPR art. 17).' }]
-  if (words.length > SAFETY_LIMITS.eraseReason || !cleanText(words)) return [{ path: 'body/reason', message: `At most ${SAFETY_LIMITS.eraseReason} characters.` }]
+  if (words.length === 0) return [{ path: 'body/reason', ...inWords('Say whose request it is and when it came (the erasure is recorded with it, GDPR art. 17).', 'Scrivi di chi è la richiesta e quando è arrivata (la cancellazione si registra con lei, GDPR art. 17).') }]
+  if (words.length > SAFETY_LIMITS.eraseReason || !cleanText(words)) return [{ path: 'body/reason', ...inWords(`At most ${SAFETY_LIMITS.eraseReason} characters.`, `Al massimo ${SAFETY_LIMITS.eraseReason} caratteri.`) }]
   return []
 }
 
@@ -264,26 +280,26 @@ export interface RevisionFacts {
 
 export function revisionProblems(facts: RevisionFacts): Issue[] {
   const problems: Issue[] = []
-  if (!facts.occurredOn) problems.push({ path: 'body/occurredOn', message: 'Say the day of the accident.' })
-  else if (facts.occurredOn > facts.today || facts.occurredOn > facts.receivedOn) problems.push({ path: 'body/occurredOn', message: 'The accident happened on or before the day its report reached us, and not in the future.' })
-  if (blank(facts.place)) problems.push({ path: 'body/place', message: 'Say where it happened (one line).' })
-  else if (facts.place!.length > SAFETY_LIMITS.place || !cleanLine(facts.place!)) problems.push({ path: 'body/place', message: `One line of at most ${SAFETY_LIMITS.place} characters.` })
-  if (!facts.outcome) problems.push({ path: 'body/outcome', message: 'Say what came of it (coarsely: never the injury words).' })
+  if (!facts.occurredOn) problems.push({ path: 'body/occurredOn', ...inWords('Say the day of the accident.', 'Scrivi il giorno dell’incidente.') })
+  else if (facts.occurredOn > facts.today || facts.occurredOn > facts.receivedOn) problems.push({ path: 'body/occurredOn', ...inWords('The accident happened on or before the day its report reached us, and not in the future.', 'L’incidente è successo il giorno in cui la segnalazione ci è arrivata o prima, e non nel futuro.') })
+  if (blank(facts.place)) problems.push({ path: 'body/place', ...inWords('Say where it happened (one line).', 'Scrivi dove è successo (una riga).') })
+  else if (facts.place!.length > SAFETY_LIMITS.place || !cleanLine(facts.place!)) problems.push({ path: 'body/place', ...inWords(`One line of at most ${SAFETY_LIMITS.place} characters.`, `Una riga di al massimo ${SAFETY_LIMITS.place} caratteri.`) })
+  if (!facts.outcome) problems.push({ path: 'body/outcome', ...inWords('Say what came of it (coarsely: never the injury words).', 'Scrivi che cosa ne è venuto, in generale: mai le parole sulla ferita.') })
   for (const field of ['serial', 'batchNumber'] as const) {
     const value = facts[field]
-    if (value !== null && (value.length === 0 || value.length > SAFETY_LIMITS.label || !cleanLine(value))) problems.push({ path: `body/${field}`, message: `One line of at most ${SAFETY_LIMITS.label} characters.` })
+    if (value !== null && (value.length === 0 || value.length > SAFETY_LIMITS.label || !cleanLine(value))) problems.push({ path: `body/${field}`, ...inWords(`One line of at most ${SAFETY_LIMITS.label} characters.`, `Una riga di al massimo ${SAFETY_LIMITS.label} caratteri.`) })
   }
-  if (!facts.first && blank(facts.note)) problems.push({ path: 'body/note', message: 'Say why this revision corrects or completes the accident log.' })
-  if (!blank(facts.note) && (facts.note!.length > SAFETY_LIMITS.note || !cleanText(facts.note!))) problems.push({ path: 'body/note', message: `At most ${SAFETY_LIMITS.note} characters.` })
+  if (!facts.first && blank(facts.note)) problems.push({ path: 'body/note', ...inWords('Say why this revision corrects or completes the accident log.', 'Scrivi perché questa versione corregge o completa il registro degli incidenti.') })
+  if (!blank(facts.note) && (facts.note!.length > SAFETY_LIMITS.note || !cleanText(facts.note!))) problems.push({ path: 'body/note', ...inWords(`At most ${SAFETY_LIMITS.note} characters.`, `Al massimo ${SAFETY_LIMITS.note} caratteri.`) })
   if (facts.authorityToldAt === null) {
-    if (facts.authorityReference !== null) problems.push({ path: 'body/authorityReference', message: 'A reference comes with the time the authority was told.' })
-    if (facts.authorityNoticeId !== null) problems.push({ path: 'body/authorityNoticeId', message: 'An authority notice comes with the time the authority was told.' })
+    if (facts.authorityReference !== null) problems.push({ path: 'body/authorityReference', ...inWords('A reference comes with the time the authority was told.', 'Con un riferimento va anche quando l’autorità è stata avvisata.') })
+    if (facts.authorityNoticeId !== null) problems.push({ path: 'body/authorityNoticeId', ...inWords('An authority notice comes with the time the authority was told.', 'Con un avviso all’autorità va anche quando è stata avvisata.') })
   } else {
-    if (facts.authorityToldAt.getTime() > facts.now.getTime()) problems.push({ path: 'body/authorityToldAt', message: 'The authority was told now or earlier.' })
-    else if (facts.occurredOn && facts.authorityDay && facts.authorityDay < facts.occurredOn) problems.push({ path: 'body/authorityToldAt', message: 'The authority was told on or after the day of the accident.' })
+    if (facts.authorityToldAt.getTime() > facts.now.getTime()) problems.push({ path: 'body/authorityToldAt', ...inWords('The authority was told now or earlier.', 'L’autorità è stata avvisata adesso o prima.') })
+    else if (facts.occurredOn && facts.authorityDay && facts.authorityDay < facts.occurredOn) problems.push({ path: 'body/authorityToldAt', ...inWords('The authority was told on or after the day of the accident.', 'L’autorità è stata avvisata il giorno dell’incidente o dopo.') })
   }
   if (facts.authorityReference !== null && (facts.authorityReference.length === 0 || facts.authorityReference.length > SAFETY_LIMITS.reference || !cleanLine(facts.authorityReference))) {
-    problems.push({ path: 'body/authorityReference', message: `One line of at most ${SAFETY_LIMITS.reference} characters.` })
+    problems.push({ path: 'body/authorityReference', ...inWords(`One line of at most ${SAFETY_LIMITS.reference} characters.`, `Una riga di al massimo ${SAFETY_LIMITS.reference} caratteri.`) })
   }
   return problems
 }

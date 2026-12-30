@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_LABELS, PRINT_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { kindProfile } from '@nexus/factory-domain/inventory/locations-depth/kinds'
@@ -49,7 +49,7 @@ async function carrier(tx: Pick<CommandTx, 'location'>, labelCode: string, other
 }
 
 const taken = (labelCode: string, other: { code: string; site: { code: string } } | null) =>
-  new ConflictError(other ? `Label code ${labelCode} is on location ${other.code} of site ${other.site.code} already: a scan names one place.` : `Label code ${labelCode} is taken: a scan names one place.`)
+  new ConflictError(other ? `Label code ${labelCode} is on location ${other.code} of site ${other.site.code} already: a scan names one place.` : `Label code ${labelCode} is taken: a scan names one place.`, other ? `Il codice ${labelCode} è già sull’ubicazione ${other.code} dello stabilimento ${other.site.code}: un codice indica una sola ubicazione.` : `Il codice ${labelCode} è già preso: un codice indica una sola ubicazione.`)
 
 /** Gives one place its code inside a command (checked: free in the tenant, a place that carries a label). */
 async function writeCode(tools: CommandTools, current: PlaceRow, labelCode: string | null, bump: boolean): Promise<PlaceRow> {
@@ -155,8 +155,8 @@ async function giveMissingCodes(caller: CommandCaller, picked: Picked, idempoten
   const missing = picked.ready.filter((row) => row.labelCode === null)
   if (missing.length === 0) return picked
   const context = stockContextOf(caller)
-  if (context.audience !== 'office') throw new ForbiddenError(`${missing.map((row) => row.code).join(', ')}: no label code yet; the office gives one first.`)
-  for (const row of missing) if (!mayAt(context, INVENTORY_LOCATIONS_MANAGE, row)) throw new ForbiddenError(`Location ${row.code} has no label code yet, and giving one needs the right to keep locations.`)
+  if (context.audience !== 'office') throw new ForbiddenError(`${missing.map((row) => row.code).join(', ')}: no label code yet; the office gives one first.`, `${missing.map((row) => row.code).join(', ')}: senza codice per l’etichetta; prima lo dà l’ufficio.`)
+  for (const row of missing) if (!mayAt(context, INVENTORY_LOCATIONS_MANAGE, row)) throw new ForbiddenError(`Location ${row.code} has no label code yet, and giving one needs the right to keep locations.`, `L’ubicazione ${row.code} non ha ancora un codice per l’etichetta, e per darlo serve il permesso di gestire le ubicazioni.`)
   const { result } = await command(caller, { name: 'inventory.locations.labelCodes', idempotencyKey: idempotencyKey ? `${idempotencyKey}:codes` : undefined, input: { locationIds: missing.map((row) => row.id) } }, async (tools) => {
     const given: PlaceRow[] = []
     const refused: Picked['refused'] = []
@@ -170,7 +170,7 @@ async function giveMissingCodes(caller: CommandCaller, picked: Picked, idempoten
       const code = suggestedLabelCode(current.site.code, current.code)
       const other = inBatch.has(code) ? { code: '(another place of this print)', site: { code: current.site.code } } : await carrier(tools.tx, code, current.id)
       if (other) {
-        refused.push({ locationId: current.id, code: current.code, message: `Its suggested label code ${code} is on location ${other.code} of site ${other.site.code}: give it a code of its own first.` })
+        refused.push({ locationId: current.id, code: current.code, ...inWords(`Its suggested label code ${code} is on location ${other.code} of site ${other.site.code}: give it a code of its own first.`, `Il codice proposto ${code} è già sull’ubicazione ${other.code} dello stabilimento ${other.site.code}: prima dagli un codice suo.`) })
         continue
       }
       inBatch.add(code)
@@ -202,7 +202,7 @@ export async function printLabels(caller: CommandCaller, body: { readonly printe
 export async function labelsPdf(caller: CommandCaller, body: { readonly locationIds: readonly string[]; readonly widthMm: number; readonly heightMm: number; readonly copies: number; readonly language: LabelLanguage }, idempotencyKey?: string): Promise<{ pdf: Buffer; fileName: string; refused: number }> {
   const picked = await giveMissingCodes(caller, await pickPlaces(caller, body.locationIds, null), idempotencyKey)
   if (picked.ready.length === 0) {
-    throw new ValidationError('None of these places gets a bin label.', picked.refused.map((entry) => ({ path: `body/locationIds/${body.locationIds.indexOf(entry.locationId)}`, message: entry.message })))
+    throw new ValidationError('None of these places gets a bin label.', picked.refused.map((entry) => ({ path: `body/locationIds/${body.locationIds.indexOf(entry.locationId)}`, message: entry.message })), 'Nessuna di queste ubicazioni prende un’etichetta.')
   }
   const labels: BinLabel[] = []
   for (const row of picked.ready) labels.push(binLabel(await caller.withClient(async (client) => binLabelFacts(client, row, row.labelCode!, await pathOf(client, row))), body.language))
@@ -216,7 +216,7 @@ export async function scanLocation(caller: CommandCaller, query: { readonly code
   const context = stockContextOf(caller)
   const code = normalizeLabelCode(query.code)
   const row = await caller.withClient((client) => client.location.findFirst({ where: { labelCode: code } as Prisma.LocationWhereInput, select: PLACE_SELECT }))
-  if (!row || !placeReached(context, INVENTORY_LOCATIONS_VIEW, row)) throw new NotFoundError(`No place carries label ${code}.`) // fix-pr-8
+  if (!row || !placeReached(context, INVENTORY_LOCATIONS_VIEW, row)) throw new NotFoundError(`No place carries label ${code}.`, `Nessuna ubicazione ha l’etichetta ${code}.`) // fix-pr-8
   const path = await caller.withClient((client) => pathOf(client, row))
   return { location: placeViewOf(row), path }
 }

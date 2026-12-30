@@ -36,7 +36,7 @@ import { blockInstant, blockToday, dayOf, PLACE_SELECT, placeIn, placeViewOf, pl
  */
 
 function refuse(issues: readonly Issue[], prefix = 'body'): never {
-  throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The block is not valid.', issues.map((issue) => ({ path: issue.path === 'location' ? 'location' : `${prefix}/${issue.path}`, message: issue.message })))
+  throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The block is not valid.', issues.map((issue) => ({ path: issue.path === 'location' ? 'location' : `${prefix}/${issue.path}`, message: issue.message })), issues.length === 1 ? undefined : 'Il blocco non è valido.')
 }
 
 function blocked(emit: CommandTools['emit'], row: PlaceRow, change: 'BLOCKED' | 'CHANGED' | 'UNBLOCKED', countId: string | null): void {

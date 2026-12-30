@@ -1,7 +1,7 @@
 import { PARTNERS_APPROVALS_ASK } from '@nexus/factory-domain/approvals-out/permissions'
 import { OverrideNeededError } from '@nexus/factory-domain/core/overrides' // owr-s4-ov7a
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCT_CHANGES_REQUEST, PRODUCT_CHANGES_VIEW } from '@nexus/factory-domain/product/changes/permissions'
 import type { ApprovalView, DecisionBody, NextRoundBody, TestResultBody } from '@nexus/factory-domain/sales/sample-decisions/contracts'
@@ -204,7 +204,7 @@ export async function recordTestResult(caller: CommandCaller, roundId: string, b
   const { context, round: seen } = await officeRound(caller, roundId)
   requireOn(context, CERTIFICATES_MANAGE, { companyId: seen.companyId, partyId: null }, 'Recording a CE test sample\'s result is for whoever keeps certificates')
   if (body.testResult === undefined && body.certificateId === undefined) {
-    throw new ValidationError('Say the result or the certificate.', [{ path: 'body/testResult', message: 'Say the result or the certificate.' }])
+    throw new ValidationError('Say the result or the certificate.', [{ path: 'body/testResult', ...inWords('Say the result or the certificate.', 'Scrivi l’esito o il certificato.') }])
   }
   const change = { ...(body.testResult !== undefined ? { testResult: body.testResult } : {}), ...(body.certificateId !== undefined ? { certificateId: body.certificateId } : {}) }
   refuse(testResultRefusal({ number: seen.number, kind: seen.kind as SampleKind, testResult: seen.testResult, certificateId: seen.certificateId }, change))
@@ -212,7 +212,7 @@ export async function recordTestResult(caller: CommandCaller, roundId: string, b
     await caller.withClient(async (db) => {
       const certificate = await db.certificate.findUnique({ where: { id: body.certificateId }, select: { id: true, number: true, companyId: true } })
       if (!certificate || (certificate.companyId !== null && certificate.companyId !== seen.companyId)) {
-        throw new ValidationError('No such certificate for this company.', [{ path: 'body/certificateId', message: 'No such certificate for this company.' }])
+        throw new ValidationError('No such certificate for this company.', [{ path: 'body/certificateId', ...inWords('No such certificate for this company.', 'Questo certificato non c’è per questa azienda.') }])
       }
       const covers = await db.certificateCoverage.findFirst({ where: { certificateId: certificate.id, styleId: seen.styleId }, select: { id: true } })
       if (!covers) {

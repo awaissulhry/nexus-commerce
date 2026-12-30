@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, saidAlways, inWords, type Issue } from '../../core/errors'
 import { basisFits, ITALIAN_BASES, legalBasisProblems, REFERENCE_MAX, isMonitoringBasis, type MonitoringBasis, type ScanSubject } from '../../production/settings/monitoring'
 import { takesBodyBasis, type GatePurpose } from './purposes'
 
@@ -99,11 +99,11 @@ export interface GateReadiness {
 
 export const MISSING_WORDS: Readonly<Record<MissingCode, string>> = Object.freeze({
   WORKER_NOTICE: 'Publish the worker notice first (Admin › Privacy & notices): the workers are told what is recorded and why before anything is (Statuto art. 4 c.3; GDPR art. 13).',
-  DPIA: 'Store the signed impact assessment first (Admin › Privacy & notices; GDPR art. 35).',
+  DPIA: saidAlways('Store the signed impact assessment first (Admin › Privacy & notices; GDPR art. 35).', 'Prima conserva qui la valutazione d’impatto firmata (Sistema › Privacy e informative; GDPR art. 35).'),
   SITE_BASIS: "Record the site's legal basis in Production › Settings first: a union agreement, the Ispettorato's authorisation or counsel's written opinion (Statuto art. 4 c.1).",
 })
 
-const LETTER_MISSING = 'Say in Production › Settings first when the workers got the letter that says what the floor writes down about them.'
+const LETTER_MISSING = saidAlways('Say in Production › Settings first when the workers got the letter that says what the floor writes down about them.', 'Prima scrivi in Produzione › Impostazioni quando i lavoratori hanno avuto la lettera che dice che cosa il reparto scrive di loro.')
 
 /** What switching a purpose on at a site needs, and what is missing (the People settings screen's words). */
 export function gateReadiness(facts: GateFacts): GateReadiness {
@@ -161,7 +161,7 @@ export function basisForSwitchOn(input: SwitchOnInput): { readonly kind: Monitor
 
 export function reasonProblems(reason: string | null | undefined, why: string, at = 'body/reason'): Issue[] {
   if (!filled(reason) || reason.trim().length < GATE_REASON_MIN) return [{ path: at, message: why }]
-  return reason.trim().length > GATE_REASON_MAX ? [{ path: at, message: `Keep the reason to ${GATE_REASON_MAX} characters.` }] : []
+  return reason.trim().length > GATE_REASON_MAX ? [{ path: at, ...inWords(`Keep the reason to ${GATE_REASON_MAX} characters.`, `Il motivo ha al massimo ${GATE_REASON_MAX} caratteri.`) }] : []
 }
 
 /** Everything wrong with a switch-on, in words; empty: it may go ahead (after the step-up). */
@@ -180,33 +180,32 @@ export function switchOnProblems(input: SwitchOnInput): Issue[] {
       if (!isMonitoringBasis(kind) || !basisFits(kind, true)) {
         problems.push({
           path: 'body/basis/kind',
-          message:
-            facts.purpose === 'FLOOR_CHAT'
+          ...inWords(facts.purpose === 'FLOOR_CHAT'
               ? `Choose the basis kept for the floor chat (${ITALIAN_BASES.join(', ')}): counsel's written opinion, or an agreement with the workers' representatives if the company has one.`
-              : `Choose the basis kept for attendance (${ITALIAN_BASES.join(', ')}): usually counsel's written opinion that clock-in is a tool to record work (art. 4 c.2), or an agreement if the company has one.`,
+              : `Choose the basis kept for attendance (${ITALIAN_BASES.join(', ')}): usually counsel's written opinion that clock-in is a tool to record work (art. 4 c.2), or an agreement if the company has one.`, facts.purpose === 'FLOOR_CHAT' ? `Scegli la base della chat del reparto (${ITALIAN_BASES.join(', ')}): il parere scritto del legale, o un accordo con i rappresentanti dei lavoratori se la società ne ha uno.` : `Scegli la base delle presenze (${ITALIAN_BASES.join(', ')}).`),
         })
       }
       if (typeof reference !== 'string' || !filled(reference)) {
-        problems.push({ path: 'body/basis/reference', message: "Give the reference: the opinion's author and date, or the agreement's number and date." })
+        problems.push({ path: 'body/basis/reference', ...inWords("Give the reference: the opinion's author and date, or the agreement's number and date.", 'Scrivi il riferimento: autore e data del parere, o numero e data dell’accordo.') })
       } else if (reference.trim().length > REFERENCE_MAX) {
-        problems.push({ path: 'body/basis/reference', message: `Keep the reference to ${REFERENCE_MAX} characters; the document itself belongs in the files.` })
+        problems.push({ path: 'body/basis/reference', ...inWords(`Keep the reference to ${REFERENCE_MAX} characters; the document itself belongs in the files.`, `Il riferimento ha al massimo ${REFERENCE_MAX} caratteri; il documento va tra i file.`) })
       }
     }
-    if (input.basisCoversLeads) problems.push({ path: 'body/basisCoversLeads', message: `Leads see one person's figures only under the PERFORMANCE purpose; ${facts.purpose === 'FLOOR_CHAT' ? 'the floor chat' : 'attendance'} has no such choice here.` })
+    if (input.basisCoversLeads) problems.push({ path: 'body/basisCoversLeads', ...inWords(`Leads see one person's figures only under the PERFORMANCE purpose; ${facts.purpose === 'FLOOR_CHAT' ? 'the floor chat' : 'attendance'} has no such choice here.`, `I capi vedono i dati di una persona solo con lo scopo PERFORMANCE; ${facts.purpose === 'FLOOR_CHAT' ? 'la chat del reparto non ha' : 'le presenze non hanno'} questa scelta.`) })
   } else if (input.basis !== undefined && input.basis !== null) {
-    problems.push({ path: 'body/basis', message: "One person's work figures take the site's legal basis from Production › Settings; record or replace it there." })
+    problems.push({ path: 'body/basis', ...inWords("One person's work figures take the site's legal basis from Production › Settings; record or replace it there.", 'I dati di lavoro di una persona usano la base giuridica dello stabilimento, in Produzione › Impostazioni; registrala o sostituiscila lì.') })
   }
   const basis = basisForSwitchOn(input)
   if (input.basisCoversLeads && facts.purpose === 'PERFORMANCE' && basis && !LEADS_BASES.includes(basis.kind)) {
-    problems.push({ path: 'body/basisCoversLeads', message: `${facts.inItaly ? "Counsel's opinion" : 'The letter to the workers'} does not cover leads: only an agreement with the RSU or RSA, or the Ispettorato's authorisation, can let leads see one person's figures.` })
+    problems.push({ path: 'body/basisCoversLeads', ...inWords(`${facts.inItaly ? "Counsel's opinion" : 'The letter to the workers'} does not cover leads: only an agreement with the RSU or RSA, or the Ispettorato's authorisation, can let leads see one person's figures.`, `${facts.inItaly ? 'Il parere del legale' : 'La lettera ai lavoratori'} non comprende i capi: solo un accordo con la RSU o la RSA, o l’autorizzazione dell’Ispettorato, può permettere ai capi di vedere i dati di una persona.`) })
   }
-  if (input.leadsSeeFigures && !input.basisCoversLeads) problems.push({ path: 'body/leadsSeeFigures', message: "Leads see one person's figures only where the recorded basis covers leads." })
-  problems.push(...reasonProblems(input.reason, 'Say why this purpose opens at this site (kept in the audit log).'))
+  if (input.leadsSeeFigures && !input.basisCoversLeads) problems.push({ path: 'body/leadsSeeFigures', ...inWords("Leads see one person's figures only where the recorded basis covers leads.", 'I capi vedono i dati di una persona solo dove la base registrata comprende i capi.') })
+  problems.push(...reasonProblems(input.reason, said('Say why this purpose opens at this site (kept in the audit log).', 'Scrivi perché questo scopo si apre in questo stabilimento (resta nel registro).')))
   return problems
 }
 
 /** Everything wrong with a switch-off (a reason; the database requires one too). */
-export const switchOffProblems = (reason: string | null | undefined): Issue[] => reasonProblems(reason, 'Say why this purpose closes at this site (kept with the decision).')
+export const switchOffProblems = (reason: string | null | undefined): Issue[] => reasonProblems(reason, said('Say why this purpose closes at this site (kept with the decision).', 'Scrivi perché questo scopo si chiude in questo stabilimento (resta con la decisione).'))
 
 export type LeadsChange = 'WIDEN' | 'NARROW' | 'NONE'
 
@@ -214,12 +213,12 @@ export const leadsChangeOf = (from: boolean, to: boolean): LeadsChange => (from 
 
 /** Everything wrong with letting leads see one person's figures, or no longer (narrowing never asks). */
 export function leadsChangeProblems(input: { readonly gate: GateRow | null; readonly leadsSeeFigures: boolean; readonly reason?: string | null | undefined }): Issue[] {
-  if (!gateOpen(input.gate)) return [{ path: 'gate', message: 'This purpose is switched off at this site: there is nothing for leads to see.' }]
+  if (!gateOpen(input.gate)) return [{ path: 'gate', ...inWords('This purpose is switched off at this site: there is nothing for leads to see.', 'In questo stabilimento questo scopo è spento: i capi non hanno niente da vedere.') }]
   const gate = input.gate as GateRow
   const problems: Issue[] = []
   if (input.leadsSeeFigures && !gate.basisCoversLeads) {
-    problems.push({ path: 'body/leadsSeeFigures', message: "The basis recorded for this purpose does not cover leads: leads see one person's figures only under an agreement or an authorisation that says so (switch off and on again with it)." })
+    problems.push({ path: 'body/leadsSeeFigures', ...inWords("The basis recorded for this purpose does not cover leads: leads see one person's figures only under an agreement or an authorisation that says so (switch off and on again with it).", 'La base registrata per questo scopo non comprende i capi: i capi vedono i dati di una persona solo con un accordo o un’autorizzazione che lo dice (spegni e riaccendi con quella).') })
   }
-  if (leadsChangeOf(gate.leadsSeeFigures, input.leadsSeeFigures) === 'WIDEN') problems.push(...reasonProblems(input.reason, "Say why leads may see one person's figures at this site."))
+  if (leadsChangeOf(gate.leadsSeeFigures, input.leadsSeeFigures) === 'WIDEN') problems.push(...reasonProblems(input.reason, said("Say why leads may see one person's figures at this site.", 'Scrivi perché in questo stabilimento i capi possono vedere i dati di una persona.')))
   return problems
 }

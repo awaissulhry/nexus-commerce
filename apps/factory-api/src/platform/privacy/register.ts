@@ -73,18 +73,18 @@ export async function listActivities(caller: CommandCaller, query: { companyId: 
 export async function createActivity(caller: CommandCaller, body: ProcessingActivityInput & { companyId: string }, idempotencyKey?: string) {
   const { context, company } = await companyFor(caller, body.companyId, PRIVACY_MANAGE)
   const { companyId: _companyId, ...fields } = body
-  refuse(activityProblems(fields), 'The processing activity is not complete.')
+  refuse(activityProblems(fields), 'The processing activity is not complete.', 'Il trattamento non è completo.')
   const data = cleaned(fields) as ProcessingActivityInput
   const { result } = await command(caller, { name: 'privacy.createActivity', idempotencyKey, input: body }, async (tools) => {
     if (await tools.tx.processingActivity.findFirst({ where: { companyId: company.id, code: data.code }, select: { id: true } })) {
-      throw new ConflictError(`The company's record already has an activity ${data.code}.`)
+      throw new ConflictError(`The company's record already has an activity ${data.code}.`, `Nel registro della società c’è già il trattamento ${data.code}.`)
     }
     const id = newId()
     const { count } = await tools.tx.processingActivity.createMany({
       data: [{ id, companyId: company.id, ...data, dataSubjects: [...data.dataSubjects], dataCategories: [...data.dataCategories], recipients: [...data.recipients], processors: [...data.processors], createdById: context.actorId }],
       skipDuplicates: true,
     })
-    if (count !== 1) throw new ConflictError(`The company's record already has an activity ${data.code}.`)
+    if (count !== 1) throw new ConflictError(`The company's record already has an activity ${data.code}.`, `Nel registro della società c’è già il trattamento ${data.code}.`)
     const row = (await readRow(tools.tx, id))!
     tools.audit({ recordType: 'ProcessingActivity', recordId: id, companyId: company.id, after: auditOf(row) })
     return { activity: viewOf(row) }
@@ -96,12 +96,12 @@ export async function createActivity(caller: CommandCaller, body: ProcessingActi
 export async function patchActivity(caller: CommandCaller, activityId: string, body: Partial<ProcessingActivityInput> & { version: number }, idempotencyKey?: string) {
   const row = await readActivity(caller, activityId, PRIVACY_MANAGE)
   const { version, ...fields } = body
-  refuse(activityProblems(fields, true), 'The processing activity is not complete.')
-  if (row.status === 'ARCHIVED') throw new InvalidStateError(`Activity ${row.code} is archived: it never changes.`)
+  refuse(activityProblems(fields, true), 'The processing activity is not complete.', 'Il trattamento non è completo.')
+  if (row.status === 'ARCHIVED') throw new InvalidStateError(`Activity ${row.code} is archived: it never changes.`, `Il trattamento ${row.code} è archiviato: non cambia più.`)
   const data = cleaned(fields)
   const { result } = await command(caller, { name: 'privacy.changeActivity', idempotencyKey, input: { activityId, ...body }, record: { type: 'ProcessingActivity', id: activityId, expectedVersion: version } }, async (tools) => {
     const before = (await readRow(tools.tx, activityId))!
-    if (before.status === 'ARCHIVED') throw new InvalidStateError(`Activity ${before.code} is archived: it never changes.`)
+    if (before.status === 'ARCHIVED') throw new InvalidStateError(`Activity ${before.code} is archived: it never changes.`, `Il trattamento ${before.code} è archiviato: non cambia più.`)
     await tools.tx.processingActivity.update({ where: { id: activityId }, data: data as Prisma.ProcessingActivityUpdateInput, select: { id: true } })
     const after = (await readRow(tools.tx, activityId))!
     tools.audit({ recordType: 'ProcessingActivity', recordId: activityId, companyId: row.companyId, before: auditOf(before), after: auditOf(after) })

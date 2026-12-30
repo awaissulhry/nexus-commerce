@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, isDomainError, type DomainError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, InvalidStateError, isDomainError, type DomainError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANNING_PLANNED_CONVERT } from '@nexus/factory-domain/planning/planned-orders/permissions'
@@ -58,10 +58,10 @@ const mayAt = (office: OfficeContext, permission: Parameters<typeof can>[1], row
 /** What a row asks of its caller that it lacks, in words. */
 function permissionProblems(office: OfficeContext, row: PlannedRow): string[] {
   const out: string[] = []
-  if (!mayAt(office, WORKORDERS_MANAGE, row)) out.push('Making its work order needs the right to make work orders at this site.')
+  if (!mayAt(office, WORKORDERS_MANAGE, row)) out.push(said('Making its work order needs the right to make work orders at this site.', 'Per fare il suo ordine di lavoro ti serve il permesso di fare ordini di lavoro in questo stabilimento.'))
   if (row.kind === 'SUBCONTRACT') {
-    if (!mayAt(office, WORKORDERS_RELEASE, row)) out.push('Releasing its work order for the workshop needs the right to release work orders at this site.')
-    if (!mayAt(office, PURCHASING_SUBCONTRACT_MANAGE, { companyId: row.companyId, siteId: row.siteId })) out.push('Drafting its subcontract order needs the right to manage subcontract orders (a buyer).')
+    if (!mayAt(office, WORKORDERS_RELEASE, row)) out.push(said('Releasing its work order for the workshop needs the right to release work orders at this site.', 'Per rilasciare il suo ordine di lavoro per il terzista ti serve il permesso di rilasciare ordini di lavoro in questo stabilimento.'))
+    if (!mayAt(office, PURCHASING_SUBCONTRACT_MANAGE, { companyId: row.companyId, siteId: row.siteId })) out.push(said('Drafting its subcontract order needs the right to manage subcontract orders (a buyer).', 'Per preparare il suo ordine al terzista ti serve il permesso di gestire gli ordini ai terzisti.'))
   }
   return out
 }
@@ -85,26 +85,26 @@ async function previewProblems(db: Reader, office: OfficeContext, row: PlannedRo
   const problems: string[] = []
   const state = convertProblem({ status: row.status as PlannedOrderStatus, demand })
   if (state) return [state]
-  if (row.version !== version) problems.push(`It changed since it was read (now version ${row.version}): read it again.`)
+  if (row.version !== version) problems.push(said(`It changed since it was read (now version ${row.version}): read it again.`, `È cambiato dopo che l’hai letto (ora versione ${row.version}): ricarica la pagina.`))
   problems.push(...permissionProblems(office, row))
-  if (!facts.revision) problems.push('Its style has no released version to make it to.')
-  else if (facts.revision.status === 'OBSOLETE') problems.push(`Version ${facts.revision.revision}, which its order lines name, is OBSOLETE.`)
+  if (!facts.revision) problems.push(said('Its style has no released version to make it to.', 'Il suo modello non ha una versione rilasciata da seguire.'))
+  else if (facts.revision.status === 'OBSOLETE') problems.push(said(`Version ${facts.revision.revision}, which its order lines name, is OBSOLETE.`, `La versione ${facts.revision.revision} delle sue righe d’ordine è superata.`))
   const lines = await readOrderLines(db, demand.map((entry) => entry.orderLineId))
   for (const entry of demand) {
     const line = lines.get(entry.orderLineId)
     if (!line) {
-      problems.push('One of its order lines is gone.')
+      problems.push(said('One of its order lines is gone.', 'Una delle sue righe d’ordine non c’è più.'))
       continue
     }
     const open = openSizes(line).find((size) => size.size === entry.size)?.open ?? 0
-    if (open < entry.pieces) problems.push(`${line.orderNumber} line ${line.seq} size ${sizeShown(entry.size)}: ${open} piece(s) still open, it asks ${entry.pieces} (work was made since the plan): run the plan again.`)
+    if (open < entry.pieces) problems.push(said(`${line.orderNumber} line ${line.seq} size ${sizeShown(entry.size)}: ${open} piece(s) still open, it asks ${entry.pieces} (work was made since the plan): run the plan again.`, `${line.orderNumber} riga ${line.seq} taglia ${sizeShown(entry.size)}: restano ${open} pezzi e questo ne chiede ${entry.pieces} (nel frattempo è nato altro lavoro): rifai la pianificazione.`))
   }
-  if (!(await hasSeries(db, row.companyId, 'WORK_ORDER'))) problems.push('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
+  if (!(await hasSeries(db, row.companyId, 'WORK_ORDER'))) problems.push(said('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).', 'La società non ha una serie attiva per gli ordini di lavoro: la imposta un amministratore (Sistema › Documenti e numerazioni).'))
   if (row.kind === 'SUBCONTRACT') {
     const party = facts.party
-    if (!party || !party.roles.includes('SUBCONTRACTOR') || party.status !== 'ACTIVE') problems.push('Its workshop may not get work now (an ACTIVE party with the SUBCONTRACTOR role).')
-    else if ((await workshopLocations(db, row.siteId, [party.id])).length === 0) problems.push(`${party.code} has no stock location on the site yet: create one (a location of kind SUBCONTRACTOR, owned by the workshop).`)
-    if (facts.steps.length === 0) problems.push('Its version has none of the routing steps it sends out.')
+    if (!party || !party.roles.includes('SUBCONTRACTOR') || party.status !== 'ACTIVE') problems.push(said('Its workshop may not get work now (an ACTIVE party with the SUBCONTRACTOR role).', 'Adesso il suo terzista non può ricevere lavoro (deve essere attivo e avere quel ruolo).'))
+    else if ((await workshopLocations(db, row.siteId, [party.id])).length === 0) problems.push(said(`${party.code} has no stock location on the site yet: create one (a location of kind SUBCONTRACTOR, owned by the workshop).`, `${party.code} non ha ancora un’ubicazione nello stabilimento: creane una, di tipo terzista.`))
+    if (facts.steps.length === 0) problems.push(said('Its version has none of the routing steps it sends out.', 'La sua versione non ha nessuna delle fasi da mandare fuori.'))
   }
   return problems
 }
@@ -141,7 +141,7 @@ const refusal = (error: DomainError): string[] => [error.message, ...(error.issu
 async function markConverted(tools: CommandTools, row: PlannedRow, made: { workOrderId: string; workOrderNumber: string; pieces: number; subcontractOrderId: string | null; subcontractOrderNumber: string | null }) {
   const { tx, now, context } = tools
   const current = await readPlanned(tx, row.id)
-  if (!current || current.status !== 'PLANNED') throw new ConflictError('The planned order was made real or removed meanwhile: read the plan again.')
+  if (!current || current.status !== 'PLANNED') throw new ConflictError('The planned order was made real or removed meanwhile: read the plan again.', 'L’ordine pianificato nel frattempo è diventato vero o è stato tolto: ricarica la pagina.')
   await tx.plannedWorkOrder.update({
     where: { id: row.id },
     data: { status: 'CONVERTED', workOrderId: made.workOrderId, subcontractOrderId: made.subcontractOrderId, convertedAt: now, convertedById: context.audience === 'office' ? context.actorId : null },
@@ -199,14 +199,14 @@ async function convertSubcontract(caller: CommandCaller, row: PlannedRow, ref: B
   let workOrderId = ref.workOrderId ?? null
   if (workOrderId) {
     const named = await caller.withClient((db) => readWorkOrder(db, workOrderId!))
-    if (!named || named.siteId !== row.siteId || named.styleId !== row.styleId) throw new ConflictError('The work order named is not one of this site and style.')
-    if (['CANCELLED', 'CLOSED', 'COMPLETED'].includes(named.status)) throw new InvalidStateError(`Work order ${named.number} is ${named.status}: work is sent out only for a released or running one.`)
+    if (!named || named.siteId !== row.siteId || named.styleId !== row.styleId) throw new ConflictError('The work order named is not one of this site and style.', 'L’ordine di lavoro scelto non è di questo stabilimento e di questo modello.')
+    if (['CANCELLED', 'CLOSED', 'COMPLETED'].includes(named.status)) throw new InvalidStateError(`Work order ${named.number} is ${named.status}: work is sent out only for a released or running one.`, `L’ordine di lavoro ${named.number} non è rilasciato o in corso: fuori si manda solo il lavoro di uno così.`)
     const taken = await caller.withClient((db) => db.plannedWorkOrder.findFirst({ where: { workOrderId: named.id, NOT: { id: row.id } }, select: { id: true } }))
-    if (taken) throw new ConflictError(`Work order ${named.number} was made from another planned order.`)
+    if (taken) throw new ConflictError(`Work order ${named.number} was made from another planned order.`, `L’ordine di lavoro ${named.number} è nato da un altro ordine pianificato.`)
     // It makes what the planned order pegs: each order line and size, at least the pieces asked.
     const cells = await caller.withClient((db) => db.workOrderSize.findMany({ where: { workOrderId: named.id }, select: { salesOrderLineId: true, size: true, quantity: true } }))
     const missing = demandOf(row.demand).filter((entry) => !cells.some((cell) => cell.salesOrderLineId === entry.orderLineId && cell.size === entry.size && cell.quantity >= entry.pieces))
-    if (missing.length > 0) throw new ConflictError(`Work order ${named.number} does not make what this planned order pegs (size ${missing.map((entry) => sizeShown(entry.size)).join(', ')} of its order lines): name the work order made from it.`)
+    if (missing.length > 0) throw new ConflictError(`Work order ${named.number} does not make what this planned order pegs (size ${missing.map((entry) => sizeShown(entry.size)).join(', ')} of its order lines): name the work order made from it.`, `L’ordine di lavoro ${named.number} non fa ciò che serve a questo ordine pianificato (taglia ${missing.map((entry) => sizeShown(entry.size)).join(', ')} delle sue righe): scegli l’ordine di lavoro nato da questo.`)
   } else {
     const { workOrder } = await createWorkOrder(caller, workOrderBody(row), step('work-order'))
     workOrderId = workOrder.id
@@ -217,18 +217,18 @@ async function convertSubcontract(caller: CommandCaller, row: PlannedRow, ref: B
       await releaseWorkOrder(caller, workOrder.id, { version: workOrder.version, ...(materialOverride ? { materialOverride } : {}) }, step('release'))
     } catch (error) {
       if (!isDomainError(error)) throw error
-      throw new ConflictError(`Work order ${workOrder.number} was made from it and stays a DRAFT: its release is held. ${error.message} Release it (or override the material shortage with a reason), then make this planned order real again naming work order ${workOrder.number}.`)
+      throw new ConflictError(`Work order ${workOrder.number} was made from it and stays a DRAFT: its release is held. ${error.message} Release it (or override the material shortage with a reason), then make this planned order real again naming work order ${workOrder.number}.`, `Da qui è nato l’ordine di lavoro ${workOrder.number}, che resta una bozza: il rilascio è fermo. ${error.words?.it ?? error.message} Rilascialo (o vai avanti senza il materiale, con un motivo), poi rendi di nuovo vero questo ordine pianificato scegliendo ${workOrder.number}.`)
     }
   }
   const facts = await caller.withClient((db) => readWorkOrderFacts(db, workOrder.id))
   const operations = (facts?.operations ?? []).filter((operation) => operation.routingSeq !== null && (row.operationSeqs.length === 0 || row.operationSeqs.includes(operation.routingSeq)))
-  if (operations.length === 0) throw new ConflictError(`Work order ${workOrder.number} has none of the steps the workshop does (routing steps ${row.operationSeqs.join(', ') || 'all'}).`)
+  if (operations.length === 0) throw new ConflictError(`Work order ${workOrder.number} has none of the steps the workshop does (routing steps ${row.operationSeqs.join(', ') || 'all'}).`, `L’ordine di lavoro ${workOrder.number} non ha nessuna delle fasi che fa il terzista.`)
   let order: Awaited<ReturnType<typeof createOrder>>['order']
   try {
     ;({ order } = await createOrder(caller, { workOrderId: workOrder.id, partyId: row.partyId!, operations: operations.map((operation) => ({ workOrderOperationId: operation.id })), planKit: true }, step('subcontract')))
   } catch (error) {
     if (!isDomainError(error)) throw error
-    throw new ConflictError(`Work order ${workOrder.number} is released for the workshop; its subcontract order could not be drafted: ${error.message} Then make this planned order real again naming work order ${workOrder.number}.`)
+    throw new ConflictError(`Work order ${workOrder.number} is released for the workshop; its subcontract order could not be drafted: ${error.message} Then make this planned order real again naming work order ${workOrder.number}.`, `L’ordine di lavoro ${workOrder.number} è rilasciato per il terzista; il suo ordine al terzista non si è potuto preparare: ${error.words?.it ?? error.message} Poi rendi di nuovo vero questo ordine pianificato scegliendo ${workOrder.number}.`)
   }
   const site = await caller.withClient((db) => db.site.findUniqueOrThrow({ where: { id: row.siteId }, select: { timezone: true } }))
   const sc = await caller.withClient((db) => db.subcontractOrder.findUniqueOrThrow({ where: { id: order.id }, select: { id: true, number: true, status: true, orderDate: true, expectedBackDate: true, kitDueAt: true } }))

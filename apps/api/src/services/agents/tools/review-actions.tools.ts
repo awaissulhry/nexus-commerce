@@ -12,8 +12,10 @@
  *     its buyers for feedback itself (Owner, 2026-10-27). Held while sending is paused on Reviews › Requests; never
  *     with an open return, a refund or a chat that nobody answered; once per order. Many at once: request-reviews
  *     (review-request.tools.ts).
- *   - reply-to-review: eBay only (RespondToFeedback: public, one reply per feedback, at most 500 characters). Amazon
- *     and Shopify have no reply call: post it there, the review desk can then record it.
+ *   - reply-to-review: an eBay feedback (RespondToFeedback: public, one reply per feedback, at most 500 characters), and since
+ *     round 37 a review of the shop read from Judge.me or Okendo while that app is connected (public in the store, mailed to
+ *     the buyer; always a person's yes). Every other channel is said with its own rule (@nexus/shared review-reply-rules):
+ *     where a person posts the words by hand; the review desk can then record it.
  *   - leave-buyer-feedback (Reviews eBay REST, PR G): POSITIVE feedback from the seller for the buyer of one eBay sale
  *     that eBay lists as waiting for it (eBay's REST leaveFeedback; at most 500 characters, within 90 days of the sale,
  *     never while the order has an open return). The Reviews › eBay page asks for it (one request, or one change plan for
@@ -26,8 +28,9 @@ import prisma from '../../../db.js'
 import { lintBuyerCopy } from '../../comms/message-lint.js'
 import { amazonSolicitationMode, askForReviews, askPreview, reviewEmailMode } from '../../reviews/review-request.service.js'
 import { sendHeldNow } from '../../reviews/review-queue.service.js'
-import { ebayReplyMode, sendReviewReply } from '../../reviews/review-reply-send.service.js'
-import { EBAY_BUYER_FEEDBACK_LIMIT, buyerFeedbackDaysLeft, buyerFeedbackLineHeld, buyerFeedbackTextHeld } from '@nexus/shared/review-reply-rules'
+import { appReplyUnclear, ebayReplyMode, REPLY_REVIEW_SELECT, replyRulesOf, sendReviewReply } from '../../reviews/review-reply-send.service.js'
+import { channelName } from '@nexus/shared/messages'
+import { EBAY_BUYER_FEEDBACK_LIMIT, buyerFeedbackDaysLeft, buyerFeedbackLineHeld, buyerFeedbackTextHeld, replyRefusal, type ReplyRules } from '@nexus/shared/review-reply-rules'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolContext, ToolResult } from '../tool-types.js'
 
@@ -123,31 +126,51 @@ const requestReviewTool: AgentTool = {
 // ── reply-to-review ─────────────────────────────────────────────────────────────────────────────────
 
 const replyInput = z.object({
-  reviewId: z.string().trim().min(1).max(64).describe('Nexus review id (from review-search): eBay feedback'),
-  body: z.string().trim().min(2).max(500).describe('the public reply, as it will appear under the feedback (eBay allows at most 500 characters)'),
+  reviewId: z.string().trim().min(1).max(64).describe('Nexus review id (from review-search): an eBay feedback, or a review of the shop that Nexus read from Judge.me or Okendo'),
+  body: z.string().trim().min(2).max(2000).describe('the public reply, as everybody will read it, in the language of the review (eBay allows at most 500 characters)'),
+  english: z.string().trim().min(2).max(2000).nullable().optional().describe('the same in English, for the person who approves; give it whenever the reply is not in English'),
 })
 type ReplyArgs = z.infer<typeof replyInput>
 
+/** Why Nexus cannot post it, and what a person does instead: the channel's own rule, in the words of the reply box. */
+const byHand = (rules: ReplyRules) => `${rules.ruleLine.replace(/[.\s]+$/, '')}. ${rules.open ? `There: ${rules.open.href}. ` : ''}Give the person your words to copy. Nothing was queued.`
+
 async function previewReply(a: ReplyArgs): Promise<ToolResult> {
-  const review = await prisma.review.findFirst({
-    where: { id: a.reviewId },
-    select: { id: true, channel: true, marketplace: true, rating: true, body: true, postedAt: true, triageStatus: true },
-  })
+  const review = await prisma.review.findFirst({ where: { id: a.reviewId }, select: { ...REPLY_REVIEW_SELECT, rating: true, body: true, triageStatus: true } })
   if (!review) return { ok: false, error: 'Review not found' }
-  const which = `Review ${review.id} (${review.channel}${review.marketplace ? ` ${review.marketplace}` : ''})`
-  if (review.channel !== 'EBAY') return { ok: false, error: `${which}: ${review.channel} has no public reply call Nexus can make. Post the reply on ${review.channel}; the review desk can then record it. Nothing was queued.` }
-  if (ebayReplyMode() !== 'live') return { ok: false, error: `${which}: replies to eBay are switched off on this server, so eBay would not be called. Nothing was queued.` }
-  const sent = await prisma.reviewResponse.findFirst({ where: { reviewId: review.id, status: 'SENT' }, select: { sentAt: true } })
-  if (sent) return { ok: false, error: `${which}: it was answered already${sent.sentAt ? ` on ${sent.sentAt.toISOString().slice(0, 10)}` : ''}; eBay allows one reply per feedback. Nothing was queued.` }
+  const shop = review.channel === 'SHOPIFY'
+  const which = `Review ${review.id} (${channelName(review.channel)}${review.marketplace && !shop ? ` ${review.marketplace}` : ''})`
+  const { rules, app } = await replyRulesOf(review)
+  // Amazon lets nobody reply to a product review; every other "by hand" says where the person posts it.
+  if (rules.heldCode === 'no_reply') return { ok: false, error: `${which}: ${rules.held!.replace(/[.\s]+$/, '')}. Nothing was queued.` }
+  if (rules.mode !== 'send') return { ok: false, error: `${which}: ${rules.held ? `${rules.held.replace(/[.\s]+$/, '')}. ` : ''}${byHand(rules)}` }
+  if (!shop && ebayReplyMode() !== 'live') return { ok: false, error: `${which}: replies to eBay are switched off on this server, so eBay would not be called. Nothing was queued.` }
+  const last = await prisma.reviewResponse.findFirst({ where: { reviewId: review.id, status: { in: ['SENT', 'FAILED'] } }, orderBy: { updatedAt: 'desc' }, select: { id: true, status: true, sentAt: true, providerResponseCode: true } })
+  if (rules.heldCode === 'already_replied') return { ok: false, error: `${which}: it was answered already${last?.sentAt ? ` on ${last.sentAt.toISOString().slice(0, 10)}` : ''}; ${shop ? `to change the reply, use ${rules.via}` : 'eBay allows one reply per feedback'}. Nothing was queued.` }
+  const refusal = replyRefusal(rules, a.body)
+  if (refusal) return { ok: false, error: `${which}: ${refusal.words.replace(/[.\s]+$/, '')}. Nothing was queued.` }
+  const warnings = [
+    ...(app && appReplyUnclear(last?.providerResponseCode) ? [`The last try got no clear answer from ${rules.via}: that reply may be in the store already. Look there before you say yes, or the buyer gets two.`] : []),
+    // Okendo sends the store's reply with the review (repliedOnChannel); Judge.me does not.
+    ...(app === 'JUDGEME' ? ['Look in Judge.me first: Nexus does not hear of a reply that was written in Judge.me itself.'] : []),
+  ]
+  const where = shop ? `the shop's own store (${rules.via})` : `eBay${review.marketplace ? ` ${review.marketplace}` : ''}`
   return {
     ok: true,
     preview: {
       action: 'reply-to-review',
+      summary: `A public reply under a ${review.rating == null ? '' : `${review.rating}-star `}${shop ? 'review' : 'feedback'} in ${where}.`,
       review: { id: review.id, channel: review.channel, marketplace: review.marketplace, rating: review.rating, postedAt: review.postedAt.toISOString(), buyerWrote: review.body.slice(0, 200), triageStatus: review.triageStatus },
       reply: a.body,
+      ...(a.english ? { english: a.english } : {}),
       lint: lintBuyerCopy(a.body),
-      mode: 'live: eBay publishes it under the feedback, for everyone to read',
-      note: 'One reply per feedback; eBay does not let it be edited or removed.',
+      // What a buyer sees in the store waits for a person, whatever the switch says (person-locks.ts `lockedByPreview`). eBay as before.
+      ...(shop ? { personDecides: 'every visitor of the store can read this reply' } : {}),
+      // A fact of the request, compared before it runs (MATERIAL_PREVIEW_FIELDS) and by the tool: a try after the yes makes it another decision.
+      ...(app ? { lastTry: last ? { id: last.id, code: last.providerResponseCode } : null } : {}),
+      ...(warnings.length ? { warnings } : {}),
+      mode: shop ? `live: ${rules.via} shows it under the review in the store, for everyone to read, and also mails it to the buyer` : 'live: eBay publishes it under the feedback, for everyone to read',
+      note: shop ? `One reply from Nexus. It cannot be taken back here; to change it or to take it away later, a person uses ${rules.via}.` : 'One reply per feedback; eBay does not let it be edited or removed.',
     },
   }
 }
@@ -165,24 +188,26 @@ const replyToReviewTool: AgentTool = {
   reversibility: 'none',
   maxClaudeTrust: 'ask',
   description:
-    'Post a public reply under an eBay feedback of this business (at most 500 characters; one reply per feedback). The '
-    + 'preview shows the marketplace copy checks (no incentives, no links, no asking to change a review). Amazon and '
-    + 'Shopify have no reply call: post there. Always waits for a person to approve it in Nexus; it cannot be undone. '
+    'Post a public reply under an eBay feedback, or under a review of the shop that Nexus read from Judge.me or Okendo while that app is connected. '
+    + 'Write in the language of the review and give the English too. eBay: at most 500 characters, one reply, never edited. The shop: one reply from Nexus, the app also '
+    + 'mails it to the buyer, and a person changes it later in the app; a reply in the shop is seen by every visitor, so a person decides it even with the switch "no approval" on. '
+    + 'Yotpo, Loox, Etsy and Amazon seller feedback take no reply from Nexus: the refusal says where a person posts your words by hand. Nobody can reply to an Amazon product review. '
+    + 'The preview shows the copy checks (no incentives, no links, no asking to change a review). It waits for a person to approve it in Nexus; it cannot be undone. '
     + 'If the review changes before the approval runs, nothing is posted.',
   handler: (args) => previewReply(args as ReplyArgs),
   async execute(args, ctx) {
     const a = args as ReplyArgs
-    const checked = await freshOrStale(() => previewReply(a), ctx, ['review', 'reply', 'mode'], 'the review')
+    const checked = await freshOrStale(() => previewReply(a), ctx, ['review', 'reply', 'mode', 'lastTry'], 'the review')
     if ('refusal' in checked) return checked.refusal
-    const before = (checked.fresh.preview as { review: { triageStatus: string | null } }).review.triageStatus
-    const answer = await sendReviewReply(a.reviewId, { body: a.body, actor: `${ctx.via}:${ctx.userId ?? 'unknown'}` })
-    const body = answer.body as { ok?: boolean; response?: { id: string }; code?: string; error?: string | null }
-    if (!answer.ok) return { ok: false, error: answer.status === 502 ? `eBay refused the reply (${body.code}): ${body.error ?? 'no detail'}. Nothing was published.` : String((answer.body as { error?: string })?.error ?? answer.status) }
-    return {
-      ok: true,
-      data: { reviewId: a.reviewId, responseId: body.response?.id ?? null, code: body.code },
-      change: { before: { reviewId: a.reviewId, triageStatus: before }, after: { reviewId: a.reviewId, responseId: body.response?.id ?? null, triageStatus: 'RESPONDED' } },
-    }
+    const { review: { channel, triageStatus: before }, lastTry } = checked.fresh.preview as { review: { channel: string; triageStatus: string | null }; lastTry?: { id: string } | null }
+    const name = channel === 'EBAY' ? 'eBay' : 'the review app'
+    const answer = await sendReviewReply(a.reviewId, { body: a.body, actor: `${ctx.via}:${ctx.userId ?? 'unknown'}`, ...(lastTry === undefined ? {} : { lastTryId: lastTry?.id ?? null }) })
+    const body = answer.body as { ok?: boolean; response?: { id: string }; code?: string; error?: string | null; message?: string }
+    const change = (triageStatus: string | null) => ({ before: { reviewId: a.reviewId, triageStatus: before }, after: { reviewId: a.reviewId, responseId: body.response?.id ?? null, triageStatus } })
+    // Nobody knows whether it is in the store: the request is over (a second yes would post it twice), and it says so.
+    if (!answer.ok && appReplyUnclear(body.code)) return { ok: false, error: `Not sure: ${name} gave no clear answer. The reply may be in the store. A person looks there before anybody sends it again`, change: change(before) }
+    if (!answer.ok) return { ok: false, error: answer.status === 502 ? `${name === 'eBay' ? 'eBay' : 'The review app'} refused the reply (${body.code}): ${body.error ?? 'no detail'}. Nothing was published.` : String(body.message ?? body.error ?? answer.status) }
+    return { ok: true, data: { reviewId: a.reviewId, responseId: body.response?.id ?? null, code: body.code }, change: change('RESPONDED') }
   },
 }
 

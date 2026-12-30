@@ -75,7 +75,7 @@ export function mayManage(context: OfficeContext, template: Pick<TemplateRow, 'c
 
 export function assertMayManage(context: OfficeContext, template: Pick<TemplateRow, 'companyId'>): void {
   if (mayManage(context, template)) return
-  throw new ForbiddenError(template.companyId === null ? 'A template of every company is kept only with the right to keep quote templates over every company.' : 'Keeping this template needs the right to keep quote templates for its company.')
+  throw new ForbiddenError(template.companyId === null ? 'A template of every company is kept only with the right to keep quote templates over every company.' : 'Keeping this template needs the right to keep quote templates for its company.', template.companyId === null ? 'Un modello di offerta di tutte le aziende lo cura solo chi ha questo permesso su tutte.' : 'Per curare questo modello ti serve il permesso di curare i modelli di offerta della sua azienda.')
 }
 
 export async function readTemplate(db: Reader, templateId: string): Promise<TemplateRow | null> {
@@ -174,7 +174,7 @@ export async function templateView(db: Reader, context: OfficeContext, template:
 }
 export type TemplateView = Awaited<ReturnType<typeof templateView>>
 
-export const invalid = (issues: readonly Issue[], fallback = 'The template cannot be saved.'): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : fallback, [...issues])
+export const invalid = (issues: readonly Issue[], fallback = 'The template cannot be saved.', it = 'Il modello di offerta non si può salvare.'): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : fallback, [...issues], issues.length === 1 ? undefined : it)
 
 /** A database refusal (the templates' guards: check_violation in words) as a 409; anything else unchanged. */
 export function databaseRefusal(error: unknown): never {

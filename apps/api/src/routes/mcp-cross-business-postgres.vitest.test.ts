@@ -160,6 +160,8 @@ interface Seeded {
    *  set-pricing-rule gets this one through EXTRA). */
   pricingRuleId: string
   promotionId: string
+  /** Shopify (round 37) — a sale of Pricing. */
+  priceSaleId: string
   scheduledChangeId: string
   /** 08 S4 — a supplier, a purchase order and an inbound shipment. */
   supplierId: string
@@ -743,6 +745,9 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
     const saleEvent = await db.retailEvent.create({
       data: { name: `${canary}-SALE-EVENT`, startDate: new Date(Date.now() - 86_400_000), endDate: new Date(Date.now() + 86_400_000), expectedLift: '1.1', prepLeadTimeDays: 3 },
     })
+    // Shopify (round 37) — a sale of Pricing that waits for its day.
+    const priceSale = await db.priceSale.create({ data: { name: `${canary}-PRICE-SALE`, how: 'PERCENT', value: 20, firstDay: new Date('2099-01-01'), lastDay: new Date('2099-01-05'),
+      lines: { create: { channelListingId: listing.id, productId: product.id, sku: product.sku, channel: 'EBAY', marketplace: market, currency: 'EUR', way: 'EBAY', wasPrice: 21.5, salePrice: 17.2 } } } })
     const scheduled = await db.scheduledProductChange.create({
       data: { productId: product.id, kind: 'PRICE', payload: { basePrice: 21.9 }, scheduledFor: new Date(Date.now() + 86_400_000), status: 'PENDING' },
     })
@@ -949,6 +954,7 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       holdId: hold.id,
       pricingRuleId: pricingRule.id,
       promotionId: saleEvent.id,
+      priceSaleId: priceSale.id,
       scheduledChangeId: scheduled.id,
       supplierId: supplier.id,
       purchaseOrderId: purchaseOrder.id,
@@ -1145,6 +1151,7 @@ const B_VALUES: Record<string, () => unknown> = {
   toLocation: () => seeded.b.secondWarehouseCode,
   reservationId: () => seeded.b.holdId,
   promotionId: () => seeded.b.promotionId,
+  saleId: () => seeded.b.priceSaleId,
   scheduledChangeId: () => seeded.b.scheduledChangeId,
   // 08 S13 — fba-shipment-options reads one FBA inbound plan by id.
   planId: () => seeded.b.planId,
@@ -1267,6 +1274,18 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   // Google Ads step 1b — the Google ad details of B's Google campaign, through B's Google sign-in (the loop's campaignId and
   // accountId are Amazon's and another account's): its ad groups.
   get 'google-ad-details'() { return { view: 'ad-groups', accountId: seeded.b.googleConnectionId, campaignId: seeded.b.googleCampaignId } },
+  // Shopify (round 37) — B's sale of Pricing: read by its id, and changed (its products too) before its first day. From A there is no such sale.
+  // Round 37 — a collection in the store of B, asked from A with B's account.
+  get 'shop-collections'() { return { accountId: seeded.b.accountId, collection: '1', search: undefined, cursor: undefined } },
+  get 'set-shop-collection'() { return { action: 'add-products', accountId: seeded.b.accountId, collection: '1', products: [seeded.b.sku], title: undefined, text: undefined, seoTitle: undefined, seoText: undefined, address: undefined, rules: undefined, sortedBy: undefined, channels: undefined, translations: undefined, englishMeaning: undefined, changeId: undefined } },
+  // Round 37 — what waits for a product of B in the store of B, asked from A with B's account.
+  get 'shopify-changes'() { return { accountId: seeded.b.accountId, product: seeded.b.sku, aliasKey: undefined, cursor: undefined } },
+  get 'send-shopify-changes'() { return { action: 'send', accountId: seeded.b.accountId, products: [seeded.b.sku], aliasKey: undefined, inEnglish: undefined, changeId: undefined } },
+  // Round 37 — a discount code in the store of B, asked from A with B's account.
+  get 'shop-discounts'() { return { accountId: seeded.b.accountId, discount: 'TEN', search: undefined, cursor: undefined } },
+  get 'set-shop-discount'() { return { action: 'end', accountId: seeded.b.accountId, discount: 'TEN', code: undefined, percent: undefined, amountOff: undefined, onEachPiece: undefined, freeShipping: undefined, products: undefined, collections: undefined, everything: undefined, minimumSum: undefined, minimumPieces: undefined, timesInTotal: undefined, oncePerBuyer: undefined, firstDay: undefined, lastDay: undefined, worksWith: undefined, countries: undefined, englishMeaning: undefined, endIfUsed: undefined } },
+  get 'price-sales'() { return { saleId: seeded.b.priceSaleId, when: undefined, search: undefined, where: undefined, cursor: undefined } },
+  get 'set-price-sale'() { return { action: 'change', saleId: seeded.b.priceSaleId, products: [seeded.b.productId], name: undefined, currency: undefined, where: undefined, ownPrices: undefined, changeId: undefined } },
   // L7 — a new product of its own: a SKU no business has (a create names no row to aim at B).
   'create-product': { sku: `MCP8-NEW-${RUN}` },
   // L8 — the value the first action (pin-quantity, set-price) needs.
@@ -1353,6 +1372,7 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   // 07 O7 — an update names at least one change.
   'update-order': { note: 'MCP.8 probe note' },
   'change-order-size': () => ({ orderId: seeded.b.sizedOrderId, size: '43', takeBack: undefined, sku: undefined }),
+  'set-order-address': () => ({ orderId: seeded.b.sizedOrderId, action: undefined, address: { name: 'Test Person', company: null, street: 'Testweg 1', street2: null, postalCode: '10115', city: 'Teststadt', province: null, country: 'DE', phone: null } }),
   'update-customer': { note: 'MCP.8 probe note' },
   // 07 O12 — its steps are restock or scrap (B_FORMS.returns is update-return's); read after the seeding.
   'dispose-return-items': () => ({ returns: [{ returnId: seeded.b.returnId, action: 'restock' }] }),
@@ -1564,6 +1584,8 @@ const REACHED_BY_REFUSAL: Record<string, RegExp> = {
   'plan-fba-shipment': /Add units to send|Choose one of your active warehouses as From/,
   // Plan mcp-tools PR 5 — B's shipment is judged only once it was found (from A: "not found" first).
   'update-fba-claim': /has not left yet/,
+  // Round 37 — the prices of B's sale are judged only once the sale was found (from A: "There is no such sale" first). eBay discounts are off here.
+  'set-price-sale': /No price would be in this sale\./,
   // PR 9 — B's send is judged only once it was found (from A: "not found" first).
   'confirm-fba-placement': /there is nothing to book now/,
   'ship-fba-shipment': /No label of this send is ready/,
@@ -1585,6 +1607,10 @@ const BUSINESS_WIDE = new Set(['set-business-settings', 'set-message-settings'])
  * found". A refusal for another reason (a switch, a missing word) is none of these: then nobody knows whether the row was seen.
  */
 const NOT_HERE: Record<string, RegExp> = {
+  'set-price-sale': /There is no such sale any more/,
+  'set-shop-collection': /This business has no such Shopify store/,
+  'set-shop-discount': /This business has no such Shopify store/,
+  'send-shopify-changes': /This business has no such Shopify store/,
   'answer-buyer': /This chat is not here/,
   'save-answer-draft': /This chat is not here/,
   'update-buyer-chats': /This chat is not here/,
@@ -1604,13 +1630,15 @@ const NOT_HERE: Record<string, RegExp> = {
 /** Every tool that works with buyers' words or asks buyers for something: a new one in these lists is held to the same test the day it is added. */
 const TOOLS_FOR_BUYERS = [
   ...[...BUYER_CHAT_TOOLS, ...BUYER_ANSWER_TOOLS, ...CHAT_WORK_TOOLS, ...AUTOMATIC_MESSAGE_TOOLS, ...REVIEW_REQUEST_TOOLS].map((tool) => tool.name),
-  'send-customer-message', 'request-review', 'leave-buyer-feedback', 'reply-to-review',
+  'send-customer-message', 'request-review', 'leave-buyer-feedback', 'reply-to-review', 'set-order-address',
   'start-review-timing-test', 'apply-review-timing-winner', 'apply-review-ab-winner',
 ]
 const saysNotHere = (tool: string, text: string): boolean => (NOT_HERE[tool] ?? /not found/i).test(text)
 
 /** T11 — the tools that read a marketplace live: probed from A only (see the control). */
 const LIVE_READS = new Set(['shopify-content', 'set-shopify-content', 'listing-live-content',
+  // Round 37 — the collections of a Shopify store: a store of B is not A's, before anything is asked of it.
+  'shop-collections', 'set-shop-collection', 'shop-discounts', 'set-shop-discount', 'shopify-changes', 'send-shopify-changes',
   // Amazon A+ (2026-10-19) — read and changed live at Amazon: from A, B's market is not found before any Amazon call.
   'aplus-content', 'set-aplus-content', 'set-aplus-asins', 'submit-aplus-content',
   // SD creatives (2026-10-20) — the asset library is read live at Amazon (sandbox here: nothing to read inside B), and an

@@ -362,7 +362,7 @@
     "notFound": "Non trovato: è stato tolto nel frattempo.",
     "reason": "Di' perché parte prima del gate.",
     "invalid": "Qualcosa nel modulo non è valido: controllalo e riprova.",
-    "offline": "La connessione è caduta: non è stato salvato nulla. Riprova quando sei di nuovo online.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "failed": "Non è stato possibile salvare: riprova."
   },
   "error": {

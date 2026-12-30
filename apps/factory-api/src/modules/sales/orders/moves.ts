@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -190,7 +190,7 @@ export async function changePromiseInCommand(tools: CommandTools, order: Pick<Or
     const current = (await readOrder(tx, order.id))!
     const lines = await readLines(tx, order.id)
     const problems = promiseProblems({ status: locked.status, current: dayOrNull(current.promiseDate), promiseDate: body.promiseDate, reason: body.reason, lineIds, knownLineIds: lines.map((line) => line.id), today: await companyDay(tx, current.companyId, tools.now) })
-    if (problems.length > 0) throw new ValidationError('The promise date cannot change like this.', problems)
+    if (problems.length > 0) throw new ValidationError('The promise date cannot change like this.', problems, 'La data promessa non si può cambiare così.')
     // owr-s4-f7 (OFFICE-ORDERS row 33): a day in the past is the kit's warning — refused (409 override/PROMISE_DAY_PAST) unless the
     // office passes it with a reason (its audit row carries `overridden`). Every caller without an override is refused, as before.
     await passChecks(tools, promiseDayChecksAt(tools.now, body.promiseDate, await companyZone(tx, order.companyId)) /* owr-s4-f7b: the ONE rule, its callers ask it too */, body.override)
@@ -283,7 +283,7 @@ async function sharedDraftsCheck(tx: CommandTools['tx'], orderId: string, drafts
   const named = drafts
     .filter((draft) => others.has(draft.id))
     .map((draft) => `${draft.number ?? 'A draft work order'} also makes ${[...others.get(draft.id)!].sort().join(', ')}`)
-  const words = `${named.join('; ')}: take this order's lines off it, or cancel it on its own page; then cancel the order.`
+  const words = said(`${named.join('; ')}: take this order's lines off it, or cancel it on its own page; then cancel the order.`, `${named.join('; ')}: togli le righe di questo ordine da lì, o annullali sulla loro pagina; poi annulla l’ordine.`)
   return { code: DRAFT_WORK_ORDER_SHARED, words, overridable: false }
 }
 
@@ -308,7 +308,7 @@ export async function cancelOrder(
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   if (body.confirmNumber !== undefined && body.confirmNumber.trim() !== order.number) {
-    throw new ValidationError(`Type the order number ${order.number} to cancel it.`, [{ path: 'body/confirmNumber', message: `Type ${order.number} to confirm.` }])
+    throw new ValidationError(`Type the order number ${order.number} to cancel it.`, [{ path: 'body/confirmNumber', ...inWords(`Type ${order.number} to confirm.`, `Scrivi ${order.number} per confermare.`) }], `Per annullarlo scrivi il numero dell’ordine, ${order.number}.`)
   }
   const { result } = await withAutoApply((autoApply) => command(caller, { name: 'orders.cancel', idempotencyKey, input: { orderId, ...body } }, (tools) => cancelOrderInCommand(tools, context.tenantId, order, body, { autoApply, /* owr-ov-a5 (A44) */ drafts: { override: body.override ?? null } })))
   return { order: await recordAfter(caller, order.id), paidDepositRequestIds: result.paidDepositRequestIds, impact: result.impact, workOrders: result.workOrders }
@@ -377,7 +377,7 @@ export async function cancelOrderInCommand(
   // not left (DRAFT or PACKED) come off it first, in words (a cancelled order ships nothing). The shipments made for the
   // order itself are the impact's SHIPMENT_IN_PREPARATION. Never a line of another customer (the line's FK carries partyId).
   const carriedBy = await tx.shipment.findMany({ where: { status: { in: ['DRAFT', 'PACKED'] }, salesOrderId: { not: order.id }, lines: { some: { salesOrderLine: { orderId: order.id } } } }, select: { number: true }, orderBy: { number: 'asc' } })
-  if (carriedBy.length > 0) throw new InvalidStateError(`Take ${order.number}'s garments off ${carriedBy.map((row) => row.number).join(', ')} first: a cancelled order ships nothing.`)
+  if (carriedBy.length > 0) throw new InvalidStateError(`Take ${order.number}'s garments off ${carriedBy.map((row) => row.number).join(', ')} first: a cancelled order ships nothing.`, `Prima togli i capi di ${order.number} da ${carriedBy.map((row) => row.number).join(', ')}: un ordine annullato non spedisce niente.`)
   assertTransition(salesOrderMachine, locked.status, 'CANCELLED', { ...moveFactsOf(facts), reason, cancelBlocks: cancelBlocksOf(impact) })
   await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CANCELLED', cancelReason: reason!, closedAt: now, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
   // B-W2b-303 (SAL-205): a waiting order cancelled: the yes asked on it is taken back (nothing left to approve).
@@ -438,7 +438,7 @@ export async function closeOrder(caller: CommandCaller, orderId: string, body: {
     const settlement = await orderSettlement().settlementOf(tx, order)
     const reason = reasonOf(body.reason)
     assertTransition(salesOrderMachine, locked.status, 'CLOSED', { settlement, reason })
-    if (!settlement.settled && !mayClose) throw new ForbiddenError('Closing an order that is not settled needs the right to close unsettled orders.')
+    if (!settlement.settled && !mayClose) throw new ForbiddenError('Closing an order that is not settled needs the right to close unsettled orders.', 'Per chiudere un ordine non saldato ti serve il permesso di chiudere ordini non saldati.')
     await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CLOSED', closedAt: now, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     tools.audit({
       recordType: 'SalesOrder',

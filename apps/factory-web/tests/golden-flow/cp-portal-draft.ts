@@ -173,9 +173,10 @@ export default defineStage({
       await seen(add, 60_000)
       await expect.poll(async () => emptyRowsSaid(grid), { timeout: 60_000, message: 'the grid’s foot counts its empty rows' }).not.toBeNull()
       const emptyBefore = (await emptyRowsSaid(grid))!
-      // The window opens inside the first row's product list. Who only passes with Tab chooses nothing: Send is a few presses away, and forty of
-      // them make no draft and no line.
-      await tabTo(sendOf(page), 12)
+      // The window opens inside the first row's product list. Who only passes with Tab chooses nothing: its one press is a few Tabs away, and forty of
+      // them make no draft and no line. From the first moment that press says what it does for a Designer: they ask, by name, who may send.
+      await tabTo(win.getByRole('button', { name: OR('draftPage.askSend', { names: BRAND_ALPHA.portalPerson.name }), exact: true }), 12)
+      await expect(sendOf(page), 'never "Send to the factory" for who may not send').toHaveCount(0)
       for (let press = 0; press < 40; press += 1) await page.keyboard.press('Tab')
       await page.waitForTimeout(1_500) // a draft made on a press would be there by now
       expect(await emptyRowsSaid(grid), 'Tab alone takes no product: every row is still empty').toBe(emptyBefore)

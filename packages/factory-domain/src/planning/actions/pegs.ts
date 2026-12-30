@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { RequirementSource } from '../explode'
 
 /**
@@ -19,11 +20,11 @@ export interface PegLine {
 
 /** Why the line cannot be kept for that order line (or for every order again: null) now; null: it can. */
 export function pegProblem(line: PegLine, runStatus: string, orderLineId: string | null): string | null {
-  if (runStatus !== 'DONE') return 'A newer plan replaced this line: keep the latest plan\'s line for the order instead.'
-  if (line.decision !== 'OPEN') return `It is ${line.decision === 'ORDERED' ? 'ordered' : 'set aside'}: whom it is for is fixed now (its purchase order line says it).`
-  if (orderLineId === null) return line.orderSpecific ? null : 'It is for every order already.'
-  if (line.orderSpecific && line.reservedForLineId === orderLineId) return 'It is for that order line only already.'
-  if (!line.sources.some((source) => source.orderLineId === orderLineId)) return 'That order line does not need this material in this plan: pick one of the orders behind the line.'
+  if (runStatus !== 'DONE') return said('A newer plan replaced this line: keep the latest plan\'s line for the order instead.', 'Un piano più nuovo ha sostituito questa riga: tieni per l’ordine la riga dell’ultimo piano.')
+  if (line.decision !== 'OPEN') return said(`It is ${line.decision === 'ORDERED' ? 'ordered' : 'set aside'}: whom it is for is fixed now (its purchase order line says it).`, line.decision === 'ORDERED' ? 'È già ordinata: per chi è non cambia più (lo dice la sua riga d’acquisto).' : 'È già messa da parte: per chi è non cambia più (lo dice la sua riga d’acquisto).')
+  if (orderLineId === null) return line.orderSpecific ? null : said('It is for every order already.', 'È già per tutti gli ordini.')
+  if (line.orderSpecific && line.reservedForLineId === orderLineId) return said('It is for that order line only already.', 'È già solo per quella riga d’ordine.')
+  if (!line.sources.some((source) => source.orderLineId === orderLineId)) return said('That order line does not need this material in this plan: pick one of the orders behind the line.', 'In questo piano quella riga d’ordine non ha bisogno di questo materiale: scegli uno degli ordini della riga.')
   return null
 }
 

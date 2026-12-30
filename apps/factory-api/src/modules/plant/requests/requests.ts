@@ -1,5 +1,5 @@
 import type { Prisma, RequestCloseReason } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PLANT_JOBS_WORK, PLANT_REPORT, PLANT_REQUESTS_TRIAGE, PLANT_SIGN_SAFE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { onTheWayRefusal, type TrailKind } from '@nexus/factory-domain/plant/requests/progress'
@@ -117,14 +117,14 @@ export interface ReportBody {
 /** POST /plant/requests. */
 export async function report(caller: CommandCaller, body: ReportBody, idempotencyKey?: string) {
   const context = contextOf(caller)
-  if (!body.machineId && !body.assetNumber) throw bodyIssue('machineId', 'Name the machine: scan its tag or pick it.')
+  if (!body.machineId && !body.assetNumber) throw bodyIssue('machineId', said('Name the machine: scan its tag or pick it.', 'Indica la macchina: scansiona la sua etichetta o sceglila.'))
   const found = await caller.withClient(async (client) => {
     if (body.machineId) return readMachine(client, context, body.machineId)
     const row = await client.machine.findFirst({ where: { assetNumber: normalAssetNumber(body.assetNumber!) }, select: { id: true } })
     return row ? readMachine(client, context, row.id) : null
   })
   if (!found || !may(context, PLANT_REPORT, found)) throw new NotFoundError(context.audience === 'floor' ? 'No machine with this tag at this site.' : 'Machine not found.', context.audience === 'floor' ? 'In questo stabilimento non c’è una macchina con questa targhetta.' : 'Macchina non trovata.')
-  if (body.machineId && body.assetNumber && normalAssetNumber(body.assetNumber) !== found.assetNumber) throw bodyIssue('assetNumber', 'The tag scanned is of another machine than the one named.')
+  if (body.machineId && body.assetNumber && normalAssetNumber(body.assetNumber) !== found.assetNumber) throw bodyIssue('assetNumber', said('The tag scanned is of another machine than the one named.', 'L’etichetta scansionata è di un’altra macchina, non di quella indicata.'))
   const deviceStationId = context.audience === 'floor' ? ((await caller.withClient((client) => client.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true } })))?.stationId ?? null) : null
   const description = body.description?.trim() || null
   const { result, replayed } = await command(caller, { name: 'plant.report', idempotencyKey, input: body }, async (tools) => {
@@ -160,7 +160,7 @@ export async function reportInCommand(tools: CommandTools, context: PlantContext
   const { tx, now } = tools
   const description = input.description
   const symptom = input.symptomId ? await tx.machineSymptom.findUnique({ where: { id: input.symptomId }, select: { id: true, code: true, classId: true, active: true, unsafe: true, needsDetail: true, labelEn: true } }) : null
-  if (input.symptomId && !symptom) throw bodyIssue('symptomId', 'Not a symptom of the group.')
+  if (input.symptomId && !symptom) throw bodyIssue('symptomId', said('Not a symptom of the group.', 'Non è un sintomo del gruppo.'))
   const refusal = reportRefusal({ machine: { assetNumber: machine.assetNumber, status: machine.status as MachineStatus, classId: machine.classId }, symptom, description })
   if (refusal) refused(refusal)
   const unsafe = isUnsafeReport({ symptomUnsafe: symptom?.unsafe ?? false, markedUnsafe: input.unsafe })
@@ -255,7 +255,7 @@ async function knownRequest(caller: CommandCaller, context: PlantContext, reques
   const known = isUuid(requestId) ? await caller.withClient((client) => readRequest(client, requestId)) : null
   if (!known) throw new NotFoundError('Request not found.')
   assertMay(context, context.audience === 'floor' ? write : PLANT_VIEW, known, 'Request')
-  assertMayWrite(context, write, known, write === PLANT_SIGN_SAFE ? 'Only a technician signs a machine safe again (Owner answer H1).' : 'Machine requests are triaged by a role that does it.')
+  assertMayWrite(context, write, known, write === PLANT_SIGN_SAFE ? said('Only a technician signs a machine safe again (Owner answer H1).', 'Solo un tecnico firma che una macchina è di nuovo sicura.') : said('Machine requests are triaged by a role that does it.', 'Le segnalazioni sulle macchine le smista chi ha quel ruolo.'))
   return known
 }
 
@@ -345,7 +345,7 @@ export async function makeJobOfRequest(caller: CommandCaller, requestId: string,
     let jobId: string
     if (body.jobId) {
       const job = await lockJob(tx, body.jobId)
-      if (!job) throw bodyIssue('jobId', 'Not a maintenance job of the group.')
+      if (!job) throw bodyIssue('jobId', said('Not a maintenance job of the group.', 'Non è un intervento del gruppo.'))
       const refusal = joinJobRefusal({ machineId: request.machineId, job: { machineId: job.machineId, status: job.status as JobStatus, number: job.number } })
       if (refusal) refused(refusal)
       jobId = job.id
@@ -376,7 +376,7 @@ export async function mergeRequest(caller: CommandCaller, requestId: string, bod
   const context = officeOf(caller)
   return triage(caller, requestId, 'merge', body, idempotencyKey, async (tools, request) => {
     const target = await lockRequest(tools.tx, body.intoId)
-    if (!target) throw bodyIssue('intoId', 'Not a request of the group.')
+    if (!target) throw bodyIssue('intoId', said('Not a request of the group.', 'Non è una richiesta del gruppo.'))
     const refusal = mergeTargetRefusal({ requestId: request.id, machineId: request.machineId, target: { id: target.id, machineId: target.machineId, status: target.status as RequestStatus } })
     if (refusal) refused(refusal)
     return { data: { status: 'MERGED', mergedIntoId: target.id, closedAt: tools.now, closedById: context.actorId, ...acknowledged(request, context, tools.now) } }
@@ -386,7 +386,7 @@ export async function mergeRequest(caller: CommandCaller, requestId: string, bod
 /** POST /plant/requests/:requestId/close. */
 export async function closeRequest(caller: CommandCaller, requestId: string, body: TriageInput & { readonly reason: CloseReason; readonly note?: string | undefined; readonly keepDown?: boolean | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
-  if (body.reason === 'OTHER' && !body.note?.trim()) throw bodyIssue('note', 'Say why the request closes without a job.')
+  if (body.reason === 'OTHER' && !body.note?.trim()) throw bodyIssue('note', said('Say why the request closes without a job.', 'Scrivi perché la segnalazione si chiude senza un intervento.'))
   return triage(caller, requestId, 'close', body, idempotencyKey, async (tools, request, machine) => {
     const { tx, now } = tools
     // A DOWN machine runs again when nothing else open holds it: no other open request, no open job.

@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ALERTS_VIEW } from '@nexus/factory-domain/alerts/permissions'
 import { ROUTE_REFUSALS, ROUTES_PER_RULE, routeInsideRule, routeKey, type RouteRefusal, type RouteScope } from '@nexus/factory-domain/alert-routes/rules'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -151,7 +151,7 @@ export async function addRuleRoute(caller: CommandCaller, ruleId: string, body: 
   const { result } = await command(caller, { name: 'alerts.addRoute', idempotencyKey, input: { ruleId, ...body } }, async (tools) => {
     const { tx } = tools
     const rule = await visibleRule(tx, actor, ruleId)
-    if (!mayManage(actor, rule)) throw new DomainError('forbidden', 'You may not change the rules of this place.', [{ path: 'permission/alerts.rules.manage', message: 'Not over this rule’s place.' }])
+    if (!mayManage(actor, rule)) throw new DomainError('forbidden', 'You may not change the rules of this place.', [{ path: 'permission/alerts.rules.manage', ...inWords('Not over this rule’s place.', 'Non hai il permesso per il posto di questa regola.') }], { en: 'You may not change the rules of this place.', it: 'Non puoi cambiare le regole di questo posto.' })
     // One route at a time per rule (the count and the key are read under it).
     await tx.$queryRaw`SELECT id FROM "AlertRule" WHERE id = ${rule.id}::uuid FOR UPDATE`
     const place = customerReached(actor, body) ? await placeOf(tx, body.scope, body.scopeId) : null // fix-pr-8
@@ -185,7 +185,7 @@ export async function removeRuleRoute(caller: CommandCaller, routeId: string, id
     const route = isUuid(routeId) ? await tx.alertRoute.findUnique({ where: { id: routeId }, select: ROUTE }) : null
     if (!route || !customerReached(actor, route)) throw new NotFoundError('Route not found.') // fix-pr-8
     const rule = await visibleRule(tx, actor, route.ruleId)
-    if (!mayManage(actor, rule)) throw new DomainError('forbidden', 'You may not change the rules of this place.', [{ path: 'permission/alerts.rules.manage', message: 'Not over this rule’s place.' }])
+    if (!mayManage(actor, rule)) throw new DomainError('forbidden', 'You may not change the rules of this place.', [{ path: 'permission/alerts.rules.manage', ...inWords('Not over this rule’s place.', 'Non hai il permesso per il posto di questa regola.') }], { en: 'You may not change the rules of this place.', it: 'Non puoi cambiare le regole di questo posto.' })
     await tx.$queryRaw`SELECT id FROM "AlertRule" WHERE id = ${rule.id}::uuid FOR UPDATE`
     await tx.alertRoute.delete({ where: { id: route.id } })
     tools.audit({ recordType: 'AlertRule', recordId: rule.id, companyId: rule.companyId, ...(rule.siteId ? { siteId: rule.siteId } : {}), before: { route: { id: route.id, scope: route.scope, scopeId: route.scopeId, roleId: route.roleId, userId: route.userId } }, after: null })

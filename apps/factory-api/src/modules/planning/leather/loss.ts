@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { dismissReasonProblem, lossProblem, proposalStands, wastageOfLoss, yieldOfLoss, type LossDecision } from '@nexus/factory-domain/planning/leather/loss'
@@ -37,7 +37,7 @@ interface DecisionBody {
 async function standingProposal(tools: CommandTools, site: SiteRow, styleId: string, body: DecisionBody) {
   const facts = (await styleYields(tools.tx, site, windowStart(site, tools.now), [styleId])).get(styleId)
   if (!facts || !proposalStands(facts.proposal, body)) {
-    refuse('PROPOSAL_MOVED', 'The proposal changed since it was read (new cuts, or another decision): read the yield again.')
+    refuse('PROPOSAL_MOVED', 'The proposal changed since it was read (new cuts, or another decision): read the yield again.', 'La proposta è cambiata dopo che l’hai letta (nuovi tagli, o un’altra decisione): leggi di nuovo la resa.')
   }
   return facts!
 }
@@ -58,12 +58,12 @@ export async function acceptLoss(caller: CommandCaller, styleId: string, body: D
     const facts = await standingProposal(tools, site, styleId, { ...body, toPct })
     const draft = await tx.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, select: { id: true, revision: true, version: true, plannedHideYieldPct: true }, orderBy: { revision: 'desc' } })
     if (facts.proposal.state === 'ACCEPTED' && (!draft || (draft.plannedHideYieldPct !== null && new Dec(draft.plannedHideYieldPct.toString()).eq(yieldOfLoss(toPct))))) {
-      refuse('ALREADY_ACCEPTED', draft ? `This loss is in version ${draft.revision} already.` : 'This loss was accepted already; it waits for a draft version of the style to carry it.')
+      refuse('ALREADY_ACCEPTED', draft ? said(`This loss is in version ${draft.revision} already.`, `Questo sfrido è già nella versione ${draft.revision}.`) : said('This loss was accepted already; it waits for a draft version of the style to carry it.', 'Questo sfrido è già accettato: aspetta una bozza del modello che lo porti.'))
     }
     let carriedIn: { revisionId: string; revision: number; plannedHideYieldPct: string; wastagePct: string; lines: number } | null = null
     if (draft) {
       if (body.draftVersion === undefined || body.draftVersion === null) {
-        const message = `${style.code} has a draft now, version ${draft.revision}: the loss goes into it. Load the page again, then press once more.`
+        const message = said(`${style.code} has a draft now, version ${draft.revision}: the loss goes into it. Load the page again, then press once more.`, `Adesso ${style.code} ha una bozza, la versione ${draft.revision}: lo sfrido va lì. Ricarica la pagina, poi premi ancora.`)
         throw new ValidationError(message, [{ path: 'body/draftVersion', message }])
       }
       const locked = await lockDraft(tools, styleId, draft.id, body.draftVersion)
@@ -123,7 +123,7 @@ export async function dismissLoss(caller: CommandCaller, styleId: string, body: 
     const style = await lockStyleRow(tx, styleId)
     await lockStyleLoss(tx, context.tenantId, styleId)
     const facts = await standingProposal(tools, site, styleId, { ...body, toPct })
-    if (facts.proposal.state === 'DISMISSED') refuse('ALREADY_DISMISSED', 'This proposal was dismissed already; it comes back when it changes or more cuts came in.')
+    if (facts.proposal.state === 'DISMISSED') refuse('ALREADY_DISMISSED', 'This proposal was dismissed already; it comes back when it changes or more cuts came in.', 'Questa proposta è già stata scartata; torna quando cambia o arrivano altri tagli.')
     const fromPct = facts.proposal.fromPct
     tools.audit({
       action: DISMISS_ACTION,

@@ -104,6 +104,8 @@ export interface TwinFile extends OwnFile {
   readonly copyOfOurs: boolean
   /** It was put into a box by mistake and taken out again at once. */
   readonly slipped: boolean
+  /** It came with a mail that one of us put into a chat by hand, and went with it when that mail was taken out again (platform/threads/brought-files). */
+  readonly takenOut?: boolean
 }
 
 /** GOES: nothing to say. ASK: a person says once that it is right for this customer. STAYS: it does not go as a new file. */
@@ -119,11 +121,12 @@ const isOurPhotoThere = (twin: TwinFile, writerId: string): boolean => (twin.cop
 
 /**
  * What another customer's content says about a file that is to go to this one, at every door (a message, a question): what came from them, or stands on
- * their record as their design, picture, paper or file, stays theirs; our own people's photo in their chat is asked about.
+ * their record as their design, picture, paper or file, stays theirs; our own people's photo in their chat is asked about. So is what stood there only with a
+ * mail that was put to the wrong customer and taken out again: the person who puts it right says whose it is.
  */
 export function anothersContent(twins: readonly TwinFile[], writerId: string): ContentWord {
   const theirs = twins.filter((twin) => twin.walled && !wentNowhere(twin, writerId))
-  return theirs.length === 0 ? 'GOES' : theirs.every((twin) => isOurPhotoThere(twin, writerId)) ? 'ASK' : 'STAYS'
+  return theirs.length === 0 ? 'GOES' : theirs.every((twin) => twin.takenOut === true || isOurPhotoThere(twin, writerId)) ? 'ASK' : 'STAYS'
 }
 
 /**

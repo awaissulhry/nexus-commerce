@@ -369,6 +369,8 @@ export async function applyTransferTarget(tx: Prisma.TransactionClient, target: 
     }
   }
   for (const write of target.contentWrites ?? []) await writeContent({ ...write, productId: id.entity === 'Products' ? entityId : product!.id, label: `Import ${id.sku} · ${write.address.tier === 'source' ? 'source' : write.address.language}`, userId, state: 'reviewed',
+    // The channel's own words: what the file says stood there. A later change on the channel is never written over by them.
+    ...(id.entity !== 'Products' && target.rows.some(row => row.origin === 'channel-file') ? { fromChannel: true } : {}),
     ...(options.queueOutbound === false ? { queueOutbound: false } : {}) })
   await produceReadiness(id.entity === 'Products' ? entityId : product!.id, id.entity === 'Products' ? undefined : { channel: id.channel, market: id.marketplace, accountId: id.accountId })
   const cacheIds = [id.entity === 'Products' ? entityId : product!.id, ...(product?.parentId ? [product.parentId] : [])]

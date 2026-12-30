@@ -17,6 +17,7 @@ import { connectionsOf, smvCanOf } from './depth/model'
 import { useOperationMinutes } from './depth/use-minutes'
 import { useWaiting } from './depth/use-waiting'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/products/operations` (SCR-049): the operation library the person may read (product.routing.view), the
@@ -48,7 +49,7 @@ function Container() {
   const [cursor, setCursor] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [tiles, setTiles] = useState<OperationsListViewModel['tiles']>({})
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [newOperation, setNewOperation] = useState<NewOperationModel | null>(null)
@@ -122,7 +123,7 @@ function Container() {
 
   useLiveChanges({
     onChange: (change) => {
-      if (change.type.startsWith('operation.') || change.type === 'style.routing_changed') setUpdates((count) => count + 1)
+      if (change.type.startsWith('operation.') || change.type === 'style.routing_changed') news(change)
     },
     // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
     // more update": counted, it said "N updates" every 30 s while nothing changed.

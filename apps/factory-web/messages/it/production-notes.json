@@ -88,7 +88,7 @@
     "cannotPost": "Il tuo ruolo non scrive note su questi record: non è stato scritto niente.",
     "notAPerson": "Una persona che hai menzionato non è più una persona attiva dell'ufficio: non è stato scritto niente.",
     "invalid": "La nota non può essere scritta così com'è.",
-    "offline": "La rete non c'è: non è stato scritto niente. Il tuo testo resta: riprova.",
+    "offline": "Nexus Factory non ha risposto. Il tuo testo resta: controlla la connessione e riprova.",
     "failed": "Non è stato possibile scrivere le note. Il tuo testo resta: riprova."
   },
   "result": {

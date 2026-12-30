@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { decimalOf, hundredthsOf } from '../measure-link/rules'
 import type { MtmLineCode } from './codes'
@@ -69,18 +69,18 @@ export function measuredValuesOf(values: Readonly<Record<string, string>>, point
   const active = points.filter((point) => point.status === 'ACTIVE')
   const known = new Set([...active.map((point) => point.code), ...Object.keys(BASIC_MEASURES)])
   for (const code of Object.keys(values)) {
-    if (!known.has(code)) problems.push({ path: `body/measurements/${code}`, message: points.some((point) => point.code === code) ? 'This point is archived in the template: it is not measured any more.' : 'Not a point of this measurement template.' })
+    if (!known.has(code)) problems.push({ path: `body/measurements/${code}`, ...inWords(points.some((point) => point.code === code) ? 'This point is archived in the template: it is not measured any more.' : 'Not a point of this measurement template.', points.some((point) => point.code === code) ? 'Questo punto è archiviato nel modello delle misure: non si misura più.' : 'Non è un punto di questo modello delle misure.') })
   }
-  if (Object.keys(values).length > MTM_OFFICE_LIMITS.values) problems.push({ path: 'body/measurements', message: `At most ${MTM_OFFICE_LIMITS.values} values.` })
+  if (Object.keys(values).length > MTM_OFFICE_LIMITS.values) problems.push({ path: 'body/measurements', ...inWords(`At most ${MTM_OFFICE_LIMITS.values} values.`, `Al massimo ${MTM_OFFICE_LIMITS.values} valori.`) })
   for (const point of active) {
     const typed = values[point.code]?.trim() ?? ''
     if (typed === '') {
-      if (point.required) problems.push({ path: `body/measurements/${point.code}`, message: `${point.name} is measured on every version.` })
+      if (point.required) problems.push({ path: `body/measurements/${point.code}`, ...inWords(`${point.name} is measured on every version.`, `${point.name} si misura in ogni versione.`) })
       continue
     }
     const hundredths = hundredthsOf(typed)
     if (hundredths === null || hundredths <= 0) {
-      problems.push({ path: `body/measurements/${point.code}`, message: 'A number above 0 with at most 4 digits and 2 decimals ("102.5").' })
+      problems.push({ path: `body/measurements/${point.code}`, ...inWords('A number above 0 with at most 4 digits and 2 decimals ("102.5").', 'Un numero sopra 0, con al massimo 4 cifre e 2 decimali (102,5).') })
       continue
     }
     const unit = unitOf(point.uom)
@@ -89,7 +89,7 @@ export function measuredValuesOf(values: Readonly<Record<string, string>>, point
     if ((min !== null && hundredths < min) || (max !== null && hundredths > max)) {
       if (!confirmedOutside.includes(point.code)) {
         const range = `${point.minValue ?? '…'}–${point.maxValue ?? '…'} ${unit}`
-        problems.push({ path: `body/measurements/${point.code}`, message: `${point.name} ${decimalOf(hundredths)} ${unit} is outside ${range}: check it, then confirm it (confirmedOutside).` })
+        problems.push({ path: `body/measurements/${point.code}`, ...inWords(`${point.name} ${decimalOf(hundredths)} ${unit} is outside ${range}: check it, then confirm it (confirmedOutside).`, `${point.name} ${decimalOf(hundredths)} ${unit} è fuori da ${range}: controllalo, poi confermalo.`) })
         continue
       }
       outside.push(point.code)
@@ -101,7 +101,7 @@ export function measuredValuesOf(values: Readonly<Record<string, string>>, point
     const typed = values[code]?.trim() ?? ''
     if (typed === '') continue
     const hundredths = hundredthsOf(typed)
-    if (hundredths === null || hundredths <= 0) problems.push({ path: `body/measurements/${code}`, message: 'A number above 0 with at most 4 digits and 2 decimals ("178").' })
+    if (hundredths === null || hundredths <= 0) problems.push({ path: `body/measurements/${code}`, ...inWords('A number above 0 with at most 4 digits and 2 decimals ("178").', 'Un numero sopra 0, con al massimo 4 cifre e 2 decimali (178).') })
     else measurements[code] = { value: decimalOf(hundredths), unit }
   }
   return { measurements, problems, outside }
@@ -162,20 +162,20 @@ const dayText = (at: Date): string => at.toISOString().slice(0, 16).replace('T',
  * never before the rider was measured or the revision was sent; and here: only the rider's newest revision is reviewed.
  */
 export function reviewRefusal(facts: ReviewFacts, decision: ReviewDecision, actorId: string, now: Date): string | null {
-  if (facts.status === 'CONFIRMED') return `Version ${facts.revision} is confirmed: its review does not change (a change is a new version).`
-  if (facts.revision !== facts.latestRevision) return `Version ${facts.revision} is not the newest (version ${facts.latestRevision} is): review the newest.`
-  if (decision === 'CONFIRM' && facts.measuredByUserId !== null && facts.measuredByUserId === actorId) return 'You measured this version: someone else confirms it (nobody confirms their own measures).'
-  if (now.getTime() < facts.takenAt.getTime()) return `This version was measured at ${dayText(facts.takenAt)} UTC: it is reviewed after that.`
-  if (facts.submittedAt !== null && now.getTime() < facts.submittedAt.getTime()) return `This version is sent at ${dayText(facts.submittedAt)} UTC: it is reviewed once it has been sent.`
-  if (facts.reviewedAt !== null && now.getTime() < facts.reviewedAt.getTime()) return 'This version is reviewed again no earlier than its last review.'
+  if (facts.status === 'CONFIRMED') return said(`Version ${facts.revision} is confirmed: its review does not change (a change is a new version).`, `La versione ${facts.revision} è confermata: il suo controllo non cambia (per cambiare fai una versione nuova).`)
+  if (facts.revision !== facts.latestRevision) return said(`Version ${facts.revision} is not the newest (version ${facts.latestRevision} is): review the newest.`, `La versione ${facts.revision} non è la più nuova (è la ${facts.latestRevision}): controlla la più nuova.`)
+  if (decision === 'CONFIRM' && facts.measuredByUserId !== null && facts.measuredByUserId === actorId) return said('You measured this version: someone else confirms it (nobody confirms their own measures).', 'Questa versione l’hai misurata tu: la conferma un’altra persona (nessuno conferma le proprie misure).')
+  if (now.getTime() < facts.takenAt.getTime()) return said(`This version was measured at ${dayText(facts.takenAt)} UTC: it is reviewed after that.`, `Questa versione è stata misurata alle ${dayText(facts.takenAt)} UTC: si controlla dopo.`)
+  if (facts.submittedAt !== null && now.getTime() < facts.submittedAt.getTime()) return said(`This version is sent at ${dayText(facts.submittedAt)} UTC: it is reviewed once it has been sent.`, `Questa versione è inviata alle ${dayText(facts.submittedAt)} UTC: si controlla dopo l’invio.`)
+  if (facts.reviewedAt !== null && now.getTime() < facts.reviewedAt.getTime()) return said('This version is reviewed again no earlier than its last review.', 'Questa versione si controlla di nuovo solo dopo il suo ultimo controllo.')
   return null
 }
 
 /** The review's words: required to ask for more (they reach the rider or dealer), optional design notes to confirm. */
 export function reviewNoteProblems(decision: ReviewDecision, note: string | null | undefined): Issue[] {
   const text = note?.trim() ?? ''
-  if (decision === 'NEED_MORE' && text === '') return [{ path: 'body/note', message: 'Say what more is needed: the rider or dealer reads it.' }]
-  if (text.length > MTM_OFFICE_LIMITS.review) return [{ path: 'body/note', message: `At most ${MTM_OFFICE_LIMITS.review} characters.` }]
+  if (decision === 'NEED_MORE' && text === '') return [{ path: 'body/note', ...inWords('Say what more is needed: the rider or dealer reads it.', 'Scrivi che cosa serve ancora: lo legge la persona o il rivenditore.') }]
+  if (text.length > MTM_OFFICE_LIMITS.review) return [{ path: 'body/note', ...inWords(`At most ${MTM_OFFICE_LIMITS.review} characters.`, `Al massimo ${MTM_OFFICE_LIMITS.review} caratteri.`) }]
   return []
 }
 
@@ -195,10 +195,10 @@ export interface StartFacts {
  * GATE-MTM: the Owner's switch, product.mtm.switch), and the rider measured for that template's garment type.
  */
 export function notStartedProblem(facts: StartFacts): string | null {
-  if (!facts.style.mtmAllowed) return `${facts.style.code} is not made to measure: a person flags the style first (PRD-017).`
-  if (!facts.template) return `${facts.style.code} has no measurement template: choose the template its made-to-measure units are measured with.`
-  if (!facts.template.rulesOn) return `Made-to-measure has not started for measurement template ${facts.template.code}: its rules stay off until the Owner starts them (GATE-MTM).`
-  if (facts.garmentType && facts.garmentType !== facts.template.code) return `The rider was measured for ${facts.garmentType}, not for ${facts.template.code} (the template of ${facts.style.code}).`
+  if (!facts.style.mtmAllowed) return said(`${facts.style.code} is not made to measure: a person flags the style first (PRD-017).`, `${facts.style.code} non è su misura: prima qualcuno lo segna come su misura sul prodotto.`)
+  if (!facts.template) return said(`${facts.style.code} has no measurement template: choose the template its made-to-measure units are measured with.`, `${facts.style.code} non ha un modello di misure: scegli quello con cui si misurano i suoi capi.`)
+  if (!facts.template.rulesOn) return said(`Made-to-measure has not started for measurement template ${facts.template.code}: its rules stay off until the Owner starts them (GATE-MTM).`, `Il su misura non è ancora partito per il modello di misure ${facts.template.code}: le regole restano spente finché il titolare non le accende.`)
+  if (facts.garmentType && facts.garmentType !== facts.template.code) return said(`The rider was measured for ${facts.garmentType}, not for ${facts.template.code} (the template of ${facts.style.code}).`, `La persona è stata misurata per ${facts.garmentType}, non per ${facts.template.code} (il modello di misure di ${facts.style.code}).`)
   return null
 }
 
@@ -258,18 +258,18 @@ export function unitFindings(unit: UnitFacts): UnitFinding[] {
   const out: UnitFinding[] = []
   const notStarted = notStartedProblem({ ...unit, garmentType: unit.profile.garmentType })
   if (notStarted) out.push({ code: 'MTM_NOT_STARTED', severity: 'BLOCKS', message: `${unit.label}: ${notStarted}`, notStarted: notStartedCode({ ...unit, garmentType: unit.profile.garmentType })! })
-  if (unit.blocks.length > 0) out.push({ code: 'MTM_OUTSIDE_RANGE', severity: 'BLOCKS', message: `${unit.label}: outside the certified range of the basic model, a pattern maker reviews it (${unit.blocks.join(' ')})`, ...(unit.blocksIt ? { it: unit.blocksIt.join(' ') } : {}) })
+  if (unit.blocks.length > 0) out.push({ code: 'MTM_OUTSIDE_RANGE', severity: 'BLOCKS', ...inWords(`${unit.label}: outside the certified range of the basic model, a pattern maker reviews it (${unit.blocks.join(' ')})`, `${unit.label}: è fuori dalle misure certificate del modello base, prima lo guarda un modellista.`), ...(unit.blocksIt ? { it: unit.blocksIt.join(' ') } : {}) })
   const { profile } = unit
   if (profile.reviewStatus !== 'CONFIRMED') {
     const order = unit.kind === 'QUOTE' ? 'its order waits for the review' : 'the order waits for the review'
     out.push({
       code: 'MTM_NOT_CONFIRMED',
       severity: 'WARNING',
-      message: profile.reviewStatus === 'NEED_MORE' ? `${unit.label}: the factory asked for more measures of version ${profile.revision}; ${order}.` : `${unit.label}: version ${profile.revision} waits for the factory review; ${order}.`,
+      ...inWords(profile.reviewStatus === 'NEED_MORE' ? `${unit.label}: the factory asked for more measures of version ${profile.revision}; ${order}.` : `${unit.label}: version ${profile.revision} waits for the factory review; ${order}.`, profile.reviewStatus === 'NEED_MORE' ? `${unit.label}: la fabbrica ha chiesto altre misure della versione ${profile.revision}.` : `${unit.label}: la versione ${profile.revision} aspetta il controllo della fabbrica.`),
     })
   }
-  if (profile.revision < profile.latestRevision) out.push({ code: 'MTM_NOT_LATEST', severity: 'WARNING', message: `${unit.label}: made to version ${profile.revision}; the rider has version ${profile.latestRevision} now.` })
+  if (profile.revision < profile.latestRevision) out.push({ code: 'MTM_NOT_LATEST', severity: 'WARNING', ...inWords(`${unit.label}: made to version ${profile.revision}; the rider has version ${profile.latestRevision} now.`, `${unit.label}: si fa con la versione ${profile.revision}, ma la persona ha adesso la versione ${profile.latestRevision}.`) })
   if (unit.notCompared) out.push({ code: 'MTM_NOT_COMPARED', severity: 'WARNING', message: `${unit.label}: ${unit.notCompared.charAt(0).toLowerCase()}${unit.notCompared.slice(1)}` })
-  if (isOld(profile.takenOn, unit.today)) out.push({ code: 'MTM_OLD_MEASURES', severity: 'WARNING', message: `${unit.label}: measured on ${profile.takenOn}, ${monthsBetween(profile.takenOn, unit.today)} months ago: ask for a new measure.` })
+  if (isOld(profile.takenOn, unit.today)) out.push({ code: 'MTM_OLD_MEASURES', severity: 'WARNING', ...inWords(`${unit.label}: measured on ${profile.takenOn}, ${monthsBetween(profile.takenOn, unit.today)} months ago: ask for a new measure.`, `${unit.label}: misurato il ${profile.takenOn}, ${monthsBetween(profile.takenOn, unit.today)} mesi fa. Chiedi una misura nuova.`) })
   return out
 }

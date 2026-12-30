@@ -291,7 +291,7 @@ describe('08 S10 — the receiving, inbound, cost and replenishment tools', () =
 
   it('set-product-costs: a move is shown in percent and held to the limit; the undo puts the old cost back; a received PO\'s landed cost is copied', async () => {
     const dry = await run('set-product-costs', { costs: [{ productId: ids.jacket, costPrice: 44 }, { productId: ids.gloves, costPrice: 12 }] })
-    expect(dry, dry.error).toMatchObject({ ok: true, preview: { costs: [{ sku: 'TEST-SKU-S10-JACKET', costPriceBefore: 40, costPrice: 44, changePercent: 10 }, { sku: 'TEST-SKU-S10-GLOVES', costPriceBefore: 8, costPrice: 12, changePercent: 50 }], totals: { products: 2 } } })
+    expect(dry, dry.error).toMatchObject({ ok: true, preview: { costs: [{ sku: 'TEST-SKU-S10-GLOVES', costPriceBefore: 8, costPrice: 12, changePercent: 50 }, { sku: 'TEST-SKU-S10-JACKET', costPriceBefore: 40, costPrice: 44, changePercent: 10 }], totals: { products: 2 } } })
     const limits = tools['set-product-costs'].limits!.parse({})
     expect(tools['set-product-costs'].withinLimits!(dry.preview, limits)).toMatch(/TEST-SKU-S10-GLOVES's cost moves 50 %/)
     const one = await run('set-product-costs', { costs: [{ productId: ids.jacket, costPrice: 44 }] })

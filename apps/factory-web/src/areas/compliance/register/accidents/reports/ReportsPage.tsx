@@ -14,6 +14,7 @@ import { EMPTY_NEW, newReportProblems, NS, readProblemOf, refusalOf, reportHref,
 import { SafetyMessages } from '../parts'
 import type { NewReportModel } from './view/NewReportDialog'
 import { ReportsListView } from './view/ReportsListView'
+import { useUpdates } from '../../../../../shell/live/use-updates'
 
 const LIVE_TYPES = ['safety_report.', 'accident_log.revised']
 
@@ -48,7 +49,7 @@ function ReportsContainer() {
   const [counts, setCounts] = useState<ReportCounts | null>(null)
   const [outside, setOutside] = useState<'open' | 'closed' | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [loadingMore, setLoadingMore] = useState(false)
   const [creating, setCreating] = useState<NewState | null>(null)
@@ -93,9 +94,9 @@ function ReportsContainer() {
 
   const live = useLive(
     (change) => {
-      if (liveMatches(change, LIVE_TYPES)) setUpdates((count) => count + 1)
+      if (liveMatches(change, LIVE_TYPES)) news(change)
     },
-    () => setUpdates((count) => count + 1),
+    () => news({}),
   )
 
   const go = (next: Omit<ReportsAddress, 'isNew'>) => router.replace(`${pathname}${reportsQuery(next)}`, { scroll: false })

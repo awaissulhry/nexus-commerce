@@ -1,7 +1,7 @@
 import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 // B-PR-09: the customer term of a list's address, and the refusal of a view that mixes customers.
-import { said, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, said, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { EVERY_PARTY_WORDS, reachesEveryParty, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { can, type ScopedRecord } from '@nexus/factory-domain/core/permissions' // B-SA-020
@@ -152,7 +152,7 @@ export function partyTerm(address: URLSearchParams): string | undefined {
   for (const name of ['party', 'partyId']) {
     const value = address.get(name)?.trim()
     if (!value) continue
-    if (!isUuid(value)) throw new ValidationError('Not a customer: the file would hold more than the screen.', [{ path: `query/${name}`, message: 'An id.' }])
+    if (!isUuid(value)) throw new ValidationError('Not a customer: the file would hold more than the screen.', [{ path: `query/${name}`, ...inWords('An id.', 'Scegli dall’elenco.') }], 'Non è un cliente: il file avrebbe più righe dello schermo.')
     return value
   }
   return undefined
@@ -166,7 +166,7 @@ export function partyTerm(address: URLSearchParams): string | undefined {
 export function barTerm(address: URLSearchParams, spec: ListFilterSpec, name = FILTER_TERM): string | undefined {
   const term = address.get(name)?.trim() || undefined
   const { problems } = readTerm(spec, term, () => true)
-  if (problems.length > 0) throw new ValidationError('The file cannot follow this list: one of its filters is not known.', problems)
+  if (problems.length > 0) throw new ValidationError('The file cannot follow this list: one of its filters is not known.', problems, 'Il file non può seguire questo elenco: uno dei suoi filtri non c’è.')
   return term
 }
 

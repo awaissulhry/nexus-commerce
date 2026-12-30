@@ -46,7 +46,7 @@ export async function signSafetyCheck(caller: CommandCaller, repairId: string, b
   if (early) throw new InvalidStateError(early)
   const checklist = checklistOf(body.checklist)
   const problems = safetyChecklistProblems(checklist)
-  if (problems.length > 0) refuse(problems, 'The safety check is not complete.')
+  if (problems.length > 0) refuse(problems, 'The safety check is not complete.', 'Il controllo di sicurezza non è completo.')
   await stepUp()
   const result = safetyResultOf(checklist)
   const failures = safetyFailures(checklist)

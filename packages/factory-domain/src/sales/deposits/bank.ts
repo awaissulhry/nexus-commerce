@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { IBAN_LENGTHS } from '../../purchasing/bank/rules'
 import { isValidIban } from '../../tax/tax-ids'
 
@@ -58,22 +58,22 @@ export function bankDetailsOf(input: BankDetailsInput, at = 'body'): { readonly 
   const accountNumber = trimmed(input.accountNumber ?? null)
   if (iban === null && accountNumber === null) {
     if (holder === null && bic === null && bankName === null) return { value: null }
-    return { issues: [{ path: `${at}/iban`, message: 'Give the IBAN, or clear every bank field to remove the account.' }] }
+    return { issues: [{ path: `${at}/iban`, ...inWords('Give the IBAN, or clear every bank field to remove the account.', 'Scrivi l’IBAN, o svuota tutti i campi della banca per togliere il conto.') }] }
   }
   const issues: Issue[] = []
   if (iban !== null) {
     const length = IBAN_LENGTHS[iban.slice(0, 2)]
-    if (accountNumber !== null) issues.push({ path: `${at}/accountNumber`, message: 'Give the IBAN or the account number, not both.' })
-    if (length === undefined) issues.push({ path: `${at}/iban`, message: 'This country has no IBAN: type the account number instead.' })
-    else if (iban.length !== length) issues.push({ path: `${at}/iban`, message: `An IBAN of ${iban.slice(0, 2)} has ${length} characters.` })
-    else if (!isValidIban(iban)) issues.push({ path: `${at}/iban`, message: 'The IBAN check digits do not match: check it again.' })
+    if (accountNumber !== null) issues.push({ path: `${at}/accountNumber`, ...inWords('Give the IBAN or the account number, not both.', 'Scrivi l’IBAN o il numero di conto, non tutti e due.') })
+    if (length === undefined) issues.push({ path: `${at}/iban`, ...inWords('This country has no IBAN: type the account number instead.', 'Questo Paese non ha l’IBAN: scrivi il numero di conto.') })
+    else if (iban.length !== length) issues.push({ path: `${at}/iban`, ...inWords(`An IBAN of ${iban.slice(0, 2)} has ${length} characters.`, `Un IBAN ${iban.slice(0, 2)} ha ${length} caratteri.`) })
+    else if (!isValidIban(iban)) issues.push({ path: `${at}/iban`, ...inWords('The IBAN check digits do not match: check it again.', 'Le cifre di controllo dell’IBAN non tornano: ricontrollalo.') })
   } else {
-    if (!ACCOUNT_NUMBER.test(accountNumber!)) issues.push({ path: `${at}/accountNumber`, message: 'An account number is 3 to 34 letters, digits, spaces, hyphens or slashes.' })
-    if (bankName === null) issues.push({ path: `${at}/bankName`, message: 'Name the bank: an account number alone finds no bank.' })
+    if (!ACCOUNT_NUMBER.test(accountNumber!)) issues.push({ path: `${at}/accountNumber`, ...inWords('An account number is 3 to 34 letters, digits, spaces, hyphens or slashes.', 'Un numero di conto ha da 3 a 34 lettere, cifre, spazi, trattini o barre.') })
+    if (bankName === null) issues.push({ path: `${at}/bankName`, ...inWords('Name the bank: an account number alone finds no bank.', 'Scrivi la banca: con il solo numero di conto non si trova.') })
   }
-  if (holder === null || holder.length < 2 || holder.length > 70) issues.push({ path: `${at}/accountHolder`, message: 'Name the account holder (2 to 70 characters).' })
-  if (bic !== null && !BIC.test(bic)) issues.push({ path: `${at}/bic`, message: 'A BIC has 8 or 11 letters and digits.' })
-  if (bankName !== null && bankName.length > 100) issues.push({ path: `${at}/bankName`, message: 'At most 100 characters.' })
+  if (holder === null || holder.length < 2 || holder.length > 70) issues.push({ path: `${at}/accountHolder`, ...inWords('Name the account holder (2 to 70 characters).', 'Scrivi a chi è intestato il conto (da 2 a 70 caratteri).') })
+  if (bic !== null && !BIC.test(bic)) issues.push({ path: `${at}/bic`, ...inWords('A BIC has 8 or 11 letters and digits.', 'Un BIC ha 8 o 11 lettere e cifre.') })
+  if (bankName !== null && bankName.length > 100) issues.push({ path: `${at}/bankName`, ...inWords('At most 100 characters.', 'Al massimo 100 caratteri.') })
   if (issues.length > 0) return { issues }
   return { value: { accountHolder: holder!, iban, ...(accountNumber ? { accountNumber } : {}), bic, bankName } }
 }

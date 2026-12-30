@@ -22,6 +22,7 @@ import { VariancesSection } from './variances/view/VariancesSection'
 import { MassCostUpdate } from './mass-update/MassCostUpdate'
 import { CostsTop } from '../costs/top/CostsTop'
 import '../costs/by-order/costs.css'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /** The "Still loading…" note after about a second (design: GridSheetNote slow). */
 const SLOW_MS = 1000
@@ -58,7 +59,7 @@ export function CostingPage() {
   const [method, setMethod] = useState<MethodView | null>(null)
   const [sites, setSites] = useState<Array<{ id: string; code: string }>>([])
   const [readAt, setReadAt] = useState<number | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [detail, setDetail] = useState<DetailState | null>(null)
   const [reverse, setReverse] = useState<ReverseState | null>(null)
   const [notice, setNotice] = useState<CostingModel['notice']>(null)
@@ -173,7 +174,7 @@ export function CostingPage() {
         return
       }
       if (!liveTouches(change)) return
-      setUpdates((count) => count + 1)
+      news(change)
       if (change.type.startsWith('work_order_cost.')) rereadLedger()
     },
     () => refreshAll(),

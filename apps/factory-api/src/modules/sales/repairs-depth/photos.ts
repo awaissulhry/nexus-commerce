@@ -30,7 +30,7 @@ const theirRoom = (repairId: string, place: Place): Room => ({
   at: repairId,
   where: { recordType: 'RepairOrder', recordId: repairId, partyId: place.partyId, category: 'DAMAGE_PHOTO' },
   most: DEPTH_LIMITS.photos,
-  full: () => new InvalidStateError(`It holds ${DEPTH_LIMITS.photos} of your photos already: write to us in the messages.`),
+  full: () => new InvalidStateError(`It holds ${DEPTH_LIMITS.photos} of your photos already: write to us in the messages.`, `Ci sono già ${DEPTH_LIMITS.photos} vostre foto: scriveteci nei messaggi.`),
 })
 
 export async function announceRepairPhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, repair: { readonly id: string; readonly number: string; readonly stage: string }, body: RepairPhotoUpload, idempotencyKey?: string) {

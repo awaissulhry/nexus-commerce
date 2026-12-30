@@ -1,5 +1,5 @@
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { isLocale } from '@nexus/factory-domain/privacy/notices'
 import { PRIVACY_MANAGE } from '@nexus/factory-domain/privacy/permissions'
@@ -37,7 +37,7 @@ export interface PdfUpload {
 }
 
 function assertPdf(body: PdfUpload): void {
-  if (normaliseContentType(body.contentType) !== PDF) throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', message: 'A PDF (application/pdf).' }])
+  if (normaliseContentType(body.contentType) !== PDF) throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', ...inWords('A PDF (application/pdf).', 'Un PDF.') }], 'Il file da caricare non va bene.')
 }
 
 function mayUpload(caller: CommandCaller, companyId: string): void {
@@ -63,10 +63,10 @@ async function confirm(caller: CommandCaller, recordType: 'PrivacyNotice' | 'Pri
 
 /** POST /privacy/notices/:noticeId/texts/:locale/pdf. */
 export async function announceNoticePdf(caller: CommandCaller, noticeId: string, locale: string, body: PdfUpload, idempotencyKey?: string) {
-  if (!isLocale(locale)) throw new ValidationError('The language is not valid.', [{ path: 'params/locale', message: 'A two-letter ISO 639-1 code.' }])
+  if (!isLocale(locale)) throw new ValidationError('The language is not valid.', [{ path: 'params/locale', ...inWords('A two-letter ISO 639-1 code.', 'Scegli la lingua dall’elenco.') }], 'La lingua non va bene.')
   const { row } = await readNotice(caller, noticeId, PRIVACY_MANAGE)
   mayUpload(caller, row.companyId)
-  if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.label} is ${row.status.toLowerCase()}: it takes no new PDF.`)
+  if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.label} is ${row.status.toLowerCase()}: it takes no new PDF.`, `La versione ${row.label} non è più una bozza: non prende un nuovo PDF.`)
   assertPdf(body)
   return announce(caller, row.companyId, 'PrivacyNotice', noticeId, body, idempotencyKey)
 }
@@ -76,12 +76,12 @@ export async function completeNoticePdf(caller: CommandCaller, noticeId: string,
   if (!isLocale(locale)) throw new NotFoundError('File not found.')
   const { context, row } = await readNotice(caller, noticeId, PRIVACY_MANAGE)
   mayUpload(caller, row.companyId)
-  if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.label} is ${row.status.toLowerCase()}: it takes no new PDF.`)
+  if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.label} is ${row.status.toLowerCase()}: it takes no new PDF.`, `La versione ${row.label} non è più una bozza: non prende un nuovo PDF.`)
   const file = await confirm(caller, 'PrivacyNotice', noticeId, fileId, idempotencyKey)
   if (file) {
     await command(caller, { name: 'privacy.attachNoticePdf', idempotencyKey, input: { noticeId, locale, fileId }, record: { type: 'PrivacyNotice', id: noticeId } }, async (tools) => {
       const now = await tools.tx.privacyNotice.findUnique({ where: { id: noticeId }, select: { status: true, label: true } })
-      if (now?.status !== 'DRAFT') throw new InvalidStateError(`Version ${now?.label ?? ''} is no longer a draft: it takes no new PDF.`)
+      if (now?.status !== 'DRAFT') throw new InvalidStateError(`Version ${now?.label ?? ''} is no longer a draft: it takes no new PDF.`, `La versione ${now?.label ?? ''} non è più una bozza: non prende un nuovo PDF.`)
       const existing = await tools.tx.privacyNoticeText.findFirst({ where: { noticeId, locale }, select: { id: true, body: true, fileId: true } })
       if (existing) await tools.tx.privacyNoticeText.update({ where: { id: existing.id }, data: { fileId, ...(existing.body === null ? { sha256: file.sha256 } : {}) }, select: { id: true } })
       else await tools.tx.privacyNoticeText.create({ data: { id: newId(), noticeId, locale, fileId, sha256: file.sha256, createdById: context.actorId }, select: { id: true } })
@@ -97,7 +97,7 @@ export async function completeNoticePdf(caller: CommandCaller, noticeId: string,
 export async function announceDpiaPdf(caller: CommandCaller, dpiaId: string, body: PdfUpload, idempotencyKey?: string) {
   const { row } = await readDpia(caller, dpiaId, PRIVACY_MANAGE)
   mayUpload(caller, row.companyId)
-  if (row.status !== 'DRAFT') throw new InvalidStateError(`DPIA version ${row.versionNo} is ${row.status.toLowerCase()}: it takes no new PDF.`)
+  if (row.status !== 'DRAFT') throw new InvalidStateError(`DPIA version ${row.versionNo} is ${row.status.toLowerCase()}: it takes no new PDF.`, `La versione ${row.versionNo} della DPIA non è più una bozza: non prende un nuovo PDF.`)
   assertPdf(body)
   return announce(caller, row.companyId, 'PrivacyDpia', dpiaId, body, idempotencyKey)
 }
@@ -106,12 +106,12 @@ export async function announceDpiaPdf(caller: CommandCaller, dpiaId: string, bod
 export async function completeDpiaPdf(caller: CommandCaller, dpiaId: string, fileId: string, idempotencyKey?: string) {
   const { row } = await readDpia(caller, dpiaId, PRIVACY_MANAGE)
   mayUpload(caller, row.companyId)
-  if (row.status !== 'DRAFT') throw new InvalidStateError(`DPIA version ${row.versionNo} is ${row.status.toLowerCase()}: it takes no new PDF.`)
+  if (row.status !== 'DRAFT') throw new InvalidStateError(`DPIA version ${row.versionNo} is ${row.status.toLowerCase()}: it takes no new PDF.`, `La versione ${row.versionNo} della DPIA non è più una bozza: non prende un nuovo PDF.`)
   const file = await confirm(caller, 'PrivacyDpia', dpiaId, fileId, idempotencyKey)
   if (file) {
     await command(caller, { name: 'privacy.attachDpiaPdf', idempotencyKey, input: { dpiaId, fileId }, record: { type: 'PrivacyDpia', id: dpiaId } }, async (tools) => {
       const now = await tools.tx.privacyDpia.findUnique({ where: { id: dpiaId }, select: { status: true, fileId: true } })
-      if (now?.status !== 'DRAFT') throw new InvalidStateError('This DPIA is no longer a draft: it takes no new PDF.')
+      if (now?.status !== 'DRAFT') throw new InvalidStateError('This DPIA is no longer a draft: it takes no new PDF.', 'Questa DPIA non è più una bozza: non prende un nuovo PDF.')
       await tools.tx.privacyDpia.update({ where: { id: dpiaId }, data: { fileId, fileSha256: file.sha256 }, select: { id: true } })
       tools.audit({ recordType: 'PrivacyDpia', recordId: dpiaId, companyId: row.companyId, before: { fileId: now.fileId }, after: { fileId, fileSha256: file.sha256 } })
       return { fileId }

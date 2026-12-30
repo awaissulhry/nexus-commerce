@@ -139,7 +139,7 @@
       "signed_out": "You were signed out: sign in again.",
       "forbidden": "You may not do this.",
       "not_found": "The order was not found.",
-      "unavailable": "The server did not answer: nothing was saved; try again.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "rate_limited": "Too many tries: wait a moment.",
       "step_up": "Confirm with a fresh authenticator code.",
       "internal": "Something went wrong on our side: nothing was saved.",

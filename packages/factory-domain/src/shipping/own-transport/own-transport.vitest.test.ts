@@ -33,7 +33,7 @@ describe('how the goods travel (LOG-122)', () => {
     expect(arrangeRefusal(facts({ status: 'SHIPPED' }))?.code).toBe('LEFT')
     expect(arrangeRefusal(facts({ status: 'CANCELLED' }))?.code).toBe('CANCELLED')
     expect(arrangeRefusal(facts({ parcels: [test] }))?.code).toBe('LABELLED')
-    expect(arrangeRefusal(facts({ liveDdts: 1 }))).toEqual({ code: 'DECLARED', message: OWN_TRANSPORT_WORDS.DECLARED })
+    expect(arrangeRefusal(facts({ liveDdts: 1 }))).toMatchObject({ code: 'DECLARED', message: OWN_TRANSPORT_WORDS.DECLARED })
   })
 
   it('checks the fields: our van names nothing, a manual carrier its name or code', () => {

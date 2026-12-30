@@ -26,6 +26,22 @@ const BLK50 = sizeKey(LINE_BLK, '50')
 const bodyOf = (value: Order, cells: Readonly<Record<string, RowCells>>, sees = true) => saveBodyOf(value, rowsOf(value), cellsOn(value, cells), () => STYLE, sees, () => LEATHERS)
 const newBrown: RowCells = { product: { kind: 'pick', value: STYLE_ID, label: STYLE.name }, colour: { kind: 'pick', value: BRN.id, label: BRN.name }, size: words('50'), ...pieces(2) }
 
+describe('a private customer: the order holds the prices with their VAT, the page reads and types them without', () => {
+  const theirs: Order = { ...changed(confirmed, LINE_BLK, { unitPrice: '756.4', sizes: black.sizes.map((size) => ({ ...size, unitPrice: null })) }), priceBasis: 'GROSS', lines: changed(confirmed, LINE_BLK, { unitPrice: '756.4', sizes: black.sizes.map((size) => ({ ...size, unitPrice: null })) }).lines.map((line) => ({ ...line, vatRatePct: '22.00' })) }
+
+  it('the cell says 620, and 620 typed again changes nothing', () => {
+    expect(Number(officePricesOf(theirs, null, { sees: true, types: true })!.byLine[LINE_BLK]!.factory)).toBe(620)
+    expect(cellsOn(theirs, { [BLK50]: price(620) }).size).toBe(0)
+  })
+  it('500 typed goes to the order with their VAT; a line nobody typed sends no price', () => {
+    expect(bodyOf(theirs, { [BLK50]: price(500) }).lines.find((line) => 'id' in line && line.id === LINE_BLK)).toMatchObject({ unitPrice: '610' })
+    expect(bodyOf(theirs, { [BLK50]: pieces(3) }).lines.every((line) => !('unitPrice' in line))).toBe(true)
+  })
+  it('a business: what is typed is what goes', () => {
+    expect(bodyOf(confirmed, { [BLK50]: price(500) }).lines.find((line) => 'id' in line && line.id === LINE_BLK)).toMatchObject({ unitPrice: '500' })
+  })
+})
+
 describe('the money wall', () => {
   it('without the price right there are no prices at all, whatever the order read carries; no sum and no check either', () => {
     const none = officePricesOf(confirmed, [{ lineId: LINE_BLK, row: { unitPrice: '410' } }], { sees: false, types: false })

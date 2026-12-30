@@ -1,4 +1,4 @@
-import { ownNumberProblems } from '@nexus/factory-domain/org/own-numbers'
+import { isCap, isProvince, ownNumberProblems } from '@nexus/factory-domain/org/own-numbers'
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { allZones, zoneOfCountry, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -84,7 +84,7 @@ export const issueKey = (path: string, italian = true): string => {
   const own = field === 'vatNumber' || field === 'address'
   return field.startsWith('country/') ? `company.country.stop.${field.slice(8)}` : field === 'taxNumber' ? 'company.abroad.numberMissing' : `org.issue.${field}${italian || !own ? '' : 'Abroad'}`
 }
-export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'pec', 'rea', 'fiscalCode', 'legalName', 'shareCapital', 'currency'] as const
+export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'province', 'pec', 'rea', 'fiscalCode', 'legalName', 'shareCapital', 'currency'] as const
 
 /** The one most serious gap, said plainly (design 02 admin.org "Can each company work?"). */
 export type Readiness =
@@ -151,11 +151,11 @@ export type AddressDraft = Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 
 
 const noAddress = (draft: AddressDraft): boolean => [draft.line1, draft.line2 ?? '', draft.postalCode, draft.city].every((part) => part.trim() === '')
 
-/** What an address still lacks: street and town, and in Italy the postal code (some countries have none). */
+/** What an address still lacks: street and town, and in Italy the postal code (some countries have none), whole. */
 export function addressProblems(draft: AddressDraft): Record<string, string> {
   const out: Record<string, string> = {}
   if (draft.line1.trim() === '') out.line1 = 'form.required'
-  if (draft.country === 'IT' && draft.postalCode.trim() === '') out.postalCode = 'form.required'
+  if (draft.country === 'IT' && !isCap(draft.postalCode)) out.postalCode = draft.postalCode.trim() === '' ? 'form.required' : 'form.cap'
   if (draft.city.trim() === '') out.city = 'form.required'
   return out
 }
@@ -393,6 +393,10 @@ export function companyProblems(draft: CompanyDraft, before?: CompanyDraft): Par
     if (draft.line1.trim() === '') out.line1 = 'form.required'
     // Some countries have no postal codes.
     if (!abroad && draft.postalCode.trim() === '') out.postalCode = 'form.required'
+    // What was wrong before, or not there, stops no other change; an address that comes only now, or moves to Italy, is asked whole.
+    const now = (field: 'postalCode' | 'province') => !before || draftAbroad(before) || before.line1.trim() === '' || !sameCompanyField(field, before, draft)
+    if (!abroad && !out.postalCode && !isCap(draft.postalCode) && now('postalCode')) out.postalCode = 'form.cap'
+    if (!abroad && !isProvince(draft.province) && now('province')) out.province = 'form.province'
     if (draft.city.trim() === '') out.city = 'form.required'
   }
   return out

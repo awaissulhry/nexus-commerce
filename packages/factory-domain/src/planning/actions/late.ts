@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { daysFrom } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 import type { PlanOrderLine, PlanWarning } from '../explode'
@@ -36,11 +37,11 @@ export function lateWarnings(lines: readonly LateLine[], runDate: BusinessDate):
     if (line.dueDate < runDate) {
       seen.add(line.orderLineId)
       const ago = daysFrom(line.dueDate, runDate)
-      out.push({ code: 'LATE', message: `${label} was due ${line.dueDate}, ${ago} ${ago === 1 ? 'day' : 'days'} ago: its work and material are planned from today (${runDate}).${readyDate ? ` Its planned work is ready ${readyDate} at the earliest.` : ''}`, orderId: line.orderId, orderLineId: line.orderLineId })
+      out.push({ code: 'LATE', ...inWords(`${label} was due ${line.dueDate}, ${ago} ${ago === 1 ? 'day' : 'days'} ago: its work and material are planned from today (${runDate}).${readyDate ? ` Its planned work is ready ${readyDate} at the earliest.` : ''}`, `${label} era per il ${line.dueDate}: il suo lavoro e il suo materiale si pianificano da oggi (${runDate}).${readyDate ? ` Il lavoro pianificato è pronto al più presto il ${readyDate}.` : ''}`), orderId: line.orderId, orderLineId: line.orderLineId })
     } else if (readyDate !== null && readyDate > line.dueDate) {
       seen.add(line.orderLineId)
       const days = daysFrom(line.dueDate, readyDate)
-      out.push({ code: 'LATE', message: `${label} is due ${line.dueDate}; its planned work is ready ${readyDate} at the earliest, ${days} ${days === 1 ? 'day' : 'days'} late, starting today (${runDate}).`, orderId: line.orderId, orderLineId: line.orderLineId })
+      out.push({ code: 'LATE', ...inWords(`${label} is due ${line.dueDate}; its planned work is ready ${readyDate} at the earliest, ${days} ${days === 1 ? 'day' : 'days'} late, starting today (${runDate}).`, `${label} è per il ${line.dueDate}; il lavoro pianificato è pronto al più presto il ${readyDate}, partendo oggi (${runDate}). Giorni di ritardo: ${days}.`), orderId: line.orderId, orderLineId: line.orderLineId })
     }
   }
   return out

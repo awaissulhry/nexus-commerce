@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -46,7 +46,7 @@ import { officeContextOf, viewerOf, type OfficeViewer } from './viewer'
  * audit rows on the action and on the row's record (its timeline), and the event `attention.<verb>`.
  */
 
-const NOT_ON_TODAY = 'This row is not on your Today: it was handled meanwhile, or it is not yours to act on.'
+const NOT_ON_TODAY = saidAlways('This row is not on your Today: it was handled meanwhile, or it is not yours to act on.', 'Questa riga non è nel tuo Oggi: nel frattempo è stata gestita, o non tocca a te.')
 
 /** A 409 with the refusal's code in the issue path (`action/<CODE>`) and its words. */
 const refused = (refusal: ActionRefusal): DomainError => new DomainError('conflict', ACTION_REFUSALS[refusal], [{ path: `action/${refusal}`, message: ACTION_REFUSALS[refusal] }])
@@ -169,7 +169,7 @@ export async function actOnRow(caller: CommandCaller, key: string, verb: ActionV
       return user !== null && mayAct(await personViewer(db, context, viewer, user.id), candidate)
     })
     if (!allowed) {
-      const message = 'This person may not act on this row: they cannot see its record here, may not act on it, or four eyes keep them from it.'
+      const message = said('This person may not act on this row: they cannot see its record here, may not act on it, or four eyes keep them from it.', 'Questa persona non può lavorare su questa riga: qui non vede la sua scheda, non ha il permesso, o serve una seconda persona.')
       throw new ValidationError(message, [{ path: 'body/assigneeId', message }])
     }
   }
@@ -226,7 +226,7 @@ export async function actOnRow(caller: CommandCaller, key: string, verb: ActionV
     const names = await peopleNames(tx, [row.assignedToId, row.assignedById, row.acknowledgedById])
     return { key, condition: item.condition, resolved: verb === 'RESOLVE', actions: actionsView(rowActionsOf(item, row), names, context.actorId) }
   }).catch((error: unknown) => {
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Someone acted on this row at the same moment. Read Today again.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Someone acted on this row at the same moment. Read Today again.', 'Nello stesso momento qualcuno ha lavorato su questa riga. Ricarica Oggi.')
     throw error
   })
   return result
@@ -285,7 +285,7 @@ export async function snoozeRow(caller: CommandCaller, key: string, body: Snooze
     })
     return { key, condition: item.condition, snoozed: { at: toUtcIso(now), until: until ? toUtcIso(until) : null }, version: row.version }
   }).catch((error: unknown) => {
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Someone acted on this row at the same moment. Read Today again.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Someone acted on this row at the same moment. Read Today again.', 'Nello stesso momento qualcuno ha lavorato su questa riga. Ricarica Oggi.')
     throw error
   })
   return result

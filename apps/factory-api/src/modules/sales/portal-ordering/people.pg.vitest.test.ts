@@ -240,7 +240,7 @@ describe('B-CP-075: every kind of draft line and the people on it', { timeout: S
     const stale = await call('aBuyer', 'DELETE', `${base(G.mixed)}/lines/${G.tailored}/people/${roster[0].id}?version=${added.request.version}`)
     expect(stale.status).toBe(409)
     expect(stale.body.error.message).toBe(`${names.aDesigner} changed this draft since you read it (now version ${changed.request.version}): read it again.`)
-    expect(issuesOf(stale)).toEqual(expect.arrayContaining([{ path: 'lastEditedBy', message: names.aDesigner }]))
+    expect(issuesOf(stale)).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'lastEditedBy', message: names.aDesigner })]))
     const removed = await ok('aBuyer', 'DELETE', `${base(G.mixed)}/lines/${G.tailored}/people/${roster[0].id}?version=${changed.request.version}`)
     expect(customOf(removed, G.tailored).people.map((person: Json) => person.seq)).toEqual([2, 3])
     // Shapes and places refused in words: a described line that is not by person, a size missing, too many at once.

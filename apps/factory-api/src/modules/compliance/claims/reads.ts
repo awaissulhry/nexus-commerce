@@ -31,7 +31,7 @@ import { fileRecordScope, reachesFileRecord } from '../../../platform/files/reco
  */
 
 export const LAW = { claims: CLAIMS_LAW, generic: GENERIC_LAW, offset: OFFSET_LAW, label: LABEL_LAW }
-export const CLAIM_NOT_FOUND = 'Claim not found.'
+export const CLAIM_NOT_FOUND = 'Environmental claim not found.'
 /** The seeded requirement that switches the claims' check at label print (B-W2b-222). */
 export const CLAIM_REQUIREMENT_CODE = 'CLAIM-EVIDENCE'
 

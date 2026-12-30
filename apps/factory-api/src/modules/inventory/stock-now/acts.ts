@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -293,15 +293,15 @@ export async function stockHistory(caller: CommandCaller, query: HistoryQuery) {
 // ---- back ------------------------------------------------------------------------------------------------------------------------
 
 const WHY: Readonly<Record<string, string>> = {
-  IS_BACK: 'This is a way back itself: do it again instead.',
-  TAKEN_BACK: 'It was taken back already.',
-  ITS_PAGE: 'Its own page takes it back.',
-  CUT: 'Something is cut from it already: it does not come back to the shelf.',
-  WAITS: 'Its way back is asked already: a second person says yes to it on the page Counts.',
-  QUALITY: 'It put these goods on hold. Only Quality says they are good after all.',
-  PART_BACK: 'A part of it is back on the shelf already. Return what is left of it with its work order.',
-  SIGNED: 'The year-end inventory is signed: its numbers stay.',
-  MAY_NOT: 'You may not take this back. Ask a colleague of the warehouse.',
+  IS_BACK: saidAlways('This is a way back itself: do it again instead.', 'Questo è già un ritorno indietro: fai di nuovo il movimento.'),
+  TAKEN_BACK: saidAlways('It was taken back already.', 'È già stato ripreso.'),
+  ITS_PAGE: saidAlways('Its own page takes it back.', 'Si riprende dalla sua pagina.'),
+  CUT: saidAlways('Something is cut from it already: it does not come back to the shelf.', 'Ne è già stato tagliato un pezzo: non torna sullo scaffale.'),
+  WAITS: saidAlways('Its way back is asked already: a second person says yes to it on the page Counts.', 'Il ritorno è già stato chiesto: una seconda persona dice sì nella pagina Conteggi.'),
+  QUALITY: saidAlways('It put these goods on hold. Only Quality says they are good after all.', 'Ha bloccato questa merce. Solo la Qualità dice che dopo tutto è buona.'),
+  PART_BACK: saidAlways('A part of it is back on the shelf already. Return what is left of it with its work order.', 'Una parte è già tornata sullo scaffale. Rendi il resto dal suo ordine di lavoro.'),
+  SIGNED: saidAlways('The year-end inventory is signed: its numbers stay.', 'L’inventario di fine anno è firmato: i suoi numeri restano.'),
+  MAY_NOT: saidAlways('You may not take this back. Ask a colleague of the warehouse.', 'Non puoi riprenderlo tu. Chiedi a un collega del magazzino.'),
 }
 const refuse = (why: string): DomainError => new DomainError(why === 'MAY_NOT' ? 'forbidden' : 'conflict', WHY[why] ?? why, [{ path: `refusal/${why}`, message: WHY[why] ?? why }])
 

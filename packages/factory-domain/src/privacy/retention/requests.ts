@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 
 /**
  * A person's data request (B-W2b-405; PLT-202, PLT-203; GDPR arts. 12, 15, 16, 17, 20; design admin.privacy "Data requests":
@@ -66,17 +66,17 @@ const oneOrMoreLines = (value: string, max: number): boolean => value.length >= 
 /** A new request: when it came in (not in the future: a few minutes' grace, as the database), a note of up to 2000 characters. */
 export function requestProblems(input: { readonly receivedAt: Date; readonly note?: string | null | undefined }, now: Date): Issue[] {
   const problems: Issue[] = []
-  if (input.receivedAt.getTime() > now.getTime() + 5 * 60_000) problems.push({ path: 'receivedAt', message: 'A request is recorded when it came in: now or before, not in the future.' })
+  if (input.receivedAt.getTime() > now.getTime() + 5 * 60_000) problems.push({ path: 'receivedAt', ...inWords('A request is recorded when it came in: now or before, not in the future.', 'Una richiesta si registra con il momento in cui è arrivata: adesso o prima, non nel futuro.') })
   const note = words(input.note)
-  if (input.note !== undefined && input.note !== null && note.length > REQUEST_LIMITS.note) problems.push({ path: 'note', message: `The note is at most ${REQUEST_LIMITS.note} characters.` })
+  if (input.note !== undefined && input.note !== null && note.length > REQUEST_LIMITS.note) problems.push({ path: 'note', ...inWords(`The note is at most ${REQUEST_LIMITS.note} characters.`, `La nota ha al massimo ${REQUEST_LIMITS.note} caratteri.`) })
   return problems
 }
 
 /** A reason a person gives (an extension, a refusal, an erasure): 3 characters or more, at most `max`. */
-export function reasonProblem(path: string, value: string | null | undefined, max: number, what: string): Issue | null {
+export function reasonProblem(path: string, value: string | null | undefined, max: number, what: string, it: string): Issue | null {
   const text = words(value)
-  if (text.length < 3) return { path, message: `Say ${what} (3 characters or more).` }
-  if (!oneOrMoreLines(text, max)) return { path, message: `${what[0]!.toUpperCase()}${what.slice(1)} is at most ${max} characters.` }
+  if (text.length < 3) return { path, ...inWords(`Say ${what} (3 characters or more).`, `${it} (almeno 3 caratteri).`) }
+  if (!oneOrMoreLines(text, max)) return { path, ...inWords(`${what[0]!.toUpperCase()}${what.slice(1)} is at most ${max} characters.`, `Al massimo ${max} caratteri.`) }
   return null
 }
 
@@ -85,19 +85,19 @@ export const REQUEST_HELD = ['CLOSED', 'NOT_STARTED', 'IDENTITY_NOT_CHECKED', 'I
 export type RequestHeld = (typeof REQUEST_HELD)[number]
 
 export const REQUEST_HELD_WORDS: Readonly<Record<RequestHeld, string>> = Object.freeze({
-  CLOSED: 'The request is closed: it changes no more.',
-  NOT_STARTED: "Check the person's identity first: the work on a request starts with it (GDPR art. 12(6)).",
-  IDENTITY_NOT_CHECKED: "The person's identity is not checked yet (GDPR art. 12(6)): check it before the request is done.",
-  IDENTITY_CHECKED: "The person's identity was checked already: the check is recorded once.",
-  EXTENDED: 'The request was extended once already: the extension never changes (GDPR art. 12(3)).',
-  TOO_LATE_TO_EXTEND: 'An extension is decided and told within the first month (GDPR art. 12(3)): that month has passed.',
-  NOT_ACCESS: 'Only an access request has a data package.',
-  NOT_ERASURE: 'Only an erasure request erases or anonymises the person.',
-  NO_PACKAGE: "Collect the person's data package first: an access request is done once it is handed over.",
+  CLOSED: saidAlways('The request is closed: it changes no more.', 'La richiesta è chiusa: non cambia più.'),
+  NOT_STARTED: saidAlways("Check the person's identity first: the work on a request starts with it (GDPR art. 12(6)).", 'Prima controlla l’identità della persona: il lavoro su una richiesta comincia da lì (GDPR art. 12(6)).'),
+  IDENTITY_NOT_CHECKED: saidAlways("The person's identity is not checked yet (GDPR art. 12(6)): check it before the request is done.", 'L’identità della persona non è ancora controllata (GDPR art. 12(6)): controllala prima di finire la richiesta.'),
+  IDENTITY_CHECKED: saidAlways("The person's identity was checked already: the check is recorded once.", 'L’identità della persona è già controllata: il controllo si registra una volta sola.'),
+  EXTENDED: saidAlways('The request was extended once already: the extension never changes (GDPR art. 12(3)).', 'La richiesta è già stata prolungata una volta: non si cambia più (GDPR art. 12(3)).'),
+  TOO_LATE_TO_EXTEND: saidAlways('An extension is decided and told within the first month (GDPR art. 12(3)): that month has passed.', 'Una proroga si decide e si comunica entro il primo mese (GDPR art. 12(3)): quel mese è passato.'),
+  NOT_ACCESS: saidAlways('Only an access request has a data package.', 'Solo una richiesta di accesso ha un pacchetto di dati.'),
+  NOT_ERASURE: saidAlways('Only an erasure request erases or anonymises the person.', 'Solo una richiesta di cancellazione cancella o rende anonima la persona.'),
+  NO_PACKAGE: saidAlways("Collect the person's data package first: an access request is done once it is handed over.", 'Prima raccogli il pacchetto dei dati della persona: una richiesta di accesso è finita quando glielo dai.'),
   // B-W2b-GF1 (G274): the package went on its delete date.
-  PACKAGE_DELETED: "The person's data package was deleted on its date (30 days after it was made): collect it again while the request is open.",
-  NOT_ERASED: 'Erase or anonymise the person first (what the law keeps stays, with why): an erasure request is done once that is recorded.',
-  ERASED: 'The person was erased on this request already: what was erased and kept is recorded.',
+  PACKAGE_DELETED: saidAlways("The person's data package was deleted on its date (30 days after it was made): collect it again while the request is open.", 'Il pacchetto dei dati della persona è stato eliminato alla sua data (30 giorni dopo): raccoglilo di nuovo finché la richiesta è aperta.'),
+  NOT_ERASED: saidAlways('Erase or anonymise the person first (what the law keeps stays, with why): an erasure request is done once that is recorded.', 'Prima cancella o rendi anonima la persona (ciò che la legge conserva resta, con il perché): poi la richiesta è finita.'),
+  ERASED: saidAlways('The person was erased on this request already: what was erased and kept is recorded.', 'Per questa richiesta la persona è già stata cancellata: è registrato che cosa è stato cancellato e che cosa resta.'),
 })
 
 export interface RequestFacts {

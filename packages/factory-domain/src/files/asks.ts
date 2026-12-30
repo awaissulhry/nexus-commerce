@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import type { WorkOrderStatus } from '../production/work-orders/machine' // of-fx5s (W-04)
 
@@ -144,9 +145,9 @@ export function floorAskProblem(addressee: FileAskAddressee, workOrder: { readon
 /** Why the words of an ask or a reason are not taken (null: they are); `min` 1 for what is needed, 3 for a reason. */
 export function askTextProblem(text: string, min: number, max: number = FILE_ASK_LIMITS.words): string | null {
   const trimmed = text.trim()
-  if (/[\u0000-\u001f\u007f]/.test(text)) return 'One line, without line breaks.'
-  if (trimmed.length < min) return min <= 1 ? 'Say what is needed.' : `At least ${min} characters.`
-  if (text.length > max) return `At most ${max} characters.`
+  if (/[\u0000-\u001f\u007f]/.test(text)) return said('One line, without line breaks.', 'Una riga sola, senza andare a capo.')
+  if (trimmed.length < min) return min <= 1 ? said('Say what is needed.', 'Scrivi che cosa serve.') : said(`At least ${min} characters.`, `Almeno ${min} caratteri.`)
+  if (text.length > max) return said(`At most ${max} characters.`, `Al massimo ${max} caratteri.`)
   return null
 }
 

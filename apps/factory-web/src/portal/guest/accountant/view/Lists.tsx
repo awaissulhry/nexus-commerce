@@ -44,6 +44,14 @@ export interface ListsActions {
   onHelp?: () => void
 }
 
+/** A register and, under it, the month it is of: beside the conversation the list is narrow, and with a quarter open the month tells the rows apart. */
+const OfMonth = ({ name, month }: { name: string; month: string }) => (
+  <span className="fw-gacc-two">
+    <span className="fw-gacc-ellipsis">{name}</span>
+    <span className="fw-gacc-sub">{month}</span>
+  </span>
+)
+
 type Held = string | null
 
 function useHeld(model: ListsModel) {
@@ -71,6 +79,7 @@ export function ExportsList({ model, actions }: { model: ListsModel; actions?: L
   const latest = useRef({ model, actions, held })
   latest.current = { model, actions, held }
   const columns = useMemo((): ColDef<ExportFileRow>[] => {
+    const JournalCell = ({ data }: ICellRendererParams<ExportFileRow>) => (data ? <OfMonth name={t(`package.${data.journal}`)} month={periodWords(data.month, locale)} /> : null)
     const Standing = ({ data }: ICellRendererParams<ExportFileRow>) =>
       data ? (
         <span className="fw-gacc-line">
@@ -84,14 +93,13 @@ export function ExportsList({ model, actions }: { model: ListsModel; actions?: L
           <span className="fw-gacc-ellipsis fw-gacc-mono" title={data.name}>
             {data.name}
           </span>
-          <span className="fw-gacc-sub">{t('row.fileFacts', { format: data.format, size: sizeWords(data.sizeBytes, locale), rows: data.rowCount })}</span>
+          <span className="fw-gacc-sub">{t('row.fileFacts', { format: data.format, size: sizeWords(data.sizeBytes, locale), count: data.rowCount })}</span>
         </span>
       ) : null
     return [
       { colId: 'number', headerName: t('col.export'), flex: 0.8, minWidth: 140, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-gacc-mono' },
-      { colId: 'journal', headerName: t('col.journal'), flex: 1, minWidth: 170, sortable: false, valueGetter: ({ data }) => (data ? t(`package.${data.journal}`) : '') },
+      { colId: 'journal', headerName: t('col.journal'), flex: 1, minWidth: 170, sortable: false, cellRenderer: JournalCell, valueGetter: ({ data }) => (data ? `${t(`package.${data.journal}`)}, ${periodWords(data.month, locale)}` : '') },
       { colId: 'standing', headerName: t('col.standing'), flex: 1, minWidth: 190, sortable: false, cellRenderer: Standing, valueGetter: ({ data }) => (data ? (data.amendedBy ? t('standing.amendedBy', { number: data.amendedBy }) : t('standing.final')) : '') },
-      { colId: 'period', headerName: t('col.period'), flex: 0.7, minWidth: 130, sortable: false, valueGetter: ({ data }) => (data ? periodWords(data.month, locale) : '') },
       { colId: 'created', headerName: t('col.created'), flex: 0.6, minWidth: 116, sortable: false, valueGetter: ({ data }) => (data ? dayWords(data.exportedAt, locale) : '') },
       { colId: 'file', headerName: t('col.file'), flex: 1.4, minWidth: 220, sortable: false, cellRenderer: FileCell, valueGetter: ({ data }) => data?.name ?? '' },
       actionsColumn<ExportFileRow>({
@@ -244,6 +252,7 @@ export function RegistersList({ model, actions }: { model: ListsModel; actions?:
   const latest = useRef({ model, actions, held })
   latest.current = { model, actions, held }
   const columns = useMemo((): ColDef<RegisterRow>[] => {
+    const NameCell = ({ data }: ICellRendererParams<RegisterRow>) => (data ? <OfMonth name={t(`package.${data.register}`)} month={periodWords(data.month, locale)} /> : null)
     const Standing = ({ data }: ICellRendererParams<RegisterRow>) => (data ? data.current ? <Pill tone="success">{t('registers.current')}</Pill> : <Pill tone="neutral">{t('registers.replacedBy', { number: data.replacedBy ?? '' })}</Pill> : null)
     const FileCell = ({ data }: ICellRendererParams<RegisterRow>) =>
       data ? (
@@ -255,9 +264,8 @@ export function RegistersList({ model, actions }: { model: ListsModel; actions?:
         </span>
       ) : null
     return [
-      { colId: 'register', headerName: t('col.register'), flex: 1.1, minWidth: 190, sortable: false, valueGetter: ({ data }) => (data ? t(`package.${data.register}`) : '') },
+      { colId: 'register', headerName: t('col.register'), flex: 1.1, minWidth: 190, sortable: false, cellRenderer: NameCell, valueGetter: ({ data }) => (data ? `${t(`package.${data.register}`)}, ${periodWords(data.month, locale)}` : '') },
       { colId: 'standing', headerName: t('col.standing'), flex: 0.9, minWidth: 180, sortable: false, cellRenderer: Standing, valueGetter: ({ data }) => (data ? (data.current ? t('registers.current') : t('registers.replacedBy', { number: data.replacedBy ?? '' })) : '') },
-      { colId: 'period', headerName: t('col.period'), flex: 0.7, minWidth: 130, sortable: false, valueGetter: ({ data }) => (data ? periodWords(data.month, locale) : '') },
       { colId: 'number', headerName: t('col.export'), flex: 0.7, minWidth: 140, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-gacc-mono' },
       { colId: 'file', headerName: t('col.file'), flex: 1.4, minWidth: 220, sortable: false, cellRenderer: FileCell, valueGetter: ({ data }) => data?.name ?? '' },
       actionsColumn<RegisterRow>({

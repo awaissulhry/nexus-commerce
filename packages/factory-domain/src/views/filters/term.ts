@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * N33 — the filter bar's ONE address term `f` (Owner 2026-12-17: "Wherever there is a grid … we should have a filter bar"), in
@@ -45,12 +45,12 @@ export function parseTerm(term: string | undefined | null): { readonly clauses: 
   if (!term || term.trim() === '') return { clauses: [], problems: [] }
   const problems: Issue[] = []
   const parts = term.split(';').map((part) => part.trim()).filter((part) => part !== '')
-  if (parts.length > FILTER_LIMITS.clauses) problems.push({ path: PATH, message: `At most ${FILTER_LIMITS.clauses} filters at once.` })
+  if (parts.length > FILTER_LIMITS.clauses) problems.push({ path: PATH, ...inWords(`At most ${FILTER_LIMITS.clauses} filters at once.`, `Al massimo ${FILTER_LIMITS.clauses} filtri insieme.`) })
   const clauses = new Map<string, FilterClause>()
   for (const part of parts.slice(0, FILTER_LIMITS.clauses)) {
     const match = CLAUSE.exec(part)
     if (!match) {
-      problems.push({ path: PATH, message: `"${part.slice(0, 80)}" is not a filter (field:value, field>=value, field<=value).` })
+      problems.push({ path: PATH, ...inWords(`"${part.slice(0, 80)}" is not a filter (field:value, field>=value, field<=value).`, `«${part.slice(0, 80)}» non è un filtro (campo:valore, campo>=valore, campo<=valore).`) })
       continue
     }
     const [, key, sign, rest] = match as unknown as [string, string, string, string]
@@ -58,7 +58,7 @@ export function parseTerm(term: string | undefined | null): { readonly clauses: 
     const raw = op === 'any' ? rest.split(',') : [rest]
     const values = [...new Set(raw.map((value) => decode(value.trim())).filter((value) => value !== ''))]
     if (values.length === 0 || values.length > FILTER_LIMITS.values || values.some((value) => value.length > FILTER_LIMITS.value)) {
-      problems.push({ path: PATH, message: `"${key}": give 1 to ${FILTER_LIMITS.values} values.` })
+      problems.push({ path: PATH, ...inWords(`"${key}": give 1 to ${FILTER_LIMITS.values} values.`, `«${key}»: scrivi da 1 a ${FILTER_LIMITS.values} valori.`) })
       continue
     }
     clauses.set(`${key}${op}`, { key, op, values })

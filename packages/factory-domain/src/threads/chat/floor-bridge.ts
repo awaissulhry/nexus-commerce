@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { lettersOf, toneOf, type Face } from './faces'
 import type { FloorWords } from './floor-chat'
 import type { ChatWords } from './words'
@@ -70,8 +71,8 @@ export function cleanShownName(raw: string): string {
 
 /** What is wrong with a (cleaned) shown name, in words; null: it may be shown. */
 export function shownNameProblem(name: string): string | null {
-  if (name.length === 0) return 'Say the name the customer reads for this floor person.'
-  if (name.length > FLOOR_BRIDGE_LIMITS.shownName) return `The name the customer reads has at most ${FLOOR_BRIDGE_LIMITS.shownName} characters.`
+  if (name.length === 0) return said('Say the name the customer reads for this floor person.', 'Scrivi il nome che il cliente legge per questa persona del reparto.')
+  if (name.length > FLOOR_BRIDGE_LIMITS.shownName) return said(`The name the customer reads has at most ${FLOOR_BRIDGE_LIMITS.shownName} characters.`, `Il nome che il cliente legge ha al massimo ${FLOOR_BRIDGE_LIMITS.shownName} caratteri.`)
   return null
 }
 

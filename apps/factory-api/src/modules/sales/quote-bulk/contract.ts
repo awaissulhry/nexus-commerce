@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, output, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { bothWords, defineContract, id, input, output, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PASTE_LIMITS, SIZE_CHANGE_KINDS } from '@nexus/factory-domain/sales/quote-bulk/rules'
 import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -15,7 +15,7 @@ import { quoteView } from '../quotes/contract'
 const version = z.number().int().min(1)
 const pieces = z.record(z.string(), z.number().int())
 const move = output({ size: z.string(), from: z.number().int(), to: z.number().int() })
-const problem = output({ code: z.enum(['GRID', 'SCHEDULE', 'EMPTY', 'LINE']), path: z.string(), message: z.string() })
+const problem = output({ code: z.enum(['GRID', 'SCHEDULE', 'EMPTY', 'LINE']), path: z.string(), message: z.string(), words: bothWords().optional() })
 const lineResult = output({
   lineId: id(),
   seq: z.number().int(),

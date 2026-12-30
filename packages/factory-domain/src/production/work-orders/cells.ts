@@ -142,13 +142,13 @@ export function lineProblems(line: OrderLineFacts, target: CellTarget, path: str
   const problems: Issue[] = []
   const label = lineLabel(line)
   if (!mayMakeWorkOrders({ status: line.orderStatus, printed: target.byPrint ? false : line.orderPrinted })) {
-    problems.push({ path, message: `${label}: the order is ${line.orderStatus}; work orders are made for CONFIRMED or IN_PRODUCTION orders.` })
+    problems.push({ path, ...inWords(`${label}: the order is ${line.orderStatus}; work orders are made for CONFIRMED or IN_PRODUCTION orders.`, `${label.replace(' line ', ' riga ')}: gli ordini di lavoro si fanno per un ordine confermato o in produzione, e questo ora non lo è.`) })
   }
-  if (line.companyId !== target.companyId) problems.push({ path, message: `${label} is an order of another company than the work order's site.` })
-  if (line.styleId !== target.styleId) problems.push({ path, message: `${label} is another style: a work order makes one style.` })
-  if (line.siteId !== null && line.siteId !== target.siteId) problems.push({ path, message: `${label} is made at another site.` })
+  if (line.companyId !== target.companyId) problems.push({ path, ...inWords(`${label} is an order of another company than the work order's site.`, `${label.replace(' line ', ' riga ')} è un ordine di un’altra azienda rispetto allo stabilimento dell’ordine di lavoro.`) })
+  if (line.styleId !== target.styleId) problems.push({ path, ...inWords(`${label} is another style: a work order makes one style.`, `${label.replace(' line ', ' riga ')} è di un altro modello: un ordine di lavoro fa un solo modello.`) })
+  if (line.siteId !== null && line.siteId !== target.siteId) problems.push({ path, ...inWords(`${label} is made at another site.`, `${label.replace(' line ', ' riga ')} si fa in un altro stabilimento.`) })
   if (line.styleRevisionId !== null && target.styleRevisionId !== null && line.styleRevisionId !== target.styleRevisionId) {
-    problems.push({ path, message: `${label} is ordered to another version of the style than the work order's.` })
+    problems.push({ path, ...inWords(`${label} is ordered to another version of the style than the work order's.`, `${label.replace(' line ', ' riga ')} è ordinata con un’altra versione del modello rispetto all’ordine di lavoro.`) })
   }
   // B-PR-02: one customer per work order, in words that name neither customer.
   if (target.partyId === null) problems.push({ path, ...inWords(NO_CUSTOMER_WORDS.en, NO_CUSTOMER_WORDS.it) })
@@ -160,17 +160,17 @@ export function lineProblems(line: OrderLineFacts, target: CellTarget, path: str
 export function cellProblems(line: OrderLineFacts, target: Pick<CellTarget, 'styleSizes' | 'anySize'>, size: string, quantity: number, path: string): Issue[] {
   const label = lineLabel(line)
   if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > MAX_CELL_PIECES) {
-    return [{ path: `${path}/quantity`, message: `Expected whole pieces from 0 (0 removes the cell) to ${MAX_CELL_PIECES}.` }]
+    return [{ path: `${path}/quantity`, ...inWords(`Expected whole pieces from 0 (0 removes the cell) to ${MAX_CELL_PIECES}.`, `Pezzi interi, da 0 (0 toglie la cella) a ${MAX_CELL_PIECES}.`) }]
   }
-  if (!target.anySize && !sizeFitsStyle(size, { sizes: target.styleSizes })) return [{ path: `${path}/size`, message: `Size ${sizeShown(size)} is not in the style's size range.` }]
+  if (!target.anySize && !sizeFitsStyle(size, { sizes: target.styleSizes })) return [{ path: `${path}/size`, ...inWords(`Size ${sizeShown(size)} is not in the style's size range.`, `La taglia ${sizeShown(size)} non è nella gamma taglie del modello.`) }]
   const open = openSizes(line).find((entry) => entry.size === size)
-  if (!open) return [{ path: `${path}/size`, message: `${label} orders no size ${sizeShown(size)}.` }]
-  if (quantity > open.open && line.closed) return [{ path: `${path}/quantity`, message: `${label} is closed: no more of it is made. Reopen the line first.` }]
+  if (!open) return [{ path: `${path}/size`, ...inWords(`${label} orders no size ${sizeShown(size)}.`, `${label.replace(' line ', ' riga ')} non ordina la taglia ${sizeShown(size)}.`) }]
+  if (quantity > open.open && line.closed) return [{ path: `${path}/quantity`, ...inWords(`${label} is closed: no more of it is made. Reopen the line first.`, `${label.replace(' line ', ' riga ')} è chiusa: non se ne fa più. Prima riapri la riga.`) }]
   if (quantity > open.open) {
     return [
       {
         path: `${path}/quantity`,
-        message: `${label} size ${sizeShown(size)}: ${open.ordered} ordered, ${open.onWorkOrders} already on other work orders, so ${open.open} can still be made; ${quantity} asked.`,
+        ...inWords(`${label} size ${sizeShown(size)}: ${open.ordered} ordered, ${open.onWorkOrders} already on other work orders, so ${open.open} can still be made; ${quantity} asked.`, `${label.replace(' line ', ' riga ')}, taglia ${sizeShown(size)}: ${open.ordered} ordinati, ${open.onWorkOrders} già su altri ordini di lavoro, quindi se ne possono ancora fare ${open.open}; richiesti ${quantity}.`),
       },
     ]
   }
@@ -200,7 +200,7 @@ export function clashProblems(
     const key = `${request.colourwayId}\u0000${request.size}`
     const current = owner.get(key)
     if (current !== undefined && current !== request.salesOrderLineId) {
-      problems.push({ path: `${path}/${index}`, message: `Size ${sizeShown(request.size)} of this colourway is already made for another order line on this work order: one cell per colourway and size.` })
+      problems.push({ path: `${path}/${index}`, ...inWords(`Size ${sizeShown(request.size)} of this colourway is already made for another order line on this work order: one cell per colourway and size.`, `La taglia ${sizeShown(request.size)} di questa variante si fa già per un’altra riga d’ordine su questo ordine di lavoro: una cella per variante e taglia.`) })
     } else {
       owner.set(key, request.salesOrderLineId)
     }
@@ -221,7 +221,7 @@ export function duplicateRequests(requests: readonly CellRequest[], path: string
   const problems: Issue[] = []
   requests.forEach((request, index) => {
     const key = `${request.salesOrderLineId}\u0000${request.size}`
-    if (seen.has(key)) problems.push({ path: `${path}/${index}`, message: `Size ${sizeShown(request.size)} of this order line is named twice.` })
+    if (seen.has(key)) problems.push({ path: `${path}/${index}`, ...inWords(`Size ${sizeShown(request.size)} of this order line is named twice.`, `La taglia ${sizeShown(request.size)} di questa riga d’ordine è indicata due volte.`) })
     seen.add(key)
   })
   return problems

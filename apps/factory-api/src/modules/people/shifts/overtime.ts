@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_OVERTIME_APPROVE, PEOPLE_OVERTIME_MANAGE, PEOPLE_SHIFTS_VIEW } from '@nexus/factory-domain/people/shifts/permissions'
@@ -254,9 +254,9 @@ async function peopleToAsk(client: Client, context: OfficeContext, siteId: strin
   ids.forEach((id, index) => {
     const person = byId.get(id)
     if (!person) throw new NotFoundError('Employee not found.')
-    if (person.siteId !== siteId) refuse('OTHER_SITE', `${fullName(person)} works at another site: overtime is asked of the people of its site.`, `${path}/${index}`)
+    if (person.siteId !== siteId) refuse('OTHER_SITE', said(`${fullName(person)} works at another site: overtime is asked of the people of its site.`, `${fullName(person)} lavora in un altro stabilimento: lo straordinario si chiede alle persone di questo.`), `${path}/${index}`)
     const issue = employmentIssue(person, date)
-    if (issue || person.status !== 'ACTIVE') refuse(issue ?? 'NOT_EMPLOYED', issue === 'AFTER_LAST_DAY' ? `${fullName(person)} is leaving: their last working day is ${person.lastWorkingDay}.` : `${fullName(person)} does not work for the company on ${date}.`, `${path}/${index}`)
+    if (issue || person.status !== 'ACTIVE') refuse(issue ?? 'NOT_EMPLOYED', issue === 'AFTER_LAST_DAY' ? said(`${fullName(person)} is leaving: their last working day is ${person.lastWorkingDay}.`, `${fullName(person)} sta per andare via: il suo ultimo giorno di lavoro è il ${person.lastWorkingDay}.`) : said(`${fullName(person)} does not work for the company on ${date}.`, `Il ${date} ${fullName(person)} non lavora per la società.`), `${path}/${index}`)
   })
   return unique.map((id) => byId.get(id)!)
 }
@@ -289,8 +289,8 @@ export async function checkRequest(caller: CommandCaller, body: { readonly siteI
 
 // ---- writes ------------------------------------------------------------------------------------------------------------
 
-const MANAGE_WORDS = 'Overtime of this site is planned by a role that asks people.'
-const APPROVE_WORDS = 'Overtime of this site is approved by a role that approves it.'
+const MANAGE_WORDS = saidAlways('Overtime of this site is planned by a role that asks people.', 'Lo straordinario di questo stabilimento lo pianifica chi lo chiede alle persone.')
+const APPROVE_WORDS = saidAlways('Overtime of this site is approved by a role that approves it.', 'Lo straordinario di questo stabilimento lo approva chi ha quel ruolo.')
 
 /** The request locked (the guard's own key, then the row), read again, its version compared and the action allowed. */
 async function lockRequest(tools: CommandTools, requestId: string, version: number | null, action: OvertimeAction): Promise<{ row: RequestRow; counts: Counts }> {
@@ -307,8 +307,8 @@ async function lockRequest(tools: CommandTools, requestId: string, version: numb
 }
 
 function lineCheck(line: { readonly siteId: string; readonly status: string; readonly code: string } | null, siteId: string): void {
-  if (!line || line.siteId !== siteId) refuse('LINE_NOT_OF_SITE', 'The line is a line of the same site.', 'lineId')
-  if (line!.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', `Line ${line!.code} is archived.`, 'lineId')
+  if (!line || line.siteId !== siteId) refuse('LINE_NOT_OF_SITE', said('The line is a line of the same site.', 'La linea è dello stesso stabilimento.'), 'lineId')
+  if (line!.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', said(`Line ${line!.code} is archived.`, `La linea ${line!.code} è archiviata.`), 'lineId')
 }
 
 function emitChanged(tools: CommandTools, row: RequestRow, change: 'CREATED' | 'EDITED' | 'PEOPLE_ADDED' | 'PEOPLE_REMOVED' | 'APPROVED' | 'CANCELLED', counts: Counts): void {
@@ -335,7 +335,7 @@ export async function createRequest(caller: CommandCaller, body: CreateBody, ide
   assertMayWrite(context, PEOPLE_OVERTIME_MANAGE, { companyId: site.companyId, siteId: site.id }, MANAGE_WORDS)
   const problems = overtimePlanProblems({ minutes: body.minutes, startMinute: body.startMinute ?? null, reason: body.reason })
   if (problems.length > 0) throw problemsError(problems, 'The overtime request is not valid.')
-  if (body.date < (await caller.withClient((client) => siteDay(client, site.id, now)))) throw new ValidationError('Planned overtime is for today or a later day.', [{ path: 'body/date', message: 'Today or later.' }])
+  if (body.date < (await caller.withClient((client) => siteDay(client, site.id, now)))) throw new ValidationError('Planned overtime is for today or a later day.', [{ path: 'body/date', ...inWords('Today or later.', 'Oggi o dopo.') }], 'Lo straordinario si pianifica per oggi o per un giorno dopo.')
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'people.requestOvertime', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
@@ -386,7 +386,7 @@ export async function editRequest(caller: CommandCaller, requestId: string, body
     const next = { date: body.date ?? dayOf(row.date), startMinute: body.startMinute === undefined ? row.startMinute : body.startMinute, minutes: body.minutes ?? row.minutes, lineId: body.lineId === undefined ? row.lineId : body.lineId, reason: body.reason?.trim() ?? row.reason }
     const problems = overtimePlanProblems(next)
     if (problems.length > 0) throw problemsError(problems, 'The overtime request is not valid.')
-    if (next.date < (await siteDay(tx, row.siteId, now))) throw new ValidationError('Planned overtime is for today or a later day.', [{ path: 'body/date', message: 'Today or later.' }])
+    if (next.date < (await siteDay(tx, row.siteId, now))) throw new ValidationError('Planned overtime is for today or a later day.', [{ path: 'body/date', ...inWords('Today or later.', 'Oggi o dopo.') }], 'Lo straordinario si pianifica per oggi o per un giorno dopo.')
     if (next.lineId && next.lineId !== row.lineId) lineCheck(await tx.line.findUnique({ where: { id: next.lineId }, select: { siteId: true, status: true, code: true } }), row.siteId)
     if (next.date !== dayOf(row.date)) {
       const agreements = await tx.overtimeAgreement.findMany({ where: { requestId }, select: { employeeId: true } })
@@ -406,7 +406,7 @@ export async function changePeople(caller: CommandCaller, requestId: string, bod
   await writableRequest(caller, requestId, PEOPLE_OVERTIME_MANAGE)
   const add = [...new Set(body.add ?? [])]
   const remove = [...new Set(body.remove ?? [])]
-  if (add.length === 0 && remove.length === 0) throw new ValidationError('Name the people to add or to take off.', [{ path: 'body/add', message: 'Add or take off at least one person.' }])
+  if (add.length === 0 && remove.length === 0) throw new ValidationError('Name the people to add or to take off.', [{ path: 'body/add', ...inWords('Add or take off at least one person.', 'Aggiungi o togli almeno una persona.') }], 'Indica le persone da aggiungere o da togliere.')
   const { result } = await command(caller, { name: 'people.changeOvertimePeople', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const { tx } = tools
     const actorId = actorIdOf(tools.context)
@@ -417,8 +417,8 @@ export async function changePeople(caller: CommandCaller, requestId: string, bod
     const people = await peopleToAsk(tx, context, row.siteId, dayOf(row.date), adding, 'add')
     remove.forEach((employeeId, index) => {
       const agreement = agreements.find((entry) => entry.employeeId === employeeId)
-      if (!agreement) refuse('NOT_ASKED', 'That person is not asked on this request.', `remove/${index}`)
-      if (agreement!.answer !== 'PENDING') refuse('ANSWERED', 'That person answered already: their answer stays on record (cancel the request to ask again).', `remove/${index}`)
+      if (!agreement) refuse('NOT_ASKED', said('That person is not asked on this request.', 'A questa persona non è stato chiesto niente in questa richiesta.'), `remove/${index}`)
+      if (agreement!.answer !== 'PENDING') refuse('ANSWERED', said('That person answered already: their answer stays on record (cancel the request to ask again).', 'Quella persona ha già risposto: la sua risposta resta registrata (per chiedere di nuovo annulla la richiesta).'), `remove/${index}`)
     })
     const isAsked = row.status === 'ASKED' || row.status === 'AGREED'
     if (isAsked) await refuseBlocked(tx, people, planOf(row))
@@ -443,7 +443,7 @@ export async function askRequest(caller: CommandCaller, requestId: string, body:
   const { result } = await command(caller, { name: 'people.askOvertime', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const { tx } = tools
     const { row } = await lockRequest(tools, requestId, body.version, 'ASK')
-    if (dayOf(row.date) < (await siteDay(tx, row.siteId, now))) refuse('DAY_PASSED', 'The day of this overtime has passed: cancel it.')
+    if (dayOf(row.date) < (await siteDay(tx, row.siteId, now))) refuse('DAY_PASSED', said('The day of this overtime has passed: cancel it.', 'Il giorno di questo straordinario è passato: annullalo.'))
     const agreements = await tx.overtimeAgreement.findMany({ where: { requestId }, select: { employeeId: true } })
     const people = await peopleToAsk(tx, context, row.siteId, dayOf(row.date), agreements.map((agreement) => agreement.employeeId))
     await refuseBlocked(tx, people, planOf(row))

@@ -1,5 +1,5 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import {
   askProblems,
@@ -48,7 +48,7 @@ function targetFor(caller: CommandCaller, listKey: string): AnyBulkTarget {
   const target = bulkTargetOf(listKey)
   if (!target) throw new NotFoundError('This list is not edited in bulk.')
   const companyId = context.companyId ?? null
-  if (!can(actorOf(context), target.permission, companyId ? { companyId } : {})) throw new ForbiddenError('You may not change the records of this list.')
+  if (!can(actorOf(context), target.permission, companyId ? { companyId } : {})) throw new ForbiddenError('You may not change the records of this list.', 'Non puoi cambiare le schede di questo elenco.')
   return target
 }
 
@@ -89,7 +89,7 @@ const refusalView = (refusal: BulkRefusal | null): RefusalView | null =>
 
 /** B-W2b-51: a target whose rows are heavy to read reaches fewer rows at once (400 in words). */
 function assertRows(target: AnyBulkTarget, count: number, path: string): void {
-  if (target.maxRows !== undefined && count > target.maxRows) throw new ValidationError(`Up to ${target.maxRows} rows at once here.`, [{ path, message: `Choose at most ${target.maxRows} rows.` }])
+  if (target.maxRows !== undefined && count > target.maxRows) throw new ValidationError(`Up to ${target.maxRows} rows at once here.`, [{ path, ...inWords(`Choose at most ${target.maxRows} rows.`, `Scegli al massimo ${target.maxRows} righe.`) }], `Qui al massimo ${target.maxRows} righe insieme.`)
 }
 
 /** POST /views/bulk/preview: old → new per row in the order asked; nothing is written. */

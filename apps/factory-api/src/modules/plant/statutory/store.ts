@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ConflictError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
@@ -318,7 +318,7 @@ export type ResultView = Awaited<ReturnType<typeof resultViews>>[number]
 export async function checkOutsideBody(tx: Pick<CommandTx, 'party'>, partyId: string | null | undefined, companyId: string, path = 'outsideBodyPartyId'): Promise<string | null> {
   if (!partyId) return null
   const party = await tx.party.findFirst({ where: { id: partyId, kind: 'ORGANISATION', status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId }] }, select: { id: true } })
-  if (!party) throw bodyIssue(path, 'Not an organisation of the group (the outside body, an accredited inspector): pick one from the parties.')
+  if (!party) throw bodyIssue(path, said('Not an organisation of the group (the outside body, an accredited inspector): pick one from the parties.', 'Non è un ente del gruppo (l’ente esterno, un verificatore abilitato): sceglilo tra le ditte.'))
   return party.id
 }
 
@@ -327,6 +327,6 @@ export async function checkOwner(tx: CommandTx, tenantId: string, ownerId: strin
   if (!ownerId) return null
   const user = await tx.user.findFirst({ where: { id: ownerId, status: 'ACTIVE' }, select: { id: true } })
   const grants = user ? sessionGrants({ requireMfa: false }, await heldRoles(tx, ownerId, now), true) : []
-  if (!user || !can({ audience: 'office', tenantId, grants }, PLANT_VIEW, machine)) throw bodyIssue('ownerId', "Not an office person who sees the plant of this machine's site.")
+  if (!user || !can({ audience: 'office', tenantId, grants }, PLANT_VIEW, machine)) throw bodyIssue('ownerId', said("Not an office person who sees the plant of this machine's site.", 'Non è una persona dell’ufficio che vede le macchine di questo stabilimento.'))
   return user.id
 }

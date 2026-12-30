@@ -1,4 +1,4 @@
-import { saidOf, inWords, type Issue } from '../core/errors'
+import { said, saidOf, inWords, type Issue } from '../core/errors'
 import { fromMinorUnits, isCurrencyCode, minorPlaces, toMinorUnits } from '../core/money'
 import { cell, foldWord, type CellValue } from '../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../imports/importer'
@@ -383,7 +383,7 @@ export function planPartyRow(values: RowValues, existing: ExistingRecord | null)
 
   const record = recordOf(existing)
   if (record.foreign) return refused([{ column: 'code', ...inWords("This code is another company's party (or one for every company): import it with that company.", 'Questo codice è di un’altra società (o di tutte): importalo con quella.') }])
-  if (record.status === 'ARCHIVED') return refused([{ message: 'This party is archived: reactivate it on its page before importing changes.' }])
+  if (record.status === 'ARCHIVED') return refused([{ message: said('This party is archived: reactivate it on its page before importing changes.', 'Questa anagrafica è archiviata: prima riattivala nella sua pagina, poi importa le modifiche.') }])
   const change = changeParty(record.fields, partyPatchOf(values))
   if (!change.ok) return refused(rowIssues(change.issues))
   const party = change.party

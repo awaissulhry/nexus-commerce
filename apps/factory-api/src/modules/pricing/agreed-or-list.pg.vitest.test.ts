@@ -151,7 +151,7 @@ describe('the one price function on the database (owr-s4-1 step 1.1)', () => {
     const { styles, leather, year } = seeded
     const other = (await admin<{ id: string }>(`SELECT v.id FROM "OptionValue" v JOIN "OptionGroup" g ON g.id = v."groupId" WHERE v."tenantId" = $1 AND (g.takes IS NULL OR g.takes::text <> 'MATERIAL') LIMIT 1`, [tenant]))[0]?.id
     const picks = [[{ valueId: leather.kangaroo }], ...(other ? [[{ valueId: other }]] : []), undefined]
-    expect(await asOffice((client) => leathersOfPicks(client, picks))).toEqual([leather.kangaroo, ...(other ? [null] : []), null])
+    expect(await asOffice((client) => leathersOfPicks(client, picks.map((line) => ({ styleId: styles.jkt01, picks: line }))))).toEqual([leather.kangaroo, ...(other ? [null] : []), null])
     expect([...(await asOffice((client) => agreedStylesOf(client, { companyId: companyA, partyId: P1, day: dayOf(year), styleIds: [styles.jkt01, styles.jkt02] })))].sort()).toEqual([styles.jkt01, styles.jkt02].sort())
     expect((await asOffice((client) => agreedStylesOf(client, { companyId: companyA, partyId: P1, day: yearBefore(year), styleIds: [styles.jkt01] }))).size).toBe(0)
   })

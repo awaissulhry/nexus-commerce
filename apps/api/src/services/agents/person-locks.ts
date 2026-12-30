@@ -79,8 +79,17 @@ export const PERSON_LOCKS = {
   'set-automatic-message': { locked: ['delete'], follows: ['create', 'change', 'on', 'off', 'back'] },
   // By itself = a machine writes to buyers. A person decides, and the run also asks for the approval of an OWNER.
   'run-automatic-messages': { locked: ['by-itself'], follows: ['drafts'] },
+  // Round 37. What a buyer sees in the Shopify store waits for a person, always. look-again only reads the store's newest values into Nexus.
+  'send-shopify-changes': { locked: ['send', 'resume', 'put-back'], follows: ['look-again'], byDefault: 'send' },
   // One draft to one buyer is an answer; several buyers at once are a person's decision.
   'decide-automatic-drafts': { locked: ['send-several'], follows: ['send', 'stop'] },
+  // Round 37 — a sale: other prices for buyers. Ending one, or putting the old price back where a channel did not take it, only takes a discount away.
+  'set-price-sale': { locked: ['make', 'change', 'move', 'start-again'], follows: ['end', 'put-back'] },
+  // Round 37, the Shopify store: what a buyer sees there waits for a person, always. To end a code is a brake.
+  'set-shop-discount': { locked: ['create', 'change', 'start-again', 'delete'], follows: ['end'] },
+  // Round 37 — the collections of the shop: a buyer sees each of these at once. Off a sales channel takes something away from buyers only, and
+  // publish brings it back: it follows the switch. put-back can be any of the others.
+  'set-shop-collection': { locked: ['create', 'change', 'add-products', 'remove-products', 'arrange', 'publish', 'delete', 'put-back'], follows: ['unpublish'] },
 } as const satisfies Readonly<Record<string, PersonLock>>
 
 export type PersonLockedTool = keyof typeof PERSON_LOCKS
@@ -130,6 +139,16 @@ export function askedOrders(preview: unknown): AskedOrder[] {
 /** "902-…: The buyer wants size M, not S; 903-…: Check this buyer before you ship". */
 export const askedWords = (orders: ReadonlyArray<Pick<AskedOrder, 'order' | 'why'>>, max = 10): string =>
   `${orders.slice(0, max).map((one) => `${one.order}: ${one.why}`).join('; ')}${orders.length > max ? `; and ${orders.length - max} more` : ''}`
+
+/**
+ * Round 37 — why a person must decide this request, when it is not what was ASKED that says so but what Nexus found: a reply to a review that
+ * stands in the shop's own store is seen there by every buyer, the same call for an eBay feedback is not. The tool's own preview says it, in
+ * words (`personDecides`); only Nexus writes a preview. It can only lock, never let through. Never throws.
+ */
+export function lockedByPreview(preview: unknown): string | null {
+  const why = (preview as { personDecides?: unknown } | null | undefined)?.personDecides
+  return typeof why === 'string' && why ? why : null
+}
 
 /** The name of the argument that says what a call of this tool does ("action", or as the list says), for a sentence. */
 export const lockKeyOf = (tool: string): string => (PERSON_LOCKS as Record<string, PersonLock | undefined>)[tool]?.key ?? 'action'

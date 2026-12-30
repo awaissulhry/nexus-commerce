@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { STOCK_MOVE_REASONS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -38,7 +38,7 @@ const PERIOD_DAYS: Readonly<Record<string, number>> = { '7d': 7, '30d': 30, '90d
 
 function idTerm(address: URLSearchParams, name: string): string | undefined {
   const value = address.get(name) || undefined
-  if (value && !isUuid(value)) throw new ValidationError(`Not a ${name}.`, [{ path: `query/${name}`, message: 'An id.' }])
+  if (value && !isUuid(value)) throw new ValidationError(`Not a ${name}.`, [{ path: `query/${name}`, ...inWords('An id.', 'Scegli dall’elenco.') }], 'Uno dei filtri non va bene: toglilo e riprova.')
   return value
 }
 

@@ -262,9 +262,10 @@ export interface ChangesModel {
 
 function RequestLines({ request }: { request: ChangeRequest }) {
   const t = useT(NS)
+  const locale = useLocale()
   return (
     <ul className="fw-psprof-changes">
-      {changeLines(request.changes).map((line, index) => (
+      {changeLines(request.changes, locale).map((line, index) => (
         <li key={index}>
           <span>{t(line.words.key, line.words.params)}</span>
           {line.fields.map((field) => (

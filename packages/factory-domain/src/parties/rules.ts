@@ -137,18 +137,18 @@ function normalised(fields: PartyFields): PartyFields {
 /** Every rule of a party's own fields; issue paths are field names. */
 export function partyProblems(fields: PartyFields): Issue[] {
   const issues: Issue[] = []
-  if (!PARTY_CODE.test(fields.code)) issues.push({ path: 'code', message: `Expected ${PARTY_CODE_RULE}.` })
-  if (!(PARTY_KINDS as readonly string[]).includes(fields.kind)) issues.push({ path: 'kind', message: `Expected one of ${PARTY_KINDS.join(', ')}.` })
-  if (fields.legalName === '') issues.push({ path: 'legalName', message: 'The legal name is needed: the name on its invoices.' })
-  else if (fields.legalName.length > LIMITS.legalName) issues.push({ path: 'legalName', message: `At most ${LIMITS.legalName} characters.` })
-  if (fields.tradeName !== null && fields.tradeName.length > LIMITS.tradeName) issues.push({ path: 'tradeName', message: `At most ${LIMITS.tradeName} characters.` })
-  if (fields.roles.length === 0) issues.push({ path: 'roles', message: `Give it at least one role: ${PARTY_ROLES.join(', ')}.` })
-  if (fields.roles.some((role) => !(PARTY_ROLES as readonly string[]).includes(role))) issues.push({ path: 'roles', message: `Expected roles from ${PARTY_ROLES.join(', ')}.` })
-  if (!isCountryCode(fields.country)) issues.push({ path: 'country', message: 'Expected an ISO 3166-1 country code (IT, DE, FR…).' })
-  if (!isCurrencyCode(fields.currency)) issues.push({ path: 'currency', message: 'Expected an ISO 4217 currency code (EUR, USD…).' })
-  if (!isLanguageCode(fields.language)) issues.push({ path: 'language', message: 'Expected an ISO 639-1 language code (it, en, de…).' })
-  if (fields.paymentTerms !== null && fields.paymentTerms.length > LIMITS.paymentTerms) issues.push({ path: 'paymentTerms', message: `At most ${LIMITS.paymentTerms} characters.` })
-  if (fields.internalNote !== null && fields.internalNote.length > LIMITS.internalNote) issues.push({ path: 'internalNote', message: `At most ${LIMITS.internalNote} characters.` })
+  if (!PARTY_CODE.test(fields.code)) issues.push({ path: 'code', ...inWords(`Expected ${PARTY_CODE_RULE}.`, 'Il codice ha lettere maiuscole e cifre; dentro può avere . _ -') })
+  if (!(PARTY_KINDS as readonly string[]).includes(fields.kind)) issues.push({ path: 'kind', ...inWords(`Expected one of ${PARTY_KINDS.join(', ')}.`, 'Scegli se è una persona o un’organizzazione.') })
+  if (fields.legalName === '') issues.push({ path: 'legalName', ...inWords('The legal name is needed: the name on its invoices.', 'Manca la ragione sociale: il nome che va sulle fatture.') })
+  else if (fields.legalName.length > LIMITS.legalName) issues.push({ path: 'legalName', ...inWords(`At most ${LIMITS.legalName} characters.`, `Al massimo ${LIMITS.legalName} caratteri.`) })
+  if (fields.tradeName !== null && fields.tradeName.length > LIMITS.tradeName) issues.push({ path: 'tradeName', ...inWords(`At most ${LIMITS.tradeName} characters.`, `Al massimo ${LIMITS.tradeName} caratteri.`) })
+  if (fields.roles.length === 0) issues.push({ path: 'roles', ...inWords(`Give it at least one role: ${PARTY_ROLES.join(', ')}.`, 'Dagli almeno un ruolo: cliente, marchio, fornitore, terzista…') })
+  if (fields.roles.some((role) => !(PARTY_ROLES as readonly string[]).includes(role))) issues.push({ path: 'roles', ...inWords(`Expected roles from ${PARTY_ROLES.join(', ')}.`, 'Scegli i ruoli dall’elenco.') })
+  if (!isCountryCode(fields.country)) issues.push({ path: 'country', ...inWords('Expected an ISO 3166-1 country code (IT, DE, FR…).', 'Scegli il paese dall’elenco (IT, DE, FR…).') })
+  if (!isCurrencyCode(fields.currency)) issues.push({ path: 'currency', ...inWords('Expected an ISO 4217 currency code (EUR, USD…).', 'Scegli la valuta dall’elenco (EUR, USD…).') })
+  if (!isLanguageCode(fields.language)) issues.push({ path: 'language', ...inWords('Expected an ISO 639-1 language code (it, en, de…).', 'Scegli la lingua dall’elenco (it, en, de…).') })
+  if (fields.paymentTerms !== null && fields.paymentTerms.length > LIMITS.paymentTerms) issues.push({ path: 'paymentTerms', ...inWords(`At most ${LIMITS.paymentTerms} characters.`, `Al massimo ${LIMITS.paymentTerms} caratteri.`) })
+  if (fields.internalNote !== null && fields.internalNote.length > LIMITS.internalNote) issues.push({ path: 'internalNote', ...inWords(`At most ${LIMITS.internalNote} characters.`, `Al massimo ${LIMITS.internalNote} caratteri.`) })
   const website = websiteProblem(fields.website)
   if (website !== null) issues.push({ path: 'website', ...inWords(website.en, website.it) })
   return issues
@@ -193,6 +193,6 @@ export function changeParty(current: PartyFields, patch: PartyPatch): PartyChang
 /** A reason a person gives (a block, an archive): trimmed, 1 to 500 characters. */
 export function reasonProblems(reason: string | null | undefined, required: boolean): Issue[] {
   const text = cleanNote(reason)
-  if (text === null) return required ? [{ path: 'reason', message: 'Say why: the reason is kept with the change.' }] : []
-  return text.length > LIMITS.reason ? [{ path: 'reason', message: `At most ${LIMITS.reason} characters.` }] : []
+  if (text === null) return required ? [{ path: 'reason', ...inWords('Say why: the reason is kept with the change.', 'Scrivi perché: il motivo resta con la modifica.') }] : []
+  return text.length > LIMITS.reason ? [{ path: 'reason', ...inWords(`At most ${LIMITS.reason} characters.`, `Al massimo ${LIMITS.reason} caratteri.`) }] : []
 }

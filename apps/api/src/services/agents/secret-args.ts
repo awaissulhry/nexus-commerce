@@ -25,6 +25,8 @@
 import { decryptCredentials, encryptCredentials } from '../../lib/crypto.js'
 import { LEGACY_WORKSPACE_ID, workspaceContext } from '../../lib/workspace-context.js'
 import { ToolAccessError, type ToolPrincipal } from './call-tool.js'
+import { argsWithoutAddress, PLAN_TITLE, takesAddress } from './address-records.js'
+import { argumentNames, unknownArgumentsProblem } from './tool-arguments.js'
 import { BUYER_TEXT_ARGS, NOT_KEPT } from './buyer-text.js'
 import { getTool } from './tool-registry.js'
 import { PLAN_TOOL, type AgentTool } from './tool-types.js'
@@ -150,19 +152,30 @@ export function maskRunSteps(steps: unknown): unknown {
 
 /**
  * Round 36 — what the RUN of a call keeps of its arguments: no secret (maskSecretArgs), no words to a buyer (buyer-text.ts
- * BUYER_TEXT_ARGS: the request has them), and nothing somebody typed to find a person (AgentTool.personalArgs). A plan's steps
- * each by their own tool.
+ * BUYER_TEXT_ARGS: the request has them), no address (address-records.ts), and nothing somebody typed to find a person
+ * (AgentTool.personalArgs). A plan's steps each by their own tool.
+ *
+ * Round 37 — nor anything that nobody here can judge: an argument the tool does not take, and of a plan all that is not a `tool` Nexus knows
+ * with `args` that are an object. A model that errs in the shape sends the same words, the call is refused, and its run is kept for ever.
  */
-export function keptArgs(tool: Pick<AgentTool, 'name' | 'secretArgs' | 'personalArgs'>, args: unknown): unknown {
-  const masked = maskSecretArgs(tool, args)
-  if (!isRecord(masked)) return masked
-  const out = { ...masked }
-  for (const key of [...(tool.personalArgs ?? []), ...(BUYER_TEXT_ARGS[tool.name] ?? [])]) if (out[key] !== undefined && out[key] !== null) out[key] = NOT_KEPT
-  if (tool.name === PLAN_TOOL && Array.isArray(out.steps)) {
-    out.steps = out.steps.map((step: unknown) => {
-      const known = isRecord(step) && typeof step.tool === 'string' ? getTool(step.tool) : undefined
-      return known && isRecord(step) ? { ...step, args: keptArgs(known, step.args) } : step
-    })
-  }
-  return out
+export function keptArgs(tool: Pick<AgentTool, 'name' | 'secretArgs' | 'personalArgs'> & Partial<Pick<AgentTool, 'input'>>, args: unknown): unknown {
+  const masked = argsWithoutAddress(tool.name, maskSecretArgs(tool, args), NOT_KEPT)
+  if (!isRecord(masked)) return masked == null ? masked : NOT_KEPT
+  const hidden = [...(tool.personalArgs ?? []), ...(BUYER_TEXT_ARGS[tool.name] ?? [])], known = tool.input ? argumentNames({ input: tool.input }) : null
+  const out: Record<string, unknown> = Object.fromEntries(Object.entries(masked).map(([key, value]) => [key, value != null && (hidden.includes(key) || (known && !known.includes(key))) ? NOT_KEPT : value]))
+  return tool.name === PLAN_TOOL ? keptPlan(out) : out
+}
+
+function keptPlan(plan: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(plan.steps)) return { ...plan, ...('title' in plan ? { title: NOT_KEPT } : {}), ...('steps' in plan ? { steps: NOT_KEPT } : {}) }
+  let judged = true, address = false
+  const steps = plan.steps.map((step: unknown) => {
+    const named = isRecord(step) && typeof step.tool === 'string' ? getTool(step.tool) : undefined
+    if (!isRecord(step) || !named || !isRecord(step.args) || Object.keys(step).length > 2 || unknownArgumentsProblem(named, step.args)) judged = false
+    if (!isRecord(step)) return NOT_KEPT
+    address ||= !!named && takesAddress(named.name)
+    return Object.fromEntries(Object.entries(step).map(([key, value]) => [key, key === 'tool' && typeof value === 'string' && (named || /^[a-z]+(?:-[a-z]+)*$/.test(value)) ? value : key === 'args' && named && isRecord(value) ? keptArgs(named, value) : NOT_KEPT]))
+  })
+  // The title is Claude's own words: of a plan with an address it can say who lives where, and of one that cannot be read nobody knows.
+  return { ...plan, ...('title' in plan ? { title: address ? PLAN_TITLE : judged ? plan.title : NOT_KEPT } : {}), steps }
 }

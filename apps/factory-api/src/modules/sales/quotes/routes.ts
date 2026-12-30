@@ -27,6 +27,7 @@ import {
   declineLinkQuoteContract,
   newLinkQuoteContract,
   openLinkQuoteContract,
+  readTheirAnswerContract,
   reviseContract,
   duplicateQuoteContract,
   sendCheckContract,
@@ -35,11 +36,13 @@ import {
   versionsContract,
   saveSettingsContract,
   updateQuoteContract,
+  writeTheirAnswerContract,
 } from './contract'
 import { addLine, editLine, recompute, removeLine, setCost } from './lines'
 import { manifest } from './manifest'
 import { cancelQuote, createQuote, getQuote, listQuotes, updateQuote } from './quotes'
 import { reviseQuote, sendCheck, sendNewLink, sendQuote } from './send'
+import { readTheirAnswer, writeTheirAnswer } from './their-answer'
 import { duplicateQuote } from './duplicate'
 import { getSalesSettings, saveSalesSettings } from './settings'
 // B-W2b-F38: the reminder switches.
@@ -117,6 +120,10 @@ export default defineRoutes('sales.quotes', manifest, async (app) => {
   app.post('/sales/quotes/:quoteId/send', { schema: sendContract }, async (request) => sendQuote(request, request.params.quoteId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/sales/quotes/:quoteId/send-link', { schema: sendLinkContract }, async (request) => sendNewLink(request, request.params.quoteId, request.body, idempotencyKeyFrom(request)))
+
+  app.get('/sales/quotes/:quoteId/their-answer', { schema: readTheirAnswerContract }, async (request) => readTheirAnswer(request, request.params.quoteId))
+
+  app.post('/sales/quotes/:quoteId/their-answer', { schema: writeTheirAnswerContract }, async (request) => writeTheirAnswer(request, request.params.quoteId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/sales/quotes/:quoteId/revise', { schema: reviseContract }, async (request) => reviseQuote(request, request.params.quoteId, request.body, idempotencyKeyFrom(request)))
 

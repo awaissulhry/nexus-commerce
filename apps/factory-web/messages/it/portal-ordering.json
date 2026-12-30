@@ -339,7 +339,7 @@
       "conflict": "Non inviata: gli ordini dal portale ora non sono aperti. Il testo è ancora qui.",
       "forbidden": "Non inviata: il vostro accesso non permette di inviare ordini. Il testo è ancora qui.",
       "invalid": "Non inviata: controllate ciò che è segnato. Il testo è ancora qui.",
-      "unavailable": "Non inviata: nessuna connessione. Il testo è ancora qui; inviatelo di nuovo.",
+      "unavailable": "Nessuna risposta. Il testo è ancora qui: inviatelo di nuovo.",
       "rate_limited": "Non inviata: troppi tentativi. Aspettate un momento e inviate di nuovo.",
       "other": "Non inviata. Il testo è ancora qui; inviatelo di nuovo."
     },

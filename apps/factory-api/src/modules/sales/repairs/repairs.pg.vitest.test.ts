@@ -140,7 +140,7 @@ describe('a repair order from a return line decided Repair (SAL-383)', () => {
     const graded = await ok('sales', 'POST', `/sales/returns/${rma.id}/grades`, { version: received.return.version, lines: [{ lineId: rma.lines[0].id, grade: 'DAMAGED', cause: 'OUR_DEFECT', conditionNote: 'Elbow pocket seam open; protector intact.' }] })
     const early = await ok('sales', 'POST', '/sales/repairs/preview', { returnLineId: rma.lines[0].id })
     expect(early.ok).toBe(false)
-    expect(early.problems).toEqual([{ path: 'body/returnLineId', message: `Decide line 10 of ${rma.number} first: a repair order is made for a line decided Repair.` }])
+    expect(early.problems).toEqual([expect.objectContaining({ path: 'body/returnLineId', message: `Decide line 10 of ${rma.number} first: a repair order is made for a line decided Repair.` })])
     const decided = await ok('sales', 'POST', `/sales/returns/${rma.id}/decisions`, { version: graded.return.version, lines: [{ lineId: rma.lines[0].id, disposition: 'REPAIR', goodsOutcome: 'REPAIR' }] })
     // B-W2b-16: closing now would leave the garment unrepaired: the record says so before the click, the close too.
     const warning = { code: 'REPAIR_WITHOUT_ORDER', path: 'repairOrder', lineIds: [rma.lines[0].id], seqs: [10], message: 'Line 10 is decided Repair and no repair order was made for the garment (make it from the line, or the garment stays here unrepaired).' }
@@ -221,7 +221,7 @@ describe('from a complaint, or by hand: waiting for the garment, its arrival, th
     expect(shipped.repair).toMatchObject({ stage: 'SHIPPED', status: 'Shipped back unrepaired', repairedAt: null, ddts: [{ number: shipped.ddt.number, reason: 'RETURN_FROM_WORK', live: true }] })
     expect(shipped.ddt).toMatchObject({ reason: 'RETURN_FROM_WORK', issuedNow: true, pdfProblem: null })
     expect(shipped.ddt.file).toMatchObject({ status: 'AVAILABLE' })
-    expect(shipped.warnings).toEqual([{ path: 'safety', message: 'A protective garment goes back unrepaired and unchecked: tell the customer in writing that it may no longer protect.' }])
+    expect(shipped.warnings).toEqual([expect.objectContaining({ path: 'safety', message: 'A protective garment goes back unrepaired and unchecked: tell the customer in writing that it may no longer protect.' })])
     expect(steps(shipped.repair)).toEqual([['RECEIVED', 'DONE'], ['ESTIMATED', 'SKIPPED'], ['APPROVED', 'SKIPPED'], ['IN_REPAIR', 'SKIPPED'], ['REPAIRED', 'SKIPPED'], ['SHIPPED', 'CURRENT']])
     const [ddt] = await admin(`SELECT "sourceType", "sourceId", reason::text, "shipmentId", "documentRefs" FROM "Ddt" WHERE id = $1`, [shipped.ddt.id])
     expect(ddt).toMatchObject({ sourceType: 'RepairOrder', sourceId: byComplaint.id, reason: 'RETURN_FROM_WORK', shipmentId: null, documentRefs: [{ kind: 'DDT', number: 'P1-DDT-95' }] })
@@ -505,7 +505,7 @@ describe('a protective garment that fails its safety check after the repair is s
     await refused('viewer', 'POST', `/sales/repairs/${repair.id}/scrap`, { version: repair.version, reason: 'Made up.' }, 403)
     const scrapped = await ok('sales', 'POST', `/sales/repairs/${repair.id}/scrap`, { version: repair.version, reason: 'Not safe to repair a third time (made up).' })
     const words = 'Scrapped: the safety check after the repair failed (the seams, the protectors). Not safe to repair a third time (made up).'
-    expect(scrapped.warnings).toEqual([{ path: 'garment', message: 'Tell the customer in writing that the garment was scrapped: after the repair it no longer protects (its safety check failed), so it is not returned.' }])
+    expect(scrapped.warnings).toEqual([expect.objectContaining({ path: 'garment', message: 'Tell the customer in writing that the garment was scrapped: after the repair it no longer protects (its safety check failed), so it is not returned.' })])
     expect(scrapped.repair).toMatchObject({ stage: 'CANCELLED', status: 'Scrapped: its safety check after the repair failed', cancelReason: words, repairedAt, shippedAt: null, safety: { state: 'FAILED', result: 'FAIL' }, ddts: [] })
     expect(steps(scrapped.repair)).toEqual([['RECEIVED', 'DONE'], ['ESTIMATED', 'SKIPPED'], ['APPROVED', 'SKIPPED'], ['IN_REPAIR', 'DONE'], ['REPAIRED', 'DONE'], ['SHIPPED', 'SKIPPED']])
     expect((scrapped.repair.stages as Json[]).slice(-2).map((row) => [row.from, row.to, row.note])).toEqual([

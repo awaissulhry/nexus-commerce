@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { BOX_STATES } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 // F-OP-121: the join verdict's codes.
@@ -52,6 +53,8 @@ export type FreightBasis = (typeof FREIGHT_BASES)[number]
 export const LINK_EXPIRY_DAYS = 365
 
 const instant = z.string()
+/** What is missing, or to be known, inside a good answer: read in the reader's own language. */
+const sentence = z.object({ path: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)
 const status = z.enum(SHIPMENT_STATUSES)
 const transportBy = z.enum(TRANSPORT_BY)
 const enc = encodeURIComponent
@@ -605,7 +608,7 @@ export interface DdtRequest {
 
 export const previewSchema = z.object({
   draft: draftSchema,
-  problems: z.array(z.object({ path: z.string(), message: z.string() })),
+  problems: z.array(sentence),
   expectedNumber: z.string().nullable(),
   language: z.string(),
 })
@@ -834,7 +837,7 @@ export const travelDocumentSchema = z.object({
 })
 export type TravelDocument = z.infer<typeof travelDocumentSchema>
 
-const checkSchema = z.object({ code: z.string(), state: z.string(), blocks: z.array(z.string()), message: z.string(), problems: z.array(z.object({ path: z.string(), message: z.string() })) })
+const checkSchema = z.object({ code: z.string(), state: z.string(), blocks: z.array(z.string()), message: z.string(), words: bothWords.optional(), problems: z.array(sentence) }).transform(readersOwn)
 
 export const documentLinkSchema = z.object({
   id: z.string(),
@@ -855,7 +858,7 @@ export const documentsSchema = z.object({
   documents: z.array(travelDocumentSchema),
   checks: z.array(checkSchema),
   blockers: z.array(checkSchema),
-  warnings: z.array(z.object({ path: z.string(), message: z.string() })),
+  warnings: z.array(sentence),
   counts: z.object({ attached: z.number(), toAttach: z.number(), missing: z.number() }),
   recipients: z.array(z.object({ contactId: z.string(), name: z.string(), email: z.string() })),
   links: z.array(documentLinkSchema),

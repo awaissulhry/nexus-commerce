@@ -32,8 +32,8 @@
     "UNDECIDED": "Non ancora deciso (risposta del consulente del lavoro)"
   },
   "check": {
-    "BLOCKS_WAITING_one": "{count} blocco fuori cottimo è in corso o in attesa.",
-    "BLOCKS_WAITING_other": "{count} blocchi fuori cottimo sono in corso o in attesa.",
+    "BLOCKS_WAITING_one": "{count} periodo fuori standard è in corso o in attesa.",
+    "BLOCKS_WAITING_other": "{count} periodi fuori standard sono in corso o in attesa.",
     "BONUS_NO_CLOCK_one": "{count} schema a premio si applica in un sito senza presenze attive: la paga garantita e il premio si contano sui minuti presenti.",
     "BONUS_NO_CLOCK_other": "{count} schemi a premio si applicano in un sito senza presenze attive: la paga garantita e il premio si contano sui minuti presenti.",
     "DAYS_OPEN_one": "{count} giorno di presenza non è approvato.",
@@ -248,7 +248,7 @@
       "ADJUSTMENT": "Correzione",
       "BONUS": "Premio",
       "MAKE_UP": "Integrazione",
-      "OFF_STANDARD": "Tempo fuori cottimo",
+      "OFF_STANDARD": "Tempo fuori standard",
       "REVERSAL": "Storno",
       "SCAN": "Scansione",
       "TEAM_SPLIT": "Quota di squadra"
@@ -716,7 +716,7 @@
     "stale": "non corrisponde più al registro",
     "staleBody": "Questo prospetto non corrisponde più al registro: ritira la revisione e ricalcola il periodo.",
     "superseded": "Una revisione successiva ha sostituito questo prospetto.",
-    "time": "Tempo pagato fuori cottimo",
+    "time": "Tempo pagato fuori standard",
     "title": "Prospetto: {name}",
     "whoMore": "Chi ha il diritto sulla paga di una persona. Un capo squadra vede pezzi e minuti dove la base giuridica del sito copre i capi squadra."
   },

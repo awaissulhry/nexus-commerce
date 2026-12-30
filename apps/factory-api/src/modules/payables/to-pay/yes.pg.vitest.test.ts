@@ -180,6 +180,20 @@ describe('the first invoice of a supplier somebody here added', () => {
     expect(codes(await invoice('olga'))).toEqual(['OWN_SUPPLIER'])
   })
 
+  it('who said that the sender of an e-invoice is this supplier counts as who added them, until that yes is taken back', async () => {
+    const [party] = await admin<{ partyId: string; companyId: string }>(`SELECT "partyId", "companyId" FROM "SupplierInvoice" WHERE id = $1`, [accounting.supplierInvoiceId])
+    const wrote = (who: string, action: string, before: unknown, after: unknown) =>
+      admin(`INSERT INTO "AuditLog" (id, "tenantId", "companyId", at, audience, "actorId", "requestId", action, "recordType", "recordId", before, after) VALUES ($1, $2, $3, now(), 'OFFICE', $4, 'yes-test', $5, 'Party', $6, $7, $8)`, [newId(), tenantId, party!.companyId, people[who], action, party!.partyId, before ? JSON.stringify(before) : null, JSON.stringify(after)])
+    const number = { id: newId(), vatNumber: 'IT00000001016' }
+    await wrote('lucia', 'payables.addNewSupplier', null, { taxIdentity: number })
+    expect([codes(await invoice('lucia')), codes(await invoice('olga'))]).toEqual([['OWN_SUPPLIER'], []])
+    // It stayed, because an invoice stands with it: still theirs. Taken back: who added them before counts again.
+    await wrote('lucia', 'payables.takeNumbersBack', null, { taxIdentity: { stays: true } })
+    expect(codes(await invoice('lucia'))).toEqual(['OWN_SUPPLIER'])
+    await wrote('lucia', 'payables.takeNumbersBack', { taxIdentity: number }, { taxIdentity: { ...number, vatNumber: null } })
+    expect([codes(await invoice('lucia')), codes(await invoice('olga'))]).toEqual([[], ['OWN_SUPPLIER']])
+  })
+
   it('after the first paid invoice nothing is asked any more', async () => {
     const row = await invoice('lucia')
     const yes = (await ok('lucia', 'POST', url('/approve'), { version: row.version })).invoice

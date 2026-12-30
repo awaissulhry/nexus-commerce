@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains, type Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { daysFrom } from '@nexus/factory-domain/calendars/dates'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { grainsOfKpi, permissionsOfKpi } from '@nexus/factory-domain/insights/kpis/catalogue'
@@ -32,10 +32,10 @@ export function drillActor(caller: CommandCaller, kpiKeys: readonly string[]): A
   for (const key of kpiKeys) {
     const file = kpiFileOf(key)!
     for (const permission of permissionsOfKpi(file)) {
-      if (!holds(actor, permission)) throw new DomainError('forbidden', 'The records behind this KPI are not yours to read: it needs the right to see the list they come from.', [{ path: `permission/${permission}`, message: 'Not held.' }])
+      if (!holds(actor, permission)) throw new DomainError('forbidden', 'The records behind this KPI are not yours to read: it needs the right to see the list they come from.', [{ path: `permission/${permission}`, ...inWords('Not held.', 'Non hai questo permesso.') }], { en: 'The records behind this KPI are not yours to read: it needs the right to see the list they come from.', it: 'Non puoi leggere le schede dietro questo indicatore: ti serve il permesso di vedere l’elenco da cui vengono.' })
     }
     for (const grain of grainsOfKpi(file)) {
-      if (!grains.has(grain)) throw new DomainError('forbidden', `The records behind this KPI show amounts that need the ${grain} rights.`, [{ path: `grain/${grain}`, message: 'Not held.' }])
+      if (!grains.has(grain)) throw new DomainError('forbidden', `The records behind this KPI show amounts that need the ${grain} rights.`, [{ path: `grain/${grain}`, ...inWords('Not held.', 'Non hai questo permesso.') }], { en: `The records behind this KPI show amounts that need the ${grain} rights.`, it: 'Le schede dietro questo indicatore mostrano importi: ti serve quel permesso.' })
     }
   }
   return actor
@@ -56,10 +56,10 @@ export function spanOf(kpiKey: string, query: { readonly from?: BusinessDate | u
   const period = periodOf(kpiFileOf(kpiKey)!.period, query.to ?? today)
   const from = query.from ?? period.from
   const asked = query.to ?? period.to
-  if (from > asked) throw new ValidationError('The period ends before it begins.', [{ path: 'querystring/from', message: 'On or before `to`.' }])
-  if (from > today) throw new ValidationError('The period has not begun yet.', [{ path: 'querystring/from', message: 'On or before today.' }])
+  if (from > asked) throw new ValidationError('The period ends before it begins.', [{ path: 'querystring/from', ...inWords('On or before `to`.', 'Uguale all’ultimo giorno, o prima.') }], 'Il periodo finisce prima di iniziare.')
+  if (from > today) throw new ValidationError('The period has not begun yet.', [{ path: 'querystring/from', ...inWords('On or before today.', 'Oggi o prima.') }], 'Il periodo non è ancora iniziato.')
   const to = asked < today ? asked : today
-  if (daysFrom(from, to) + 1 > DRILL_MAX_DAYS) throw new ValidationError(`A drill reads at most ${DRILL_MAX_DAYS} days.`, [{ path: 'querystring/from', message: `At most ${DRILL_MAX_DAYS} days before \`to\`.` }])
+  if (daysFrom(from, to) + 1 > DRILL_MAX_DAYS) throw new ValidationError(`A drill reads at most ${DRILL_MAX_DAYS} days.`, [{ path: 'querystring/from', ...inWords(`At most ${DRILL_MAX_DAYS} days before \`to\`.`, `Al massimo ${DRILL_MAX_DAYS} giorni prima dell’ultimo.`) }], `Il dettaglio legge al massimo ${DRILL_MAX_DAYS} giorni.`)
   return { from, to }
 }
 

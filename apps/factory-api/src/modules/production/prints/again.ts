@@ -68,7 +68,7 @@ export async function printAgain(caller: CommandCaller, orderId: string, body: P
     const seesSheets = asksSheets && can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
     const measurementLineIds = seesSheets ? new Set((await measurementFilesOf(tx, lines)).keys()) : new Set<string>()
     const problems = printAgainProblems(body, { lineIds: new Set(lines.map((line) => line.id)), measurementLineIds, baskets: new Map(baskets.map((basket) => [basket.id, { workOrderStatus: basket.workOrderStatus, status: basket.status, code: basket.code, shipped: basket.shipped }])) })
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This print again does not hold together.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This print again does not hold together.', problems, problems.length === 1 ? undefined : 'Questa ristampa non è coerente.')
 
     // A page of measures is cut to again: the same two stops as at the first print, for the lines whose page is asked.
     const measured = new Set(body.pages.flatMap((page) => (pageKindOf(page) === 'MEASUREMENTS' ? [page.salesOrderLineId] : [])))

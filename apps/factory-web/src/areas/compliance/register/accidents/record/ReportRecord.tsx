@@ -129,7 +129,7 @@ function RecordContainer({ reportId }: { reportId: string }) {
   const live = useLive(
     (change) => {
       if (!liveMatches(change, LIVE_TYPES) || change.fields.reportId !== reportId) return
-      if (latest.current.dialog) setChanged(true)
+      if (latest.current.dialog) void (change.own || setChanged(true))
       else {
         void load()
         if (tab === 'accident') void loadRevisions()

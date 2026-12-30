@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
@@ -114,9 +114,9 @@ export async function linksOf(db: Reader, caseId: string, actor: Actor): Promise
 /** The record a link would name, checked against the case: of its company (and customer), seen by the person. */
 export async function linkableRecord(db: Reader, actor: Actor, row: Pick<CaseRow, 'companyId' | 'partyId'>, type: LinkRecordType, recordId: string): Promise<LinkedRecord> {
   const [record] = isUuid(recordId) ? await LINK_READERS[type].read(db, [recordId]) : []
-  if (!record || !maySeeRecord(actor, type, record)) throw new ValidationError('Not a record you can link.', [{ path: 'body/recordId', message: `Not a ${type} you may see.` }])
-  if (record.companyId !== row.companyId) throw new ValidationError('A record of the case’s company.', [{ path: 'body/recordId', message: `${record.label} is of another company.` }])
-  if (row.partyId && record.partyId && record.partyId !== row.partyId) throw new ValidationError('A record of the case’s customer.', [{ path: 'body/recordId', message: `${record.label} is of another customer.` }])
+  if (!record || !maySeeRecord(actor, type, record)) throw new ValidationError('Not a record you can link.', [{ path: 'body/recordId', ...inWords(`Not a ${type} you may see.`, 'Non c’è, o non è tra quelli che puoi vedere.') }], 'Questo non si può collegare.')
+  if (record.companyId !== row.companyId) throw new ValidationError('A record of the case’s company.', [{ path: 'body/recordId', ...inWords(`${record.label} is of another company.`, `${record.label} è di un’altra azienda.`) }], 'Collega qualcosa della stessa azienda del caso.')
+  if (row.partyId && record.partyId && record.partyId !== row.partyId) throw new ValidationError('A record of the case’s customer.', [{ path: 'body/recordId', ...inWords(`${record.label} is of another customer.`, `${record.label} è di un altro cliente.`) }], 'Collega qualcosa dello stesso cliente del caso.')
   return record
 }
 
@@ -124,8 +124,8 @@ export async function linkableRecord(db: Reader, actor: Actor, row: Pick<CaseRow
 export async function linkInCommand(tools: CommandTools, row: Pick<CaseRow, 'id' | 'number' | 'companyId'>, link: { readonly recordType: string; readonly recordId: string; readonly note: string | null; readonly via: LinkVia }): Promise<string> {
   const { tx, now, context } = tools
   const already = await tx.serviceCaseLink.findFirst({ where: { caseId: row.id, recordType: link.recordType, recordId: link.recordId }, select: { id: true } })
-  if (already) throw new ConflictError(`This record is linked to case ${row.number} already.`)
-  if ((await tx.serviceCaseLink.count({ where: { caseId: row.id } })) >= CASE_LIMITS.links) throw new ConflictError(`Case ${row.number} has ${CASE_LIMITS.links} links: unlink one first.`)
+  if (already) throw new ConflictError(`This record is linked to case ${row.number} already.`, `È già collegato al caso ${row.number}.`)
+  if ((await tx.serviceCaseLink.count({ where: { caseId: row.id } })) >= CASE_LIMITS.links) throw new ConflictError(`Case ${row.number} has ${CASE_LIMITS.links} links: unlink one first.`, `Il caso ${row.number} ha già ${CASE_LIMITS.links} collegamenti: prima togline uno.`)
   const id = newId()
   const createdById = context.audience === 'office' ? context.actorId : null
   await tx.serviceCaseLink.create({ data: { id, caseId: row.id, recordType: link.recordType, recordId: link.recordId, note: link.note, createdAt: now, createdById }, select: { id: true } })

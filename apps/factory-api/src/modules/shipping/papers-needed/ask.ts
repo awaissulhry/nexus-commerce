@@ -1,6 +1,6 @@
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { DECLARATIONS_GENERATE } from '@nexus/factory-domain/compliance/declarations/permissions'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -86,7 +86,7 @@ export async function askFor(caller: CommandCaller, body: AskBody, idempotencyKe
   // Some pieces of it on their own way: asked for by their own number.
   const piece = shipment && body.partId && !law ? await caller.withClient((db) => pieceOnItsWay(db, shipment.id, body.partId!)) : null
   if (body.partId && !law && (!piece || piece.takenBack)) throw new NotFoundError('Not found.')
-  if (law && !body.styleId) throw new ValidationError('Say of which product.', [{ path: 'body/styleId', message: 'A paper of the law is of one product.' }])
+  if (law && !body.styleId) throw new ValidationError('Say of which product.', [{ path: 'body/styleId', ...inWords('A paper of the law is of one product.', 'Un documento di legge è di un solo prodotto.') }], 'Indica di quale prodotto.')
   // Only a product that is in these goods, or that this customer ordered: any other one is as unknown as one that is not there.
   const style = law
     ? await caller.withClient(async (db) => {
@@ -99,7 +99,7 @@ export async function askFor(caller: CommandCaller, body: AskBody, idempotencyKe
     : null
   if (law && !style) throw new NotFoundError('Product not found.')
   const on = askedOn(body.paper, style?.id ?? null, shipment?.id ?? null)
-  if (!on) throw new ValidationError('A customs paper is asked for a shipment.', [{ path: 'body/shipmentId', message: 'Name the shipment.' }])
+  if (!on) throw new ValidationError('A customs paper is asked for a shipment.', [{ path: 'body/shipmentId', ...inWords('Name the shipment.', 'Indica la spedizione.') }], 'Un documento doganale si chiede per una spedizione.')
 
   const { result } = await command(caller, { name: 'shipping.askForPaper', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools

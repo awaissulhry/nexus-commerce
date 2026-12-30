@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { buyerOfParty, coverStateOf, isFinal, SERVICE_CASE_RECORD, statusWords, summaryOf, warrantyCheckOf, type BuyerKind, type CaseStatus, type Cover, type WarrantyCheck } from '@nexus/factory-domain/sales/service/rules'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
@@ -75,7 +75,7 @@ export async function readCase(db: Reader, caseId: string): Promise<CaseRow | nu
 export async function lockCase(tools: Pick<CommandTools, 'tx'>, caseId: string, expectedVersion: number | undefined, options: { readonly closedToo?: boolean } = {}): Promise<CaseRow> {
   const [locked] = await tools.tx.$queryRaw<{ version: number; status: CaseStatus; number: string }[]>`SELECT "version", "status"::text AS "status", "number" FROM "ServiceCase" WHERE "id" = ${caseId}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('Service case not found.')
-  if (!options.closedToo && isFinal(locked.status)) throw new InvalidStateError(`Case ${locked.number} is ${statusWords(locked.status)}: it changes no more (open a new case).`)
+  if (!options.closedToo && isFinal(locked.status)) throw new InvalidStateError(`Case ${locked.number} is ${statusWords(locked.status)}: it changes no more (open a new case).`, `Il caso ${locked.number} è chiuso e non cambia più: apri un caso nuovo.`)
   if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError(SERVICE_CASE_RECORD, caseId, locked.version, expectedVersion)
   return (await readCase(tools.tx, caseId))!
 }
@@ -275,17 +275,26 @@ export function batchFor(sight: Sight, batch: BatchFacts | null): { batch: Batch
  * record or typed (`label`, e.g. "Serial S-1"; a batch: "This batch", as it may be one our records filled in). FR-1e (review
  * N1/N2, as R2's): neutral — the cause may be another customer, the style's brand or a company of the group; they do not say which.
  */
-export function hiddenWords(hidden: GarmentHidden, label: string): string {
+export function hiddenSaid(hidden: GarmentHidden, label: { readonly en: string; readonly it: string }): { readonly en: string; readonly it: string } {
   return hidden === 'OTHER_CUSTOMER'
-    ? `${label} is ours, but its facts are not shown to you. Check the label.`
-    : `${label} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label.`
+    ? { en: `${label.en} is ours, but its facts are not shown to you. Check the label.`, it: `${label.it} è nostro, ma i suoi dati non ti sono mostrati. Controlla l’etichetta.` }
+    : {
+        en: `${label.en} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label.`,
+        it: `${label.it} è nostro, ma il suo ordine di lavoro lo vede solo chi lavora per tutti i clienti: i dati non sono mostrati. Controlla l’etichetta.`,
+      }
 }
+/** "Serial S-1", as a label of `hiddenSaid`. */
+export const serialLabel = (serial: string): { readonly en: string; readonly it: string } => ({ en: `Serial ${serial}`, it: `Il capo ${serial}` })
+export const THIS_BATCH = Object.freeze({ en: 'This batch', it: 'Questo lotto' })
+export const hiddenWords = (hidden: GarmentHidden, label: string): string => hiddenSaid(hidden, { en: label, it: label }).en
+const issueOf = (path: string, said: { readonly en: string; readonly it: string }) => ({ path, ...inWords(said.en, said.it) })
+export const hiddenIssue = (path: string, hidden: GarmentHidden, label: { readonly en: string; readonly it: string }) => issueOf(path, hiddenSaid(hidden, label))
 
 /**
  * FR-1h (review S-R2): a serial whose batch is not the one named, when its own batch is not shown to the person (or the batch
  * named is not): the words name neither batch.
  */
-export const NOT_ITS_BATCH_WORDS = 'This serial is not of the batch named: check the serial or the batch.'
+export const NOT_ITS_BATCH = Object.freeze({ en: 'This serial is not of the batch named: check the serial or the batch.', it: 'Questo capo non è del lotto indicato: controlla il capo o il lotto.' })
 
 /** The serials and batches of ours a page of rows names (the serial as typed too: it may be ours). */
 export interface LinkRow {

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { INTEGRATIONS_MANAGE, INTEGRATIONS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -105,9 +105,9 @@ export function testHeldOf(account: Pick<AccountRow, 'status' | 'mode' | 'provid
 }
 
 const HELD_WORDS: Readonly<Record<TestHeld, string>> = Object.freeze({
-  DISABLED: 'This connection is disabled: it is not called any more.',
-  PAUSED: 'This connection is paused: resume it first; Reconnect never switches a paused connection on.',
-  NO_PROBE: "This service has no harmless test call yet: its next real call shows whether it works (last OK and last error).",
+  DISABLED: saidAlways('This connection is disabled: it is not called any more.', 'Questo collegamento è spento: non si chiama più.'),
+  PAUSED: saidAlways('This connection is paused: resume it first; Reconnect never switches a paused connection on.', 'Questo collegamento è in pausa: prima riprendilo; «Ricollega» non riaccende un collegamento in pausa.'),
+  NO_PROBE: saidAlways("This service has no harmless test call yet: its next real call shows whether it works (last OK and last error).", 'Questo servizio non ha ancora una prova senza effetti: la prossima chiamata vera dice se funziona.'),
 })
 
 /** The circuit as the gateway's Redis holds it (limits.ts: `<prefix>:gateway:circuit:<accountId>`), read only. */

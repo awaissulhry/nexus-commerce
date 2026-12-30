@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { convertibleUnits, dimensionOf, FACTOR_SCALE, type ItemUnits, type Uom } from '../../product/units/units'
 import { factorOf } from '../../purchasing/sources/sources'
 import { Dec, parseDecimal, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
@@ -41,20 +41,20 @@ export interface ReceivedUnit {
 export function receivedUnitOf(uom: Uom, givenFactor: string | null | undefined, units: ItemUnits): { readonly unit: ReceivedUnit; readonly problems?: undefined } | { readonly problems: Issue[] } {
   if (givenFactor !== null && givenFactor !== undefined && givenFactor.trim() !== '') {
     const value = parseDecimal(givenFactor)
-    if (value === null) return { problems: [{ path: 'receivedFactor', message: 'Expected a plain decimal such as 10 or 48.5.' }] }
-    if (value.lessThanOrEqualTo(0)) return { problems: [{ path: 'receivedFactor', message: 'Above 0.' }] }
-    if (value.decimalPlaces() > FACTOR_SCALE) return { problems: [{ path: 'receivedFactor', message: `At most ${FACTOR_SCALE} decimals.` }] }
-    if (uom === units.baseUom && !value.equals(1)) return { problems: [{ path: 'receivedFactor', message: `${unitShort(uom, 'en')} is the material's own unit: its factor is 1.` }] }
+    if (value === null) return { problems: [{ path: 'receivedFactor', ...inWords('Expected a plain decimal such as 10 or 48.5.', 'Scrivi un numero semplice, per esempio 10 o 48,5.') }] }
+    if (value.lessThanOrEqualTo(0)) return { problems: [{ path: 'receivedFactor', ...inWords('Above 0.', 'Maggiore di 0.') }] }
+    if (value.decimalPlaces() > FACTOR_SCALE) return { problems: [{ path: 'receivedFactor', ...inWords(`At most ${FACTOR_SCALE} decimals.`, `Al massimo ${FACTOR_SCALE} decimali.`) }] }
+    if (uom === units.baseUom && !value.equals(1)) return { problems: [{ path: 'receivedFactor', ...inWords(`${unitShort(uom, 'en')} is the material's own unit: its factor is 1.`, `${unitShort(uom, 'it')} è l’unità del materiale: il suo fattore è 1.`) }] }
     // A unit of a fixed dimension converts by itself: a factor that says otherwise is a mistake.
     const own = dimensionOf(uom) === 'ITEM' ? null : factorOf(uom, units)
     if (own !== null && !new Dec(own).equals(value.toDecimalPlaces(FACTOR_SCALE, Dec.ROUND_HALF_UP))) {
-      return { problems: [{ path: 'receivedFactor', message: `One ${unitShort(uom, 'en', '1')} is ${withUnit(plain(own), units.baseUom, 'en')} for this material; leave the factor out, or receive in a unit of its own size.` }] }
+      return { problems: [{ path: 'receivedFactor', ...inWords(`One ${unitShort(uom, 'en', '1')} is ${withUnit(plain(own), units.baseUom, 'en')} for this material; leave the factor out, or receive in a unit of its own size.`, `Per questo materiale 1 ${unitShort(uom, 'it', '1')} è ${withUnit(plain(own), units.baseUom, 'it')}: lascia vuoto il fattore, oppure ricevi in un’unità con la sua misura.`) }] }
     }
     return { unit: { uom, factor: value.toFixed(FACTOR_SCALE) } }
   }
   const own = factorOf(uom, units)
   if (own === null) {
-    return { problems: [{ path: 'receivedFactor', message: `This material does not convert ${unitShort(uom, 'en')} to its base unit ${unitShort(units.baseUom, 'en')} (it converts ${unitList(convertibleUnits(units), 'en')}): give how many ${unitShort(units.baseUom, 'en')} one ${unitShort(uom, 'en', '1')} holds.` }] }
+    return { problems: [{ path: 'receivedFactor', ...inWords(`This material does not convert ${unitShort(uom, 'en')} to its base unit ${unitShort(units.baseUom, 'en')} (it converts ${unitList(convertibleUnits(units), 'en')}): give how many ${unitShort(units.baseUom, 'en')} one ${unitShort(uom, 'en', '1')} holds.`, `Questo materiale non converte ${unitShort(uom, 'it')} nella sua unità ${unitShort(units.baseUom, 'it')} (converte ${unitList(convertibleUnits(units), 'it')}): scrivi quanti ${unitShort(units.baseUom, 'it')} ci sono in 1 ${unitShort(uom, 'it', '1')}.`) }] }
   }
   return { unit: { uom, factor: own } }
 }
@@ -97,23 +97,23 @@ export function orderQuantityOf(received: { readonly quantity: DecimalInput; rea
 export function receivedShapeProblems(line: { readonly receivedQuantity?: string | undefined; readonly receivedUom?: Uom | undefined; readonly receivedFactor?: string | undefined; readonly quantity?: string | undefined; readonly uom?: Uom | undefined; readonly baseQuantity?: string | undefined; readonly lots?: readonly { readonly baseQuantity?: string | undefined }[] | undefined }, tracking: 'NONE' | 'LOT' | 'HIDE' | 'SERIAL'): Issue[] {
   const any = line.receivedQuantity !== undefined || line.receivedUom !== undefined || line.receivedFactor !== undefined
   if (!any) return []
-  if (tracking === 'HIDE') return [{ path: 'receivedUom', message: 'Leather is received hide by hide, each in the unit it was measured in: leave the received unit out.' }]
+  if (tracking === 'HIDE') return [{ path: 'receivedUom', ...inWords('Leather is received hide by hide, each in the unit it was measured in: leave the received unit out.', 'La pelle si riceve pelle per pelle, ognuna nell’unità in cui è misurata: lascia vuota l’unità del fornitore.') }]
   const problems: Issue[] = []
-  if (line.uom !== undefined) problems.push({ path: 'uom', message: 'Received in the supplier\'s unit: give it as receivedUom and leave the line\'s unit out.' })
-  if (line.baseQuantity !== undefined) problems.push({ path: 'baseQuantity', message: 'The base quantity follows from the received quantity and its factor: leave it out.' })
+  if (line.uom !== undefined) problems.push({ path: 'uom', ...inWords('Received in the supplier\'s unit: give it as receivedUom and leave the line\'s unit out.', 'Ricevuto nell’unità del fornitore: scrivila come unità ricevuta e lascia vuota quella della riga.') })
+  if (line.baseQuantity !== undefined) problems.push({ path: 'baseQuantity', ...inWords('The base quantity follows from the received quantity and its factor: leave it out.', 'La quantità di base viene dalla quantità ricevuta e dal suo fattore: lasciala vuota.') })
   if (tracking === 'LOT') {
-    if (line.receivedQuantity !== undefined) problems.push({ path: 'receivedQuantity', message: 'A lot-tracked line is counted by its lots (in the received unit): leave the line\'s received quantity out.' })
+    if (line.receivedQuantity !== undefined) problems.push({ path: 'receivedQuantity', ...inWords('A lot-tracked line is counted by its lots (in the received unit): leave the line\'s received quantity out.', 'Una riga a lotti si conta con i suoi lotti (nell’unità ricevuta): lascia vuota la quantità ricevuta della riga.') })
     ;(line.lots ?? []).forEach((lot, index) => {
-      if (lot.baseQuantity !== undefined) problems.push({ path: `lots/${index}/baseQuantity`, message: 'The lot\'s base quantity follows from the received unit\'s factor: leave it out.' })
+      if (lot.baseQuantity !== undefined) problems.push({ path: `lots/${index}/baseQuantity`, ...inWords('The lot\'s base quantity follows from the received unit\'s factor: leave it out.', 'La quantità di base del lotto viene dal fattore dell’unità ricevuta: lasciala vuota.') })
     })
   } else {
-    if (line.quantity !== undefined) problems.push({ path: 'quantity', message: 'Received in the supplier\'s unit: give the quantity as receivedQuantity, not quantity.' })
-    if (line.receivedQuantity === undefined) problems.push({ path: 'receivedQuantity', message: 'How many came, in the supplier\'s unit?' })
+    if (line.quantity !== undefined) problems.push({ path: 'quantity', ...inWords('Received in the supplier\'s unit: give the quantity as receivedQuantity, not quantity.', 'Ricevuto nell’unità del fornitore: scrivi la quantità come quantità ricevuta.') })
+    if (line.receivedQuantity === undefined) problems.push({ path: 'receivedQuantity', ...inWords('How many came, in the supplier\'s unit?', 'Quanti ne sono arrivati, nell’unità del fornitore?') })
     else {
       const value = parseDecimal(line.receivedQuantity)
-      if (value === null) problems.push({ path: 'receivedQuantity', message: 'Expected a plain decimal such as 12.5.' })
-      else if (value.lessThanOrEqualTo(0)) problems.push({ path: 'receivedQuantity', message: 'Above 0.' })
-      else if (value.decimalPlaces() > QUANTITY_SCALE) problems.push({ path: 'receivedQuantity', message: `At most ${QUANTITY_SCALE} decimals.` })
+      if (value === null) problems.push({ path: 'receivedQuantity', ...inWords('Expected a plain decimal such as 12.5.', 'Scrivi un numero semplice, per esempio 12,5.') })
+      else if (value.lessThanOrEqualTo(0)) problems.push({ path: 'receivedQuantity', ...inWords('Above 0.', 'Maggiore di 0.') })
+      else if (value.decimalPlaces() > QUANTITY_SCALE) problems.push({ path: 'receivedQuantity', ...inWords(`At most ${QUANTITY_SCALE} decimals.`, `Al massimo ${QUANTITY_SCALE} decimali.`) })
     }
   }
   return problems

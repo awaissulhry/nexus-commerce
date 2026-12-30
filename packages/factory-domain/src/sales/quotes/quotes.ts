@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, fromMinorUnits, toMinorUnits, UNIT_PRICE, type MinorUnits } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { COST_ROUND } from '../../costing/sheet'
@@ -167,18 +167,18 @@ export interface PriceInput {
 export function resolvePrice(input: PriceInput, current: { readonly unitPrice: string; readonly listUnitPrice: string | null } | null, at: string): { unitPrice: string; listUnitPrice: string | null } | Issue[] {
   const issues: Issue[] = []
   const list = input.listUnitPrice === undefined ? (current?.listUnitPrice ?? null) : input.listUnitPrice
-  if (list !== null && !fitsPrice(list)) issues.push({ path: `${at}/listUnitPrice`, message: 'A list price of 0 or more with at most 6 decimals.' })
+  if (list !== null && !fitsPrice(list)) issues.push({ path: `${at}/listUnitPrice`, ...inWords('A list price of 0 or more with at most 6 decimals.', 'Un prezzo di listino di 0 o più, con al massimo 6 decimali.') })
   if (input.discountPct !== undefined && input.discountPct !== null) {
-    if (input.unitPrice !== undefined && input.unitPrice !== null) issues.push({ path: `${at}/discountPct`, message: 'Send a unit price or a discount off the list price, not both.' })
+    if (input.unitPrice !== undefined && input.unitPrice !== null) issues.push({ path: `${at}/discountPct`, ...inWords('Send a unit price or a discount off the list price, not both.', 'Scrivi un prezzo o uno sconto dal listino, non tutti e due.') })
     const discount = parseDecimal(input.discountPct)
-    if (discount === null || !fitsDecimal(input.discountPct, 7, 4) || discount.lt(0) || discount.gte(100)) issues.push({ path: `${at}/discountPct`, message: 'A discount from 0 to below 100 percent.' })
-    if (list === null) issues.push({ path: `${at}/listUnitPrice`, message: 'A discount is taken off the list price: send the list price too.' })
+    if (discount === null || !fitsDecimal(input.discountPct, 7, 4) || discount.lt(0) || discount.gte(100)) issues.push({ path: `${at}/discountPct`, ...inWords('A discount from 0 to below 100 percent.', 'Uno sconto da 0 a meno di 100 %.') })
+    if (list === null) issues.push({ path: `${at}/listUnitPrice`, ...inWords('A discount is taken off the list price: send the list price too.', 'Uno sconto si toglie dal prezzo di listino: scrivi anche quello.') })
     if (issues.length > 0) return issues
     const unit = new Dec(list!).times(HUNDRED.minus(discount!)).dividedBy(HUNDRED)
     return { unitPrice: priceText(unit), listUnitPrice: priceText(list!) }
   }
   const unit = input.unitPrice === undefined || input.unitPrice === null ? (current?.unitPrice ?? '0') : input.unitPrice
-  if (!fitsPrice(unit)) issues.push({ path: `${at}/unitPrice`, message: 'A unit price of 0 or more with at most 6 decimals.' })
+  if (!fitsPrice(unit)) issues.push({ path: `${at}/unitPrice`, ...inWords('A unit price of 0 or more with at most 6 decimals.', 'Un prezzo di 0 o più, con al massimo 6 decimali.') })
   if (issues.length > 0) return issues
   return { unitPrice: priceText(unit), listUnitPrice: list === null ? null : priceText(list) }
 }
@@ -205,19 +205,19 @@ export function sizeGrid(sizes: readonly SizeInput[], facts: GridFacts, at: stri
   const seen = new Set<string>()
   sizes.forEach((row, index) => {
     const path = `${at}/${index}`
-    if (seen.has(row.size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(row.size)} is in the grid twice.` })
+    if (seen.has(row.size)) issues.push({ path: `${path}/size`, ...inWords(`Size ${sizeShown(row.size)} is in the grid twice.`, `La taglia ${sizeShown(row.size)} è due volte nella griglia.`) })
     seen.add(row.size)
-    if (!facts.range.includes(row.size)) issues.push({ path: `${path}/size`, message: `Not a size of this style's range (${sizeShown(facts.range.join(', '))}).` })
-    else if (!facts.offered.has(row.size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(row.size)} is not offered in this colourway (no active SKU).` })
-    if (!Number.isInteger(row.quantity) || row.quantity < 0 || row.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${path}/quantity`, message: `Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.` })
-    if (row.unitPrice !== undefined && row.unitPrice !== null && !fitsPrice(row.unitPrice)) issues.push({ path: `${path}/unitPrice`, message: 'A unit price of 0 or more with at most 6 decimals.' })
+    if (!facts.range.includes(row.size)) issues.push({ path: `${path}/size`, ...inWords(`Not a size of this style's range (${sizeShown(facts.range.join(', '))}).`, `Non è una taglia di questo prodotto (${sizeShown(facts.range.join(', '))}).`) })
+    else if (!facts.offered.has(row.size)) issues.push({ path: `${path}/size`, ...inWords(`Size ${sizeShown(row.size)} is not offered in this colourway (no active SKU).`, `La taglia ${sizeShown(row.size)} non è disponibile in questo colore (nessuno SKU attivo).`) })
+    if (!Number.isInteger(row.quantity) || row.quantity < 0 || row.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${path}/quantity`, ...inWords(`Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.`, `Pezzi interi da 0 a ${MAX_SIZE_QUANTITY}.`) })
+    if (row.unitPrice !== undefined && row.unitPrice !== null && !fitsPrice(row.unitPrice)) issues.push({ path: `${path}/unitPrice`, ...inWords('A unit price of 0 or more with at most 6 decimals.', 'Un prezzo di 0 o più, con al massimo 6 decimali.') })
   })
   if (issues.length > 0) return issues
   const rows = sizes
     .filter((row) => row.quantity > 0)
     .map((row) => ({ size: row.size, quantity: row.quantity, unitPrice: row.unitPrice === undefined || row.unitPrice === null ? null : priceText(row.unitPrice) }))
     .sort((a, b) => facts.range.indexOf(a.size) - facts.range.indexOf(b.size))
-  if (rows.length === 0) return [{ path: at, message: 'A size grid line has at least one piece.' }]
+  if (rows.length === 0) return [{ path: at, ...inWords('A size grid line has at least one piece.', 'Una riga con le taglie ha almeno un pezzo.') }]
   return rows
 }
 
@@ -661,12 +661,12 @@ export function quoteIssues(facts: IssueFacts): QuoteIssue[] {
   const issues: QuoteIssue[] = []
   const add = (code: QuoteIssueCode, severity: IssueSeverity, path: string, message: string, lineId: string | null = null, size: string | null = null) => issues.push({ code, severity, path, message, lineId, size })
   const { party, version } = facts
-  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') add('PARTY_NOT_QUOTABLE', 'BLOCKS', 'party', `${party.legalName} is ${party.status.toLowerCase()}: no quote goes to it until it is active again.`)
-  if (facts.lines.length === 0) add('NO_LINES', 'BLOCKS', 'lines', 'The quote has no lines yet: add a style and its size grid.')
+  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') add('PARTY_NOT_QUOTABLE', 'BLOCKS', 'party', said(`${party.legalName} is ${party.status.toLowerCase()}: no quote goes to it until it is active again.`, `A ${party.legalName} adesso non va nessuna offerta: è bloccato o archiviato. Prima riattivalo.`))
+  if (facts.lines.length === 0) add('NO_LINES', 'BLOCKS', 'lines', said('The quote has no lines yet: add a style and its size grid.', 'L’offerta non ha ancora righe: aggiungi un prodotto con le sue taglie.'))
   facts.lines.forEach((line, index) => {
     const at = `lines/${index}`
     // owr-s4-ec (BLOCKS E28): a WARNING — a free piece or a replacement goes through the approval (SPECIAL_ITEM), with a reason.
-    if (!line.priced) add('NOT_PRICED', 'WARNING', `${at}/unitPrice`, `Line ${line.seq} (${line.label}) is priced 0: a free piece or a replacement goes through the approval, with a reason.`, line.id)
+    if (!line.priced) add('NOT_PRICED', 'WARNING', `${at}/unitPrice`, said(`Line ${line.seq} (${line.label}) is priced 0: a free piece or a replacement goes through the approval, with a reason.`, `La riga ${line.seq} (${line.label}) ha prezzo 0: un capo omaggio o una sostituzione passa dall’approvazione, con un motivo.`), line.id)
     if (line.fee) return
     // owr-s4-ec (BLOCKS E27): a standing-in standard is the line's cost; with no cost at all, a WARNING (the margin rule asks an approver).
     if (line.costByHand === true) add('COST_ESTIMATE', 'INFO', `${at}/cost`, `Line ${line.seq} (${line.label}): its cost was written by hand: an estimate until its cost sheet is complete.`, line.id)
@@ -682,12 +682,12 @@ export function quoteIssues(facts: IssueFacts): QuoteIssue[] {
   if (party.taxMode === null) add('VAT_UNDECIDED', 'WARNING', 'party/taxIdentity', 'No tax details yet: the quote shows prices without VAT and says that VAT comes with the invoice. Add the tax details on the customer before the invoice.')
   const broken = facts.rules.filter((rule) => rule.broken)
   if (broken.length > 0) add('APPROVAL_NEEDED', 'INFO', 'approval', `Needs approval: ${broken.map((rule) => rule.message).join(' ')}`)
-  if (version.validUntil === null) add('NO_VALIDITY', 'BLOCKS_SEND', 'validUntil', 'Set the last day the offer can be accepted.')
-  else if (version.validUntil < facts.today) add('VALIDITY_PAST', 'BLOCKS_SEND', 'validUntil', 'The offer ends before today: set a later day.')
-  if (version.billToAddressId === null) add('NO_BILL_TO', 'BLOCKS_SEND', 'billToAddressId', 'Choose the invoice address.')
-  if (version.shipToAddressId === null) add('NO_SHIP_TO', 'BLOCKS_SEND', 'shipToAddressId', 'Choose the delivery address.')
+  if (version.validUntil === null) add('NO_VALIDITY', 'BLOCKS_SEND', 'validUntil', said('Set the last day the offer can be accepted.', 'Metti l’ultimo giorno in cui l’offerta si può accettare.'))
+  else if (version.validUntil < facts.today) add('VALIDITY_PAST', 'BLOCKS_SEND', 'validUntil', said('The offer ends before today: set a later day.', 'L’offerta finisce prima di oggi: metti un giorno più avanti.'))
+  if (version.billToAddressId === null) add('NO_BILL_TO', 'BLOCKS_SEND', 'billToAddressId', said('Choose the invoice address.', 'Scegli l’indirizzo di fatturazione.'))
+  if (version.shipToAddressId === null) add('NO_SHIP_TO', 'BLOCKS_SEND', 'shipToAddressId', said('Choose the delivery address.', 'Scegli l’indirizzo di consegna.'))
   if (version.contactEmail === null) add('NO_CONTACT_EMAIL', 'BLOCKS_SEND', 'contactId', 'Choose a contact with an email: the quote and its accept link go to them.')
-  if ((party.taxMode === 'IT_B2C' || party.taxMode === 'EU_B2C') && version.promiseDate === null) add('NO_PROMISE_DATE', 'BLOCKS_SEND', 'promiseDate', 'A consumer is told the delivery date before accepting (Codice del Consumo art. 49): set the promise date.')
+  if ((party.taxMode === 'IT_B2C' || party.taxMode === 'EU_B2C') && version.promiseDate === null) add('NO_PROMISE_DATE', 'BLOCKS_SEND', 'promiseDate', said('A consumer is told the delivery date before accepting (Codice del Consumo art. 49): set the promise date.', 'Un consumatore deve sapere il giorno di consegna prima di accettare (art. 49 Codice del Consumo): metti la data promessa.'))
   return issues
 }
 
@@ -700,14 +700,16 @@ export const submitBlockers = (issues: readonly QuoteIssue[]): QuoteIssue[] => i
  */
 export function sendBlockers(issues: readonly QuoteIssue[], status: QuoteVersionStatus, approvalNeeded: boolean): QuoteIssue[] {
   const blockers = issues.filter((issue) => issue.severity === 'BLOCKS' || issue.severity === 'BLOCKS_SEND')
-  if (status === 'PENDING_APPROVAL') blockers.push({ code: 'APPROVAL_NEEDED', severity: 'BLOCKS_SEND', path: 'approval', message: 'The approval request is waiting for a decision.', lineId: null, size: null })
-  else if (status === 'DRAFT' && approvalNeeded) blockers.push({ code: 'APPROVAL_NEEDED', severity: 'BLOCKS_SEND', path: 'approval', message: 'A rule is broken: ask for an approval first.', lineId: null, size: null })
-  else if (status !== 'DRAFT' && status !== 'APPROVED') blockers.push({ code: 'APPROVAL_NEEDED', severity: 'BLOCKS_SEND', path: 'status', message: `The quote is ${STATUS_WORDS[status]}.`, lineId: null, size: null })
+  if (status === 'PENDING_APPROVAL') blockers.push({ code: 'APPROVAL_NEEDED', severity: 'BLOCKS_SEND', path: 'approval', ...inWords('The approval request is waiting for a decision.', 'La richiesta di approvazione aspetta una risposta.'), lineId: null, size: null })
+  else if (status === 'DRAFT' && approvalNeeded) blockers.push({ code: 'APPROVAL_NEEDED', severity: 'BLOCKS_SEND', path: 'approval', ...inWords('A rule is broken: ask for an approval first.', 'Una regola non è rispettata: prima chiedi un’approvazione.'), lineId: null, size: null })
+  else if (status !== 'DRAFT' && status !== 'APPROVED') blockers.push({ code: 'APPROVAL_NEEDED', severity: 'BLOCKS_SEND', path: 'status', ...inWords(`The quote is ${STATUS_WORDS[status]}.`, 'In questo stato l’offerta non si può inviare.'), lineId: null, size: null })
   return blockers
 }
 
 /** A validity day as typed: a calendar day, from tomorrow on (an offer of less than a day is held: the design). */
-export function validityProblem(day: string, today: BusinessDate): string | null {
-  if (!isBusinessDate(day)) return 'Expected a calendar day written YYYY-MM-DD.'
-  return day <= today ? 'The offer stands at least until tomorrow.' : null
+export const validityProblem = (day: string, today: BusinessDate): string | null => validitySaid(day, today)?.message ?? null
+/** The same in both languages. */
+export function validitySaid(day: string, today: BusinessDate): ReturnType<typeof inWords> | null {
+  if (!isBusinessDate(day)) return inWords('Expected a calendar day written YYYY-MM-DD.', 'Serve un giorno del calendario.')
+  return day <= today ? inWords('The offer stands at least until tomorrow.', 'L’offerta vale almeno fino a domani.') : null
 }

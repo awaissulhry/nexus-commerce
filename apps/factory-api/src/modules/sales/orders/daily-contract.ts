@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { askAcceptanceState } from './walk-gaps-contract' // owr-s2-9 G2
-import { amountMinor, businessDate, defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { bothWords, amountMinor, businessDate, defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PARTY_TAX_MODES } from '@nexus/factory-domain/parties/tax'
 import { LINE_CHANGES } from '@nexus/factory-domain/sales/amendments/amendments'
@@ -37,7 +37,7 @@ const reason = z.string().trim().min(1).max(MAX_REASON)
 const text = (max: number) => z.string().trim().max(max)
 const pct = z.string().trim().max(12)
 const orderParams = input({ orderId: id() })
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 
 const sizeInput = input({
   size: z.string().trim().min(1).max(10),

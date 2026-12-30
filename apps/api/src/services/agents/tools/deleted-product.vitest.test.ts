@@ -98,12 +98,18 @@ const CREATE_OR_EDIT = new Set([
   // Not a list: given a product, it is about that product.
   'harvest-destinations',
 ])
+/**
+ * Round 37 — the tools of the Shopify store and of its sales. They ask for the store, or for the whole sale, before a product, so a sampled call never
+ * gets that far. Every product somebody names there goes through one of two readers, and both are asked below with the deleted one.
+ */
+const READ_BY_THE_STORE = new Set(['shopify-changes', 'send-shopify-changes', 'set-price-sale', 'set-shop-discount', 'set-shop-collection'])
 /** The tools whose input names a product, and how (`product`: one product by Nexus id or SKU). */
 /** The same person at the door where this tool is offered: some are for Claude alone (AgentTool.surfaces). */
 const at = (tool: AgentTool): UserPrincipal => (tool.surfaces && !tool.surfaces.includes('app') ? { ...everyone, via: 'claude' } : everyone)
 
 function productTools(): ProductTool[] {
   return listTools().flatMap((tool): ProductTool[] => {
+    if (READ_BY_THE_STORE.has(tool.name)) return []
     const schema = inputJsonSchema(tool) as Json
     const props = (schema.properties ?? {}) as Json
     const required = new Set<string>(schema.required ?? [])
@@ -192,6 +198,14 @@ describe('MCP.12 — a deleted product is not found, by any tool', { timeout: 60
       expect(Number((await inside(() => database.client.product.findUniqueOrThrow({ where: { id: ids.deleted } }))).basePrice)).toBe(10)
     },
   )
+
+  it('the tools of the Shopify store and of a sale: the readers of their products do not know it, by id or by SKU', async () => {
+    for (const name of READ_BY_THE_STORE) expect(listTools().some((tool) => tool.name === name), name).toBe(true)
+    const { shopProductsOf } = await import('../../shopify/shop-door.js'), { productIdsOf } = await import('./price-sale-kit.js')
+    expect(await inside(() => shopProductsOf('any-store', [ids.deleted, DELETED_SKU, 'MCP12-HERE']))).toMatchObject({ found: [], unknown: [ids.deleted, DELETED_SKU], notThere: ['MCP12-HERE'] })
+    for (const ref of [ids.deleted, DELETED_SKU]) await expect(inside(() => productIdsOf([ref])), ref).rejects.toThrow(/has no product/)
+    expect([...(await inside(() => productIdsOf(['MCP12-HERE']))).values()]).toEqual([ids.live])
+  })
 
   it('a list with no product filter never shows it either', async () => {
     const lists = productTools().filter((t) => !t.required)

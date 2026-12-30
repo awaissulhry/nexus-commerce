@@ -1,5 +1,5 @@
 import type { DieCondition as DbDieCondition, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -237,7 +237,7 @@ export async function dieChoices(caller: CommandCaller, query: { readonly styleI
 
 /** The cost may be sent only with the cost grain (the grain filter refuses a value before; this says it for a null). */
 function assertCostGrain(context: OfficeContext, sent: boolean): void {
-  if (sent && !holds(actorOf(context), 'money.cost')) throw new ForbiddenError("A die's purchase cost is changed only with the cost grain.")
+  if (sent && !holds(actorOf(context), 'money.cost')) throw new ForbiddenError("A die's purchase cost is changed only with the cost grain.", 'Il costo d’acquisto di una fustella lo cambia solo chi può vedere i costi.')
 }
 
 const clean = (value: string | null | undefined): string | null => (value === undefined || value === null ? null : value.trim() || null)
@@ -257,8 +257,8 @@ async function checkRefs(tx: CommandTx, style: { readonly id: string; readonly c
   }
   if (refs.supplierId) {
     const party = await tx.party.findUnique({ where: { id: refs.supplierId }, select: { roles: true } })
-    if (!party) throw bodyIssue('supplierId', 'Not a party of the group.')
-    if (!party.roles.includes('SUPPLIER')) throw bodyIssue('supplierId', 'This party is not a supplier.')
+    if (!party) throw bodyIssue('supplierId', said('Not a party of the group.', 'Non è una ditta del gruppo.'))
+    if (!party.roles.includes('SUPPLIER')) throw bodyIssue('supplierId', said('This party is not a supplier.', 'Questa ditta non è un fornitore.'))
   }
 }
 
@@ -303,9 +303,9 @@ export async function createDie(caller: CommandCaller, body: CreateBody, idempot
   if (problems.length > 0) throw problemsError(problems, 'The die is not valid.')
   assertCostGrain(context, body.purchaseCost !== undefined)
   const site = await caller.withClient((client) => client.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true, status: true } }))
-  if (!site) throw bodyIssue('siteId', 'Not a site of the group.')
-  assertMayWrite(context, PLANT_MACHINES_MANAGE, { companyId: site.companyId, siteId: site.id }, "The dies of this site are registered by a role that keeps the plant's register.")
-  if (site.status !== 'ACTIVE') throw bodyIssue('siteId', 'This site is archived.')
+  if (!site) throw bodyIssue('siteId', said('Not a site of the group.', 'Non è uno stabilimento del gruppo.'))
+  assertMayWrite(context, PLANT_MACHINES_MANAGE, { companyId: site.companyId, siteId: site.id }, said("The dies of this site are registered by a role that keeps the plant's register.", 'Le fustelle di questo stabilimento le registra chi tiene il registro delle macchine.'))
+  if (site.status !== 'ACTIVE') throw bodyIssue('siteId', said('This site is archived.', 'Questo stabilimento è archiviato.'))
   const code = normalDieCode(body.code)
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'plant.registerDie', idempotencyKey, input: body }, async (tools) => {
@@ -362,7 +362,7 @@ export async function updateDie(caller: CommandCaller, dieId: string, body: Upda
   if (problems.length > 0) throw problemsError(problems, 'The change is not valid.')
   if (body.condition !== undefined && !isSettableCondition(body.condition)) refuse(dieRefusal.retiredByRetire())
   assertCostGrain(context, body.purchaseCost !== undefined)
-  await keptDie(caller, context, dieId, "Dies are changed by a role that keeps the plant's register.")
+  await keptDie(caller, context, dieId, said("Dies are changed by a role that keeps the plant's register.", 'Le fustelle le cambia chi tiene il registro delle macchine.'))
   const { result } = await command(caller, { name: 'plant.changeDie', idempotencyKey, input: { dieId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const die = (await lockDie(tx, dieId))!
@@ -394,7 +394,7 @@ export async function updateDie(caller: CommandCaller, dieId: string, body: Upda
 /** POST /plant/dies/:dieId/retire: RETIRED for good, the reason in the audit row and on the note. */
 export async function retireDie(caller: CommandCaller, dieId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const context = officeOf(caller)
-  await keptDie(caller, context, dieId, "Dies are retired by a role that keeps the plant's register.")
+  await keptDie(caller, context, dieId, said("Dies are retired by a role that keeps the plant's register.", 'Le fustelle le dismette chi tiene il registro delle macchine.'))
   const { result, replayed } = await command(caller, { name: 'plant.retireDie', idempotencyKey, input: { dieId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const die = (await lockDie(tx, dieId))!

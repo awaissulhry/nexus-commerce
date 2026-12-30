@@ -202,7 +202,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     (change) => {
       const mine = change.fields.purchaseOrderId === orderId
       if (!mine || !(change.type.startsWith('purchase_order.') || change.type.startsWith('inventory.receipt_'))) return
-      if ((dialogRef.current && dialogRef.current.kind !== 'supplierView') || depthOpen.current) setChanged({ at: new Date().toISOString() })
+      if ((dialogRef.current && dialogRef.current.kind !== 'supplierView') || depthOpen.current) void (change.own || setChanged({ at: new Date().toISOString() }))
       else reread()
     },
     () => void load(),

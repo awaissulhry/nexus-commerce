@@ -116,7 +116,7 @@ describe('publishing: a second person, a complete draft', () => {
   })
 
   it('nobody approves their own work (B-W2b-F24; Owner W2b-5 Q3): a person who changed the draft never publishes it', () => {
-    expect(publishRefusal({ ...facts, approverId: 'editor' })).toEqual({ code: 'EDITED_DRAFT', message: 'You changed version 2 of WI-0007: a person who neither wrote nor changed it approves it (four eyes).' })
+    expect(publishRefusal({ ...facts, approverId: 'editor' })).toMatchObject({ code: 'EDITED_DRAFT', message: 'You changed version 2 of WI-0007: a person who neither wrote nor changed it approves it (four eyes).' })
     // Who changed it is refused before what the draft lacks; a third person is not.
     expect(publishRefusal({ ...facts, approverId: 'editor', steps: 0 })?.code).toBe('EDITED_DRAFT')
     expect(publishRefusal({ ...facts, approverId: 'third' })).toBeNull()

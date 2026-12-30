@@ -285,7 +285,10 @@ describe('AP.5 — one expiry clock', () => {
     expect(r.committed).toBe(2)
     if (process.env.NEXUS_WORKSPACES_ENABLED === '1') {
       expect(db.$queryRaw).toHaveBeenCalledWith(expect.anything(), 'ws_alpha_0001', 'u1')
-    } else expect(db.$queryRaw).not.toHaveBeenCalled()
+    } else {
+      // No membership is asked for (the round also looks for old buyer addresses: that query names no person).
+      expect(db.$queryRaw).not.toHaveBeenCalledWith(expect.anything(), 'ws_alpha_0001', 'u1')
+    }
   })
 
   it('one failing commit does not stop the rest', async () => {

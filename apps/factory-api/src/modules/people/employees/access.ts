@@ -70,7 +70,7 @@ export function problemsError(problems: readonly Issue[], words: string): Valida
 
 /** The version a write was read at, or a 409 in words. */
 export function assertVersion(what: string, current: number, sent: number): void {
-  if (current !== sent) throw new ConflictError(`This ${what} changed since you read it (version ${current}, not ${sent}): read it again.`)
+  if (current !== sent) throw new ConflictError(`This ${what} changed since you read it (version ${current}, not ${sent}): read it again.`, `Questi dati sono cambiati da quando li hai letti (versione ${current}, non ${sent}): leggili di nuovo.`)
 }
 
 /** Today in the factory's time zone (Europe/Rome: the guards' "today"). */

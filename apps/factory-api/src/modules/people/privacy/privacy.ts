@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -277,15 +277,15 @@ export async function switchOn(caller: CommandCaller, siteId: string, purpose: G
   const { context, site } = await siteOf(caller, siteId, PEOPLE_PRIVACY_MANAGE)
   const now = serverClock.now()
   const { facts, current } = await caller.withClient(async (client) => ({ facts: await gateFactsFor(client, site, purpose, now), current: { gate: await gateRowInForce(client, site.id, purpose) } }))
-  if (current.gate) throw new ConflictError(`This purpose is on at this site already (since ${toUtcIso(current.gate!.switchedOnAt)}); switch it off first to record another basis.`)
-  refuse(switchOnProblems({ facts, basis: body.basis, basisCoversLeads: body.basisCoversLeads, leadsSeeFigures: body.leadsSeeFigures, reason: body.reason }), 'This purpose cannot be switched on yet.')
+  if (current.gate) throw new ConflictError(`This purpose is on at this site already (since ${toUtcIso(current.gate!.switchedOnAt)}); switch it off first to record another basis.`, `In questo stabilimento questo scopo è già acceso (dal ${toUtcIso(current.gate!.switchedOnAt)}); per registrare un’altra base prima spegnilo.`)
+  refuse(switchOnProblems({ facts, basis: body.basis, basisCoversLeads: body.basisCoversLeads, leadsSeeFigures: body.leadsSeeFigures, reason: body.reason }), said('This purpose cannot be switched on yet.', 'Questo scopo non si può ancora accendere.'))
   options.stepUp()
   const { result } = await command(caller, { name: 'people.switchOnPurpose', idempotencyKey: options.idempotencyKey, input: { siteId: site.id, purpose, ...body } }, async (tools) => {
     // Read again in the transaction: a notice, a DPIA or a site basis that changed since the check is never recorded.
     const inTx = await gateFactsFor(tools.tx, site, purpose, tools.now)
     const problems = switchOnProblems({ facts: inTx, basis: body.basis, basisCoversLeads: body.basisCoversLeads, leadsSeeFigures: body.leadsSeeFigures, reason: body.reason })
     if (problems.length > 0 || inTx.workerNotice?.id !== facts.workerNotice?.id || inTx.dpia?.id !== facts.dpia?.id) {
-      throw new ConflictError('What this purpose rests on just changed (the worker notice, the impact assessment or the site basis); reload and switch it on again.')
+      throw new ConflictError('What this purpose rests on just changed (the worker notice, the impact assessment or the site basis); reload and switch it on again.', 'La base di questo scopo è appena cambiata (l’informativa ai lavoratori, la valutazione d’impatto o la base dello stabilimento); ricarica e accendilo di nuovo.')
     }
     const basis = basisForSwitchOn({ facts: inTx, basis: body.basis })!
     const id = newId()
@@ -309,7 +309,7 @@ export async function switchOn(caller: CommandCaller, siteId: string, purpose: G
       ],
       skipDuplicates: true,
     })
-    if (count !== 1) throw new ConflictError('This purpose was just switched on at this site by someone else; reload it.')
+    if (count !== 1) throw new ConflictError('This purpose was just switched on at this site by someone else; reload it.', 'In questo stabilimento questo scopo l’ha appena acceso un’altra persona; ricaricalo.')
     const after = (await tools.tx.peopleLegalGate.findUnique({ where: { id }, select: GATE_SELECT }))!
     tools.audit({ action: 'people.switchOnPurpose', recordType: 'PeopleLegalGate', recordId: id, companyId: site.companyId, siteId: site.id, before: null, after: gateAudit(after), reason: body.reason.trim() })
     // owr-s5-1 (lane owr-, D13): switching the floor chat on makes the site's room "Floor · everybody" (one per site; the floor role
@@ -337,17 +337,17 @@ async function gateInForce(caller: CommandCaller, site: SiteRow, purpose: GatePu
 /** people.privacy.manage: switches a purpose off at a site (a reason; never a step-up). The row is final. */
 export async function switchOff(caller: CommandCaller, siteId: string, purpose: GatePurpose, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string): Promise<ChangeResult> {
   const { context, site } = await siteOf(caller, siteId, PEOPLE_PRIVACY_MANAGE)
-  refuse(switchOffProblems(body.reason), 'Say why this purpose closes.')
+  refuse(switchOffProblems(body.reason), said('Say why this purpose closes.', 'Scrivi perché questo scopo si chiude.'))
   const gate = await gateInForce(caller, site, purpose)
   const { result } = await command(
     caller,
     { name: 'people.switchOffPurpose', idempotencyKey, input: { siteId: site.id, purpose, ...body }, record: { type: 'PeopleLegalGate', id: gate.id, expectedVersion: body.version } },
     async (tools) => {
       const before = (await tools.tx.peopleLegalGate.findUnique({ where: { id: gate.id }, select: GATE_SELECT }))!
-      if (before.switchedOffAt !== null) throw new ConflictError('This purpose was just switched off at this site; reload it.')
+      if (before.switchedOffAt !== null) throw new ConflictError('This purpose was just switched off at this site; reload it.', 'In questo stabilimento questo scopo è stato appena spento; ricaricalo.')
       // A decision dated later than now (an import, a clock ahead) closes from that moment on, not before (the database's rule too).
       if (before.switchedOnAt.getTime() > tools.now.getTime()) {
-        throw new ConflictError(`This purpose was switched on with a later date (${toUtcIso(before.switchedOnAt)}); it can be switched off from then on.`)
+        throw new ConflictError(`This purpose was switched on with a later date (${toUtcIso(before.switchedOnAt)}); it can be switched off from then on.`, `Questo scopo è stato acceso con una data futura (${toUtcIso(before.switchedOnAt)}); si può spegnere da allora in poi.`)
       }
       // B-W2b-34: piece pay at this site needs the PERFORMANCE gate; its switch goes off here, in this same command.
       const piecePayOffFrom = purpose === 'PERFORMANCE' ? await stopPiecePayInCommand(tools, site, { actorId: context.actorId, reason: `The legal gate for one person's work figures was switched off: ${body.reason.trim()}`, by: 'GATE_OFF', bumpVersion: true }) : null
@@ -381,7 +381,7 @@ export async function changeLeads(
 ): Promise<ChangeResult> {
   const { site } = await siteOf(caller, siteId, PEOPLE_PRIVACY_MANAGE)
   const gate = await caller.withClient((client) => gateRowInForce(client, site.id, purpose))
-  refuse(leadsChangeProblems({ gate: gate ? { ...gate, purpose: gate.purpose as GatePurpose, basis: gate.basis as MonitoringBasis } : null, leadsSeeFigures: body.leadsSeeFigures, reason: body.reason }), 'Leads cannot change this way.')
+  refuse(leadsChangeProblems({ gate: gate ? { ...gate, purpose: gate.purpose as GatePurpose, basis: gate.basis as MonitoringBasis } : null, leadsSeeFigures: body.leadsSeeFigures, reason: body.reason }), said('Leads cannot change this way.', 'Per i capi non si può cambiare così.'))
   const change = leadsChangeOf(gate!.leadsSeeFigures, body.leadsSeeFigures)
   if (change === 'NONE') return { ...(await caller.withClient((client) => siteDetailOf(client, site, serverClock.now()))), change: null, changed: false, words: [] }
   if (change === 'WIDEN') options.stepUp()
@@ -391,7 +391,7 @@ export async function changeLeads(
     { name: 'people.changePurposeLeads', idempotencyKey: options.idempotencyKey, input: { siteId: site.id, purpose, ...body }, record: { type: 'PeopleLegalGate', id: gate!.id, expectedVersion: body.version } },
     async (tools) => {
       const before = (await tools.tx.peopleLegalGate.findUnique({ where: { id: gate!.id }, select: GATE_SELECT }))!
-      if (before.switchedOffAt !== null || before.leadsSeeFigures !== gate!.leadsSeeFigures) throw new ConflictError('This purpose just changed at this site; reload it.')
+      if (before.switchedOffAt !== null || before.leadsSeeFigures !== gate!.leadsSeeFigures) throw new ConflictError('This purpose just changed at this site; reload it.', 'In questo stabilimento questo scopo è appena cambiato; ricaricalo.')
       await tools.tx.peopleLegalGate.update({ where: { id: gate!.id }, data: { leadsSeeFigures: body.leadsSeeFigures }, select: { id: true } })
       const after = (await tools.tx.peopleLegalGate.findUnique({ where: { id: gate!.id }, select: GATE_SELECT }))!
       const reason = trimmed(body.reason)
@@ -472,9 +472,9 @@ export async function changeSettings(caller: CommandCaller, companyId: string, b
     [
       ...minimumGroupProblems(body.minimumGroupSize),
       ...figureRoleKeysProblems(keys, roles.map((role) => ({ key: role.key, audience: role.audience }))),
-      ...(widens ? reasonProblems(body.reason, "Say why smaller groups, or more people, may see people figures.") : []),
+      ...(widens ? reasonProblems(body.reason, said("Say why smaller groups, or more people, may see people figures.", 'Scrivi perché gruppi più piccoli, o più persone, possono vedere i dati delle persone.')) : []),
     ],
-    'The privacy settings are not valid.',
+    said('The privacy settings are not valid.', 'Le impostazioni della privacy non sono valide.'),
   )
   if (groupChange === 'NONE' && rolesChange === 'NONE') return { ...(await caller.withClient((client) => companySettingsOf(client, company))), changed: false, words: [] }
   if (widens) options.stepUp()
@@ -489,7 +489,7 @@ export async function changeSettings(caller: CommandCaller, companyId: string, b
     async (tools) => {
       const inTx = await privacySettingsFor(tools.tx, company.id)
       if (inTx.minimumGroupSize !== before.minimumGroupSize || figureRolesChangeOf(before.figureRoleKeys, inTx.figureRoleKeys) !== 'NONE') {
-        throw new ConflictError('The privacy settings of this company just changed; reload them and save again.')
+        throw new ConflictError('The privacy settings of this company just changed; reload them and save again.', 'Le impostazioni della privacy di questa società sono appena cambiate; ricaricale e salva di nuovo.')
       }
       if (exists) {
         await tools.tx.peopleSettings.update({ where: { id: company.id }, data: { minimumGroupSize: body.minimumGroupSize, figureRoleKeys: keys }, select: { id: true } })
@@ -498,7 +498,7 @@ export async function changeSettings(caller: CommandCaller, companyId: string, b
           data: [{ id: company.id, companyId: company.id, minimumGroupSize: body.minimumGroupSize, figureRoleKeys: keys, createdById: context.actorId }],
           skipDuplicates: true,
         })
-        if (count !== 1) throw new ConflictError('The People settings of this company were just saved by someone else; reload them and save again.')
+        if (count !== 1) throw new ConflictError('The People settings of this company were just saved by someone else; reload them and save again.', 'Le impostazioni del personale di questa società le ha appena salvate un’altra persona; ricaricale e salva di nuovo.')
       }
       const reason = trimmed(body.reason)
       tools.audit({

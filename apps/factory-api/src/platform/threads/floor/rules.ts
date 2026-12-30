@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, NO_FLOOR_TYPES, type AskTo, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
@@ -268,20 +269,20 @@ export function floorChatOrder<Row extends { readonly kind: FloorChatKind; reado
 const refusal = (code: string, message: string, fix: string): CallRefusal => Object.freeze({ code, message, fix })
 
 export const FLOOR_CHAT_REFUSALS = Object.freeze({
-  EMPTY: refusal('EMPTY', 'Write something, or send a photo or a voice message.', 'Type a few words, or tap the camera or the microphone.'),
-  NO_ASK_TILE: refusal('NO_ASK_TILE', NO_FLOOR_TYPES.ASK, 'Send it without the @, or ask the office to add the ask tiles.'),
-  CHAT_CLOSED: refusal('CHAT_CLOSED', "This basket's chat is closed in the office.", 'Tell your team leader, or ask from the basket (Ask).'),
-  NOT_THIS_CHAT: refusal('NOT_THIS_CHAT', 'That message is not in this chat.', 'Reply to a message of this chat.'),
-  FILE_NOT_HERE: refusal('FILE_NOT_HERE', 'A photo, a voice message or a file of this chat goes with it.', 'Send the photo, the voice message or the file again in this chat.'),
+  EMPTY: refusal('EMPTY', saidAlways('Write something, or send a photo or a voice message.', 'Scrivi qualcosa, o manda una foto o un messaggio vocale.'), saidAlways('Type a few words, or tap the camera or the microphone.', 'Scrivi due parole, o tocca la fotocamera o il microfono.')),
+  NO_ASK_TILE: refusal('NO_ASK_TILE', NO_FLOOR_TYPES.ASK, saidAlways('Send it without the @, or ask the office to add the ask tiles.', 'Mandalo senza la @, o chiedi all’ufficio di aggiungere i tasti delle domande.')),
+  CHAT_CLOSED: refusal('CHAT_CLOSED', saidAlways("This basket's chat is closed in the office.", 'L’ufficio ha chiuso la chat di questo cesto.'), saidAlways('Tell your team leader, or ask from the basket (Ask).', 'Dillo al tuo capo squadra, o chiedi dal cesto (Chiedi).')),
+  NOT_THIS_CHAT: refusal('NOT_THIS_CHAT', saidAlways('That message is not in this chat.', 'Quel messaggio non è in questa chat.'), saidAlways('Reply to a message of this chat.', 'Rispondi a un messaggio di questa chat.')),
+  FILE_NOT_HERE: refusal('FILE_NOT_HERE', saidAlways('A photo, a voice message or a file of this chat goes with it.', 'Con il messaggio va una foto, un vocale o un file di questa chat.'), saidAlways('Send the photo, the voice message or the file again in this chat.', 'Manda di nuovo qui la foto, il vocale o il file.')),
   // Session 5 N24: papers too (a PDF, a Word or Excel paper, a text): factory-domain threads/chat/floor-chat (en · it · ur).
-  NOT_A_CHAT_FILE: refusal('NOT_A_CHAT_FILE', FLOOR_CHAT_WORDS.NOT_A_CHAT_FILE.en, FLOOR_CHAT_WORDS.NOT_A_CHAT_FILE_FIX.en),
-  VOICE_TOO_LONG: refusal('VOICE_TOO_LONG', `A voice message runs at most ${FLOOR_CHAT_LIMITS.voiceSeconds / 60} minutes.`, 'Record a shorter one, or two.'),
+  NOT_A_CHAT_FILE: refusal('NOT_A_CHAT_FILE', saidAlways(FLOOR_CHAT_WORDS.NOT_A_CHAT_FILE.en, FLOOR_CHAT_WORDS.NOT_A_CHAT_FILE.it), saidAlways(FLOOR_CHAT_WORDS.NOT_A_CHAT_FILE_FIX.en, FLOOR_CHAT_WORDS.NOT_A_CHAT_FILE_FIX.it)),
+  VOICE_TOO_LONG: refusal('VOICE_TOO_LONG', saidAlways(`A voice message runs at most ${FLOOR_CHAT_LIMITS.voiceSeconds / 60} minutes.`, `Un messaggio vocale dura al massimo ${FLOOR_CHAT_LIMITS.voiceSeconds / 60} minuti.`), saidAlways('Record a shorter one, or two.', 'Registrane uno più corto, o due.')),
   // ---- session 5 N23: a chat with the brand (a bridge).
   // The brand wall: the floor hears other brands' names and codes; a message naming another customer is never sent to this one.
-  NAMES_OTHER_CUSTOMER: refusal('NAMES_OTHER_CUSTOMER', 'This message names another customer, and this chat is read by one customer only.', 'Take the other name out, or ask the office.'),
+  NAMES_OTHER_CUSTOMER: refusal('NAMES_OTHER_CUSTOMER', saidAlways('This message names another customer, and this chat is read by one customer only.', 'Questo messaggio nomina un altro cliente, e questa chat la legge un cliente solo.'), saidAlways('Take the other name out, or ask the office.', 'Togli l’altro nome, o chiedi all’ufficio.')),
   // The @ roles call the floor's own people: a chat with the brand has none (Message_floor_mention).
-  NO_MENTION_HERE: refusal('NO_MENTION_HERE', 'The @ calls the floor in a floor chat; this chat is with the customer.', 'Send it without the @.'),
+  NO_MENTION_HERE: refusal('NO_MENTION_HERE', saidAlways('The @ calls the floor in a floor chat; this chat is with the customer.', 'La @ chiama il reparto in una chat di reparto; questa chat è con il cliente.'), saidAlways('Send it without the @.', 'Mandalo senza la @.')),
   // N24: a team room has its leader in it (and the database's Message_floor_mention takes no @ there).
-  NO_MENTION_TEAM: refusal('NO_MENTION_TEAM', FLOOR_CHAT_WORDS.NO_MENTION_TEAM.en, FLOOR_CHAT_WORDS.NO_MENTION_TEAM_FIX.en),
+  NO_MENTION_TEAM: refusal('NO_MENTION_TEAM', saidAlways(FLOOR_CHAT_WORDS.NO_MENTION_TEAM.en, FLOOR_CHAT_WORDS.NO_MENTION_TEAM.it), saidAlways(FLOOR_CHAT_WORDS.NO_MENTION_TEAM_FIX.en, FLOOR_CHAT_WORDS.NO_MENTION_TEAM_FIX.it)),
   // ---- end session 5
 } satisfies Record<string, CallRefusal>)

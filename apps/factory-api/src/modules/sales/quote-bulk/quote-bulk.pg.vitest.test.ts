@@ -155,6 +155,22 @@ describe('lines pasted from a sheet (SAL-160)', () => {
     // A stale review is refused.
     await refused('owner', 'POST', `${q(quote.id)}/lines/paste`, { version: quote.version - 1, text, preview: true }, 409)
   })
+
+  it('a pasted price is without VAT: the offer of a private customer takes it with theirs, and says how much that is', async () => {
+    const [before] = (await db.admin.query('SELECT "taxMode"::text AS mode FROM "PartyTaxIdentity" WHERE "partyId" = $1', [P1])).rows
+    await db.admin.query(`UPDATE "PartyTaxIdentity" SET "taxMode" = 'IT_B2C' WHERE "partyId" = $1`, [P1])
+    try {
+      const theirs = (await ok('seller', 'POST', '/sales/quotes', { companyId: companyA, partyId: P1 }, 201)).quote
+      // No line yet: the page knows their VAT already, for the first price that is typed.
+      expect(theirs.current).toMatchObject({ priceBasis: 'GROSS', vatOnTop: '22.00' })
+      const done = await ok('owner', 'POST', `${q(theirs.id)}/lines/paste`, { version: theirs.version, text: ['Style\tColourway\t50\tPrice', 'SEED-JKT-01\tRed\t1\t400'].join('\n') })
+      expect(Number(lineOf(done.quote, RED).unitPrice)).toBe(488)
+      expect(done.quote.current).toMatchObject({ netAmount: 40000, grossAmount: 48800, vatOnTop: '22.00' })
+    } finally {
+      await db.admin.query('UPDATE "PartyTaxIdentity" SET "taxMode" = $2::"PartyTaxMode" WHERE "partyId" = $1', [P1, before.mode])
+    }
+    expect(quote.current).toMatchObject({ priceBasis: 'NET', vatOnTop: null })
+  })
 })
 
 describe('a size run changed in bulk (SAL-160)', () => {

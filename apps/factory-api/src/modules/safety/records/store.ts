@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
@@ -50,7 +50,7 @@ export const courseRefOf = (row: CourseRefRow) => ({
 export async function availableCourse(tx: CommandTx, courseId: string, companyId: string, field = 'courseId'): Promise<CourseRefRow> {
   const course = isUuid(courseId) ? await tx.safetyCourse.findUnique({ where: { id: courseId }, select: COURSE_REF }) : null
   if (!course) throw new NotFoundError('Course not found.')
-  if (course.status !== 'ACTIVE' || (course.companyId !== null && course.companyId !== companyId)) refuse('COURSE_NOT_AVAILABLE', 'The course is archived or of another company: pick an active course of the whole group or of this company.', field)
+  if (course.status !== 'ACTIVE' || (course.companyId !== null && course.companyId !== companyId)) refuse('COURSE_NOT_AVAILABLE', said('The course is archived or of another company: pick an active course of the whole group or of this company.', 'Il corso è archiviato o di un’altra società: scegli un corso attivo del gruppo o di questa società.'), field)
   return course
 }
 

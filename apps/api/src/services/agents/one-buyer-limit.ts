@@ -14,6 +14,7 @@ import type { Prisma } from '@nexus/database'
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { inDatabaseTransaction } from '../../lib/database-context.js'
+import { asRun } from './as-run.js'
 import { ONE_BUYER_PER_DAY, ONE_BUYER_TOOLS, writesToOneBuyer } from './person-locks.js'
 import { NO_APPROVAL_VIA } from './tool-types.js'
 
@@ -35,9 +36,11 @@ async function letThrough(when: Prisma.AgentApprovalWhereInput): Promise<number>
   return single + steps
 }
 
+const writes = (changes: ReadonlyArray<{ toolName: string; args?: unknown }>) => changes.map(asRun).some((change) => writesToOneBuyer(change.toolName, change.args))
+
 /** Let these changes through by the switch, or say that the day is full. Changes that write to no buyer are not counted and not held. */
 export async function withinBuyerLimit<T>(changes: ReadonlyArray<{ toolName: string; args?: unknown }>, letGo: () => Promise<T>): Promise<{ full: string } | { gone: T }> {
-  if (!changes.some((change) => writesToOneBuyer(change.toolName, change.args))) return { gone: await letGo() }
+  if (!writes(changes)) return { gone: await letGo() }
   return inDatabaseTransaction(prisma, async () => {
     await prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`one-buyer-limit:${workspaceIdForQuery()}`}, 0))`
     if (await letThrough({ decidedAt: { gte: new Date(Date.now() - DAY_MS) } }) >= ONE_BUYER_PER_DAY) return { full: BUYER_LIMIT_WORDS }
@@ -47,7 +50,7 @@ export async function withinBuyerLimit<T>(changes: ReadonlyArray<{ toolName: str
 
 /** Before a change that the switch let through runs: were there ONE_BUYER_PER_DAY before it in its own 24 hours? */
 export async function buyerLimitAtRun(approvalId: string, changes: ReadonlyArray<{ toolName: string; args?: unknown }>): Promise<string | null> {
-  if (!changes.some((change) => writesToOneBuyer(change.toolName, change.args))) return null
+  if (!writes(changes)) return null
   const own = await prisma.agentApproval.findUnique({ where: { id: approvalId }, select: { decidedAt: true } })
   const at = own?.decidedAt ?? new Date()
   const before = await letThrough({ id: { not: approvalId }, OR: [{ decidedAt: { gte: new Date(at.getTime() - DAY_MS), lt: at } }, { decidedAt: at, id: { lt: approvalId } }] })

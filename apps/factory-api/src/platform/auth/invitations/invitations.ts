@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { hashPassword, passwordProblems } from '@nexus/factory-domain/auth/password/password'
 import { ADMIN_PERMISSION } from '@nexus/factory-domain/auth/roles/roles'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -55,9 +55,9 @@ import { admitted } from '../token-gate'
  */
 
 export const INVITATION_TTL_MS = 72 * 60 * 60_000
-const INVALID = 'This invitation is not valid or has expired. Ask for a new one.'
+const INVALID = saidAlways('This invitation is not valid or has expired. Ask for a new one.', 'Questo invito non è valido o è scaduto. Chiedine uno nuovo.')
 /** B-W2b-159: the office invitation of an address that belongs to a partner person (sign-in by e-mail code). */
-export const PARTNER_ADDRESS = 'This address belongs to a partner person, who signs in to the portal with a code sent by e-mail. Give the Office to another address.'
+export const PARTNER_ADDRESS = saidAlways('This address belongs to a partner person, who signs in to the portal with a code sent by e-mail. Give the Office to another address.', 'Questo indirizzo è di una persona di un partner, che entra nel portale con un codice via e-mail. Per l’ufficio usa un altro indirizzo.')
 
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
@@ -73,7 +73,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   requireStepUp(auth, request)
   const email = emailOrThrow(body.email)
   if (body.roles.length > 0 && !holds(actorOf(context), ADMIN_PERMISSION)) {
-    throw new ForbiddenError('Giving roles with an invitation also needs the right to give roles.')
+    throw new ForbiddenError('Giving roles with an invitation also needs the right to give roles.', 'Per dare dei ruoli con un invito ti serve anche il permesso di dare ruoli.')
   }
   const existing = await request.withClient((client) =>
     client.user.findUnique({ where: { tenantId_email: { tenantId: context.tenantId, email } }, select: { id: true, status: true, version: true, audience: true } }),
@@ -81,7 +81,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   // B-W2b-159: a partner person's address is invited to the portal (by e-mail code), never to the Office.
   if (existing?.audience === 'PARTNER') throw new ConflictError(PARTNER_ADDRESS)
   if (existing && (existing.status === 'ACTIVE' || existing.status === 'SUSPENDED')) {
-    throw new ConflictError('This address already belongs to a user of the tenant.')
+    throw new ConflictError('This address already belongs to a user of the tenant.', 'Questo indirizzo è già di un utente.')
   }
   const userId = existing?.id ?? newId()
 
@@ -130,7 +130,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
       return { invitation: { id, userId, email, expiresAt, roleIds } }
     })
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError('This address was just invited by someone else. Reload the list.')
+    if (isUniqueViolation(error)) throw new ConflictError('This address was just invited by someone else. Reload the list.', 'Qualcun altro ha appena invitato questo indirizzo. Ricarica l’elenco.')
     throw error
   }
   const { invitation } = outcome.result
@@ -204,7 +204,7 @@ export async function revokeInvitation(auth: OfficeAuth, request: FastifyRequest
     client.invitation.findUnique({ where: { id: invitationId }, select: { id: true, userId: true, acceptedAt: true, revokedAt: true, user: { select: { status: true } } } }),
   )
   if (!invitation) throw new NotFoundError('Invitation not found.')
-  if (invitation.acceptedAt !== null || invitation.revokedAt !== null) throw new InvalidStateError('This invitation was already accepted or revoked.')
+  if (invitation.acceptedAt !== null || invitation.revokedAt !== null) throw new InvalidStateError('This invitation was already accepted or revoked.', 'Questo invito è già stato accettato o ritirato.')
   const stillInvited = invitation.user.status === 'INVITED'
   const { result } = await auth.command(
     context,
@@ -215,7 +215,7 @@ export async function revokeInvitation(auth: OfficeAuth, request: FastifyRequest
     },
     async ({ tx, now, audit }) => {
       const { count } = await tx.invitation.updateMany({ where: { id: invitationId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })
-      if (count !== 1) throw new InvalidStateError('This invitation was already accepted or revoked.')
+      if (count !== 1) throw new InvalidStateError('This invitation was already accepted or revoked.', 'Questo invito è già stato accettato o ritirato.')
       audit({ recordType: 'Invitation', recordId: invitationId, after: { revokedAt: toUtcIso(now) } })
       if (stillInvited) {
         const assignmentsEnded = await endAllAssignments(tx, invitation.userId, { now, endedById: context.actorId })
@@ -274,7 +274,7 @@ export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest
   const { token, invitation } = await openInvitation(auth, request, body.token)
   const displayName = body.displayName ?? invitation.user.displayName
   const problems = passwordProblems(body.password, { email: invitation.user.email, displayName })
-  if (problems.length > 0) throw new ValidationError('Choose another password.', problems)
+  if (problems.length > 0) throw new ValidationError('Choose another password.', problems, 'Scegli un’altra password.')
   if (invitation.codeHash !== null) {
     const { id, codeHash } = invitation
     await proveToldCode(auth, request, token, { codeHash, command: 'auth.invitationCode', link: 'INVITATION', record: { type: 'Invitation', id }, over: INVALID, countTry: async (tx) => (await tx.invitation.updateManyAndReturn({ where: { id, acceptedAt: null, revokedAt: null, failedCodes: { lt: CODE_TRIES } }, data: { failedCodes: { increment: 1 } }, select: { failedCodes: true } }))[0]?.failedCodes ?? null }, body.code)

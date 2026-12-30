@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { grantsFor } from '@nexus/factory-domain/core/permissions'
 import { addressOfRow, contactOfRow, identityOfRow, importRecordValues, matchContact, partiesImporter, partyPatchOfRow } from '@nexus/factory-domain/parties/importer'
 import { PARTIES_MANAGE, PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
@@ -58,7 +58,7 @@ const ACTION = 'parties.import'
 /** Stops the batch: the party changed since the dry run in a way the row no longer fits. */
 class ImportRowRefused extends ApiError {
   constructor(code: string, detail: string) {
-    super('conflict', `The import row for ${code} no longer fits the party: ${detail}. Run the dry run again.`)
+    super('conflict', said(`The import row for ${code} no longer fits the party: ${detail}. Run the dry run again.`, `La riga di ${code} non corrisponde più: ${detail}. Rifai la prova dell’importazione.`))
   }
 }
 const withoutValidFrom = ({ validFrom: _validFrom, ...identity }: TaxIdentityFields): Omit<TaxIdentityFields, 'validFrom'> => identity

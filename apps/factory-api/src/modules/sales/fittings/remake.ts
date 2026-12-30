@@ -1,5 +1,5 @@
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer reads the order's reference and lines
-import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -81,7 +81,7 @@ export async function unitOfLine(db: Reader, line: Pick<LineRow, 'salesOrderLine
  */
 export async function remakeDecisionFor(db: Reader, line: Pick<LineRow, 'seq' | 'salesOrderLineId' | 'invoiceLineId'>, goodsOutcome: string, at: string): Promise<{ problems: Issue[] }> {
   const unit = await unitOfLine(db, line)
-  if (!unit) return { problems: [{ path: `${at}/disposition`, message: `Line ${line.seq} is not a made-to-measure unit: a remake is for made-to-measure units (replace it instead).` }] }
+  if (!unit) return { problems: [{ path: `${at}/disposition`, ...inWords(`Line ${line.seq} is not a made-to-measure unit: a remake is for made-to-measure units (replace it instead).`, `La riga ${line.seq} non è un capo su misura: un rifacimento è solo per il su misura, qui si sostituisce.`) }] }
   const problems: Issue[] = []
   if (unit.refusal) problems.push({ path: `${at}/disposition`, message: unit.refusal })
   const outcome = remakeOutcomeProblem(goodsOutcome)
@@ -118,7 +118,7 @@ async function remakeViewOf(db: Reader, rma: RmaRow, may: boolean) {
       : !unit
         ? null
         : unit.refusal ??
-          (line.disposition === null ? `Decide line ${line.seq} Remake first (its goods scrapped or held in quarantine).` : line.disposition !== 'REMAKE' ? `Line ${line.seq} is decided ${line.disposition.toLowerCase().replace('_', ' ')}.` : !RECEIVED.includes(rma.status) ? `Return ${rma.number} is ${rma.status.toLowerCase()}.` : null)
+          (line.disposition === null ? said(`Decide line ${line.seq} Remake first (its goods scrapped or held in quarantine).`, `Prima decidi “Rifare” per la riga ${line.seq} (merce scartata o in quarantena).`) : line.disposition !== 'REMAKE' ? said(`Line ${line.seq} is decided ${line.disposition.toLowerCase().replace('_', ' ')}.`, `Per la riga ${line.seq} è già deciso altro.`) : !RECEIVED.includes(rma.status) ? said(`Return ${rma.number} is ${rma.status.toLowerCase()}.`, `Il reso ${rma.number} non è più a questo punto.`) : null)
     views.push({
       lineId: line.id,
       seq: line.seq,
@@ -168,9 +168,9 @@ export async function getRemake(caller: CommandCaller, returnId: string) {
 /** POST /sales/returns/:id/remake-order */
 export async function makeRemakeOrder(caller: CommandCaller, returnId: string, body: RemakeOrderBody, idempotencyKey?: string) {
   const { context, rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_DECIDE)
-  if (!mayOn(context, ORDERS_MANAGE, seen)) throw new ForbiddenError('Making the remake order needs the right to work on sales orders over the customer.')
-  if (!can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: seen.companyId, partyId: seen.partyId })) throw new ForbiddenError("Making the remake order needs the right to see the rider's measurements over the customer.")
-  if (body.promiseDate && body.promiseDate < (await caller.withClient((client) => companyDay(client, seen.companyId, serverClock.now())))) throw new ValidationError('The promise date is today or later.', [{ path: 'body/promiseDate', message: 'Today or later.' }])
+  if (!mayOn(context, ORDERS_MANAGE, seen)) throw new ForbiddenError('Making the remake order needs the right to work on sales orders over the customer.', 'Per fare l’ordine del rifacimento ti serve il permesso di lavorare sugli ordini di questo cliente.')
+  if (!can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: seen.companyId, partyId: seen.partyId })) throw new ForbiddenError("Making the remake order needs the right to see the rider's measurements over the customer.", 'Per fare l’ordine del rifacimento ti serve il permesso di vedere le misure delle persone di questo cliente.')
+  if (body.promiseDate && body.promiseDate < (await caller.withClient((client) => companyDay(client, seen.companyId, serverClock.now())))) throw new ValidationError('The promise date is today or later.', [{ path: 'body/promiseDate', ...inWords('Today or later.', 'Oggi o più avanti.') }], 'La data promessa è oggi o più avanti.')
   const { result } = await command(caller, { name: 'fittings.makeRemakeOrder', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx } = tools
     const rma = await lockReturn(tools, seen.id, body.version, ['RECEIVED', 'INSPECTED'], 'its remake order is made')
@@ -178,7 +178,7 @@ export async function makeRemakeOrder(caller: CommandCaller, returnId: string, b
     const lines = await readLines(tx, rma.id)
     const made = await remakesOf(tx, lines.map((line) => line.id))
     const named = body.lines ?? lines.filter((line) => line.disposition === 'REMAKE' && !made.has(line.id)).map((line) => ({ lineId: line.id, profileId: undefined as string | undefined }))
-    if (named.length === 0) throw new InvalidStateError(`No line of return ${rma.number} decided Remake waits for its remake order.`)
+    if (named.length === 0) throw new InvalidStateError(`No line of return ${rma.number} decided Remake waits for its remake order.`, `Nessuna riga del reso ${rma.number} decisa come Rifare aspetta il suo ordine.`)
     const problems: Issue[] = []
     const planned: { line: LineRow; unit: UnitFacts; profileId: string; reviewStatus: string; input: { styleId: string; colourwayId: string; sizes: { size: string; quantity: number }[]; unitPrice: string; description: string } }[] = []
     const seenIds = new Set<string>()
@@ -186,37 +186,37 @@ export async function makeRemakeOrder(caller: CommandCaller, returnId: string, b
       const at = `body/lines/${index}`
       const line = lines.find((row) => row.id === entry.lineId)
       if (!line) {
-        problems.push({ path: `${at}/lineId`, message: 'Not a line of this return.' })
+        problems.push({ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
         continue
       }
-      if (seenIds.has(line.id)) problems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is named twice.` })
+      if (seenIds.has(line.id)) problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
       seenIds.add(line.id)
       if (line.disposition !== 'REMAKE') {
-        problems.push({ path: `${at}/lineId`, message: line.disposition === null ? `Decide line ${line.seq} Remake first.` : `Line ${line.seq} is decided ${line.disposition.toLowerCase().replace('_', ' ')}, not Remake.` })
+        problems.push({ path: `${at}/lineId`, ...inWords(line.disposition === null ? `Decide line ${line.seq} Remake first.` : `Line ${line.seq} is decided ${line.disposition.toLowerCase().replace('_', ' ')}, not Remake.`, line.disposition === null ? `Prima decidi la riga ${line.seq} come Rifare.` : `La riga ${line.seq} è decisa in un altro modo, non come Rifare.`) })
         continue
       }
       if (made.has(line.id)) {
-        problems.push({ path: `${at}/lineId`, message: `Line ${line.seq} has its remake order already (${made.get(line.id)!.number}).` })
+        problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} has its remake order already (${made.get(line.id)!.number}).`, `La riga ${line.seq} ha già il suo ordine di rifacimento (${made.get(line.id)!.number}).`) })
         continue
       }
       const unit = await unitOfLine(tx, line)
       if (!unit) {
-        problems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is not a made-to-measure unit.` })
+        problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is not a made-to-measure unit.`, `La riga ${line.seq} non è un capo su misura.`) })
         continue
       }
       if (unit.refusal) problems.push({ path: `${at}/lineId`, message: unit.refusal })
       const profile = entry.profileId ? (entry.profileId === unit.newest.id ? unit.newest : entry.profileId === unit.madeTo.id ? unit.madeTo : await tx.measurementProfile.findUnique({ where: { id: entry.profileId }, select: PROFILE_FACTS })) : unit.newest
       if (!profile) {
-        problems.push({ path: `${at}/profileId`, message: 'Not a measurement profile version of the rider.' })
+        problems.push({ path: `${at}/profileId`, ...inWords('Not a measurement profile version of the rider.', 'Non è una versione della scheda misure di questa persona.') })
         continue
       }
       const wrong = remakeProfileProblem(unit.madeTo, profile, unit.newest.revision)
       if (wrong) problems.push({ path: `${at}/profileId`, message: wrong })
-      if (!unit.orderLine.baseSize) problems.push({ path: `${at}/lineId`, message: `The unit of line ${line.seq} names no base size: the remake is made from its base size.` })
+      if (!unit.orderLine.baseSize) problems.push({ path: `${at}/lineId`, ...inWords(`The unit of line ${line.seq} names no base size: the remake is made from its base size.`, `Il capo della riga ${line.seq} non dice la taglia di base, e il rifacimento parte da quella.`) })
       const description = `Remake for return ${ownRef} line ${line.seq}: ${unit.orderLine.description ?? `${unit.orderLine.styleCode} ${unit.orderLine.colourwayCode}`}`.slice(0, 300)
       planned.push({ line, unit, profileId: profile.id, reviewStatus: profile.reviewStatus as string, input: { styleId: unit.orderLine.styleId, colourwayId: unit.orderLine.colourwayId, sizes: [{ size: unit.orderLine.baseSize ?? '', quantity: 1 }], unitPrice: '0', description } })
     }
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot be remade like this.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot be remade like this.', problems, problems.length === 1 ? undefined : 'Alcune righe non si possono rifare così.')
     const order = await makeManualOrderInCommand(
       tools,
       {
@@ -245,7 +245,7 @@ export async function makeRemakeOrder(caller: CommandCaller, returnId: string, b
     await touchReturn(tools, rma)
     tools.audit({ recordType: 'ReturnAuthorisation', recordId: rma.id, companyId: rma.companyId, siteId: rma.siteId, after: { remakeOrderId: order.orderId, remakeOrderNumber: order.number, lineIds: planned.map((entry) => entry.line.id), waits: status === 'PENDING_APPROVAL' } })
     tools.emit({ type: 'remake_order.made', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, orderId: order.orderId, orderNumber: order.number, lineIds: planned.map((entry) => entry.line.id), waits: status === 'PENDING_APPROVAL', partyId: rma.partyId /* B-SA-004: the return's customer (the RMA row's own) */ } })
-    if (planned.some((entry) => entry.reviewStatus !== 'CONFIRMED') && status !== 'PENDING_APPROVAL') throw new ConflictError('The remake order did not wait for the factory review of its measures.')
+    if (planned.some((entry) => entry.reviewStatus !== 'CONFIRMED') && status !== 'PENDING_APPROVAL') throw new ConflictError('The remake order did not wait for the factory review of its measures.', 'L’ordine del rifacimento non ha aspettato il controllo delle misure.')
     return { order: { id: order.orderId, number: order.number, status } }
   })
   const fresh = await caller.withClient(async (db) => remakeViewOf(db, (await readRma(db, seen.id))!, mayOrder(context, seen)))

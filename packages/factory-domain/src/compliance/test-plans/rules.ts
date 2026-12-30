@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { ITEM_KINDS } from '../../product/materials/rules'
 import { MARKET_CODE, MARKET_CODE_MAX } from '../markets/rules'
@@ -77,10 +77,10 @@ export function planProblems(draft: PlanDraft, at = 'body'): Issue[] {
 
 /** Why a switch is refused (null: it may go), as the substance rules' switch. */
 export function planSwitchRefusal(plan: { readonly switchedOn: boolean; readonly status: string }, on: boolean, reason: string | null | undefined): string | null {
-  if (plan.status !== 'ACTIVE') return 'This test plan rule is archived: restore it before switching it.'
-  if (plan.switchedOn === on) return `This test plan rule is already ${on ? 'on' : 'off'}.`
+  if (plan.status !== 'ACTIVE') return said('This test plan rule is archived: restore it before switching it.', 'Questa regola delle prove è archiviata: prima ripristinala.')
+  if (plan.switchedOn === on) return said(`This test plan rule is already ${on ? 'on' : 'off'}.`, on ? 'Questa regola delle prove è già accesa.' : 'Questa regola delle prove è già spenta.')
   const words = (reason ?? '').trim()
-  if (!on && (words.length < 3 || !wordsOk(words, PLAN_LIMITS.offReason, true))) return `Say why it is switched off, in 3 to ${PLAN_LIMITS.offReason} characters.`
+  if (!on && (words.length < 3 || !wordsOk(words, PLAN_LIMITS.offReason, true))) return said(`Say why it is switched off, in 3 to ${PLAN_LIMITS.offReason} characters.`, `Scrivi perché la spegni, da 3 a ${PLAN_LIMITS.offReason} caratteri.`)
   return null
 }
 

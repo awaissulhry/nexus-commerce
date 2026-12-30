@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, minorPlaces, UNIT_PRICE, type CurrencyCode } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { PRODUCT_TYPES, type ProductType } from '../../product/styles/rules'
@@ -80,31 +80,31 @@ export const breakKey = (entryId: string | null, minQuantity: number): string =>
  */
 export function breakProblems(rows: readonly BreakInput[], entryPrices: ReadonlyMap<string, string>): Issue[] {
   const issues: Issue[] = []
-  if (rows.length === 0 || rows.length > PRICING_DEPTH_LIMITS.rows) issues.push({ path: 'breaks', message: `1 to ${PRICING_DEPTH_LIMITS.rows} breaks at a time.` })
+  if (rows.length === 0 || rows.length > PRICING_DEPTH_LIMITS.rows) issues.push({ path: 'breaks', ...inWords(`1 to ${PRICING_DEPTH_LIMITS.rows} breaks at a time.`, `Da 1 a ${PRICING_DEPTH_LIMITS.rows} prezzi per quantità alla volta.`) })
   const seen = new Set<string>()
   for (const [index, row] of rows.entries()) {
     const at = `breaks/${index}`
-    if (!wholeQuantity(row.minQuantity)) issues.push({ path: `${at}/minQuantity`, message: `A break applies from 2 to ${PRICING_DEPTH_LIMITS.maxQuantity} pieces.` })
+    if (!wholeQuantity(row.minQuantity)) issues.push({ path: `${at}/minQuantity`, ...inWords(`A break applies from 2 to ${PRICING_DEPTH_LIMITS.maxQuantity} pieces.`, `Un prezzo per quantità vale da 2 a ${PRICING_DEPTH_LIMITS.maxQuantity} pezzi.`) })
     const key = breakKey(row.entryId, row.minQuantity)
-    if (seen.has(key)) issues.push({ path: at, message: 'The same price and quantity twice: one break each.' })
+    if (seen.has(key)) issues.push({ path: at, ...inWords('The same price and quantity twice: one break each.', 'Lo stesso prezzo con la stessa quantità due volte: ne serve uno solo.') })
     seen.add(key)
     if (row.unitPrice === null && row.discountPct === null) continue
     if (row.unitPrice !== null && row.discountPct !== null) {
-      issues.push({ path: at, message: 'A break gives a unit price or a discount, not both.' })
+      issues.push({ path: at, ...inWords('A break gives a unit price or a discount, not both.', 'Un prezzo per quantità dà un prezzo o uno sconto, non tutti e due.') })
       continue
     }
     if (row.entryId === null && row.unitPrice !== null) {
-      issues.push({ path: `${at}/unitPrice`, message: 'A break for every price of the version gives a discount, not one unit price.' })
+      issues.push({ path: `${at}/unitPrice`, ...inWords('A break for every price of the version gives a discount, not one unit price.', 'Per tutti i prezzi della versione si dà uno sconto, non un prezzo solo.') })
       continue
     }
     if (row.unitPrice !== null) {
-      if (!positivePrice(row.unitPrice)) issues.push({ path: `${at}/unitPrice`, message: 'A unit price above 0, with at most 6 decimals.' })
+      if (!positivePrice(row.unitPrice)) issues.push({ path: `${at}/unitPrice`, ...inWords('A unit price above 0, with at most 6 decimals.', 'Un prezzo sopra 0, con al massimo 6 decimali.') })
       else {
         const entryPrice = row.entryId === null ? undefined : entryPrices.get(row.entryId)
-        if (entryPrice !== undefined && !new Dec(row.unitPrice).lt(new Dec(entryPrice))) issues.push({ path: `${at}/unitPrice`, message: `A break lowers the price: below ${listPriceText(entryPrice)}.` })
+        if (entryPrice !== undefined && !new Dec(row.unitPrice).lt(new Dec(entryPrice))) issues.push({ path: `${at}/unitPrice`, ...inWords(`A break lowers the price: below ${listPriceText(entryPrice)}.`, `Un prezzo per quantità è più basso: sotto ${listPriceText(entryPrice)}.`) })
       }
     }
-    if (row.discountPct !== null && !pctIn(row.discountPct, 100, false)) issues.push({ path: `${at}/discountPct`, message: 'A discount above 0 and below 100 percent, with at most 4 decimals.' })
+    if (row.discountPct !== null && !pctIn(row.discountPct, 100, false)) issues.push({ path: `${at}/discountPct`, ...inWords('A discount above 0 and below 100 percent, with at most 4 decimals.', 'Uno sconto sopra 0 e sotto 100 %, con al massimo 4 decimali.') })
   }
   return issues
 }
@@ -168,9 +168,9 @@ const overlaps = (a: Pick<DatedEntry, 'validFrom' | 'validTo'>, b: Pick<DatedEnt
 export function daysProblems(validFrom: BusinessDate | null, validTo: BusinessDate | null, at = ''): Issue[] {
   const path = (field: string) => (at === '' ? field : `${at}/${field}`)
   const issues: Issue[] = []
-  if (validFrom !== null && !isBusinessDate(validFrom)) issues.push({ path: path('validFrom'), message: 'A calendar day written YYYY-MM-DD.' })
-  if (validTo !== null && !isBusinessDate(validTo)) issues.push({ path: path('validTo'), message: 'A calendar day written YYYY-MM-DD.' })
-  if (issues.length === 0 && validFrom !== null && validTo !== null && validTo < validFrom) issues.push({ path: path('validTo'), message: 'The last day is on or after the first.' })
+  if (validFrom !== null && !isBusinessDate(validFrom)) issues.push({ path: path('validFrom'), ...inWords('A calendar day written YYYY-MM-DD.', 'Un giorno del calendario.') })
+  if (validTo !== null && !isBusinessDate(validTo)) issues.push({ path: path('validTo'), ...inWords('A calendar day written YYYY-MM-DD.', 'Un giorno del calendario.') })
+  if (issues.length === 0 && validFrom !== null && validTo !== null && validTo < validFrom) issues.push({ path: path('validTo'), ...inWords('The last day is on or after the first.', 'L’ultimo giorno viene dopo il primo, o è lo stesso.') })
   return issues
 }
 
@@ -191,7 +191,7 @@ export function overlapProblems(entries: readonly DatedEntry[], labelOf: (entry:
       for (let j = i + 1; j < sorted.length; j++) {
         const [a, b] = [sorted[i]!, sorted[j]!]
         if (!overlaps(a, b)) continue
-        issues.push({ path: 'prices', message: `${labelOf(a)} has two prices on the same days (${daysText(a)} and ${daysText(b)}): the days of one style's prices never overlap.` })
+        issues.push({ path: 'prices', ...inWords(`${labelOf(a)} has two prices on the same days (${daysText(a)} and ${daysText(b)}): the days of one style's prices never overlap.`, `${labelOf(a)} ha due prezzi negli stessi giorni (${daysText(a)} e ${daysText(b)}): i giorni dei prezzi di un prodotto non si sovrappongono.`) })
       }
     }
   }
@@ -228,22 +228,22 @@ export const surchargeKey = (styleId: string | null, size: string): string => `$
  */
 export function surchargeProblems(rows: readonly SurchargeInput[], ownStyle: boolean): Issue[] {
   const issues: Issue[] = []
-  if (rows.length === 0 || rows.length > PRICING_DEPTH_LIMITS.rows) issues.push({ path: 'surcharges', message: `1 to ${PRICING_DEPTH_LIMITS.rows} surcharges at a time.` })
+  if (rows.length === 0 || rows.length > PRICING_DEPTH_LIMITS.rows) issues.push({ path: 'surcharges', ...inWords(`1 to ${PRICING_DEPTH_LIMITS.rows} surcharges at a time.`, `Da 1 a ${PRICING_DEPTH_LIMITS.rows} supplementi alla volta.`) })
   const seen = new Set<string>()
   for (const [index, row] of rows.entries()) {
     const at = `surcharges/${index}`
-    if (!SIZE.test(sizeCodeOf(row.size))) issues.push({ path: `${at}/size`, message: 'A size code of 1 to 40 characters, without spaces.' })
+    if (!SIZE.test(sizeCodeOf(row.size))) issues.push({ path: `${at}/size`, ...inWords('A size code of 1 to 40 characters, without spaces.', 'Una taglia ha da 1 a 40 caratteri, senza spazi.') })
     const key = surchargeKey(row.styleId, row.size)
-    if (seen.has(key)) issues.push({ path: at, message: 'The same size twice: one surcharge each.' })
+    if (seen.has(key)) issues.push({ path: at, ...inWords('The same size twice: one surcharge each.', 'La stessa taglia due volte: serve un supplemento solo.') })
     seen.add(key)
     if (row.amount === null && row.pct === null) continue
     if (row.amount !== null && row.pct !== null) {
-      issues.push({ path: at, message: 'A surcharge is an amount or a percent, not both.' })
+      issues.push({ path: at, ...inWords('A surcharge is an amount or a percent, not both.', 'Un supplemento è un importo o una percentuale, non tutti e due.') })
       continue
     }
-    if (row.amount !== null && !positivePrice(row.amount)) issues.push({ path: `${at}/amount`, message: 'An amount above 0, with at most 6 decimals.' })
-    if (row.pct !== null && !pctIn(row.pct, 100, true)) issues.push({ path: `${at}/pct`, message: 'A percent above 0 and at most 100, with at most 4 decimals.' })
-    if (ownStyle && row.amount !== null && !isCurrencyCode(row.currency ?? null)) issues.push({ path: `${at}/currency`, message: "An amount names its currency (ISO 4217: EUR, CHF…)." })
+    if (row.amount !== null && !positivePrice(row.amount)) issues.push({ path: `${at}/amount`, ...inWords('An amount above 0, with at most 6 decimals.', 'Un importo sopra 0, con al massimo 6 decimali.') })
+    if (row.pct !== null && !pctIn(row.pct, 100, true)) issues.push({ path: `${at}/pct`, ...inWords('A percent above 0 and at most 100, with at most 4 decimals.', 'Una percentuale sopra 0 e al massimo 100, con al massimo 4 decimali.') })
+    if (ownStyle && row.amount !== null && !isCurrencyCode(row.currency ?? null)) issues.push({ path: `${at}/currency`, ...inWords("An amount names its currency (ISO 4217: EUR, CHF…).", 'Un importo dice la sua valuta (EUR, CHF…).') })
   }
   return issues
 }
@@ -317,24 +317,24 @@ export function minimumProblems(input: MinimumInput, subject = true): Issue[] {
   const issues: Issue[] = []
   if (subject) {
     const named = [input.styleId, input.productType, input.itemId].filter((value) => value !== null && value !== undefined).length
-    if (named !== 1) issues.push({ path: 'styleId', message: 'A minimum is about one style, one kind of garment or one material: exactly one.' })
-    if (input.productType !== null && input.productType !== undefined && !(PRODUCT_TYPES as readonly string[]).includes(input.productType)) issues.push({ path: 'productType', message: `One of ${PRODUCT_TYPES.join(', ')}.` })
+    if (named !== 1) issues.push({ path: 'styleId', ...inWords('A minimum is about one style, one kind of garment or one material: exactly one.', 'Una quantità minima è per un prodotto, per un tipo di capo o per un materiale: uno solo dei tre.') })
+    if (input.productType !== null && input.productType !== undefined && !(PRODUCT_TYPES as readonly string[]).includes(input.productType)) issues.push({ path: 'productType', ...inWords(`One of ${PRODUCT_TYPES.join(', ')}.`, 'Uno dei tipi di prodotto dell’elenco.') })
   }
-  if (!wholeQuantity(input.minQuantity)) issues.push({ path: 'minQuantity', message: `A minimum of 2 to ${PRICING_DEPTH_LIMITS.maxQuantity} pieces.` })
-  if (!(MINIMUM_PER as readonly string[]).includes(input.per)) issues.push({ path: 'per', message: `Counted per ${MINIMUM_PER.join(', ')}.` })
+  if (!wholeQuantity(input.minQuantity)) issues.push({ path: 'minQuantity', ...inWords(`A minimum of 2 to ${PRICING_DEPTH_LIMITS.maxQuantity} pieces.`, `Una quantità minima da 2 a ${PRICING_DEPTH_LIMITS.maxQuantity} pezzi.`) })
+  if (!(MINIMUM_PER as readonly string[]).includes(input.per)) issues.push({ path: 'per', ...inWords(`Counted per ${MINIMUM_PER.join(', ')}.`, 'Scegli come si conta, dall’elenco.') })
   const amount = input.surchargeAmount ?? null
   const pct = input.surchargePct ?? null
   if (input.action === 'SURCHARGE') {
-    if ((amount === null) === (pct === null)) issues.push({ path: 'surchargeAmount', message: 'A small-run surcharge is an amount per piece or a percent of the unit price: exactly one.' })
+    if ((amount === null) === (pct === null)) issues.push({ path: 'surchargeAmount', ...inWords('A small-run surcharge is an amount per piece or a percent of the unit price: exactly one.', 'Il supplemento per i piccoli numeri è un importo al pezzo o una percentuale del prezzo: uno dei due.') })
     else if (amount !== null) {
-      if (!positivePrice(amount)) issues.push({ path: 'surchargeAmount', message: 'An amount above 0, with at most 6 decimals.' })
-      if (!isCurrencyCode(input.currency ?? null)) issues.push({ path: 'currency', message: 'An amount names its currency (ISO 4217: EUR, CHF…).' })
-    } else if (!pctIn(pct, 100, true)) issues.push({ path: 'surchargePct', message: 'A percent above 0 and at most 100, with at most 4 decimals.' })
+      if (!positivePrice(amount)) issues.push({ path: 'surchargeAmount', ...inWords('An amount above 0, with at most 6 decimals.', 'Un importo sopra 0, con al massimo 6 decimali.') })
+      if (!isCurrencyCode(input.currency ?? null)) issues.push({ path: 'currency', ...inWords('An amount names its currency (ISO 4217: EUR, CHF…).', 'Un importo dice la sua valuta (EUR, CHF…).') })
+    } else if (!pctIn(pct, 100, true)) issues.push({ path: 'surchargePct', ...inWords('A percent above 0 and at most 100, with at most 4 decimals.', 'Una percentuale sopra 0 e al massimo 100, con al massimo 4 decimali.') })
   } else if (amount !== null || pct !== null || (input.currency ?? null) !== null) {
-    issues.push({ path: 'surchargeAmount', message: 'Only a SURCHARGE minimum asks a small-run surcharge.' })
+    issues.push({ path: 'surchargeAmount', ...inWords('Only a SURCHARGE minimum asks a small-run surcharge.', 'Il supplemento per i piccoli numeri va solo con la regola che lo prevede.') })
   }
   const note = input.note?.trim() ?? ''
-  if (note.length > PRICING_DEPTH_LIMITS.note) issues.push({ path: 'note', message: `A note of at most ${PRICING_DEPTH_LIMITS.note} characters.` })
+  if (note.length > PRICING_DEPTH_LIMITS.note) issues.push({ path: 'note', ...inWords(`A note of at most ${PRICING_DEPTH_LIMITS.note} characters.`, `Una nota di al massimo ${PRICING_DEPTH_LIMITS.note} caratteri.`) })
   return issues
 }
 
@@ -405,9 +405,9 @@ const matches = (rule: MinimumRule, line: MinimumLine): boolean =>
   rule.styleId !== null ? line.styleId === rule.styleId : rule.productType !== null ? line.productType === rule.productType : rule.itemId !== null && line.itemIds.includes(rule.itemId)
 
 const ACTION_WORDS: Readonly<Record<MinimumAction, (document: string) => string>> = {
-  BLOCK: (document) => `The ${document} cannot go out below it.`,
-  WARN: () => 'It can go out, below the minimum.',
-  SURCHARGE: () => 'Below it a small-run surcharge per piece applies.',
+  BLOCK: (document) => said(`The ${document} cannot go out below it.`, 'Sotto il minimo non può uscire.'),
+  WARN: () => said('It can go out, below the minimum.', 'Può uscire, sotto il minimo.'),
+  SURCHARGE: () => said('Below it a small-run surcharge per piece applies.', 'Sotto il minimo si aggiunge un supplemento a pezzo per le piccole serie.'),
 }
 
 /**

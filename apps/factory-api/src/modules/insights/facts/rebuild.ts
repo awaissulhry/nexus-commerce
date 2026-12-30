@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, isBusinessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { MEASURE_SOURCES, measuresOfSource, type MeasureSource } from '@nexus/factory-domain/insights/kpis/measures'
@@ -102,10 +102,10 @@ async function writeFacts(tools: CommandTools, parts: readonly { company: FactCo
 
 /** Checks a range a person asks for: real days, in order, at most 93 days, not after today. */
 export function checkRange(from: BusinessDate, to: BusinessDate, today: BusinessDate): void {
-  if (!isBusinessDate(from) || !isBusinessDate(to)) throw new ValidationError('Give the first and last day as YYYY-MM-DD.', [{ path: 'body/from', message: 'Expected a calendar day.' }])
-  if (to < from) throw new ValidationError('The last day comes after the first.', [{ path: 'body/to', message: 'Not before the first day.' }])
-  if (to > plusDays(today, 1)) throw new ValidationError('Days that have not begun have no figures yet.', [{ path: 'body/to', message: 'Today at the latest.' }])
-  if (daysFrom(from, to) + 1 > REBUILD_MAX_DAYS) throw new ValidationError(`At most ${REBUILD_MAX_DAYS} days at a time.`, [{ path: 'body/from', message: `At most ${REBUILD_MAX_DAYS} days.` }])
+  if (!isBusinessDate(from) || !isBusinessDate(to)) throw new ValidationError('Give the first and last day as YYYY-MM-DD.', [{ path: 'body/from', ...inWords('Expected a calendar day.', 'Qui va un giorno.') }], 'Scegli il primo e l’ultimo giorno.')
+  if (to < from) throw new ValidationError('The last day comes after the first.', [{ path: 'body/to', ...inWords('Not before the first day.', 'Non prima del primo giorno.') }], 'L’ultimo giorno viene dopo il primo.')
+  if (to > plusDays(today, 1)) throw new ValidationError('Days that have not begun have no figures yet.', [{ path: 'body/to', ...inWords('Today at the latest.', 'Al massimo oggi.') }], 'I giorni non ancora iniziati non hanno numeri.')
+  if (daysFrom(from, to) + 1 > REBUILD_MAX_DAYS) throw new ValidationError(`At most ${REBUILD_MAX_DAYS} days at a time.`, [{ path: 'body/from', ...inWords(`At most ${REBUILD_MAX_DAYS} days.`, `Al massimo ${REBUILD_MAX_DAYS} giorni.`) }], `Al massimo ${REBUILD_MAX_DAYS} giorni per volta.`)
 }
 
 /** Rebuilds the facts of some days: every company of the tenant (or those named), every source (or those named). */

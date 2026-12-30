@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, said, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { compose } from '@nexus/factory-domain/email/compose'
@@ -125,12 +125,12 @@ export function addressesOf(to: Recipients, contacts: readonly ContactFacts[]): 
   const addresses: string[] = []
   to.contactIds.forEach((contactId, index) => {
     const contact = contacts.find((entry) => entry.id === contactId)
-    if (!contact) issues.push({ path: `body/contactIds/${index}`, message: 'Not a contact of the shipment\'s customer.' })
-    else if (contact.status !== 'ACTIVE') issues.push({ path: `body/contactIds/${index}`, message: `${contact.name} is not an active contact.` })
-    else if (!contact.email) issues.push({ path: `body/contactIds/${index}`, message: `${contact.name} has no e-mail address.` })
+    if (!contact) issues.push({ path: `body/contactIds/${index}`, ...inWords('Not a contact of the shipment\'s customer.', 'Non è un contatto del cliente di questa spedizione.') })
+    else if (contact.status !== 'ACTIVE') issues.push({ path: `body/contactIds/${index}`, ...inWords(`${contact.name} is not an active contact.`, `${contact.name} non è un contatto attivo.`) })
+    else if (!contact.email) issues.push({ path: `body/contactIds/${index}`, ...inWords(`${contact.name} has no e-mail address.`, `${contact.name} non ha un indirizzo e-mail.`) })
     else addresses.push(normal(contact.email))
   })
-  if (issues.length > 0) throw new ValidationError('The link cannot go to these contacts.', issues)
+  if (issues.length > 0) throw new ValidationError('The link cannot go to these contacts.', issues, 'Il link non può andare a questi contatti.')
   return [...new Set(addresses)]
 }
 
@@ -248,8 +248,8 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
   if (addresses.length === 0) {
     throw new NoRecipientsError(
       facts.addresses.length === 0
-        ? 'Nobody of the customer can receive the link: give the party an active orders or quality contact with an e-mail address, then send it.'
-        : 'Every address of the customer\'s contacts is suppressed (it bounced or complained): correct it, then send the link.',
+        ? said('Nobody of the customer can receive the link: give the party an active orders or quality contact with an e-mail address, then send it.', 'Nessuno del cliente può ricevere il link: aggiungi un contatto attivo per ordini o qualità con un indirizzo e-mail, poi mandalo.')
+        : said('Every address of the customer\'s contacts is suppressed (it bounced or complained): correct it, then send the link.', 'Tutti gli indirizzi dei contatti del cliente sono bloccati, perché le e-mail tornano indietro: correggili, poi manda il link.'),
     )
   }
 
@@ -279,7 +279,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
         const { tx, now } = tools
         await lockShipmentDocuments(tx, tenantId, shipment.id)
         const current = await readShipment(tx, shipment.id)
-        if (!current) throw new InvalidStateError('The shipment is gone.')
+        if (!current) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
         const stateProblem = attachStateProblem(current.status)
         if (stateProblem) throw new InvalidStateError(stateProblem)
         const actorId = context.audience === 'office' ? context.actorId : SYSTEM_ACTOR_ID

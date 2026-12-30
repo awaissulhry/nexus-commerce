@@ -1,5 +1,5 @@
 import { namedFor, lineWordsMoved } from '../../../platform/portal/product-name'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { COSTING_RATES_MANAGE } from '@nexus/factory-domain/costing/permissions'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
@@ -44,7 +44,7 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
 // B-W2b-358 (MM1:01): W1's "made-to-measure comes later" is lifted: a MADE_TO_MEASURE line is ./mtm-line.ts's (made-to-measure
 // started per template and the style flagged; refused there in words while it is not).
 
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The line cannot be saved.', issues)
+const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The line cannot be saved.', issues, issues.length === 1 ? undefined : 'La riga non si può salvare.')
 
 /**
  * The style, colourway and revision a line names, checked against the quote's company, and the sizes offered. B-W2a-30:
@@ -52,17 +52,17 @@ const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues
  */
 export async function lineTarget(tx: Reader, companyId: string, wanted: { styleId: string; colourwayId: string; styleRevisionId: string | null | undefined }, currentRevisionId: string | null, at: string, /** the papers' language: the name a line without words of its own is made from */ language?: string | null) {
   const found = isUuid(wanted.styleId) ? await tx.style.findUnique({ where: { id: wanted.styleId }, select: { id: true, code: true, name: true, companyId: true, status: true, sizes: true } }) : null
-  if (!found || (found.companyId !== null && found.companyId !== companyId)) throw invalid([{ path: `${at}/styleId`, message: 'Not a style this company sells.' }])
+  if (!found || (found.companyId !== null && found.companyId !== companyId)) throw invalid([{ path: `${at}/styleId`, ...inWords('Not a style this company sells.', 'Non è un prodotto venduto da questa azienda.') }])
   const [style] = (await namedFor(tx, [found], language ? (language === 'it' ? 'it' : 'en') : null)) as [typeof found]
-  if (style.status === 'ARCHIVED') throw invalid([{ path: `${at}/styleId`, message: `${style.code} is archived: it is not quoted.` }])
+  if (style.status === 'ARCHIVED') throw invalid([{ path: `${at}/styleId`, ...inWords(`${style.code} is archived: it is not quoted.`, `${style.code} è archiviato: non si mette in offerta.`) }])
   const colourway = isUuid(wanted.colourwayId) ? await tx.colourway.findFirst({ where: { id: wanted.colourwayId, styleId: style.id }, select: { id: true, name: true, status: true } }) : null
-  if (!colourway || colourway.status !== 'ACTIVE') throw invalid([{ path: `${at}/colourwayId`, message: 'Not an active colourway of this style.' }])
+  if (!colourway || colourway.status !== 'ACTIVE') throw invalid([{ path: `${at}/colourwayId`, ...inWords('Not an active colourway of this style.', 'Non è un colore attivo di questo prodotto.') }])
 
   let revisionId: string | null
   if (wanted.styleRevisionId) {
     const revision = isUuid(wanted.styleRevisionId) ? await tx.styleRevision.findUnique({ where: { id: wanted.styleRevisionId }, select: { id: true, styleId: true, status: true } }) : null
-    if (!revision || revision.styleId !== style.id) throw invalid([{ path: `${at}/styleRevisionId`, message: 'Not a version of this style.' }])
-    if (revision.status === 'OBSOLETE') throw invalid([{ path: `${at}/styleRevisionId`, message: 'An obsolete version is not quoted: choose the released one.' }])
+    if (!revision || revision.styleId !== style.id) throw invalid([{ path: `${at}/styleRevisionId`, ...inWords('Not a version of this style.', 'Non è una versione di questo prodotto.') }])
+    if (revision.status === 'OBSOLETE') throw invalid([{ path: `${at}/styleRevisionId`, ...inWords('An obsolete version is not quoted: choose the released one.', 'Una versione superata non si mette in offerta: scegli quella in uso.') }])
     revisionId = revision.id
   } else if (wanted.styleRevisionId === undefined && currentRevisionId !== null) {
     revisionId = currentRevisionId
@@ -127,10 +127,10 @@ export async function addLine(caller: CommandCaller, quoteId: string, body: AddL
   // B-W2b-358: a made-to-measure unit (one piece, a rider's measurement profile, no size grid) is ./mtm-line.ts's.
   if (body.kind === 'MADE_TO_MEASURE' || (body.measurementProfileId !== undefined && body.measurementProfileId !== null)) {
     const issues: Issue[] = [
-      ...(body.kind !== 'MADE_TO_MEASURE' ? [{ path: 'body/kind', message: 'A line with a measurement profile is a made-to-measure unit: send kind MADE_TO_MEASURE.' }] : []),
-      ...(!body.measurementProfileId ? [{ path: 'body/measurementProfileId', message: "A made-to-measure unit names the rider's measurement profile." }] : []),
+      ...(body.kind !== 'MADE_TO_MEASURE' ? [{ path: 'body/kind', ...inWords('A line with a measurement profile is a made-to-measure unit: send kind MADE_TO_MEASURE.', 'Una riga con una scheda misure è un capo su misura: aggiungila come capo su misura.') }] : []),
+      ...(!body.measurementProfileId ? [{ path: 'body/measurementProfileId', ...inWords("A made-to-measure unit names the rider's measurement profile.", 'Un capo su misura vuole la scheda misure della persona.') }] : []),
       // W1's body asks a size grid: for a unit, one size with one piece, its base size (POST …/lines/made-to-measure takes none).
-      ...(body.sizes.length !== 1 || body.sizes[0]!.quantity !== 1 ? [{ path: 'body/sizes', message: 'A made-to-measure unit is one piece: send its base size with quantity 1 (or none at …/lines/made-to-measure).' }] : []),
+      ...(body.sizes.length !== 1 || body.sizes[0]!.quantity !== 1 ? [{ path: 'body/sizes', ...inWords('A made-to-measure unit is one piece: send its base size with quantity 1 (or none at …/lines/made-to-measure).', 'Un capo su misura è un pezzo solo: scegli la sua taglia di base, con 1 pezzo.') }] : []),
     ]
     if (issues.length > 0) throw invalid(issues)
     const { kind: _kind, sizes, measurementProfileId, ...rest } = body
@@ -144,7 +144,7 @@ export async function addLine(caller: CommandCaller, quoteId: string, body: AddL
     if (!party) throw new NotFoundError('Customer not found.')
     assertQuotable(party, 'party')
     const lines = await tx.quoteLine.findMany({ where: { versionId: version.id }, select: { seq: true } })
-    if (lines.length >= MAX_QUOTE_LINES) throw invalid([{ path: 'body', message: `A quote holds at most ${MAX_QUOTE_LINES} lines.` }])
+    if (lines.length >= MAX_QUOTE_LINES) throw invalid([{ path: 'body', ...inWords(`A quote holds at most ${MAX_QUOTE_LINES} lines.`, `Un’offerta ha al massimo ${MAX_QUOTE_LINES} righe.`) }])
     // owr-s4-ov4b (BLOCKS A20): "Add this size / colour to the style and go on" — the product fixed first with a reason; else the kit's 409.
     const wanted = { styleId: body.styleId, colourwayId: body.colourwayId, sizes: body.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
@@ -216,7 +216,7 @@ export async function editLine(caller: CommandCaller, quoteId: string, lineId: s
   // B-W2b-358: a made-to-measure unit is changed by ./mtm-line.ts (its revision and base size there; no size grid).
   const kind = isUuid(lineId) ? (await caller.withClient((client) => client.quoteLine.findUnique({ where: { id: lineId }, select: { kind: true } })))?.kind : undefined
   if (kind === 'MADE_TO_MEASURE') {
-    if (body.sizes !== undefined) throw invalid([{ path: 'body/sizes', message: 'A made-to-measure unit has no size grid: change its base size (…/made-to-measure).' }])
+    if (body.sizes !== undefined) throw invalid([{ path: 'body/sizes', ...inWords('A made-to-measure unit has no size grid: change its base size (…/made-to-measure).', 'Un capo su misura non ha una griglia di taglie: cambia la sua taglia di base.') }])
     const { sizes: _sizes, ...rest } = body
     return editMadeToMeasureLine(caller, quoteId, lineId, rest, idempotencyKey)
   }
@@ -307,17 +307,17 @@ export async function removeLine(caller: CommandCaller, quoteId: string, lineId:
 export async function setCost(caller: CommandCaller, quoteId: string, styleId: string, body: { version: number; unitCost?: string | null | undefined }, idempotencyKey?: string): Promise<{ quote: QuoteDetail }> {
   const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
   const context = officeContextOf(caller)
-  if (!can(actorOf(context), COSTING_RATES_MANAGE, { companyId: quote.companyId }) || !grainsOf(context).has('cost')) throw new ForbiddenError('Writing what a product costs needs the right to set the standard costs.')
-  if (body.unitCost === undefined) throw invalid([{ path: 'body/unitCost', message: 'Write what one piece costs, or null to take it away.' }])
+  if (!can(actorOf(context), COSTING_RATES_MANAGE, { companyId: quote.companyId }) || !grainsOf(context).has('cost')) throw new ForbiddenError('Writing what a product costs needs the right to set the standard costs.', 'Per scrivere quanto costa un prodotto ti serve il permesso di fissare i costi standard.')
+  if (body.unitCost === undefined) throw invalid([{ path: 'body/unitCost', ...inWords('Write what one piece costs, or null to take it away.', 'Scrivi quanto costa un pezzo, o togli la cifra.') }])
   const amount = body.unitCost === null ? null : decimalText(body.unitCost)
-  if (amount !== null && !new Dec(amount).gt(0)) throw invalid([{ path: 'body/unitCost', message: 'Write what one piece costs: more than 0.' }])
+  if (amount !== null && !new Dec(amount).gt(0)) throw invalid([{ path: 'body/unitCost', ...inWords('Write what one piece costs: more than 0.', 'Scrivi quanto costa un pezzo: più di 0.') }])
   return onQuote(caller, quote, { name: 'quotes.setCost', idempotencyKey, input: { quoteId, styleId, ...body }, version: body.version }, async (tools, current, version) => {
     assertDraft(version)
     const lines = (await readLineRecords(tools.tx, version.id)).filter((line) => line.styleId === styleId && line.kind !== 'FEE')
     if (lines.length === 0) throw new NotFoundError('Quote line not found.')
     // Also over the rough standard of a kind: what a person knows of this product says more. A complete cost sheet and a standard kept for it count before.
     const open = lines.filter((line) => line.costAmount === null || (snapshotStandard(line.costSnapshot) && !keptStandard(line.costSnapshot)))
-    if (open.length === 0) throw new ConflictError('The cost of this product is known: nothing is written by hand.')
+    if (open.length === 0) throw new ConflictError('The cost of this product is known: nothing is written by hand.', 'Il costo di questo prodotto è noto: non si scrive a mano.')
     const before = handCostOf(open.find((line) => handCostOf(line.costSnapshot) !== null)?.costSnapshot)
     await refreshVersion(tools, current, version, new Set(open.map((line) => line.id)), new Map([[styleId, amount === null ? null : { amount, by: context.actorId }]]))
     tools.audit({ action: 'quotes.setCost', recordType: 'Quote', recordId: current.id, companyId: current.companyId, before: { styleId, unitCost: markMoney('cost', before) }, after: { styleId, unitCost: markMoney('cost', amount) } })

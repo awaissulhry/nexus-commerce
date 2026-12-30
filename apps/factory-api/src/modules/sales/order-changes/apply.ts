@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toMinorUnits, type CurrencyCode } from '@nexus/factory-domain/core/money'
 import { isMarkedJson, markMoney } from '@nexus/factory-domain/money/marked'
@@ -64,7 +64,7 @@ export interface ChangeOptions {
   readonly secondFirst?: boolean
 }
 
-const conflict = (message: string, path = 'body') => new DomainError('conflict', message, [{ path, message }])
+const conflict = (message: string, it: string, path = 'body') => new DomainError('conflict', message, [{ path, ...inWords(message, it) }], { en: message, it })
 
 /** owr-ov-b2 (BLOCKS B45): the person holds orders.freeze.override over the order (its company and customer). */
 export const mayChangeFrozen = (tools: Pick<CommandTools, 'context'>, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean =>
@@ -75,7 +75,7 @@ export async function beforeAmendmentWrites(tools: CommandTools, order: OrderRow
   if (options.split) return
   if (!options.putBack) {
     const waiting = await pendingChangeYes(tools.tx, order.id)
-    if (waiting) throw conflict(`${order.number}'s last change waits for its yes (request of ${await companyDay(tools.tx, order.companyId, waiting.requestedAt)}): ask the approver, or take the request back, before another change.`)
+    if (waiting) throw conflict(`${order.number}'s last change waits for its yes (request of ${await companyDay(tools.tx, order.companyId, waiting.requestedAt)}): ask the approver, or take the request back, before another change.`, `L’ultima modifica di ${order.number} aspetta il suo sì: prima di un’altra chiedi a chi approva, o ritira la richiesta.`)
   }
   if (options.priced) {
     const issues = pricedInputProblems(options.priced, order.currency)
@@ -94,7 +94,7 @@ export async function beforeAmendmentWrites(tools: CommandTools, order: OrderRow
     if (frozenBlockedOnly(changes, pricedOrBack) && mayChangeFrozen(tools, order)) {
       warnings.push({ code: FROZEN_OVERRIDE, words: issues.map((issue) => issue.message).join(' '), said: { en: issues.map((issue) => issue.words?.en ?? issue.message).join(' '), it: issues.map((issue) => issue.words?.it ?? issue.message).join(' ') }, overridable: true })
     } else {
-      throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : `${issues.length} changes are frozen at the stage production reached: ${issues[0]!.message}`, issues)
+      throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : `${issues.length} changes are frozen at the stage production reached: ${issues[0]!.message}`, issues, issues.length === 1 ? undefined : { en: `${issues.length} changes are frozen at the stage production reached: ${issues[0]!.message}`, it: `${issues.length} modifiche sono ferme perché la produzione è già avanti.` })
     }
   }
   if (warnings.length > 0) await passChecks(tools, warnings, options.override)
@@ -133,18 +133,18 @@ async function extraDepositInCommand(tools: CommandTools, order: OrderRow, input
   if (plan === null) return null
   if ('path' in plan) throw new DomainError('validation_failed', plan.message, [plan])
   const kind = ((input.asked?.kind as DepositKind | undefined) ?? own.kind ?? 'ACCONTO') as DepositKind
-  if (!['ACCONTO', 'CAPARRA', PENITENTIAL_KIND].includes(kind)) throw new DomainError('validation_failed', 'A deposit is an acconto, a caparra confirmatoria or a caparra penitenziale.', [{ path: 'body/deposit/kind', message: 'ACCONTO, CAPARRA or CAPARRA_PENITENZIALE.' }])
+  if (!['ACCONTO', 'CAPARRA', PENITENTIAL_KIND].includes(kind)) throw new DomainError('validation_failed', 'A deposit is an acconto, a caparra confirmatoria or a caparra penitenziale.', [{ path: 'body/deposit/kind', ...inWords('ACCONTO, CAPARRA or CAPARRA_PENITENZIALE.', 'Acconto, caparra confirmatoria o caparra penitenziale.') }], { en: 'A deposit is an acconto, a caparra confirmatoria or a caparra penitenziale.', it: 'Un acconto è un acconto, una caparra confirmatoria o una caparra penitenziale.' })
   let fiscal: { fiscalDocument: 'TD02' | 'NONE'; fiscalRule: string; reason: string }
   if (kind === PENITENTIAL_KIND) {
     // B-W2b-309 (SAL-248): built switched off until the accountant's wording (GATE-ACCOUNTANT).
-    if (!(await caparraPenitenzialeOn(tools.tx, tenantOf(tools), order.companyId)).on) throw conflict(PENITENTIAL_OFF_WORDS.en, 'body/deposit/kind')
+    if (!(await caparraPenitenzialeOn(tools.tx, tenantOf(tools), order.companyId)).on) throw conflict(PENITENTIAL_OFF_WORDS.en, PENITENTIAL_OFF_WORDS.it, 'body/deposit/kind')
     fiscal = penitentialFiscal(PENITENTIAL_FISCAL_REASON)
   } else {
     const party = await quotePartyOf(tools.tx, order.partyId, tools.now, order.companyId)
     fiscal = depositFiscalOf(kind, party?.profile ?? null)
   }
   const dueDate = input.asked?.dueDate ?? addDays(await companyDay(tools.tx, order.companyId, tools.now), DEPOSIT_DUE_DAYS)
-  if (dueDate < await companyDay(tools.tx, order.companyId, tools.now)) throw new DomainError('validation_failed', 'The extra deposit is due today or later.', [{ path: 'body/deposit/dueDate', message: 'Today or later.' }])
+  if (dueDate < await companyDay(tools.tx, order.companyId, tools.now)) throw new DomainError('validation_failed', 'The extra deposit is due today or later.', [{ path: 'body/deposit/dueDate', ...inWords('Today or later.', 'Oggi o più avanti.') }], { en: 'The extra deposit is due today or later.', it: 'L’acconto in più scade oggi o più avanti.' })
   if (input.waitsFrom !== undefined) {
     tools.audit({ action: DEPOSIT_WAITS_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { revision: input.revision, grossBefore: markMoney('price', input.waitsFrom), growth: markMoney('price', input.growth), asked: markMoney('price', input.asked ? { ...input.asked } : null) } })
     return null
@@ -239,7 +239,7 @@ export async function amendmentExtras(
     feeAmount = feeMinorOf(options.priced.fee, order.currency)
     // B-OL-016 (order lines plan O8; 18 F25): a priced change may cost nothing (no part, no fee): it passes a CHANGE_REQUEST freeze
     // verdict as "no charge" — also from a writer without the price grain, who sends no money field (the grain filter refuses one).
-    if (parts.length > 100) throw conflict('A priced change is priced in at most 100 parts: change fewer lines at once.', 'body/lines')
+    if (parts.length > 100) throw conflict('A priced change is priced in at most 100 parts: change fewer lines at once.', 'Una modifica con prezzi ha al massimo 100 parti: cambia meno righe alla volta.', 'body/lines')
     depositRequestId = await extraDepositInCommand(tools, order, { growth: diff.grossAfter - diff.grossBefore, revision: input.revision, asked: options.priced.deposit, ...(options.secondFirst ? { waitsFrom: diff.grossBefore } : {}) })
   }
   return { priceDeltaLines: parts && parts.length > 0 ? (parts as unknown as Prisma.InputJsonValue) : undefined, feeAmount, depositRequestId, priced: options.priced !== null, /* B-OL-016 */ noCharge: options.priced !== null && (parts ?? []).length === 0 && feeAmount === null }

@@ -60,7 +60,7 @@
       "forbidden": "Non puoi cambiare queste impostazioni.",
       "signed_out": "Sei uscito: accedi di nuovo, le tue modifiche restano qui.",
       "rate_limited": "Troppi tentativi: attendi un momento e salva di nuovo.",
-      "unavailable": "Il server della fabbrica non ha risposto: non è stato salvato nulla. Salva di nuovo.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "internal": "Qualcosa non ha funzionato da parte nostra: non è stato salvato nulla. Salva di nuovo."
     }
   },

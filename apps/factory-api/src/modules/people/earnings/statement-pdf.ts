@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isDocumentLanguage, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { LUL_RETENTION_YEARS } from '@nexus/factory-domain/people/close/rules'
 import type { StatementSummary } from '@nexus/factory-domain/people/earnings/statement'
@@ -39,7 +39,7 @@ export async function statementPdf(caller: CommandCaller, statementId: string): 
     person: (await db.employee.findUnique({ where: { id: row.employeeId }, select: { firstName: true, lastName: true, employeeCode: true, locale: true } }))!,
     period: (await periodById(db, row.payPeriodId))!,
   }))
-  if (!row.summary) throw new ValidationError('This statement has nothing to print yet.', [{ path: 'statement', message: 'Run the period first.' }])
+  if (!row.summary) throw new ValidationError('This statement has nothing to print yet.', [{ path: 'statement', ...inWords('Run the period first.', 'Prima calcola il periodo.') }], 'Questo prospetto non ha ancora niente da stampare.')
   const month = monthOfPeriod(period)
   const language = languageOf(person.locale)
   const status = row.status as 'DRAFT' | 'APPROVED' | 'SUPERSEDED'

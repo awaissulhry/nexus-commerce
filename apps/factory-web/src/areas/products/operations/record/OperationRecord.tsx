@@ -72,8 +72,8 @@ function Container({ operationId }: { operationId: string }) {
       if (change.type.startsWith('operation.') && change.fields.operationId === operationId) {
         // The word of one's own press can come after its answer: only what the page does not show yet is somebody else's.
         const at = new Date().toISOString()
-        getOperation(api, operationId).then((now) => (!writing.current && newerThanShown(now, latest.current) ? setChanged({ at }) : undefined), () => undefined)
-      } else if (change.type === 'style.routing_changed' && current?.whereUsed.some((use) => use.style.id === change.fields.styleId)) setChanged({ at: new Date().toISOString() })
+        getOperation(api, operationId).then((now) => (!writing.current && newerThanShown(now, latest.current) ? (change.own || setChanged({ at })) : undefined), () => undefined)
+      } else if (change.type === 'style.routing_changed' && current?.whereUsed.some((use) => use.style.id === change.fields.styleId)) void (change.own || setChanged({ at: new Date().toISOString() }))
     },
   })
 

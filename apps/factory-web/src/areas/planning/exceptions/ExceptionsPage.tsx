@@ -18,6 +18,7 @@ import { ExceptionsView } from './view/ExceptionsView'
 import { SUPPLY_LATE_NAMESPACE } from './supply-late/model'
 import { useSupplyLate } from './supply-late/use-supply-late'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/planning/exceptions` (SCR-125; Planning › Exceptions, planning.view): the company's planning sites
@@ -53,7 +54,7 @@ function ExceptionsContainer() {
   const [rows, setRows] = useState<PlanningException[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [running, setRunning] = useState(false)
   const [busy, setBusy] = useState<string[]>([])
   const [notice, setNotice] = useState<ExceptionsNotice | null>(null)
@@ -148,7 +149,7 @@ function ExceptionsContainer() {
     (change) => {
       const own = change.fields.siteId === undefined || change.fields.siteId === siteId
       if (!own) return
-      if (change.type === 'planning.run_finished' || change.type === 'planning.exceptions_found') setUpdates((count) => count + 1)
+      if (change.type === 'planning.run_finished' || change.type === 'planning.exceptions_found') news(change)
       else if (change.type === 'planning.exceptions_changed') reread()
     },
     () => void load(),

@@ -13,6 +13,9 @@ import { frozenOffer, frozenProblemsOf } from '../../../depth/model'
 import type { Freeze } from '../../../depth/api'
 import { ExtraPieces } from '../../../../../home/approvals/requests/view/ExtraPieces'
 import { askDefaultOf, feeProblem, openAskWordsOf, reasonOf } from '../../lines-draft'
+import { typedOn } from '../../lines/office-model'
+import { paidWithVat } from '../../../../../../lib/lines-grid/vat-on-top'
+import { parsePrice } from '../../../../../../lib/typed-price'
 import type { LinesTabActions, ReviewState } from '../../lines-tab-model'
 import './review-save.css' // owr-s2-42 item 4: the window's own rules (it opens from the orders sheet too)
 import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b2 (BLOCKS B45)
@@ -89,6 +92,9 @@ export function ReviewSave({ order, subject = null, rows, labelOf, review, seesP
   // owr-s2-42: "Why (if you want)" is ONE box (the design's), its words the reason (no quick pick).
   const go = () => actions?.onSave?.({ reason: reasonOf(review.words), question: review.tell.words.trim() })
   const close = () => actions?.onReviewClose?.()
+  // The cost of a change is without VAT, as every price here: a private customer pays it with theirs.
+  const { vatOnTop } = typedOn(order)
+  const paidFee = feeProblem(review.fee) ? null : paidWithVat(parsePrice(review.fee), vatOnTop, order.currency, locale)
   const vat = order.priceBasis === 'GROSS' || (order.vatAmount ?? 0) > 0
   const before = vat ? diff?.grossAmountBefore : diff?.netAmountBefore
   const after = vat ? diff?.grossAmountAfter : diff?.netAmountAfter
@@ -213,7 +219,7 @@ export function ReviewSave({ order, subject = null, rows, labelOf, review, seesP
         {priced && <Banner tone="warning" title={t('review.priced')} />}
         {preview?.workOrders && preview.workOrders.extra.length > 0 && <ExtraPieces name={`fw-lt-extra-${order.id}`} {...extraChoicesOf(preview.workOrders, order)} chosen={review.extraOutcome} onChoose={actions?.onReviewOutcome} />}
         {priced && seesPrices && (
-          <Field label={t('review.fee')} hint={t('review.feeHint', { currency: order.currency })} error={feeProblem(review.fee) ? t('review.held.fee') : undefined}>
+          <Field label={t('review.fee')} hint={paidFee ? t('lines.design.paid', { price: paidFee }) : t(vatOnTop ? 'review.feeHintNoVat' : 'review.feeHint', { currency: order.currency })} error={feeProblem(review.fee) ? t('review.held.fee') : undefined}>
             <Input value={review.fee} inputMode="decimal" placeholder="0,00" autoComplete="off" onChange={(event) => actions?.onReviewFee?.(event.target.value)} />
           </Field>
         )}

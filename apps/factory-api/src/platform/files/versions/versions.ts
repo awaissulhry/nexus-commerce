@@ -3,7 +3,7 @@ import { gainsCustomer, passKnownContent } from '../known-content'
 import { randomUUID } from 'node:crypto'
 import type { FileCategory, Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { isCurrentVersion, newVersionRefusal, nextVersionNo, restoreRefusal, seriesRootOf, uploadingRefusal } from '@nexus/factory-domain/files/versions/rules'
@@ -159,11 +159,11 @@ export async function planNewVersion(
   const pricedProblem = pricedFileProblem({ priced, visibility: sharing.visibility })
   const problems: Issue[] = [
     ...problemsOf(named.kind as FileKind, contentType),
-    ...(originalName === null ? [{ path: 'body/originalName', message: 'The file needs a name.' }] : []),
+    ...(originalName === null ? [{ path: 'body/originalName', ...inWords('The file needs a name.', 'Il file ha bisogno di un nome.') }] : []),
     ...sharingProblems(sharing),
     ...(pricedProblem ? [{ path: 'body/visibility', message: pricedProblem }] : []),
   ]
-  if (problems.length > 0) throw new ValidationError('The new version is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The new version is not valid.', problems, 'La nuova versione non va bene.')
   if (sharing.visibility.length > 1) mayWrite(caller, FILES_MANAGE, sharing)
   return {
     root,
@@ -302,7 +302,7 @@ export async function restoreVersion(runtime: FilesRuntime, caller: CommandCalle
   conflict(restoreRefusal(old, series))
   // A copy reads the bytes into the API: only a file within its kind's own limit and types (a large one is uploaded again).
   if (uploadProblems({ kind: old.kind as FileKind, contentType: old.contentType, sizeBytes: old.sizeBytes, sha256: old.sha256 }).length > 0) {
-    throw new ConflictError('This version was sent in parts and is too large to copy here: download it and upload it as a new version.')
+    throw new ConflictError('This version was sent in parts and is too large to copy here: download it and upload it as a new version.', 'Questa versione è troppo grande per copiarla qui: scaricala e caricala come versione nuova.')
   }
   const current = series.find(isCurrentVersion) ?? old
   const inherited = await inheritedOf(caller, current.id)

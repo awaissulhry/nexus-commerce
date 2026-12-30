@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit'
 import { ApiError } from '../../../core/errors'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, asSaid, inWords, DomainError, NotFoundError, saidTogether, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { DOES_NOT_OPEN_PATH } from '@nexus/factory-domain/files/opens'
@@ -153,7 +153,11 @@ export function joinPapers(title: string, theirs: readonly Uint8Array[], ours: r
     return merged([...theirs, ...ours])
   } catch (error) {
     if (!(error instanceof PdfMergeError)) throw error
-    if (ours.length === 0 || theirs.length === 0) throw new DomainError('conflict', `The papers can not be joined: ${error.message}`, [{ path: 'papers', message: error.message }])
+    if (ours.length === 0 || theirs.length === 0) {
+      const why = asSaid(error.message)
+      const whole = saidTogether([inWords('The papers can not be joined:', 'Non è stato possibile unire i documenti:'), why])
+      throw new DomainError('conflict', whole.message, [{ path: 'papers', ...why }], whole.words)
+    }
     return merged(ours)
   }
 }
@@ -171,7 +175,7 @@ async function notePages(files: FilesRuntime, caller: CommandCaller, note: { rea
   } catch (error) {
     if (!(error instanceof DomainError) && !(error instanceof ApiError && error.code !== 'internal_error')) throw error
   }
-  finishRefused('NOTE_NOT_READY', `Delivery note ${note.number} is made, but its paper can not be printed now. Try again in a minute: it does not travel without it.`)
+  finishRefused('NOTE_NOT_READY', said(`Delivery note ${note.number} is made, but its paper can not be printed now. Try again in a minute: it does not travel without it.`, `Il documento di trasporto ${note.number} è fatto, ma ora non si può stampare. Riprova tra un minuto: la merce non viaggia senza.`))
 }
 
 /** The papers of one shipment, in their order: the courier's own label, then the ones that are ours. */
@@ -232,7 +236,7 @@ async function packedByOffice(caller: CommandCaller, shipmentId: string) {
 /** POST …/label-file: the courier's own label (from its page or its mail) is announced; the browser then sends it to the address of the answer. */
 export async function addLabelFile(files: FilesRuntime, caller: CommandCaller, shipmentId: string, body: { readonly originalName: string; readonly contentType: string; readonly sizeBytes: number; readonly sha256: string }, idempotencyKey?: string) {
   const shipment = await packedByOffice(caller, shipmentId)
-  if (!LABEL_TYPES.includes(body.contentType)) throw new ValidationError('A label is a PDF or a picture (PNG, JPEG).', [{ path: 'body/contentType', message: 'A label is a PDF or a picture (PNG, JPEG).' }])
+  if (!LABEL_TYPES.includes(body.contentType)) throw new ValidationError('A label is a PDF or a picture (PNG, JPEG).', [{ path: 'body/contentType', ...inWords('A label is a PDF or a picture (PNG, JPEG).', 'Un’etichetta è un PDF o un’immagine (PNG, JPEG).') }])
   const answer = await requestUpload(
     files,
     caller,

@@ -377,7 +377,7 @@
       "invalid": "This change could not be saved as it is.",
       "forbidden": "You may not change the strategy at this site.",
       "gone": "This item is not there any more.",
-      "offline": "No connection: nothing was saved. Try again.",
+      "offline": "Nexus Factory did not answer. Check the connection and try again.",
       "failed": "Not saved: something went wrong on our side. Try again."
     },
     "error": {

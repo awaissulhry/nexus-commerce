@@ -46,6 +46,7 @@ import { PortalBandProvider, PortalFrameProvider, PortalGuardProvider, portalBro
 import {
   accessAdminsOf, // video look CUS-00: My access speaks to an admin
   allNonEssentialOff,
+  isGuest,
   emailChanges,
   emailDraftOf,
   idleEndAfterCall,
@@ -189,6 +190,9 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const path = portalPathOf(pathname, prefix)
   const kinds = useMemo(() => kindsOf(me), [me])
   const can = useMemo(() => new Set(me.permissions), [me.permissions])
+  const guest = isGuest(me)
+  // A guest (an accountant) has no orders, papers of theirs or claims to find.
+  const maySearch = can.has('portal.search') && !guest
   const moneyEye = portalMoneyEye(can) // N18: the portal's only money grain, money.price
   const brand = useMemo(() => (branding ? brandingTokensOf(branding, 'portal') : null), [branding])
 
@@ -671,7 +675,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
       if (!action) return
       if (action.kind === 'search' && pageKeepsSlash(document)) return // pg-fx3 (walk W-01): the page's list search takes `/`
       event.preventDefault()
-      if (action.kind === 'search' && can.has('portal.search')) open('search')
+      if (action.kind === 'search' && maySearch) open('search')
       if (action.kind === 'shortcuts') open('shortcuts')
       if (action.kind === 'chord') chordOpen.current = Date.now()
       if (action.kind === 'go') leaveTo(action.href === '/' ? prefix : `${prefix}${action.href}`)
@@ -684,7 +688,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
     {
       title: t('keys.global'),
       keys: [
-        ...(can.has('portal.search') ? [{ keys: ['/'], words: t('keys.search') }] : []),
+        ...(maySearch ? [{ keys: ['/'], words: t('keys.search') }] : []),
         // owb-po4.1: a moved page's chord names its page (g p → Production, a row of Orders).
         ...Object.entries(chords).map(([key, href]) => ({ keys: ['g', key], words: t('keys.go', { area: t(portalChordLabel(nav, href) ?? 'nav.home') }) })),
         { keys: ['⌥', 'Z'], words: t('keys.undo') },
@@ -829,9 +833,10 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
                 termsHref: `${prefix}/terms`,
                 freeForSuppliers: kinds.some((kind) => kind === 'SUPPLIER' || kind === 'SUBCONTRACTOR') && !kinds.includes('CUSTOMER'),
                 preview: me.preview,
-                canSearch: can.has('portal.search'),
+                canSearch: maySearch,
                 pictures, // owb-po5.1: the band's order picture
-                chat: can.has('threads.read') ? { count: chatCore.topCount, open: chat.open, here: chatHereCount, panelId: chats.panelId } : null, // owb-po5.4, owb-po6.4 · owr-s1-4: the panel's count and id
+                // A guest has one conversation, and it stands on their page: no second button that leads to a list of one.
+                chat: can.has('threads.read') && !guest ? { count: chatCore.topCount, open: chat.open, here: chatHereCount, panelId: chats.panelId } : null, // owb-po5.4, owb-po6.4 · owr-s1-4: the panel's count and id
                 moneyEye, // N18
               }}
               onNavigate={(href) => leaveTo(href)}

@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { addressProblems, wantedDayProblems, type AddressInput } from '@nexus/factory-domain/shipping-packages/answers'
@@ -78,11 +78,11 @@ export async function planAsk(
     const key = `${piece.shipmentId}|${pieceKey(piece)}`
     some.set(key, { ...piece, quantity: (some.get(key)?.quantity ?? 0) + piece.quantity, index: some.get(key)?.index ?? index })
   }
-  if (asked.size === 0 && boxIds.length === 0 && some.size === 0) problems.push({ path: 'body/lines', message: locale === 'it' ? 'Scegliete almeno un capo.' : 'Pick one piece at least.' })
+  if (asked.size === 0 && boxIds.length === 0 && some.size === 0) problems.push({ path: 'body/lines', ...inWords(locale === 'it' ? 'Scegliete almeno un capo.' : 'Pick one piece at least.', 'Scegliete almeno un capo.') })
   if (body.courier.kind === 'COURIER') {
     const name = blank(body.courier.name)
-    if (name === null) problems.push({ path: 'body/courier/name', message: locale === 'it' ? 'Quale corriere?' : 'Which courier?' })
-    else if (options.list && !rule.couriers.some((known) => known.toLowerCase() === name.toLowerCase())) problems.push({ path: 'body/courier/name', message: locale === 'it' ? 'Questo corriere non è nella vostra lista.' : 'This courier is not on your list.' })
+    if (name === null) problems.push({ path: 'body/courier/name', ...inWords(locale === 'it' ? 'Quale corriere?' : 'Which courier?', 'Quale corriere?') })
+    else if (options.list && !rule.couriers.some((known) => known.toLowerCase() === name.toLowerCase())) problems.push({ path: 'body/courier/name', ...inWords(locale === 'it' ? 'Questo corriere non è nella vostra lista.' : 'This courier is not on your list.', 'Questo corriere non è nella vostra lista.') })
   }
   const pieces = await customerPieces(db, place)
   const mine = options.own ? heldPieces(options.own.state, options.own.lines.map(lineFacts)) : new Map<string, { quantity: number }>()
@@ -116,7 +116,7 @@ export async function planAsk(
     ...boxIds.flatMap((boxId) => inWarehouse.get(boxId)!.lines.map((line) => ({ place: 'OUR_WAREHOUSE' as const, warehouseShipmentId: boxId, boxPieces: false, salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity }))),
     ...[...some.values()].map((piece) => ({ place: 'OUR_WAREHOUSE' as const, warehouseShipmentId: piece.shipmentId, boxPieces: true, salesOrderLineId: piece.salesOrderLineId, size: piece.size, quantity: piece.quantity })),
   ]
-  if (lines.length > PACKAGE_LIMITS.lines) throw new ValidationError(locale === 'it' ? 'Troppi capi diversi per un pacco solo.' : 'Too many different pieces for one package.', [{ path: 'body/lines', message: `At most ${PACKAGE_LIMITS.lines}.` }])
+  if (lines.length > PACKAGE_LIMITS.lines) throw new ValidationError(locale === 'it' ? 'Troppi capi diversi per un pacco solo.' : 'Too many different pieces for one package.', [{ path: 'body/lines', ...inWords(`At most ${PACKAGE_LIMITS.lines}.`, `Al massimo ${PACKAGE_LIMITS.lines}.`) }], 'Troppi capi diversi per un pacco solo.')
   const transport = await transportFor(db, { ...place, rule, courier: body.courier.kind, salesOrderLineIds: lines.map((line) => line.salesOrderLineId) })
   const price = transport.payer === 'CUSTOMER' ? transport.price : null
   if (body.shownPrice !== undefined && (body.shownPrice ?? null) !== price) refused('PRICE_CHANGED', locale)

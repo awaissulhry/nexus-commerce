@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -209,7 +209,7 @@ function kindsOf(value: string | undefined): ChangeKind[] | null {
   if (value === undefined || value.trim() === '') return null
   const kinds = value.split(',').map((part) => part.trim()).filter((part) => part !== '')
   const bad = kinds.find((kind) => !(CHANGE_KINDS as readonly string[]).includes(kind))
-  if (bad) throw new ValidationError(`"${bad}" is not a change kind.`, [{ path: 'querystring/kinds', message: `One or more of ${CHANGE_KINDS.join(', ')}.` }])
+  if (bad) throw new ValidationError(`"${bad}" is not a change kind.`, [{ path: 'querystring/kinds', ...inWords(`One or more of ${CHANGE_KINDS.join(', ')}.`, 'Scegli uno o più tipi dall’elenco.') }], `«${bad}» non è un tipo di modifica.`)
   return kinds as ChangeKind[]
 }
 
@@ -218,7 +218,7 @@ export async function changes(caller: CommandCaller, query: ChangesQuery) {
   const site = await siteFor(caller, query.siteId, PLANNING_VIEW)
   const kinds = kindsOf(query.kinds)
   const cursor = query.cursor ? CURSOR.exec(query.cursor) : null
-  if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Send the `next` of the page before.' }])
+  if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Send the `next` of the page before.', 'Ricarica l’elenco dall’inizio.') }], 'Questa pagina dell’elenco non c’è più: ricarica l’elenco.')
   const limit = query.limit ?? CHANGE_LOG_LIMITS.page
   const now = serverClock.now()
   return caller.withClient(async (db) => {

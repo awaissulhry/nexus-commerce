@@ -32,7 +32,7 @@ export async function copyMailFiles(runtime: EmailInRuntime, caller: CommandCall
       const row = rows.find((file) => file.id === part.fileId)
       if (!row) continue
       const body = await files.storage.read(caller, row.storeAccountId, row.storageKey, row.sizeBytes)
-      if (!body) throw new ConflictError(`The attachment ${row.originalName} of this mail is missing from the file store.`)
+      if (!body) throw new ConflictError(`The attachment ${row.originalName} of this mail is missing from the file store.`, `L’allegato ${row.originalName} di questa e-mail non è più tra i file.`)
       copies.push(await putPart(files, caller, { tenantId: context.tenantId, companyId, storeAccountId: row.storeAccountId }, { name: row.originalName, contentType: row.contentType, body, sha256: row.sha256, scannedBy: row.scanStatus === 'CLEAN' ? row.scanEngine : null }))
     }
   } catch (error) {

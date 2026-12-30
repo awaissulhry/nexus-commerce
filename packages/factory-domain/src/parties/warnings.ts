@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import type { AddressKind } from './addresses'
 import type { ContactRole } from './contacts'
 import { isCustomer, isSupplier, type PartyKind, type PartyRole } from './rules'
@@ -67,23 +68,23 @@ export function partyWarnings(facts: WarningFacts): PartyWarning[] {
   const add = (code: PartyWarningCode, message: string, blocksInvoice = false) => warnings.push({ code, message, blocksInvoice })
 
   if (identity === null) {
-    if (trades) add('NO_TAX_IDENTITY', customer ? 'No tax details yet: quotes and orders work without them, and VAT comes with the invoice. Add them before the first invoice.' : 'No tax details yet: add them when you have them, a purchase order names the tax ids of the party.', customer)
+    if (trades) add('NO_TAX_IDENTITY', customer ? said('No tax details yet: quotes and orders work without them, and VAT comes with the invoice. Add them before the first invoice.', 'Non ci sono ancora i dati fiscali: offerte e ordini funzionano senza, e l’IVA arriva con la fattura. Aggiungili prima della prima fattura.') : said('No tax details yet: add them when you have them, a purchase order names the tax ids of the party.', 'Non ci sono ancora i dati fiscali: aggiungili quando li hai, vanno sull’ordine d’acquisto.'), customer)
   } else {
-    if (identity.country !== party.country) add('TAX_COUNTRY_DIFFERS', `The tax identity is of ${identity.country}, the party of ${party.country}: check which is right.`)
+    if (identity.country !== party.country) add('TAX_COUNTRY_DIFFERS', said(`The tax identity is of ${identity.country}, the party of ${party.country}: check which is right.`, `L’identità fiscale è di ${identity.country}, l’anagrafica di ${party.country}: controlla quale è giusto.`))
     if (customer && identity.taxMode === 'IT_B2B' && (identity.sdiRecipientCode === null || identity.sdiRecipientCode === NO_SDI_CODE) && identity.pec === null) {
-      add('FISCAL_DRAWER', "No SDI code or PEC: invoices land in the customer's fiscal drawer (0000000); a courtesy copy goes by mail.")
+      add('FISCAL_DRAWER', said("No SDI code or PEC: invoices land in the customer's fiscal drawer (0000000); a courtesy copy goes by mail.", 'Nessun codice SDI o PEC: le fatture arrivano nel cassetto fiscale del cliente (0000000); una copia va per e-mail.'))
     }
     if (customer && identity.taxMode === 'EU_B2B' && facts.vies.state !== 'VALID') add('VIES_NOT_PROVEN', facts.vies.message)
   }
   const registered = addresses.find((address) => address.kinds.includes('REGISTERED')) ?? null
-  if (trades && registered === null) add('NO_REGISTERED_ADDRESS', 'No registered office: the invoice names the party\'s seat (sede legale).', customer)
-  if (customer && !addresses.some((address) => address.isDefaultBillTo)) add('NO_DEFAULT_BILL_TO', 'No default invoice address.')
-  if (customer && !addresses.some((address) => address.isDefaultShipTo)) add('NO_DEFAULT_SHIP_TO', 'No default delivery address.')
+  if (trades && registered === null) add('NO_REGISTERED_ADDRESS', said('No registered office: the invoice names the party\'s seat (sede legale).', 'Manca la sede legale: va scritta sulla fattura.'), customer)
+  if (customer && !addresses.some((address) => address.isDefaultBillTo)) add('NO_DEFAULT_BILL_TO', said('No default invoice address.', 'Manca l’indirizzo di fatturazione predefinito.'))
+  if (customer && !addresses.some((address) => address.isDefaultShipTo)) add('NO_DEFAULT_SHIP_TO', said('No default delivery address.', 'Manca l’indirizzo di consegna predefinito.'))
   if (trades && !contacts.some((contact) => contact.email !== null && contact.roles.includes('ORDERS'))) {
-    add('NO_ORDERS_CONTACT', customer ? 'Nobody receives quotes and order confirmations: give a contact the ORDERS role and an email.' : 'Nobody receives purchase orders: give a contact the ORDERS role and an email.')
+    add('NO_ORDERS_CONTACT', customer ? said('Nobody receives quotes and order confirmations: give a contact the ORDERS role and an email.', 'Nessuno riceve offerte e conferme d’ordine: da’ a un contatto il ruolo ordini e una e-mail.') : said('Nobody receives purchase orders: give a contact the ORDERS role and an email.', 'Nessuno riceve gli ordini d’acquisto: da’ a un contatto il ruolo ordini e una e-mail.'))
   }
-  if (party.legalName.length > 80) add('NAME_TOO_LONG', 'The legal name passes the 80 characters an e-invoice carries: the invoice needs a shorter form of it.', customer)
+  if (party.legalName.length > 80) add('NAME_TOO_LONG', said('The legal name passes the 80 characters an e-invoice carries: the invoice needs a shorter form of it.', 'La ragione sociale è più lunga degli 80 caratteri di una fattura elettronica: per la fattura ne serve una più corta.'), customer)
   const texts = [party.legalName, ...(registered ? [registered.line1, registered.line2 ?? '', registered.city] : [])]
-  if (texts.some((text) => !isLatin1(text))) add('NOT_LATIN1', 'The name or the registered address has characters an e-invoice cannot carry (Latin-1 only): write them in Latin letters.', customer)
+  if (texts.some((text) => !isLatin1(text))) add('NOT_LATIN1', said('The name or the registered address has characters an e-invoice cannot carry (Latin-1 only): write them in Latin letters.', 'Il nome o l’indirizzo della sede ha caratteri che una fattura elettronica non può portare: scrivili in lettere latine.'), customer)
   return warnings
 }

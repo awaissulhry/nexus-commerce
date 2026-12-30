@@ -75,7 +75,7 @@ import { assertAssignable, assignedView, assigneeNames, assigneeOf, isAssigned, 
 import { identityOf, madeInItalian, MakerRefusedError, makerCheck, type Identity, madeAny } from './facts'
 import { madeAlone, madeAloneSays } from './alone'
 import { bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, namedPlan, photosOf, readBinding, resultRow, resultsOf, stopRule, workOrderFacts, type Binding } from './plan'
-import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader, lockFinalInspections } from './store'
+import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader, lockFinalInspections, lockRelease, releasedFrom } from './store'
 
 /**
  * The final inspection of a work order's finished garments (B-W1-45; QHS-013, QHS-050, QHS-058; A1 §2.5 "Final release";
@@ -592,6 +592,8 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
   await assertMayTake(caller, inspection, header)
   const { result } = await command(caller, { name: 'quality.inspection.record', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
+    // A new lot reads what was released from it: the release's own lock first, as the release takes it (its row after), so neither reads past the other.
+    if (body.lotSize !== undefined) await lockRelease(tx, context.tenantId, header.id)
     const before = await lockInspection(tx, inspection.id, body.version)
     const was = planOf(before)
     // B-W2b-97 (B-W2b-93's gap): a sample taken from an AQL profile or a plan's fixed sample is never retyped by hand (the
@@ -622,8 +624,11 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
     // owr-ov-d1 (BLOCKS D1 + D2): the lot was checked against the garments scanned as finished when it was opened (passed there
     // with a reason when above them); only a NEW lot is checked again — owr-ov-d2: as at the opening, a warning ("Inspect anyway").
     const lotCheck = plan.lotSize !== was.lotSize ? lotFinishedCheck(plan.lotSize, await finishedOf(tx, header)) : null
+    // A lot is never smaller than what was let go from it (an open inspection too: a release with a reason).
+    const gone = plan.lotSize < was.lotSize ? await releasedFrom(tx, before.id) : 0
     const problems = [
       ...planProblems(plan, { pieces: await piecesOf(tx, header.id) }),
+      ...(gone > plan.lotSize ? [{ path: 'lotSize', ...inWords(`${gone} ${gone === 1 ? 'garment' : 'garments'} of this lot ${gone === 1 ? 'was' : 'were'} released already: the lot is at least that.`, `${gone === 1 ? 'Un capo' : `${gone} capi`} di questo lotto ${gone === 1 ? 'è già stato rilasciato' : 'sono già stati rilasciati'}: il lotto è almeno di ${gone}.`) }] : []),
       ...(body.checklist ? checklistProblems(body.checklist, { forDecision: false }) : []),
       ...(most > plan.sampleSize ? [{ path: 'sampleSize', ...inWords(`The defects recorded name ${most} garments of one class: the sample is at least that.`, `I difetti registrati riguardano ${most} capi della stessa classe: il campione deve averne almeno altrettanti.`) }] : []),
     ]

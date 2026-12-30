@@ -219,11 +219,13 @@ describe('an offer', () => {
     const numbers = await Promise.all(BOTH.map(async (companyId) => (await call('GET', `/sales/quote-numbers/next?companyId=${companyId}`)).number))
     expect(numbers).toEqual(['Q-2026-0001', 'Q-2025-0002'])
 
-    // The night's job closes the one that is over, and leaves the other.
+    // The night's job puts an offer away a week after its last day, that week counted in its company's own days too.
+    await admin(`SET session_replication_role = replica; UPDATE "QuoteVersion" SET "validUntil" = '2025-12-24', "sentAt" = '2025-12-20T10:00:00Z' WHERE "quoteId" IN ('${pakistan.quote.id}', '${italy.quote.id}'); SET session_replication_role = DEFAULT`)
     const log = { info() {}, warn() {}, error() {} }
     const statusOf = async (id: string) => (await admin(`SELECT status FROM "Quote" WHERE id = $1`, [id]))[0]!.status
     expect((await runQuoteValidity({ database: h.database, log, clock: h.clock })).failed).toBe(0)
     expect([await statusOf(pakistan.quote.id), await statusOf(italy.quote.id)]).toEqual(['EXPIRED', 'SENT'])
+    await admin(`SET session_replication_role = replica; UPDATE "QuoteVersion" SET "validUntil" = '2025-12-31' WHERE "quoteId" = '${italy.quote.id}'; SET session_replication_role = DEFAULT`)
 
     // In the last hour of Italy's year the customer still says yes there: the order is of that day.
     at(ITALY_LATE)

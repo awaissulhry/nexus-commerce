@@ -1,5 +1,5 @@
 import { OutsideWindowError, workingTimeOf } from '@nexus/factory-domain/calendars/working-time'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { heatBand } from '@nexus/factory-domain/planning/heatmap/bands'
 import { earnedEntries, laneKey, minutesOf, pctOf, PLANNING_REPORT_LIMITS, reportWeeksOf, type EarnedEntry, type ReportWeek } from '@nexus/factory-domain/planning/reports/rules'
 import { weekStart, type Bucket } from '@nexus/factory-domain/planning/settings/buckets'
@@ -192,10 +192,10 @@ export async function utilisationWorkOrdersAnswer(caller: CommandCaller, query: 
   return caller.withClient(async (db) => {
     const place = await placeOf(caller, query, db)
     const ahead = query.ahead ?? PLANNING_REPORT_LIMITS.ahead.default
-    if (query.laneKind !== 'PLANT' && !query.laneId) throw new ValidationError('Name the line or work centre.', [{ path: 'querystring/laneId', message: 'A line or work centre’s id.' }])
+    if (query.laneKind !== 'PLANT' && !query.laneId) throw new ValidationError('Name the line or work centre.', [{ path: 'querystring/laneId', ...inWords('A line or work centre’s id.', 'Scegli una linea o un centro di lavoro.') }], 'Scegli la linea o il centro di lavoro.')
     const read = await utilisationRead(db, place, ahead)
     const week = read.weeks.find((entry) => entry.key === query.week)
-    if (!week) throw new ValidationError(`A week of the trend: ${read.weeks.map((entry) => entry.key).join(', ')}.`, [{ path: 'querystring/week', message: 'Choose a week of the trend.' }])
+    if (!week) throw new ValidationError(`A week of the trend: ${read.weeks.map((entry) => entry.key).join(', ')}.`, [{ path: 'querystring/week', ...inWords('Choose a week of the trend.', 'Scegli una settimana del grafico.') }], `Una settimana del grafico: ${read.weeks.map((entry) => entry.key).join(', ')}.`)
     const world = read.world!
     const states = query.laneKind === 'PLANT' ? world.lanes : world.lanes.filter((state) => state.lane.kind === query.laneKind && state.lane.id === query.laneId)
     if (states.length === 0 && query.laneKind !== 'PLANT') throw new NotFoundError('Line or work centre not found.')

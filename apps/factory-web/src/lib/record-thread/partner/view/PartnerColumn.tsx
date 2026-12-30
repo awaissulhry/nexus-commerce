@@ -248,7 +248,7 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
                     ? { lines: { words: [], end: [{ key: 'failed', draw: (foot: ReactNode) => <NotSentLine reason={unsent.reason} onBack={() => actions?.onUndo?.(message.id)} foot={foot} /> }] } }
                     : message.source.byHand && !message.source.deleted
                       ? {
-                          // Their own mail, that the factory put into the chat: said, without a name.
+                          // Their own mail, that the factory put into the chat: said, without a name (the letter stands in the foot of every mail).
                           lines: {
                             words: [],
                             end: [
@@ -256,7 +256,6 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
                                 key: 'byHand',
                                 draw: (foot: ReactNode) => (
                                   <p className="fw-rt-bline is-quiet" role="note">
-                                    <Mail size={13} aria-hidden />
                                     <span>{words('byHand')}</span>
                                     {foot}
                                   </p>

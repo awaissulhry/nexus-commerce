@@ -238,7 +238,7 @@
       "changed": "The order changed meanwhile: read the report again and chase once more.",
       "forbidden": "Chasing this order is not in your role.",
       "nothing": "No line of this order is late, unconfirmed or confirmed later than needed any more.",
-      "offline": "No answer from the server: the chase was not sent.",
+      "offline": "Nexus Factory did not answer. Check the connection and try again.",
       "send": "The chase could not be sent."
     }
   },

@@ -92,7 +92,7 @@ export async function myStatementPdf(caller: CommandCaller, statementId: string)
 /** POST /people/myday/statements/:statementId/print. */
 export async function printMyStatement(caller: CommandCaller, statementId: string, idempotencyKey?: string) {
   const context = floorOf(caller)
-  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
+  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Per scrivere dal reparto serve una Idempotency-Key.')
   const system = systemOf(caller)
   const found = await ownApproved(system, context, statementId)
   const { row } = found

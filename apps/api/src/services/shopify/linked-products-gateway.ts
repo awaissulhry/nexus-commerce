@@ -1,5 +1,6 @@
 import type { ShopifyFieldDefinition, ShopifyFieldOwner, ShopifyFieldSnapshot, ShopifyLinkedMember, ShopifyReference, ShopifyReferencePage, ShopifyStoreSchema } from '@nexus/shared/shopify-linked-products'
 import { shopifyCategoryCode, shopifyGid, shopifyProductGid } from '@nexus/shared/shopify-linked-products'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { WorkspaceScopeError } from '../pim/workspace-destination.js'
 import type { ShopifyGraphql } from './admin-client.js'
@@ -109,7 +110,25 @@ export async function enableStandardShopifyDefinition(gql: ShopifyGraphql, targe
  * lists ~11,000, and paging them all made every fresh read slow. Instead, one read per requested category (cached a day)
  * says which of those definitions apply there.
  */
+/**
+ * One run of ONE store that takes several steps (Claude's send: a review, a start and a step for each field) reads the store's field list once,
+ * for at most two minutes: it is six calls, and Shopify lets two through a second. Outside such a run every read asks Shopify, as before. What it
+ * gives up is small: Shopify itself checks each write against its own definitions, and the end of a synchronization reads everything back.
+ */
+const oneRead = new AsyncLocalStorage<{ accountId: string; reads: Map<string, { until: number; schema: Promise<ShopifyStoreSchema> }> }>()
+export const SCHEMA_ONCE_MS = 2 * 60_000
+export const withOneSchemaRead = <T>(accountId: string, work: () => Promise<T>): Promise<T> => oneRead.getStore()?.accountId === accountId ? work() : oneRead.run({ accountId, reads: new Map() }, work)
 export async function readLinkedStoreSchema(gql: ShopifyGraphql, options: { categories?: readonly string[] } = {}): Promise<ShopifyStoreSchema> {
+  const kept = oneRead.getStore()?.reads
+  if (!kept) return askLinkedStoreSchema(gql, options)
+  const key = JSON.stringify([...(options.categories ?? [])].sort()), hit = kept.get(key)
+  if (hit && hit.until > Date.now()) return hit.schema
+  const schema = askLinkedStoreSchema(gql, options)
+  kept.set(key, { until: Date.now() + SCHEMA_ONCE_MS, schema })
+  schema.catch(() => kept.delete(key))
+  return schema
+}
+async function askLinkedStoreSchema(gql: ShopifyGraphql, options: { categories?: readonly string[] }): Promise<ShopifyStoreSchema> {
   // Independent reads run together. In sequence a cold read measured 34 s on production (2026-09-24),
   // past the web proxy's ~30 s limit. The handler below only marks the promise handled; it is awaited later.
   const entriesRead = collectShopifyPages<any>(async after => (await gql(`query NexusLinkedEntryDefinitions($after:String) { metaobjectDefinitions(first:100,after:$after) { nodes { ${metaDefinitionSelection} } ${pageInfo} } }`, { after })).metaobjectDefinitions)

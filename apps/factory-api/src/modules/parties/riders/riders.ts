@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -89,7 +89,7 @@ export async function setTeam(caller: CommandCaller, partyId: string, body: { re
   assertMayWrite(context, PARTIES_MANAGE, rider)
   const team = body.teamPartyId === null ? null : isUuid(body.teamPartyId) ? await caller.withClient((client) => client.party.findUnique({ where: { id: body.teamPartyId! }, select: RIDER_COLUMNS })) : null
   if (body.teamPartyId !== null && (!team || !can(actorOf(context), PARTIES_VIEW, { companyId: team.companyId, partyId: team.id }))) {
-    throw new ValidationError('Not a team or dealer you may see.', [{ path: 'body/teamPartyId', message: 'Expected a customer organisation.' }])
+    throw new ValidationError('Not a team or dealer you may see.', [{ path: 'body/teamPartyId', ...inWords('Expected a customer organisation.', 'Scegli un cliente che è un’organizzazione.') }], 'Non è una squadra o un rivenditore che puoi vedere.')
   }
   if (team) {
     const problem = teamProblem(factsOf(rider), factsOf(team))

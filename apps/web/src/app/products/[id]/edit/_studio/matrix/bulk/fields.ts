@@ -587,16 +587,11 @@ export function verbNotices(preview: Pick<VerbPreview, 'verb' | 'notices'> & Par
   return server
 }
 
-/** Channels whose price sender sends no sale price (the server's promotion scheduler says the same). */
-const SALE_NOT_SENT: Readonly<Record<string, string>> = { SHOPIFY: 'Shopify', WOOCOMMERCE: 'WooCommerce' }
-
 /** The Sale's notices, by the channels of the markets chosen — never a sentence about a channel that is not among them. */
 export function saleNotices(ctx: Pick<BulkContext, 'coordinates'>, mode: BulkModeId, keys: readonly CoordinateKey[]): BulkNotice[] {
   const chosen = chosenOf(ctx, keys)
   const out: BulkNotice[] = []
   if (chosen.some((c) => c.channel === 'AMAZON')) out.push({ text: mode === 'sale-remove' ? BULK_SENT.amazonSaleEnd : BULK_SENT.amazonSale, tone: 'info' })
-  const notSent = [...new Set(chosen.map((c) => SALE_NOT_SENT[c.channel]).filter((n): n is string => !!n))]
-  if (notSent.length) out.push({ text: `Nexus does not send a sale price to ${notSent.join(' or ')}: there the sale stays in Nexus only.`, tone: 'warning' })
   return out
 }
 

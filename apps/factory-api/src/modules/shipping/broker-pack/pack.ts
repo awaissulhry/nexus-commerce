@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { asSaid, inWords, DomainError, ForbiddenError, NotFoundError, said, saidTogether, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { countryName } from '@nexus/factory-domain/documents/i18n'
@@ -58,7 +58,8 @@ import { companyDay } from '../../../core/zones'
  * The broker answers on its own page (link.ts): it downloads the papers and types the MRN back once.
  */
 
-export function refused(code: BrokerPackRefusal, message: string = BROKER_PACK_REFUSAL_WORDS[code]): never {
+export function refused(code: BrokerPackRefusal, message: string = BROKER_PACK_REFUSAL_WORDS[code], it?: string): never {
+  if (it !== undefined) said(message, it)
   throw new DomainError('conflict', message, [{ path: brokerPackRefusalPath(code), message }])
 }
 
@@ -122,7 +123,7 @@ export async function readPack(db: CommandTx, shipment: ShipmentHeader, originFi
   else if (missing.length > 0) parts.push({ part: 'CONFORMITY', state: 'MISSING', words: `No declaration of conformity on file for ${missing.join(', ')}.`, files: docs })
   else parts.push({ part: 'CONFORMITY', state: 'READY', words: null, files: docs })
 
-  if (originFileIds.length > ORIGIN_FILES_MAX) throw new ValidationError(`At most ${ORIGIN_FILES_MAX} papers of origin go in one pack.`, [{ path: 'originFileIds', message: 'Too many.' }])
+  if (originFileIds.length > ORIGIN_FILES_MAX) throw new ValidationError(`At most ${ORIGIN_FILES_MAX} papers of origin go in one pack.`, [{ path: 'originFileIds', ...inWords('Too many.', 'Troppi.') }], `In un pacchetto vanno al massimo ${ORIGIN_FILES_MAX} documenti di origine.`)
   const candidates = new Set((await originCandidatesOf(db, shipment)).map((row) => row.id))
   const origin: FileRow[] = []
   for (const id of [...new Set(originFileIds)]) {
@@ -186,14 +187,18 @@ export async function packPdf(files: FilesRuntime, caller: CommandCaller, shipme
     const body = await storeCall(() => files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES))
     if (!body) refused('FILES_GONE')
     total += body!.byteLength
-    if (total > PACK_MAX_BYTES) throw new DomainError('conflict', 'The papers are too large for one PDF: download them one by one.', [{ path: 'refusal/TOO_LARGE', message: 'Over 30 MB.' }])
+    if (total > PACK_MAX_BYTES) throw new DomainError('conflict', 'The papers are too large for one PDF: download them one by one.', [{ path: 'refusal/TOO_LARGE', ...inWords('Over 30 MB.', 'Oltre 30 MB.') }], { en: 'The papers are too large for one PDF: download them one by one.', it: 'I documenti sono troppo grandi per un solo PDF: scaricali uno per uno.' })
     bodies.push(body!)
   }
   try {
     const merged = mergePdfs(bodies, { title: `${shipment.number} export papers` })
     return { pdf: merged.pdf, fileName: `${shipment.number.replace(/[\\/]/g, '-')} export papers.pdf` }
   } catch (error) {
-    if (error instanceof PdfMergeError) throw new DomainError('conflict', `The papers could not be put in one PDF: ${error.message}`, [{ path: 'refusal/MERGE', message: error.message }])
+    if (error instanceof PdfMergeError) {
+      const why = asSaid(error.message)
+      const whole = saidTogether([inWords('The papers could not be put in one PDF:', 'Non è stato possibile unire i documenti in un PDF:'), why])
+      throw new DomainError('conflict', whole.message, [{ path: 'refusal/MERGE', ...why }], whole.words)
+    }
     throw error
   }
 }
@@ -239,7 +244,7 @@ export async function sendPackLink(request: FastifyRequest, shipmentId: string, 
   const send = body.send !== false
   const all = await request.withClient((db) => brokerRecipientsOf(db, brokerId))
   const unknown = (body.contactIds ?? []).filter((id) => !all.some((recipient) => recipient.contactId === id))
-  if (unknown.length > 0) throw new ValidationError("Choose among the broker's contacts.", [{ path: 'body/contactIds', message: "One of these is not an active contact of the broker with an e-mail address." }])
+  if (unknown.length > 0) throw new ValidationError("Choose among the broker's contacts.", [{ path: 'body/contactIds', ...inWords("One of these is not an active contact of the broker with an e-mail address.", 'Uno di questi non è un contatto attivo dello spedizioniere con un indirizzo e-mail.') }], 'Scegli tra i contatti dello spedizioniere.')
   const to = send ? (body.contactIds && body.contactIds.length > 0 ? all.filter((recipient) => body.contactIds!.includes(recipient.contactId)) : all) : []
   if (send && to.length === 0) refused('NO_RECIPIENT')
   const files = filesOf(parts)
@@ -263,7 +268,7 @@ export async function sendPackLink(request: FastifyRequest, shipmentId: string, 
     const expiresAt = new Date(now.getTime() + BROKER_PACK_LINK.expiryDays * 86_400_000)
     const suppressed = await suppressedAmong(tx, to.map((recipient) => recipient.email))
     const going = to.filter((recipient) => !suppressed.has(recipient.email))
-    if (send && going.length === 0) refused('NO_RECIPIENT', "Every address of the broker's contacts bounced or complained (it is suppressed): correct it, or pass the link on.")
+    if (send && going.length === 0) refused('NO_RECIPIENT', "Every address of the broker's contacts bounced or complained (it is suppressed): correct it, or pass the link on.", 'Tutti gli indirizzi dei contatti dello spedizioniere sono bloccati, perché le e-mail tornano indietro: correggili, oppure passa tu il link.')
     await tx.oneOffLink.createMany({
       data: [
         {

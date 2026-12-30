@@ -1,7 +1,7 @@
 import { productNamesIn } from '../../../platform/portal/product-name'
 import { usualAppearance } from '@nexus/factory-domain/shipping/ddt'
 import type { Prisma } from '@nexus/factory-db'
-import { askedAddressOf } from '../packages/store'
+import { customerAddressOf } from '../warehouse-leg/way'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf, type CompanyLegal, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
@@ -110,10 +110,9 @@ export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, comp
   // B-W2b-386 (LQ1:02): the customer's requirements on the shipping checklist, printed as the DDT's remarks by default.
   const requirementRemarks = await ddtRequirementRemarks(db, shipment)
   // owb- (S3 ss1 step 1.3): through our warehouse first — whether it arrived and was sent on, and the customer's delivery address
-  // (the first order's ship-to) where the sale DDT of Send on takes the goods.
+  // (../warehouse-leg/way.ts: the one answer) where the sale DDT of Send on takes the goods.
   const leg = await db.shipmentWarehouseLeg.findFirst({ where: { shipmentId: shipment.id }, select: { arrivedAt: true, forwardedAt: true } })
-  // A package the customer asked for says where these goods go: that address, not the order's.
-  const customerShipTo = leg ? ((await askedAddressOf(db, shipment.id)) ?? (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null) : null
+  const customerShipTo = leg ? await customerAddressOf(db, shipment) : null
   return {
     requirementRemarks,
     warehouseLeg: leg ? { arrived: leg.arrivedAt !== null, forwardedAt: leg.forwardedAt, customerShipTo } : null,

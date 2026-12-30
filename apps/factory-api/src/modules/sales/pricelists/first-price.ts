@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -366,7 +366,7 @@ async function join(tools: CommandTools, list: ListRow, styleId: string, price: 
   const put = async (version: { readonly id: string; readonly revision: number }) => {
     const id = newId()
     await tx.priceListEntry.create({ data: { id, versionId: version.id, styleId, colourwayId: null, unitPrice: price, createdAt: now, updatedAt: now, createdById: actorId }, select: { id: true } })
-    if ((await tx.priceListEntry.count({ where: { versionId: version.id } })) > PRICE_LIST_LIMITS.entries) throw new ValidationError(`A version holds at most ${PRICE_LIST_LIMITS.entries} prices.`, [{ path: 'body/styleId', message: `A version holds at most ${PRICE_LIST_LIMITS.entries} prices.` }])
+    if ((await tx.priceListEntry.count({ where: { versionId: version.id } })) > PRICE_LIST_LIMITS.entries) throw new ValidationError(`A version holds at most ${PRICE_LIST_LIMITS.entries} prices.`, [{ path: 'body/styleId', ...inWords(`A version holds at most ${PRICE_LIST_LIMITS.entries} prices.`, `Una versione ha al massimo ${PRICE_LIST_LIMITS.entries} prezzi.`) }])
     entries.push({ id, versionId: version.id })
     tools.emit({ type: 'price_list.version_changed', subject: list.id, companyId: list.companyId, payload: { listId: list.id, versionId: version.id, revision: version.revision, change: 'PRICES' } })
   }
@@ -383,7 +383,7 @@ async function join(tools: CommandTools, list: ListRow, styleId: string, price: 
     await put(target)
     const until = next ? addDays(next.validFrom!, -1) : null
     const plan = activationPlan([...facts.filter((version) => version.id !== target!.id), target], target.id, today, until, today)
-    if (!plan.ok) throw new ValidationError('The price cannot be put in force.', plan.issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+    if (!plan.ok) throw new ValidationError('The price cannot be put in force.', plan.issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })), 'Il prezzo non può entrare in vigore.')
     await tx.priceListVersion.update({ where: { id: target.id }, data: { status: 'ACTIVE', validFrom: dayValue(today), validTo: until === null ? null : dayValue(until), activatedAt: now, activatedById: actorId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'priceLists.activate', recordType: 'PriceList', recordId: list.id, companyId: list.companyId, before: { versionId: target.id, revision: target.revision, status: 'DRAFT' }, after: { versionId: target.id, revision: target.revision, status: 'ACTIVE', validFrom: today, validTo: until, rows: 1 } })
     tools.emit({ type: 'price_list.version_activated', subject: list.id, companyId: list.companyId, payload: { listId: list.id, versionId: target.id, revision: target.revision, validFrom: today, validTo: until, endedVersionId: null } })
@@ -405,7 +405,7 @@ export async function setFirstPrice(caller: CommandCaller, body: FirstPriceBody,
   const partyId = body.partyId ?? null
   if (partyId === null && !keepsEveryList(actor, body.companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   const typed = body.unitPrice
-  if (typed === undefined || Number(typed) <= 0) throw new ValidationError('A price above 0.', [{ path: 'body/unitPrice', message: 'A price above 0.' }])
+  if (typed === undefined || Number(typed) <= 0) throw new ValidationError('A price above 0.', [{ path: 'body/unitPrice', ...inWords('A price above 0.', 'Un prezzo sopra 0.') }])
   const price = listPriceText(typed)
   const company = await companyFor(caller, body.companyId)
   const { result } = await command(caller, { name: 'priceLists.firstPrice', idempotencyKey, input: body }, async (tools) => {

@@ -50,7 +50,7 @@ export function UnsubscribeStep({ model, screen, held, onAction }: { readonly mo
           <dt>{t(off ? 'unsubscribe.stopped' : 'unsubscribe.stops')}</dt>
           <dd>{read.topics.join(', ')}</dd>
           <dt>{t('unsubscribe.stay')}</dt>
-          <dd>{t('unsubscribe.stayWhat')}</dd>
+          <dd>{t(read.onlySignIn ? 'unsubscribe.staySignIn' : 'unsubscribe.stayWhat')}</dd>
         </dl>
         {off ? (
           <div className="fw-psi-actions">

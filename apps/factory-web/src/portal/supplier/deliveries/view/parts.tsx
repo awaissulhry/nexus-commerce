@@ -112,12 +112,12 @@ export function HidesTable({ rows, label, openHide = null }: HidesTableProps) {
     return [
       ...(sheet ? [text('row', t('hide.row'), (row) => (row.row !== null ? String(row.row) : ''), { flex: 0.4, minWidth: 80 })] : []),
       text('hide', t('hide.hide'), (row) => row.hideNumber || '—', { flex: 0.9, minWidth: 120 }),
+      { colId: 'check', headerName: t('hide.check'), cellRenderer: CheckCell, sortable: false, flex: 2.2, minWidth: 260, autoHeight: true, wrapText: true },
       text('line', t('hide.line'), (row) => (row.line !== null ? String(row.line) : '—'), { flex: 0.6, minWidth: 130 }),
       text('area', t('hide.area'), (row) => (row.area ? qty(row.area, row.unit) : '—'), { flex: 0.7, minWidth: 110 }),
       text('grade', t('hide.grade'), (row) => row.grade ?? '—', { flex: 0.5, minWidth: 100 }),
       text('thickness', t('hide.thickness'), (row) => (row.thicknessMm ? t('hide.mm', { value: qty(row.thicknessMm, null) }) : '—'), { flex: 0.6, minWidth: 100 }),
       text('dyeBatch', t('hide.dyeBatch'), (row) => row.dyeBatch ?? '—', { flex: 0.6, minWidth: 100 }),
-      { colId: 'check', headerName: t('hide.check'), cellRenderer: CheckCell, sortable: false, flex: 2.2, minWidth: 260, autoHeight: true, wrapText: true },
     ]
   }, [t, qty, sheet, say])
 

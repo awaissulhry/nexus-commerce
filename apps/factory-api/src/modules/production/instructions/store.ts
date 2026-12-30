@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, scopeWhere, type Actor, type Permission, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { PRODUCTION_INSTRUCTIONS_VIEW } from '@nexus/factory-domain/production/instructions/permissions'
@@ -187,11 +187,11 @@ export function databaseRefusal(error: unknown): Refusal | null {
   const known = error as Error & { code?: unknown; meta?: { driverAdapterError?: { cause?: DriverCause }; target?: unknown } }
   const cause = known.meta?.driverAdapterError?.cause
   if (cause?.originalCode === '23514' && typeof cause.originalMessage === 'string') return { code: 'DATABASE_REFUSED', message: sentenceOf(cause.originalMessage) }
-  if (known.code === 'P2002' || cause?.originalCode === '23505') return { code: 'ALREADY_EXISTS', message: 'Someone did the same at the same moment: open the record again and look at it as it stands now.' }
+  if (known.code === 'P2002' || cause?.originalCode === '23505') return { code: 'ALREADY_EXISTS', ...inWords('Someone did the same at the same moment: open the record again and look at it as it stands now.', 'Qualcuno ha fatto la stessa cosa nello stesso momento: riapri la scheda e guarda com’è adesso.') }
   return null
 }
 
-export async function inWords<T>(work: () => Promise<T>): Promise<T> {
+export async function guarded<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {

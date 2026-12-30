@@ -32,6 +32,7 @@ import {
   GRID_KEYS,
   LINES_GRID_NS,
   addEmpties,
+  cardsAfterUse,
   emptiesAfterUse,
   gridRowsOf,
   inputOfEdit,
@@ -109,7 +110,7 @@ export interface LinesGridProps<R> {
   /** The bar's words while everything is saved ("Saved 14:02"); null: nothing to say yet; absent: "Autosave on". */
   readonly saved?: string | null
   /** The foot's words, or how to say them of the rows there are (absent: how many rows, and that empty rows are never sent); `footAside`: what stands after them. */
-  readonly foot?: ReactNode | ((rows: { readonly rows: number; readonly empty: number }) => ReactNode)
+  readonly foot?: ReactNode | ((rows: { readonly rows: number; readonly empty: number; /** cards, and no keys to press */ readonly phone: boolean }) => ReactNode)
   readonly footAside?: ReactNode
   /** The grid hands the host its doors: "Add lines" (a phone's foot draws it; null: nothing may be added now) and "go to this cell". */
   readonly onDoor?: (door: LinesGridDoor | null) => void
@@ -180,13 +181,24 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
 
   // ---- the rows: the lines, then the empty rows (N3) ---------------------------------------------------------------------------
   const [empties, setEmpties] = useState<string[]>(() => (withEmpties ? startEmpties(lines.length, mint) : []))
-  const rows = useMemo(() => gridRowsOf(lines, idOf, withEmpties ? empties : []), [lines, idOf, empties, withEmpties])
+  // A phone draws a card for each row, as high as half a screen: one empty card waits there, and "Add lines" gives one more.
+  const [cards, setCards] = useState(false)
+  const [askedCards, setAskedCards] = useState(1)
+  /** The rows of a paste that are no lines yet: until the last of them is one, every card stands. */
+  const pastedRef = useRef<ReadonlySet<string>>(new Set())
+  const rows = useMemo(() => gridRowsOf(lines, idOf, withEmpties ? (cards ? empties.slice(0, askedCards) : empties) : []), [lines, idOf, empties, withEmpties, cards, askedCards])
+  const emptiesRef = useRef(empties)
+  emptiesRef.current = empties
   const rowsRef = useRef(rows)
   rowsRef.current = rows
   // An empty row that was saved is a line now, under its own key. It leaves the empties when that line is here, not with the write's answer:
   // the answer may come first, and for that moment the row would be gone, with the cell being typed in it.
   useEffect(() => {
     const used = lines.map(idOf)
+    const gone = emptiesRef.current.filter((key) => used.includes(key)).length
+    pastedRef.current = new Set([...pastedRef.current].filter((key) => !used.includes(key)))
+    const waits = pastedRef.current.size > 0
+    if (gone > 0) setAskedCards((before) => cardsAfterUse(before, gone, waits))
     setEmpties((before) => (before.some((key) => used.includes(key)) ? emptiesAfterUse(before, used, mint) : before))
   }, [lines, idOf])
 
@@ -432,7 +444,11 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       const rowsNow = rowsRef.current
       const allowedNow = allowedColumns(current.columns, current.prices)
       const first = writesOfPaste(plan, rowsNow, allowedNow, mint, cellsOf)
-      if (first.added.length > 0) setEmpties((before) => [...before, ...first.added])
+      if (first.added.length > 0) {
+        setEmpties((before) => [...before, ...first.added])
+        pastedRef.current = new Set([...pastedRef.current, ...first.writes.map((entry) => entry.key)].filter((key) => emptiesRef.current.includes(key) || first.added.includes(key)))
+        setAskedCards(Number.POSITIVE_INFINITY) // what was pasted is seen, wherever it stands
+      }
       const write = ({ writes: batch, leftOut }: Pick<typeof first, 'writes' | 'leftOut'>) => {
         for (const { key, cells } of batch) for (const id of Object.keys(cells)) waiting.goes(cellKey(key, id), knownIn(key, id))
         writer.send(batch)
@@ -535,6 +551,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const { ref, value: room } = useRoomWidth(roomOf, 'pinned')
   const phone = useCardsUntilTable(room === 'phone')
   phoneRef.current = phone
+  useEffect(() => setCards(phone), [phone])
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
       const now = () => byIdRef.current.get(column.colId) ?? column
@@ -661,7 +678,10 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const [columnsOpen, setColumnsOpen] = useState(false)
   const keys = useMemo(() => [...GRID_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(`keys.${entry.id}`) })), ...(props.moreKeys ?? []).map((entry) => ({ keys: [...entry.keys], does: entry.does }))], [t, props.moreKeys])
   const hidden = hiddenCount(columns, layout, prices)
-  const addLines = useCallback(() => setEmpties((before) => addEmpties(before, mint)), [])
+  const addLines = useCallback(() => {
+    if (phoneRef.current) setAskedCards((before) => before + 1)
+    setEmpties((before) => addEmpties(before, mint, phoneRef.current ? 1 : undefined))
+  }, [])
   const goTo = useCallback((rowKey: string, columnId: string) => {
     const api = apiRef.current
     const node = api && !api.isDestroyed() ? api.getRowNode(rowKey) : undefined
@@ -741,7 +761,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const tickedBar = takesOut && tickedRows.length > 0 ? <TickedBar rows={tickedRows} actions={props.actions!} untick={untick} /> : null
   const foot = (
     <>
-      <span className="fw-lg-foot">{typeof props.foot === 'function' ? props.foot({ rows: rows.length, empty: rows.filter((row) => row.line === null).length }) : (props.foot ?? (withEmpties ? t('foot.rowsEmpty', { count: rows.length }) : t('foot.rows', { count: rows.length })))}</span>
+      <span className="fw-lg-foot">{typeof props.foot === 'function' ? props.foot({ rows: rows.length, empty: rows.filter((row) => row.line === null).length, phone }) : (props.foot ?? (withEmpties ? t('foot.rowsEmpty', { count: rows.length }) : t('foot.rows', { count: rows.length })))}</span>
       {props.footAside}
     </>
   )

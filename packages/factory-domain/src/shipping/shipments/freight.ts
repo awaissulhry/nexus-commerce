@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { ShipmentStatus, TransportBy } from '../shipments'
 
 /**
@@ -95,13 +95,13 @@ export function freightRuleProblems(input: { readonly rule: FreightRule; readonl
   const amount = input.amount ?? null
   const freeFrom = input.freeFrom ?? null
   if (input.rule === 'NONE') {
-    if (amount !== null) problems.push({ path: `${at}/amount`, message: 'A site that charges no freight has no amount: leave it out, or choose a rule.' })
-    if (freeFrom !== null) problems.push({ path: `${at}/freeFrom`, message: 'A site that charges no freight has no free-freight value.' })
+    if (amount !== null) problems.push({ path: `${at}/amount`, ...inWords('A site that charges no freight has no amount: leave it out, or choose a rule.', 'Uno stabilimento che non addebita il trasporto non ha un importo: lascialo vuoto, oppure scegli una regola.') })
+    if (freeFrom !== null) problems.push({ path: `${at}/freeFrom`, ...inWords('A site that charges no freight has no free-freight value.', 'Uno stabilimento che non addebita il trasporto non ha un valore oltre il quale è gratis.') })
     return problems
   }
-  if (amount === null) problems.push({ path: `${at}/amount`, message: 'Give the amount the rule charges (minor units, 0 or more).' })
-  else if (!isAmount(amount)) problems.push({ path: `${at}/amount`, message: 'Expected whole minor units, 0 or more.' })
-  if (freeFrom !== null && !isAmount(freeFrom)) problems.push({ path: `${at}/freeFrom`, message: 'Expected whole minor units, 0 or more.' })
+  if (amount === null) problems.push({ path: `${at}/amount`, ...inWords('Give the amount the rule charges (minor units, 0 or more).', 'Indica l’importo che la regola addebita (0 o più).') })
+  else if (!isAmount(amount)) problems.push({ path: `${at}/amount`, ...inWords('Expected whole minor units, 0 or more.', 'Serve un importo di 0 o più.') })
+  if (freeFrom !== null && !isAmount(freeFrom)) problems.push({ path: `${at}/freeFrom`, ...inWords('Expected whole minor units, 0 or more.', 'Serve un importo di 0 o più.') })
   return problems
 }
 
@@ -123,16 +123,16 @@ export const chargeBasisOf = (charge: number | null, byHand: boolean): FreightCh
  * still changed after the goods left (the carrier's invoice comes later), never once the shipment is cancelled.
  */
 export function freightCostProblems(status: ShipmentStatus, cost: number | null, currency: string | null, at = 'body'): Issue[] {
-  if (status === 'CANCELLED') return [{ path: 'state', message: 'The shipment is CANCELLED: its freight cost no longer changes.' }]
+  if (status === 'CANCELLED') return [{ path: 'state', ...inWords('The shipment is CANCELLED: its freight cost no longer changes.', 'La spedizione è annullata: il costo del trasporto non cambia più.') }]
   const problems: Issue[] = []
-  if (cost !== null && !isAmount(cost)) problems.push({ path: `${at}/freightCost`, message: 'Expected the freight cost as whole minor units, 0 or more.' })
-  if (cost !== null && (currency === null || !/^[A-Z]{3}$/.test(currency))) problems.push({ path: `${at}/currency`, message: 'Expected the ISO 4217 currency of the carrier\'s invoice.' })
+  if (cost !== null && !isAmount(cost)) problems.push({ path: `${at}/freightCost`, ...inWords('Expected the freight cost as whole minor units, 0 or more.', 'Serve il costo del trasporto, 0 o più.') })
+  if (cost !== null && (currency === null || !/^[A-Z]{3}$/.test(currency))) problems.push({ path: `${at}/currency`, ...inWords('Expected the ISO 4217 currency of the carrier\'s invoice.', 'Serve la valuta della fattura del corriere, ad esempio EUR.') })
   return problems
 }
 
 /** Why the office cannot change a shipment's freight charge now (empty: it can): until the shipment is cancelled. */
 export function freightChargeProblems(status: ShipmentStatus, charge: number | null): string[] {
-  if (status === 'CANCELLED') return ['The shipment is CANCELLED: its freight charge no longer changes.']
-  if (charge !== null && !isAmount(charge)) return ['Expected the freight charged as whole minor units, 0 or more.']
+  if (status === 'CANCELLED') return [said('The shipment is CANCELLED: its freight charge no longer changes.', 'La spedizione è annullata: il trasporto addebitato non cambia più.')]
+  if (charge !== null && !isAmount(charge)) return [said('Expected the freight charged as whole minor units, 0 or more.', 'Serve il trasporto addebitato, 0 o più.')]
   return []
 }

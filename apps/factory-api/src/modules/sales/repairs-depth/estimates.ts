@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
@@ -59,12 +59,12 @@ import { repairRefOf } from './their-number'
  * record of its money) and events. The customer reads and answers a sent estimate in the portal (./portal.ts).
  */
 
-export const PRICES_WORDS = 'An estimate is prices: your role does not see selling prices, so it cannot write one.'
+export const PRICES_WORDS = saidAlways('An estimate is prices: your role does not see selling prices, so it cannot write one.', 'Un preventivo di riparazione è fatto di prezzi: il tuo ruolo non vede i prezzi di vendita, quindi non lo scrive.')
 
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
-function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems)
+function refuse(problems: readonly Issue[], words: string, it: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems, problems.length === 1 ? undefined : it)
 }
 
 function assertPrices(context: OfficeContext): void {
@@ -186,10 +186,10 @@ export interface NewEstimateBody {
 
 function termsProblems(body: { readonly currency?: string | undefined; readonly validUntil?: BusinessDate | null | undefined; readonly customerNote?: string | null | undefined; readonly internalNote?: string | null | undefined }, /** Today at the repair's company. */ today: BusinessDate): Issue[] {
   const problems: Issue[] = []
-  if (body.currency !== undefined && !isCurrencyCode(body.currency)) problems.push({ path: 'body/currency', message: 'An ISO 4217 currency code (EUR).' })
-  if (body.validUntil && body.validUntil < today) problems.push({ path: 'body/validUntil', message: 'Today or a later day.' })
-  if ((blank(body.customerNote) ?? '').length > DEPTH_LIMITS.customerNote) problems.push({ path: 'body/customerNote', message: `At most ${DEPTH_LIMITS.customerNote} characters.` })
-  if ((blank(body.internalNote) ?? '').length > DEPTH_LIMITS.internalNote) problems.push({ path: 'body/internalNote', message: `At most ${DEPTH_LIMITS.internalNote} characters.` })
+  if (body.currency !== undefined && !isCurrencyCode(body.currency)) problems.push({ path: 'body/currency', ...inWords('An ISO 4217 currency code (EUR).', 'Il codice di una valuta (EUR).') })
+  if (body.validUntil && body.validUntil < today) problems.push({ path: 'body/validUntil', ...inWords('Today or a later day.', 'Oggi o un giorno dopo.') })
+  if ((blank(body.customerNote) ?? '').length > DEPTH_LIMITS.customerNote) problems.push({ path: 'body/customerNote', ...inWords(`At most ${DEPTH_LIMITS.customerNote} characters.`, `Al massimo ${DEPTH_LIMITS.customerNote} caratteri.`) })
+  if ((blank(body.internalNote) ?? '').length > DEPTH_LIMITS.internalNote) problems.push({ path: 'body/internalNote', ...inWords(`At most ${DEPTH_LIMITS.internalNote} characters.`, `Al massimo ${DEPTH_LIMITS.internalNote} caratteri.`) })
   return problems
 }
 
@@ -207,10 +207,10 @@ export async function createEstimate(caller: CommandCaller, repairId: string, bo
     const { tx, now } = tools
     const repair = await lockRepair(tools, seen.id, undefined)
     const problems = termsProblems(body, await companyDay(tx, repair.companyId, now))
-    if (problems.length > 0) refuse(problems, 'The estimate cannot be made like this.')
+    if (problems.length > 0) refuse(problems, 'The estimate cannot be made like this.', 'Il preventivo della riparazione non si può fare così.')
     const estimates = await estimatesOf(tx, repair.id)
     const live = estimates.find((row) => LIVE_ESTIMATE.includes(row.status as EstimateStatus)) ?? null
-    if (body.replaces && (!live || live.id !== body.replaces || live.status !== 'SENT')) throw new InvalidStateError(live ? `Estimate ${live.revision} is the live one: the new one replaces only a sent estimate.` : 'No estimate waits for an answer: make the new one without replacing.')
+    if (body.replaces && (!live || live.id !== body.replaces || live.status !== 'SENT')) throw new InvalidStateError(live ? `Estimate ${live.revision} is the live one: the new one replaces only a sent estimate.` : 'No estimate waits for an answer: make the new one without replacing.', live ? `Vale il preventivo ${live.revision}: uno nuovo prende il posto solo di uno già inviato.` : 'Nessun preventivo aspetta una risposta: fai quello nuovo senza sostituire.')
     const held = draftHeld({ repairNumber: repair.number, stage: repair.stage as RepairStage, live: live ? { revision: live.revision, status: live.status as EstimateStatus } : null, replaces: !!body.replaces })
     if (held) throw new InvalidStateError(held)
     if (live && body.replaces) await withdrawInCommand(tools, repair, live, 'Replaced by a new version.')
@@ -263,7 +263,7 @@ export async function changeEstimate(caller: CommandCaller, estimateId: string, 
     const estimate = await lockEstimate(tools, estimateId, body.version)
     const repair = (await readRepair(tx, seen.id))!
     const problems = termsProblems(body, await companyDay(tx, repair.companyId, now))
-    if (problems.length > 0) refuse(problems, 'The estimate cannot be changed like this.')
+    if (problems.length > 0) refuse(problems, 'The estimate cannot be changed like this.', 'Il preventivo della riparazione non si può cambiare così.')
     const terms = body.currency !== undefined || body.validUntil !== undefined || body.customerNote !== undefined
     const held = terms ? editHeld(factsOf(repair, estimate, 0, await companyDay(tx, repair.companyId, now))) : null
     if (held) throw new InvalidStateError(held)
@@ -273,7 +273,7 @@ export async function changeEstimate(caller: CommandCaller, estimateId: string, 
     if (body.customerNote !== undefined) data.customerNote = blank(body.customerNote)
     if (body.internalNote !== undefined) data.internalNote = blank(body.internalNote)
     if (data.currency !== undefined && data.currency !== estimate.currency && (await tx.repairEstimateLine.count({ where: { estimateId } })) > 0) {
-      refuse([{ path: 'body/currency', message: 'The lines are in the estimate’s currency: change it before adding lines.' }], 'The currency cannot change now.')
+      refuse([{ path: 'body/currency', ...inWords('The lines are in the estimate’s currency: change it before adding lines.', 'Le righe sono nella valuta del preventivo: cambiala prima di aggiungere righe.') }], 'The currency cannot change now.', 'La valuta adesso non cambia.')
     }
     await touchEstimate(tools, estimate, data)
     tools.audit({ action: 'repairsDepth.estimateChange', recordType: 'RepairEstimate', recordId: estimate.id, companyId: repair.companyId, siteId: repair.siteId, before: { currency: estimate.currency, validUntil: dayOrNull(estimate.validUntil) }, after: { currency: data.currency, validUntil: body.validUntil, customerNote: data.customerNote, internalNote: data.internalNote, fields: Object.keys(data) } })
@@ -298,7 +298,7 @@ export interface LineBody {
 async function checkItem(tx: CommandTools['tx'], itemId: string | null | undefined, problems: Issue[]): Promise<{ name: string } | null> {
   if (!itemId) return null
   const item = isUuid(itemId) ? await tx.item.findUnique({ where: { id: itemId }, select: { name: true } }) : null
-  if (!item) problems.push({ path: 'body/itemId', message: 'Not an item of ours.' })
+  if (!item) problems.push({ path: 'body/itemId', ...inWords('Not an item of ours.', 'Non è un nostro articolo.') })
   return item
 }
 
@@ -306,12 +306,12 @@ async function checkItem(tx: CommandTools['tx'], itemId: string | null | undefin
 async function plannedLine(tx: CommandTools['tx'], estimate: EstimateRow, before: LineRow | null, body: LineBody) {
   const problems: Issue[] = []
   const kind = body.kind ?? before?.kind ?? null
-  if (!kind) problems.push({ path: 'body/kind', message: 'A part or labour.' })
-  if (body.unitPrice === undefined && !before) problems.push({ path: 'body/unitPrice', message: 'The price per unit to the customer.' })
-  if (body.quantity === undefined && !before) problems.push({ path: 'body/quantity', message: 'The quantity.' })
+  if (!kind) problems.push({ path: 'body/kind', ...inWords('A part or labour.', 'Un ricambio o del lavoro.') })
+  if (body.unitPrice === undefined && !before) problems.push({ path: 'body/unitPrice', ...inWords('The price per unit to the customer.', 'Il prezzo di un’unità per il cliente.') })
+  if (body.quantity === undefined && !before) problems.push({ path: 'body/quantity', ...inWords('The quantity.', 'La quantità.') })
   const itemId = body.itemId !== undefined ? body.itemId : (before?.itemId ?? null)
   const item = await checkItem(tx, kind === 'PART' ? itemId : null, problems)
-  if (problems.length > 0) refuse(problems, 'The line cannot be written like this.')
+  if (problems.length > 0) refuse(problems, 'The line cannot be written like this.', 'La riga non si può scrivere così.')
   const shape: EstimateLineShape = {
     kind: kind!,
     itemId: kind === 'LABOUR' ? (body.itemId ?? null) : itemId,
@@ -322,7 +322,7 @@ async function plannedLine(tx: CommandTools['tx'], estimate: EstimateRow, before
     unitCost: body.unitCost !== undefined ? body.unitCost : (before?.unitCost?.toFixed() ?? null),
   }
   const shapeProblems = lineProblems(shape)
-  if (shapeProblems.length > 0) refuse(shapeProblems, 'The line cannot be written like this.')
+  if (shapeProblems.length > 0) refuse(shapeProblems, 'The line cannot be written like this.', 'La riga non si può scrivere così.')
   return { shape, amounts: lineAmounts(shape, estimate.currency) }
 }
 
@@ -348,7 +348,7 @@ const lineAudit = (line: { readonly seq: number; readonly kind: string; readonly
 export async function addLine(caller: CommandCaller, estimateId: string, body: LineBody, idempotencyKey?: string): Promise<EstimatesView> {
   return lineCommand(caller, estimateId, 'repairsDepth.lineAdd', body, idempotencyKey, { ...body }, async (tools, estimate) => {
     const count = await tools.tx.repairEstimateLine.count({ where: { estimateId } })
-    if (count >= DEPTH_LIMITS.lines) throw new InvalidStateError(`An estimate holds at most ${DEPTH_LIMITS.lines} lines.`)
+    if (count >= DEPTH_LIMITS.lines) throw new InvalidStateError(`An estimate holds at most ${DEPTH_LIMITS.lines} lines.`, `Un preventivo di riparazione ha al massimo ${DEPTH_LIMITS.lines} righe.`)
     const { shape, amounts } = await plannedLine(tools.tx, estimate, null, body)
     const last = await tools.tx.repairEstimateLine.findFirst({ where: { estimateId }, select: { seq: true }, orderBy: { seq: 'desc' } })
     const seq = (last?.seq ?? 0) + 10
@@ -433,12 +433,12 @@ export async function answerInCommand(tools: CommandTools, repair: RepairRow, es
   const held = answerHeld(input.via === 'OFFICE' ? facts : { ...facts, repairNumber: await repairRefOf(tools.tx, repair) })
   if (held) throw new InvalidStateError(held)
   const problems: Issue[] = []
-  if (input.at.getTime() > tools.now.getTime() + 5 * 60_000) problems.push({ path: 'body/at', message: 'The answer came now or earlier.' })
-  if (estimate.sentAt && input.at.getTime() < estimate.sentAt.getTime()) problems.push({ path: 'body/at', message: 'The answer came after the estimate was sent.' })
-  if (input.answer === 'DECLINED' && !input.declineReason) problems.push({ path: 'body/declineReason', message: "Say why the customer declined, in their words." })
-  if ((input.declineReason ?? '').length > DEPTH_LIMITS.declineReason) problems.push({ path: 'body/declineReason', message: `At most ${DEPTH_LIMITS.declineReason} characters.` })
-  if ((input.byName ?? '').length > DEPTH_LIMITS.answeredByName) problems.push({ path: 'body/answeredByName', message: `At most ${DEPTH_LIMITS.answeredByName} characters.` })
-  if (problems.length > 0) refuse(problems, 'The answer cannot be recorded like this.')
+  if (input.at.getTime() > tools.now.getTime() + 5 * 60_000) problems.push({ path: 'body/at', ...inWords('The answer came now or earlier.', 'La risposta è arrivata adesso o prima.') })
+  if (estimate.sentAt && input.at.getTime() < estimate.sentAt.getTime()) problems.push({ path: 'body/at', ...inWords('The answer came after the estimate was sent.', 'La risposta è arrivata dopo l’invio del preventivo.') })
+  if (input.answer === 'DECLINED' && !input.declineReason) problems.push({ path: 'body/declineReason', ...inWords("Say why the customer declined, in their words.", 'Scrivi perché il cliente ha detto di no, con le sue parole.') })
+  if ((input.declineReason ?? '').length > DEPTH_LIMITS.declineReason) problems.push({ path: 'body/declineReason', ...inWords(`At most ${DEPTH_LIMITS.declineReason} characters.`, `Al massimo ${DEPTH_LIMITS.declineReason} caratteri.`) })
+  if ((input.byName ?? '').length > DEPTH_LIMITS.answeredByName) problems.push({ path: 'body/answeredByName', ...inWords(`At most ${DEPTH_LIMITS.answeredByName} characters.`, `Al massimo ${DEPTH_LIMITS.answeredByName} caratteri.`) })
+  if (problems.length > 0) refuse(problems, 'The answer cannot be recorded like this.', 'La risposta non si può registrare così.')
   const at = input.at.getTime() > tools.now.getTime() ? tools.now : input.at
   await touchEstimate(tools, estimate, {
     status: input.answer,
@@ -481,12 +481,12 @@ export async function recordAnswer(caller: CommandCaller, estimateId: string, bo
   const { context, repair: seen } = await officeEstimate(caller, estimateId)
   assertPrices(context)
   const how = blank(body.how)
-  if (!how || how.length > DEPTH_LIMITS.how) refuse([{ path: 'body/how', message: `Say how the customer answered (by phone, by e-mail …), at most ${DEPTH_LIMITS.how} characters.` }], 'Say how the customer answered.')
+  if (!how || how.length > DEPTH_LIMITS.how) refuse([{ path: 'body/how', ...inWords(`Say how the customer answered (by phone, by e-mail …), at most ${DEPTH_LIMITS.how} characters.`, `Scrivi come ha risposto il cliente (al telefono, per e-mail…), al massimo ${DEPTH_LIMITS.how} caratteri.`) }], 'Say how the customer answered.', 'Scrivi come ha risposto il cliente.')
   await command(caller, { name: 'repairsDepth.estimateAnswer', idempotencyKey, input: { estimateId, ...body } }, async (tools) => {
     const repair = await lockRepair(tools, seen.id, undefined)
     const estimate = await lockEstimate(tools, estimateId, body.version)
     const at = body.at ? parseInstant(body.at) : tools.now
-    if (!at) refuse([{ path: 'body/at', message: 'An ISO 8601 time with its zone.' }], 'The time is not valid.')
+    if (!at) refuse([{ path: 'body/at', ...inWords('An ISO 8601 time with its zone.', 'Un giorno e un’ora.') }], 'The time is not valid.', 'L’ora non è valida.')
     await answerInCommand(tools, repair, estimate, { answer: body.answer, via: 'OFFICE', at: at!, byName: blank(body.answeredByName), recordedById: context.actorId, declineReason: blank(body.declineReason), how })
     return null
   })
@@ -503,7 +503,7 @@ export async function withdrawEstimate(caller: CommandCaller, estimateId: string
     const held = withdrawHeld(factsOf(repair, estimate, 0, await companyDay(tools.tx, repair.companyId, tools.now)))
     if (held) throw new InvalidStateError(held)
     const reason = blank(body.reason)
-    if (reason && reason.length > DEPTH_LIMITS.how) refuse([{ path: 'body/reason', message: `At most ${DEPTH_LIMITS.how} characters.` }], 'The reason is too long.')
+    if (reason && reason.length > DEPTH_LIMITS.how) refuse([{ path: 'body/reason', ...inWords(`At most ${DEPTH_LIMITS.how} characters.`, `Al massimo ${DEPTH_LIMITS.how} caratteri.`) }], 'The reason is too long.', 'Il motivo è troppo lungo.')
     await withdrawInCommand(tools, repair, estimate, reason)
     return null
   })

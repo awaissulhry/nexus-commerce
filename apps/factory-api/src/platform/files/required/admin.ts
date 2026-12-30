@@ -1,5 +1,5 @@
 import { DOCUMENTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -44,7 +44,7 @@ const audited = (row: RuleRow) => ({ recordType: row.recordType, category: row.c
 const mayOn = (caller: CommandCaller, permission: typeof DOCUMENTS_VIEW | typeof REQUIRED_DOCUMENTS_MANAGE, companyId: string): boolean =>
   can(actorOf(contextOf(caller)), permission, { companyId })
 
-const DUPLICATE = 'An active rule already asks for this document before this status: change that rule instead.'
+const DUPLICATE = saidAlways('An active rule already asks for this document before this status: change that rule instead.', 'Una regola attiva chiede già questo documento prima di questo stato: cambia quella.')
 
 export async function listRules(caller: CommandCaller, companyId: string | undefined) {
   const rows = await caller.withClient((client) =>
@@ -67,7 +67,7 @@ export async function listRules(caller: CommandCaller, companyId: string | undef
 
 export async function createRule(caller: CommandCaller, body: RuleDraft & { readonly companyId: string }, idempotencyKey?: string): Promise<RuleView> {
   const problems = ruleDraftProblems(body)
-  if (problems.length > 0) throw new ValidationError('The rule is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The rule is not valid.', problems, 'La regola non va bene.')
   if (!mayOn(caller, REQUIRED_DOCUMENTS_MANAGE, body.companyId)) throw new ForbiddenError()
   const { result } = await command(caller, { name: 'documents.createRequiredRule', idempotencyKey, input: body }, async ({ tx, now, context, audit }) => {
     if (!(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
@@ -99,7 +99,7 @@ export async function changeRule(caller: CommandCaller, ruleId: string, body: { 
   const before = await caller.withClient((client) => client.requiredDocumentRule.findUnique({ where: { id: ruleId }, select: RULE_SELECT }))
   if (!before || !mayOn(caller, DOCUMENTS_VIEW, before.companyId)) throw new NotFoundError('Rule not found.')
   if (!mayOn(caller, REQUIRED_DOCUMENTS_MANAGE, before.companyId)) throw new ForbiddenError()
-  if (body.level === undefined && body.active === undefined) throw new ValidationError('Say what changes: blocks or warns, on or off.', [{ path: 'body', message: 'Nothing to change.' }])
+  if (body.level === undefined && body.active === undefined) throw new ValidationError('Say what changes: blocks or warns, on or off.', [{ path: 'body', ...inWords('Nothing to change.', 'Non c’è niente da cambiare.') }], 'Scegli che cosa cambia: blocca o avvisa, acceso o spento.')
   const { result } = await command(
     caller,
     { name: 'documents.changeRequiredRule', idempotencyKey, input: { ruleId, ...body }, record: { type: 'RequiredDocumentRule', id: ruleId, expectedVersion: body.version } },

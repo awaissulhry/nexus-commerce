@@ -209,7 +209,10 @@ describe('sync, price, fulfilment and coordinate helpers', () => {
     // Etsy's listing API has no sale price: the cell is absent with its sentence (and Etsy has no fulfilment either).
     expect(channelShape('ETSY').cells).not.toContain('salePrice'); expect(channelShape('ETSY').cells).toContain('price')
     expect(channelShape('ETSY').absent).toEqual([{ cell: 'salePrice', reason: MATRIX_COPY.absentSaleEtsy }, { cell: 'fulfilment', reason: 'Etsy has no fulfilment method' }])
-    expect(channelShape('SHOPIFY').absent.map((a) => a.cell)).toEqual(['fulfilment']); expect(channelShape('SHOPIFY').fulfilment).toBeNull()
+    // A sale typed on a Shopify listing never reached the store: the cell is absent and says where a sale is made.
+    expect(channelShape('SHOPIFY').cells).not.toContain('salePrice'); expect(channelShape('SHOPIFY').absent[0].reason).toMatch(/Pricing, Sales and offers/)
+    expect(channelShape('WOOCOMMERCE').absent.map((a) => a.cell)).toEqual(['salePrice', 'fulfilment'])
+    expect(channelShape('SHOPIFY').absent.map((a) => a.cell)).toEqual(['salePrice', 'fulfilment']); expect(channelShape('SHOPIFY').fulfilment).toBeNull()
     expect(withoutInventory(channelShape('AMAZON').cells)).toEqual(['listing', 'price', 'salePrice'])
     expect(['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE', 'OTHER'].map(channelRank)).toEqual([0, 1, 2, 3, 4, 5])
     expect(['ES', 'UK', 'DE', 'IT', 'ZZ', 'FR'].sort(compareMarkets)).toEqual(['IT', 'DE', 'FR', 'ES', 'UK', 'ZZ'])

@@ -13,7 +13,8 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-bk-cut-title > svg,
-.fw-bk-cut-why > svg {
+.fw-bk-cut-why > svg,
+.fw-bk-cut-stop > svg {
   flex: none;
   width: 1.125rem;
   height: 1.125rem;
@@ -57,4 +58,11 @@
   gap: var(--nds-space-6);
   margin: 0;
   color: var(--nds-warning-text);
+}
+/* The worst of it, above the big Start. */
+.fw-bk-cut-stop {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-6);
+  overflow-wrap: anywhere;
 }

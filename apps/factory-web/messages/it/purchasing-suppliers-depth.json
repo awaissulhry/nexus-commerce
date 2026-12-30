@@ -848,7 +848,7 @@
       "invalid": "Qualcosa di scritto non va: controllate l’IBAN.",
       "forbidden": "Solo il vostro amministratore cambia le coordinate bancarie.",
       "wait": "Troppi tentativi: aspettate un minuto.",
-      "network": "Non è stato inviato: controllate la connessione e riprovate."
+      "network": "Il server non ha risposto. Controllate la connessione e riprovate."
     }
   },
   "uom": {

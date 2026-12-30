@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -163,23 +163,23 @@ async function checkBody(caller: CommandCaller, context: OfficeContext, party: P
   const issues = requirementProblems(body).map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
   const companyId = body.companyId ?? null
   if (companyId !== null) {
-    if (!isUuid(companyId) || !can(actorOf(context), PARTIES_VIEW, { companyId, partyId: party.id })) issues.push({ path: 'body/companyId', message: 'Expected one of our companies you work for, or none for every company.' })
-    else if (party.companyId !== null && party.companyId !== companyId) issues.push({ path: 'body/companyId', message: `${party.code} is a customer of one company only: its own company, or none.` })
+    if (!isUuid(companyId) || !can(actorOf(context), PARTIES_VIEW, { companyId, partyId: party.id })) issues.push({ path: 'body/companyId', ...inWords('Expected one of our companies you work for, or none for every company.', 'Scegli una delle nostre aziende per cui lavori, o nessuna per tutte.') })
+    else if (party.companyId !== null && party.companyId !== companyId) issues.push({ path: 'body/companyId', ...inWords(`${party.code} is a customer of one company only: its own company, or none.`, `${party.code} è cliente di una sola azienda: la sua, o nessuna.`) })
   }
   const styleIds = body.styleIds ?? []
-  if (styleIds.some((id) => !isUuid(id))) issues.push({ path: 'body/styleIds', message: 'Expected style ids.' })
+  if (styleIds.some((id) => !isUuid(id))) issues.push({ path: 'body/styleIds', ...inWords('Expected style ids.', 'Scegli dei modelli dall’elenco.') })
   else if (styleIds.length > 0) {
     const found = await caller.withClient((client) => client.style.findMany({ where: { id: { in: [...styleIds] } }, select: { id: true, companyId: true, brandPartyId: true } }))
     // F-CT-S1 (the brand wall): our own styles (no brand) or THIS customer's own, never another brand's (the same refusal).
     const ours = (style: { brandPartyId: string | null }) => style.brandPartyId === null || style.brandPartyId === party.id
     const fit = (style: { companyId: string | null; brandPartyId: string | null }) => ours(style) && (style.companyId === null || companyId === null || style.companyId === companyId)
-    if (found.length !== new Set(styleIds).size || !found.every(fit)) issues.push({ path: 'body/styleIds', message: "Styles of the rule's company, or of every company." })
+    if (found.length !== new Set(styleIds).size || !found.every(fit)) issues.push({ path: 'body/styleIds', ...inWords("Styles of the rule's company, or of every company.", 'Scegli modelli dell’azienda della regola, o di tutte le aziende.') })
   }
   if (body.fileId) {
     const file = isUuid(body.fileId) ? await caller.withClient((client) => client.storedFile.findUnique({ where: { id: body.fileId! }, select: { recordType: true, recordId: true, status: true } })) : null
-    if (!file || file.status === 'DELETED' || !(file.recordType === 'Party' && file.recordId === party.id)) issues.push({ path: 'body/fileId', message: "A file of this customer (upload the routing guide to the customer's Documents first)." })
+    if (!file || file.status === 'DELETED' || !(file.recordType === 'Party' && file.recordId === party.id)) issues.push({ path: 'body/fileId', ...inWords("A file of this customer (upload the routing guide to the customer's Documents first).", 'Scegli un file di questo cliente (prima carica la guida nei suoi Documenti).') })
   }
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The requirement is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The requirement is not valid.', issues, issues.length === 1 ? undefined : 'Il requisito non va bene.')
 }
 
 async function insertRequirement(tools: CommandTools, party: PartyRowData, body: RequirementBody, supersedesId: string | null): Promise<string> {
@@ -199,8 +199,8 @@ async function insertRequirement(tools: CommandTools, party: PartyRowData, body:
 export async function addRequirement(caller: CommandCaller, partyId: string, body: RequirementBody, idempotencyKey?: string): Promise<{ requirements: PartyRequirementsView; requirementId: string }> {
   const context = officeOf(caller)
   const party = await readParty(caller, partyId)
-  if (!isCustomer(party.roles as PartyRole[])) throw new InvalidStateError(`${party.code} is not a customer: requirements are a customer's.`)
-  if (party.status === 'ARCHIVED') throw new InvalidStateError(`${party.code} is archived: reactivate it first.`)
+  if (!isCustomer(party.roles as PartyRole[])) throw new InvalidStateError(`${party.code} is not a customer: requirements are a customer's.`, `${party.code} non è un cliente: i requisiti sono dei clienti.`)
+  if (party.status === 'ARCHIVED') throw new InvalidStateError(`${party.code} is archived: reactivate it first.`, `${party.code} è archiviato: prima riattivalo.`)
   assertMayKeep(context, party, body.companyId ?? null)
   await checkBody(caller, context, party, body)
   const { result } = await command(caller, { name: 'parties.addRequirement', idempotencyKey, input: { partyId, ...body } }, async (tools) => {
@@ -215,7 +215,7 @@ export async function addRequirement(caller: CommandCaller, partyId: string, bod
 async function readRequirement(caller: CommandCaller, context: OfficeContext, partyId: string, requirementId: string): Promise<RequirementRow> {
   const row = isUuid(requirementId) ? await caller.withClient((client) => client.customerRequirement.findUnique({ where: { id: requirementId }, select: REQUIREMENT_COLUMNS })) : null
   if (!row || row.partyId !== partyId || (row.companyId !== null && !can(actorOf(context), PARTIES_VIEW, { companyId: row.companyId, partyId }))) throw new NotFoundError('Requirement not found.')
-  if (!row.active) throw new InvalidStateError('This requirement was ended already: it stays as history.')
+  if (!row.active) throw new InvalidStateError('This requirement was ended already: it stays as history.', 'Questo requisito è già chiuso: resta nella storia.')
   return row
 }
 
@@ -233,7 +233,7 @@ async function endInCommand(tools: CommandTools, row: RequirementRow, reason: st
 export async function replaceRequirement(caller: CommandCaller, partyId: string, requirementId: string, body: RequirementBody & { readonly version: number; readonly reason?: string | null | undefined }, idempotencyKey?: string): Promise<{ requirements: PartyRequirementsView; requirementId: string }> {
   const context = officeOf(caller)
   const party = await readParty(caller, partyId)
-  if (party.status === 'ARCHIVED') throw new InvalidStateError(`${party.code} is archived: reactivate it first.`)
+  if (party.status === 'ARCHIVED') throw new InvalidStateError(`${party.code} is archived: reactivate it first.`, `${party.code} è archiviato: prima riattivalo.`)
   const old = await readRequirement(caller, context, partyId, requirementId)
   assertMayKeep(context, party, old.companyId)
   assertMayKeep(context, party, body.companyId ?? null)
@@ -258,7 +258,7 @@ export async function endRequirement(caller: CommandCaller, partyId: string, req
   const old = await readRequirement(caller, context, partyId, requirementId)
   assertMayKeep(context, party, old.companyId)
   const reason = body.reason.trim()
-  const problem = reason === '' ? 'Say why the requirement ends.' : endReasonProblem(reason)
+  const problem = reason === '' ? said('Say why the requirement ends.', 'Scrivi perché il requisito finisce.') : endReasonProblem(reason)
   if (problem) throw new ValidationError(problem, [{ path: 'body/reason', message: problem }])
   await command(caller, { name: 'parties.endRequirement', idempotencyKey, input: { partyId, requirementId, ...body }, record: { type: 'CustomerRequirement', id: requirementId, expectedVersion: body.version } }, async (tools) => {
     await lockParty(tools.tx, partyId)
@@ -347,5 +347,5 @@ export async function requirementsForRecord(caller: CommandCaller, recordType: R
 
 /** Refuses a requirement route that names a record type that shows none (the contract's enum holds the list). */
 export function assertRecordType(type: string): asserts type is RequirementRecordType {
-  if (!(type in RECORD_STAGES)) throw new DomainError('not_found', 'No requirements are shown on that kind of record.')
+  if (!(type in RECORD_STAGES)) throw new DomainError('not_found', 'No requirements are shown on that kind of record.', undefined, { en: 'No requirements are shown on that kind of record.', it: 'Su questo tipo di scheda non si mostrano requisiti.' })
 }

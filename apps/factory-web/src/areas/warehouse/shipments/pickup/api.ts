@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../../lib/api/client'
+import { readersOwnWords } from '../../../../lib/api/readers-own'
 import { PICKUP_REFUSALS, PICKUP_STATUSES, PICKUP_VIAS, WEEKDAYS } from './model'
 
 /**
@@ -72,7 +73,7 @@ export const draftSchema = z.object({
   readyAt: z.string(),
   shipments: z.array(z.object({ id: z.string(), number: z.string(), parcels: z.number(), pallets: z.number() })),
   /** Selected shipments left out; `words` is the API's own sentence (the reason has no code). */
-  skipped: z.array(z.object({ id: z.string(), number: z.string().nullable(), words: z.string() })),
+  skipped: z.array(z.object({ id: z.string(), number: z.string().nullable(), words: z.string(), wordsIt: z.string().optional() }).transform(readersOwnWords)),
   testMode: z.boolean(),
   vias: z.object({
     SENDCLOUD: allowance.extend({ test: z.boolean(), recurring: z.boolean() }),

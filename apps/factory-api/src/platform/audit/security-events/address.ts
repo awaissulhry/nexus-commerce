@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { LOCAL_COOKIE_SECRET, readFactoryVariables } from '../../../env'
 import { authSecrets, type AuthSecrets } from '../../auth/sessions/secrets'
 
@@ -26,9 +26,9 @@ function isIpv6(value: string): boolean {
 export const isIpAddress = (value: string): boolean => IPV4.test(value) || isIpv6(value)
 
 export function addressHashOf(address: string, path: string): string {
-  if (!isIpAddress(address.trim())) throw new ValidationError('Not an IP address.', [{ path, message: 'Type an IPv4 or IPv6 address.' }])
+  if (!isIpAddress(address.trim())) throw new ValidationError('Not an IP address.', [{ path, ...inWords('Type an IPv4 or IPv6 address.', 'Scrivi un indirizzo IPv4 o IPv6.') }], 'Non è un indirizzo IP.')
   secrets ??= authSecrets(readFactoryVariables().FACTORY_COOKIE_SECRET ?? LOCAL_COOKIE_SECRET)
   const hash = secrets.ipHash(address.trim())
-  if (hash === null) throw new ValidationError('Not an IP address.', [{ path, message: 'Type an IPv4 or IPv6 address.' }])
+  if (hash === null) throw new ValidationError('Not an IP address.', [{ path, ...inWords('Type an IPv4 or IPv6 address.', 'Scrivi un indirizzo IPv4 o IPv6.') }], 'Non è un indirizzo IP.')
   return hash
 }

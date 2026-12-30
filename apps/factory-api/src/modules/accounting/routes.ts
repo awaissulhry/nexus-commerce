@@ -22,8 +22,8 @@ import { locksWaiting } from './locks/waiting'
 import { manifest } from './manifest'
 import { intrastatRows, periodWorkspace, yearOfPeriods } from './period'
 // B-W2b-201: accountant access (the portal's room and the office's invite).
-import { accountantsContract, changeAccountantContract, endAccountantContract, guestDownloadContract, guestOverviewContract, guestPeriodContract, guestZipContract, inviteAccountantContract } from './guest/contract'
-import { accountants, changeAccountant, endAccountant, inviteAccountant } from './guest/office'
+import { accountantsContract, againAccountantContract, changeAccountantContract, endAccountantContract, guestDownloadContract, guestOverviewContract, guestPeriodContract, guestZipContract, inviteAccountantContract } from './guest/contract'
+import { accountants, changeAccountant, endAccountant, inviteAccountant, sendAccountantAgain } from './guest/office'
 import { guestDownload, guestOverview, guestPeriod, guestZip } from './guest/portal'
 // B-W2b-408: the accountant's bridge (the account mapping, the journals switch, the integrity checks).
 import { addMappingContract, changeMappingContract, mappingContract, removeMappingContract, saveSettingsContract, settingsContract } from './mapping/contract'
@@ -100,6 +100,7 @@ export default defineRoutes('accounting', manifest, async (app) => {
   app.get('/accounting/accountants', { schema: accountantsContract }, async (request) => accountants(app, request, request.query.companyId))
   app.post('/accounting/accountants', { schema: inviteAccountantContract }, async (request, reply) => reply.code(201).send(await inviteAccountant(app, request, request.body, idempotencyKeyFrom(request))))
   app.patch('/accounting/accountants/:userId', { schema: changeAccountantContract }, async (request) => changeAccountant(app, request, request.params.userId, request.body, idempotencyKeyFrom(request)))
+  app.post('/accounting/accountants/:userId/invitation', { schema: againAccountantContract }, async (request) => sendAccountantAgain(app, request, request.params.userId, request.body.companyId, idempotencyKeyFrom(request)))
   app.post('/accounting/accountants/:userId/end', { schema: endAccountantContract }, async (request) => endAccountant(app, request, request.params.userId, request.body, idempotencyKeyFrom(request)))
 
   // B-W2b-408: the accountant's bridge.

@@ -10,8 +10,8 @@ import { writeHref } from '../../../admin/privacy/model'
 import { NS as NEW_BRAND_NS } from '../../../sales/customers/new-brand/model'
 import { useAskToPublish } from '../../../sales/customers/new-brand/use-ask-to-publish'
 import { isStepUpCancelled, useStepUp } from '../../_shared/hooks'
-import { changeAccountant, endAccountant, fetchAccountants, inviteAccountant, type Accountants } from './api'
-import { accountantRows, blankInvite, CUSTOMER_TOO, changeSaveHeld, dayOf, endOfDay, inviteBody, inviteHeld, inviteProblems, mayGive, untilDay, writeProblemKey, type AccountantRow, type InviteDraft } from './model'
+import { changeAccountant, endAccountant, fetchAccountants, inviteAccountant, sendAccountantAgain, type Accountants } from './api'
+import { accountantRows, blankInvite, changeSaveHeld, dayOf, endOfDay, inviteBody, inviteHeld, inviteProblems, mayGive, untilDay, writeProblemKey, type AccountantRow, type InviteDraft } from './model'
 import { AccountantAccessView, type AccountantAccessActions, type AccountantAccessModel } from './view/AccountantAccessView'
 
 /**
@@ -48,6 +48,7 @@ function Access() {
   const [invite, setInvite] = useState<{ draft: InviteDraft; problem: string | null; busy: boolean } | null>(null)
   const [change, setChange] = useState<{ row: AccountantRow; until: string; problem: string | null; busy: boolean } | null>(null)
   const [end, setEnd] = useState<{ rows: readonly AccountantRow[]; reason: string; problem: string | null; busy: boolean } | null>(null)
+  const [again, setAgain] = useState(false)
   const key = useRef<string | null>(null)
   const steps = useStepUp(api)
   // The portal rules an invitation waits for: "Ask <name>" makes a task.
@@ -83,6 +84,16 @@ function Access() {
     return steps.guard(sentence, work)
   }
 
+  /** What became of an invitation. */
+  const saySent = (answer: Awaited<ReturnType<typeof inviteAccountant>>, name: string) => {
+    const params = { name, email: answer.invitation.email }
+    // Glitch hunt C1–C2: never "the sign-in page went" when no mail went; the link to give by hand, once.
+    if (answer.delivery === 'link' && answer.link) setNotice({ key: 'office.done.invitedLink', params, tone: 'warning', link: answer.link })
+    else if (answer.delivery === 'link_given' || answer.delivery === 'link') setNotice({ key: 'office.done.linkGiven', params, tone: 'warning' })
+    else if (answer.delivery === 'not_sent') setNotice({ key: 'office.done.invitedNotSent', params, tone: 'warning' })
+    else setNotice({ key: answer.portalSwitchedOn ? 'office.done.invitedOn' : 'office.done.invited', params, tone: 'success' })
+  }
+
   const actions: AccountantAccessActions = {
     onRetry: () => void load(),
     onAskRules: () => {
@@ -94,7 +105,7 @@ function Access() {
       key.current = newIdempotencyKey()
       setInvite({ draft: blankInvite(read.value?.firms ?? [], today), problem: null, busy: false })
     },
-    onInvite: (patch) => setInvite((current) => (current ? { ...current, draft: { ...current.draft, ...patch, customerToo: false }, problem: null } : current)),
+    onInvite: (patch) => setInvite((current) => (current ? { ...current, draft: { ...current.draft, ...patch }, problem: null } : current)),
     onSendInvite: () => {
       if (!invite || !companyId || Object.keys(inviteProblems(invite.draft, today)).length > 0) return
       // F-CP-159: never sent by a reader who is not the Owner (the button is held in words).
@@ -104,20 +115,22 @@ function Access() {
       void guarded(() => inviteAccountant(api, inviteBody(companyId, draft), key.current ?? newIdempotencyKey()))
         .then((answer) => {
           setInvite(null)
-          const params = { name: draft.displayName.trim(), email: answer.invitation.email }
-          // Glitch hunt C1–C2: never "the sign-in page went" when no mail went; the link to give by hand, once.
-          if (answer.delivery === 'link' && answer.link) setNotice({ key: 'office.done.invitedLink', params, tone: 'warning', link: answer.link })
-          else if (answer.delivery === 'link_given' || answer.delivery === 'link') setNotice({ key: 'office.done.linkGiven', params, tone: 'warning' })
-          else if (answer.delivery === 'not_sent') setNotice({ key: 'office.done.invitedNotSent', params, tone: 'warning' })
-          else setNotice({ key: answer.portalSwitchedOn ? 'office.done.invitedOn' : 'office.done.invited', params, tone: 'success' })
+          saySent(answer, draft.displayName.trim())
           void load()
         })
-        .catch((error: unknown) => {
-          const problem = isStepUpCancelled(error) ? null : writeProblemKey(error)
-          // Told once that this name is a customer; the next press is the yes, and a new act for the server.
-          if (problem === CUSTOMER_TOO) key.current = newIdempotencyKey()
-          setInvite((current) => (current ? { ...current, busy: false, problem, draft: { ...current.draft, customerToo: problem === CUSTOMER_TOO } } : current))
+        .catch((error: unknown) => setInvite((current) => (current ? { ...current, busy: false, problem: isStepUpCancelled(error) ? null : writeProblemKey(error) } : current)))
+    },
+    onAgain: (row) => {
+      if (!companyId || again) return
+      setAgain(true)
+      setNotice(null)
+      void guarded(() => sendAccountantAgain(api, row.id, companyId, newIdempotencyKey()))
+        .then((answer) => {
+          saySent(answer, row.displayName)
+          void load()
         })
+        .catch((error: unknown) => (isStepUpCancelled(error) ? undefined : setNotice({ key: writeProblemKey(error), tone: 'danger' })))
+        .finally(() => setAgain(false))
     },
     onOpenChange: (row) => {
       key.current = newIdempotencyKey()
@@ -182,9 +195,10 @@ function Access() {
     downloads: value?.downloads ?? null,
     may: value?.may.manage ?? false,
     owner,
+    mailReady: value?.mailReady ?? true,
     rules: missing && companyId ? { companyId, mayPublish: missing.mayPublish, ask: missing.ask, asked: asking.askedOf(companyId), href: writeHref(companyPrefix(session.company?.code ?? ''), companyId, 'PORTAL_TERMS') } : null,
     selected,
-    busy: invite?.busy || change?.busy || end?.busy ? 'act' : null,
+    busy: again || invite?.busy || change?.busy || end?.busy ? 'act' : null,
     notice,
     invite: invite ? { ...invite, problems: inviteProblems(invite.draft, today), today } : null,
     change: change ? { ...change, today } : null,

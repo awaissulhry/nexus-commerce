@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type BothWords, type Issue } from '../../core/errors'
 import { sizeShown } from '../../product/sizes/shown'
 
 /**
@@ -161,8 +161,10 @@ export type InquiryRefusalCode = (typeof INQUIRY_REFUSALS)[number]
 export interface InquiryRefusal {
   readonly code: InquiryRefusalCode
   readonly message: string
+  /** The sentence in both languages. */
+  readonly words: BothWords
 }
-const refusal = (code: InquiryRefusalCode, message: string): InquiryRefusal => ({ code, message })
+const refusal = (code: InquiryRefusalCode, en: string, it: string): InquiryRefusal => ({ code, ...inWords(en, it) })
 
 /** What a refusal reads of an inquiry. */
 export interface InquiryFacts {
@@ -173,33 +175,33 @@ export interface InquiryFacts {
 }
 
 const closed = (facts: InquiryFacts): InquiryRefusal | null =>
-  isOpen(facts.status) ? null : refusal('CLOSED', `${facts.number} is ${STATUS_WORDS[facts.status].en.toLowerCase()}: a closed inquiry changes no more (only its note).`)
+  isOpen(facts.status) ? null : refusal('CLOSED', `${facts.number} is ${STATUS_WORDS[facts.status].en.toLowerCase()}: a closed inquiry changes no more (only its note).`, `${facts.number} è chiusa e non cambia più (solo la sua nota).`)
 
 /** Changing what is asked (request, lines, target, tech pack, the customer or prospect): only while open. */
 export const editRefusal = (facts: InquiryFacts): InquiryRefusal | null => closed(facts)
 
 /** Giving it to someone (or to someone else). */
 export function assignRefusal(facts: InquiryFacts, assigneeId: string): InquiryRefusal | null {
-  return closed(facts) ?? (facts.assigneeId === assigneeId ? refusal('SAME_ASSIGNEE', `${facts.number} is already with this person.`) : null)
+  return closed(facts) ?? (facts.assigneeId === assigneeId ? refusal('SAME_ASSIGNEE', `${facts.number} is already with this person.`, `${facts.number} è già di questa persona.`) : null)
 }
 
 /** Taking the assignee off (back to NEW; a NEED_INFO inquiry keeps waiting, with nobody). */
 export function unassignRefusal(facts: InquiryFacts): InquiryRefusal | null {
-  return closed(facts) ?? (facts.assigneeId === null ? refusal('NOT_ASSIGNED', `${facts.number} is with nobody.`) : null)
+  return closed(facts) ?? (facts.assigneeId === null ? refusal('NOT_ASSIGNED', `${facts.number} is with nobody.`, `${facts.number} non è di nessuno.`) : null)
 }
 
 /** "Ask for more information": NEED_INFO, waiting for the customer. */
 export function askInfoRefusal(facts: InquiryFacts): InquiryRefusal | null {
-  return closed(facts) ?? (facts.status === 'NEED_INFO' ? refusal('ALREADY_WAITING', `${facts.number} already waits for the customer.`) : null)
+  return closed(facts) ?? (facts.status === 'NEED_INFO' ? refusal('ALREADY_WAITING', `${facts.number} already waits for the customer.`, `${facts.number} aspetta già il cliente.`) : null)
 }
 
 /** The customer answered: back to ASSIGNED (or NEW with nobody assigned). */
 export function resumeRefusal(facts: InquiryFacts): InquiryRefusal | null {
-  return closed(facts) ?? (facts.status !== 'NEED_INFO' ? refusal('NOT_WAITING', `${facts.number} does not wait for the customer.`) : null)
+  return closed(facts) ?? (facts.status !== 'NEED_INFO' ? refusal('NOT_WAITING', `${facts.number} does not wait for the customer.`, `${facts.number} non aspetta il cliente.`) : null)
 }
 
 export function declineRefusal(facts: InquiryFacts, reason: DeclineReason, note: string | null): InquiryRefusal | null {
-  return closed(facts) ?? (reason === 'OTHER' && (note === null || note.trim() === '') ? refusal('OTHER_NEEDS_WORDS', 'Say in words why it is declined (the reason is Other).') : null)
+  return closed(facts) ?? (reason === 'OTHER' && (note === null || note.trim() === '') ? refusal('OTHER_NEEDS_WORDS', 'Say in words why it is declined (the reason is Other).', 'Scrivi perché la rifiuti (il motivo è “Altro”).') : null)
 }
 
 export const loseRefusal = (facts: InquiryFacts): InquiryRefusal | null => closed(facts)
@@ -210,9 +212,9 @@ export const loseRefusal = (facts: InquiryFacts): InquiryRefusal | null => close
  * request the customer withdrew is the customer's own act: those stay closed; an open request has nothing to reopen.
  */
 export function reopenRefusal(facts: InquiryFacts): InquiryRefusal | null {
-  if (isOpen(facts.status)) return refusal('NOT_CLOSED', `${facts.number} is open: there is nothing to reopen.`)
+  if (isOpen(facts.status)) return refusal('NOT_CLOSED', `${facts.number} is open: there is nothing to reopen.`, `${facts.number} è aperta: non c’è niente da riaprire.`)
   if (facts.status === 'DECLINED' || facts.status === 'LOST') return null
-  return refusal('CLOSED', `${facts.number} is ${STATUS_WORDS[facts.status].en.toLowerCase()}: it stays closed (only a declined or lost request opens again).`)
+  return refusal('CLOSED', `${facts.number} is ${STATUS_WORDS[facts.status].en.toLowerCase()}: it stays closed (only a declined or lost request opens again).`, `${facts.number} resta chiusa: si riapre solo una richiesta rifiutata o persa.`)
 }
 
 /** owr-s2-ov1b: the warning of a reopen (`override/REOPEN_DECLINED` | `override/REOPEN_LOST`), passed with a reason. */
@@ -233,19 +235,19 @@ export function reopenCheck(facts: InquiryFacts): { readonly code: string; reado
  * for Ask for info.
  */
 export function declineMessageRefusal(facts: InquiryFacts, reason: DeclineReason): InquiryRefusal | null {
-  if (reason === 'NOT_AN_ORDER') return refusal('SENDS_NOTHING', `"Not an order" closes ${facts.number} without a word to the customer (they read "Closed"): pick another reason to send a message.`)
+  if (reason === 'NOT_AN_ORDER') return refusal('SENDS_NOTHING', `"Not an order" closes ${facts.number} without a word to the customer (they read "Closed"): pick another reason to send a message.`, `“Non è un ordine” chiude ${facts.number} senza dire niente al cliente (legge “Chiusa”): per mandargli un messaggio scegli un altro motivo.`)
   return messageRefusal(facts)
 }
 
 /** A message from the request (Decline's, the record's "who gets it"): only to a customer of it, never to a prospect. */
 export function messageRefusal(facts: InquiryFacts): InquiryRefusal | null {
-  return facts.partyId === null ? refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: make the customer first; a message goes to a customer of this request.`) : null
+  return facts.partyId === null ? refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: make the customer first; a message goes to a customer of this request.`, `${facts.number} viene da qualcuno che non è ancora cliente: prima fallo cliente, poi scrivigli.`) : null
 }
 // ---- end B-TH-043
 
 /** Making the quote: open, and a customer (a quote is made for a party; a prospect is matched to one first). */
 export function quoteRefusal(facts: InquiryFacts): InquiryRefusal | null {
-  return closed(facts) ?? (facts.partyId === null ? refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: match it to a customer (or make the customer) first; a quote is made for a customer.`) : null)
+  return closed(facts) ?? (facts.partyId === null ? refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: match it to a customer (or make the customer) first; a quote is made for a customer.`, `${facts.number} viene da qualcuno che non è ancora cliente: prima collegalo a un cliente o fallo cliente, poi fai l’offerta.`) : null)
 }
 
 // ---- B-TH-025 (threads plan G3): Make order — owr-s2-ov1c (BLOCKS A3): the office's DRAFT order made from the request -------
@@ -259,7 +261,7 @@ export function quoteRefusal(facts: InquiryFacts): InquiryRefusal | null {
 export function orderRefusal(facts: InquiryFacts): InquiryRefusal | null {
   const shut = closed(facts)
   if (shut) return shut
-  if (facts.partyId === null) return refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: make the customer first (or match it to one); an order is made for a customer.`)
+  if (facts.partyId === null) return refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: make the customer first (or match it to one); an order is made for a customer.`, `${facts.number} viene da qualcuno che non è ancora cliente: prima fallo cliente o collegalo, poi fai l’ordine.`)
   return null
 }
 
@@ -275,21 +277,21 @@ export const STYLE_DRAFTS_MAX = 50
 export function styleDraftRefusal(facts: InquiryFacts, drafts: number): InquiryRefusal | null {
   const shut = closed(facts)
   if (shut) return shut
-  if (facts.partyId === null) return refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: make the customer first; a style draft is made for the customer's own label.`)
-  if (drafts >= STYLE_DRAFTS_MAX) return refusal('STYLE_DRAFTS_FULL', `${facts.number} already names ${STYLE_DRAFTS_MAX} style drafts, the most one request names.`)
+  if (facts.partyId === null) return refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: make the customer first; a style draft is made for the customer's own label.`, `${facts.number} viene da qualcuno che non è ancora cliente: prima fallo cliente, poi fai la bozza del suo prodotto.`)
+  if (drafts >= STYLE_DRAFTS_MAX) return refusal('STYLE_DRAFTS_FULL', `${facts.number} already names ${STYLE_DRAFTS_MAX} style drafts, the most one request names.`, `${facts.number} ha già ${STYLE_DRAFTS_MAX} bozze di prodotto, il massimo per una richiesta.`)
   return null
 }
 // ---- end B-TH-025 / B-TH-026
 
 /** B-TH-014: an action the reader's role does not take (it reads requests; sales answers them), said instead of hiding it. */
-export const readOnlyRefusal = (): InquiryRefusal => refusal('READ_ONLY', 'Your role reads requests; answering them (a quote, a question, a decline, who keeps it) is for sales.')
+export const readOnlyRefusal = (): InquiryRefusal => refusal('READ_ONLY', 'Your role reads requests; answering them (a quote, a question, a decline, who keeps it) is for sales.', 'Il tuo ruolo legge le richieste; rispondere (un’offerta, una domanda, un no, chi la segue) spetta a chi vende.')
 
 /** A mail already made into an inquiry (one inquiry per mail). */
-export const mailTakenRefusal = (number: string | null): InquiryRefusal => refusal('MAIL_TAKEN', number ? `This mail was already made into ${number}.` : 'This mail was already made into an inquiry.')
-export const quoteTakenRefusal = (): InquiryRefusal => refusal('QUOTE_TAKEN', 'This quote was already made from another inquiry.')
+export const mailTakenRefusal = (number: string | null): InquiryRefusal => refusal('MAIL_TAKEN', number ? `This mail was already made into ${number}.` : 'This mail was already made into an inquiry.', number ? `Questa mail è già diventata la richiesta ${number}.` : 'Questa mail è già diventata una richiesta.')
+export const quoteTakenRefusal = (): InquiryRefusal => refusal('QUOTE_TAKEN', 'This quote was already made from another inquiry.', 'Questa offerta è già nata da un’altra richiesta.')
 /** "Make an inquiry" takes a mail that waits in Mail to sort (TRIAGE or HELD) or one already in a thread; never a thrown-away or unread one. */
 export function mailRefusal(status: string): InquiryRefusal | null {
-  return ['TRIAGE', 'HELD', 'MATCHED'].includes(status) ? null : refusal('MAIL_NOT_WAITING', `This mail is ${status.toLowerCase()}: only a mail that was read (waiting in Mail to sort, or in a thread) is made into an inquiry.`)
+  return ['TRIAGE', 'HELD', 'MATCHED'].includes(status) ? null : refusal('MAIL_NOT_WAITING', `This mail is ${status.toLowerCase()}: only a mail that was read (waiting in Mail to sort, or in a thread) is made into an inquiry.`, 'Una richiesta si fa solo da un’e-mail già letta (in Posta da smistare, o in una chat).')
 }
 
 // ---- moves -------------------------------------------------------------------------------------------------------------
@@ -310,10 +312,10 @@ export const SIZE_CODE = /^[A-Za-z0-9][A-Za-z0-9 ._/+-]{0,19}$/
 export function sizesProblems(sizes: SizePieces, path: string): Issue[] {
   const entries = Object.entries(sizes)
   const problems: Issue[] = []
-  if (entries.length > INQUIRY_LIMITS.sizes) problems.push({ path, message: `At most ${INQUIRY_LIMITS.sizes} sizes on a line.` })
+  if (entries.length > INQUIRY_LIMITS.sizes) problems.push({ path, ...inWords(`At most ${INQUIRY_LIMITS.sizes} sizes on a line.`, `Al massimo ${INQUIRY_LIMITS.sizes} taglie su una riga.`) })
   for (const [code, pieces] of entries) {
-    if (!SIZE_CODE.test(code)) problems.push({ path: `${path}/${code}`, message: `"${code}" is not a size code (letters, digits, space . / + -; up to 20).` })
-    if (!Number.isInteger(pieces) || pieces < 1 || pieces > INQUIRY_LIMITS.sizePieces) problems.push({ path: `${path}/${code}`, message: `Size ${code}: whole pieces from 1 to ${INQUIRY_LIMITS.sizePieces}.` })
+    if (!SIZE_CODE.test(code)) problems.push({ path: `${path}/${code}`, ...inWords(`"${code}" is not a size code (letters, digits, space . / + -; up to 20).`, `“${code}” non è una taglia (lettere, cifre, spazio . / + -; al massimo 20).`) })
+    if (!Number.isInteger(pieces) || pieces < 1 || pieces > INQUIRY_LIMITS.sizePieces) problems.push({ path: `${path}/${code}`, ...inWords(`Size ${code}: whole pieces from 1 to ${INQUIRY_LIMITS.sizePieces}.`, `Taglia ${code}: pezzi interi da 1 a ${INQUIRY_LIMITS.sizePieces}.`) })
   }
   return problems
 }
@@ -336,17 +338,17 @@ const blank = (value: string | null | undefined): boolean => value === undefined
 /** A line's own problems (the database's InquiryLine_guard, said first): a style or words; a colourway with its style; the sizes; the quantity. */
 export function lineProblems(line: LineInput, path: string): Issue[] {
   const problems: Issue[] = []
-  if (blank(line.styleId) && blank(line.description)) problems.push({ path: `${path}/description`, message: 'Pick a style, or say in words what is asked.' })
-  if (!blank(line.colourwayId) && blank(line.styleId)) problems.push({ path: `${path}/colourwayId`, message: 'A colourway is picked with its style.' })
-  if (!blank(line.colourText) && /[\r\n]/.test(line.colourText!)) problems.push({ path: `${path}/colourText`, message: 'The colour in words is one line.' })
+  if (blank(line.styleId) && blank(line.description)) problems.push({ path: `${path}/description`, ...inWords('Pick a style, or say in words what is asked.', 'Scegli un prodotto, o scrivi a parole che cosa si chiede.') })
+  if (!blank(line.colourwayId) && blank(line.styleId)) problems.push({ path: `${path}/colourwayId`, ...inWords('A colourway is picked with its style.', 'Un colore si sceglie con il suo prodotto.') })
+  if (!blank(line.colourText) && /[\r\n]/.test(line.colourText!)) problems.push({ path: `${path}/colourText`, ...inWords('The colour in words is one line.', 'Il colore a parole sta su una riga.') })
   const sizes = line.sizes ?? {}
   problems.push(...sizesProblems(sizes, `${path}/sizes`))
   const total = piecesOfSizes(sizes)
   if (line.quantity !== undefined && line.quantity !== null) {
-    if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > INQUIRY_LIMITS.quantity) problems.push({ path: `${path}/quantity`, message: `Whole pieces from 1 to ${INQUIRY_LIMITS.quantity}.` })
-    else if (total > 0 && line.quantity !== total) problems.push({ path: `${path}/quantity`, message: `The pieces in all are the sum of the sizes (${total}).` })
+    if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > INQUIRY_LIMITS.quantity) problems.push({ path: `${path}/quantity`, ...inWords(`Whole pieces from 1 to ${INQUIRY_LIMITS.quantity}.`, `Pezzi interi da 1 a ${INQUIRY_LIMITS.quantity}.`) })
+    else if (total > 0 && line.quantity !== total) problems.push({ path: `${path}/quantity`, ...inWords(`The pieces in all are the sum of the sizes (${total}).`, `I pezzi in tutto sono la somma delle taglie (${total}).`) })
   }
-  if (total > INQUIRY_LIMITS.quantity) problems.push({ path: `${path}/sizes`, message: `At most ${INQUIRY_LIMITS.quantity} pieces on a line.` })
+  if (total > INQUIRY_LIMITS.quantity) problems.push({ path: `${path}/sizes`, ...inWords(`At most ${INQUIRY_LIMITS.quantity} pieces on a line.`, `Al massimo ${INQUIRY_LIMITS.quantity} pezzi su una riga.`) })
   return problems
 }
 
@@ -409,12 +411,12 @@ export function prospectOf(input: ProspectInput): Prospect {
 /** The database's prospect rules, said first: a name, company or e-mail; one-line words; an e-mail address and a phone number in their shapes. */
 export function prospectProblems(prospect: Prospect, path: string): Issue[] {
   const problems: Issue[] = []
-  if (prospect.name === null && prospect.company === null && prospect.email === null) problems.push({ path, message: 'Say who asks: a name, a company or an e-mail address.' })
+  if (prospect.name === null && prospect.company === null && prospect.email === null) problems.push({ path, ...inWords('Say who asks: a name, a company or an e-mail address.', 'Scrivi chi chiede: un nome, un’azienda o un’e-mail.') })
   for (const [field, value, max] of [['name', prospect.name, INQUIRY_LIMITS.prospectName], ['company', prospect.company, INQUIRY_LIMITS.prospectCompany]] as const) {
-    if (value !== null && (value.length > max || /[\r\n]/.test(value))) problems.push({ path: `${path}/${field}`, message: `One line of up to ${max} characters.` })
+    if (value !== null && (value.length > max || /[\r\n]/.test(value))) problems.push({ path: `${path}/${field}`, ...inWords(`One line of up to ${max} characters.`, `Una riga di al massimo ${max} caratteri.`) })
   }
-  if (prospect.email !== null && (prospect.email.length > INQUIRY_LIMITS.email || !EMAIL.test(prospect.email))) problems.push({ path: `${path}/email`, message: 'Not an e-mail address.' })
-  if (prospect.phone !== null && !PHONE.test(prospect.phone)) problems.push({ path: `${path}/phone`, message: 'A phone number: digits, spaces and ( ) . / -, an optional + first (3 to 40).' })
+  if (prospect.email !== null && (prospect.email.length > INQUIRY_LIMITS.email || !EMAIL.test(prospect.email))) problems.push({ path: `${path}/email`, ...inWords('Not an e-mail address.', 'Non è un indirizzo e-mail.') })
+  if (prospect.phone !== null && !PHONE.test(prospect.phone)) problems.push({ path: `${path}/phone`, ...inWords('A phone number: digits, spaces and ( ) . / -, an optional + first (3 to 40).', 'Un numero di telefono: cifre, spazi e ( ) . / -, con un + davanti se serve (da 3 a 40).') })
   return problems
 }
 
@@ -435,8 +437,8 @@ export function requestFromMail(mail: { readonly subject: string | null; readonl
 // ---- the tech pack -----------------------------------------------------------------------------------------------------
 
 export function techPackProblems(fileIds: readonly string[], path: string): Issue[] {
-  if (fileIds.length > INQUIRY_LIMITS.techPackFiles) return [{ path, message: `A tech pack is at most ${INQUIRY_LIMITS.techPackFiles} files.` }]
-  return new Set(fileIds).size === fileIds.length ? [] : [{ path, message: 'Each file once.' }]
+  if (fileIds.length > INQUIRY_LIMITS.techPackFiles) return [{ path, ...inWords(`A tech pack is at most ${INQUIRY_LIMITS.techPackFiles} files.`, `Un pacco tecnico ha al massimo ${INQUIRY_LIMITS.techPackFiles} file.`) }]
+  return new Set(fileIds).size === fileIds.length ? [] : [{ path, ...inWords('Each file once.', 'Ogni file una volta sola.') }]
 }
 
 /** A tech pack file as named and its version in force: the series' newest AVAILABLE version not superseded. */
@@ -512,8 +514,8 @@ export const CANDIDATES_MAX = 20
 export function makeCustomerRefusal(facts: InquiryFacts & { readonly prospectErased: boolean }, making: boolean): InquiryRefusal | null {
   const shut = closed(facts)
   if (shut) return shut
-  if (facts.partyId !== null) return refusal('NOT_PROSPECT', `${facts.number} is already from its customer: a request of another customer is a new request.`)
-  if (making && facts.prospectErased) return refusal('PROSPECT_ERASED', `The prospect of ${facts.number} was erased: nothing is left to make a customer from; match it to a customer instead.`)
+  if (facts.partyId !== null) return refusal('NOT_PROSPECT', `${facts.number} is already from its customer: a request of another customer is a new request.`, `${facts.number} è già del suo cliente: la richiesta di un altro cliente è una richiesta nuova.`)
+  if (making && facts.prospectErased) return refusal('PROSPECT_ERASED', `The prospect of ${facts.number} was erased: nothing is left to make a customer from; match it to a customer instead.`, `I dati di chi ha chiesto ${facts.number} sono stati cancellati: non si può più farne un cliente. Collegala a un cliente che c’è.`)
   return null
 }
 
@@ -533,16 +535,16 @@ export function matchRefusal(input: { readonly number: string; readonly customer
         : input.found === 'NAME'
           ? `only the name ties the prospect to ${input.customer}`
           : `nothing ties the prospect to ${input.customer} yet (no contact, no e-mail domain, no name)`
-  return refusal('CONFIRM_MATCH', `Check that ${input.number} is from ${input.customer}: ${why}. Confirm to match it.`)
+  return refusal('CONFIRM_MATCH', `Check that ${input.number} is from ${input.customer}: ${why}. Confirm to match it.`, `Controlla che ${input.number} sia di ${input.customer}, poi conferma per collegarla.`)
 }
 
 /** Making a new customer while the check found one the prospect may already be asks first (no duplicate by mistake). */
 export function makeRefusal(input: { readonly number: string; readonly candidates: readonly string[]; readonly confirmed: boolean }): InquiryRefusal | null {
   if (input.confirmed || input.candidates.length === 0) return null
-  return refusal('MATCH_FOUND', `${input.number}'s prospect may already be a customer (${input.candidates.join(', ')}): use it, or confirm a new customer.`)
+  return refusal('MATCH_FOUND', `${input.number}'s prospect may already be a customer (${input.candidates.join(', ')}): use it, or confirm a new customer.`, `Chi ha chiesto ${input.number} forse è già cliente (${input.candidates.join(', ')}): usa quello, o conferma che è un cliente nuovo.`)
 }
 
-export const codeTakenRefusal = (code: string): InquiryRefusal => refusal('CODE_TAKEN', `The code ${code} is another party's: choose another.`)
+export const codeTakenRefusal = (code: string): InquiryRefusal => refusal('CODE_TAKEN', `The code ${code} is another party's: choose another.`, `Il codice ${code} è già di qualcun altro: scegline uno diverso.`)
 
 const CODE_MAX = 24
 /** A party code proposed from the prospect's company (or name): capital letters and digits, at most 24, never empty. */

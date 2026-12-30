@@ -107,7 +107,7 @@ async function companyOf(client: FactoryClient, request: FastifyRequest, row: Se
   const value = typeof header === 'string' ? header.trim() : ''
   const where = isUuid(value) ? { id: value.toLowerCase() } : /^[A-Za-z0-9._-]{1,32}$/.test(value) ? { code: value } : null
   const company = where && (await client.company.findFirst({ where: { ...where, status: 'ACTIVE' }, select: { id: true } }))
-  if (!company) throw new ForbiddenError(`The company in ${COMPANY_HEADER} is not an active company of this tenant.`)
+  if (!company) throw new ForbiddenError(`The company in ${COMPANY_HEADER} is not an active company of this tenant.`, 'La società scelta non è attiva: scegline un’altra in alto.')
   return company.id
 }
 
@@ -131,7 +131,7 @@ export function officeAuthenticator(core: { readonly database: FactoryDatabase; 
       // is refused, so /w/<that company> shows "not available", never an empty shell with that company's name. Any role counts
       // (two-factor not yet proved too: the shell must still open to set it up), as /auth/office/me's companies. No header: as before.
       if (request.headers[COMPANY_HEADER] !== undefined && companyId !== null && !reachesCompany(access.companies, companyId)) {
-        throw new ForbiddenError(`No role of yours reaches the company in ${COMPANY_HEADER}.`)
+        throw new ForbiddenError(`No role of yours reaches the company in ${COMPANY_HEADER}.`, 'Nessuno dei tuoi ruoli arriva alla società scelta: scegline un’altra in alto.')
       }
 
       let idleExpiresAt = ends.idleExpiresAt

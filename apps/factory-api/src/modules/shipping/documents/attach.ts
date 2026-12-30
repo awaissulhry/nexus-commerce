@@ -1,4 +1,4 @@
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { said, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { documentTitle, retainedFiles, retainUntilFor, toAttach, type ShipmentDocument } from '@nexus/factory-domain/shipping/documents/documents'
 import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
@@ -34,7 +34,7 @@ const ATTACHABLE: readonly ShipmentStatus[] = ['PACKED', 'SHIPPED', 'DELIVERED',
 /** Why the documents cannot be attached now, or null. */
 export function attachStateProblem(status: ShipmentStatus): string | null {
   if (ATTACHABLE.includes(status)) return null
-  return status === 'CANCELLED' ? 'The shipment is cancelled: its documents travel nowhere.' : 'The shipment is a DRAFT: its documents are attached once it is packed (its lines can still change).'
+  return status === 'CANCELLED' ? said('The shipment is cancelled: its documents travel nowhere.', 'La spedizione è annullata: i suoi documenti non vanno da nessuna parte.') : said('The shipment is a DRAFT: its documents are attached once it is packed (its lines can still change).', 'La spedizione è una bozza: i documenti si uniscono quando è imballata, perché le righe possono ancora cambiare.')
 }
 
 /** The copy's file name: the document's title, the delivery note called as the customer calls it (its number holds a slash, which a file name may not). */
@@ -83,7 +83,7 @@ export async function attachDocuments(
       if (sources.length > 0) await tools.tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ANY(${sources}::uuid[]) ORDER BY "id" FOR NO KEY UPDATE`
       await lockShipmentDocuments(tools.tx, tenantOf(tools.context), shipment.id)
       const current = await readShipment(tools.tx, shipment.id)
-      if (!current) throw new InvalidStateError('The shipment is gone.')
+      if (!current) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
       const stateProblem = attachStateProblem(current.status)
       if (stateProblem) throw new InvalidStateError(stateProblem)
       const { documents } = await readDocuments(tools.tx, current)

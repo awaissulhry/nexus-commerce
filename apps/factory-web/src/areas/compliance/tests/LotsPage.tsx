@@ -18,6 +18,7 @@ import { DepthMessages } from './substances/frame/parts'
 import { useLotsDepth } from './substances/frame/use-depth'
 import { depthViewOf } from './substances/frame/views'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * The Tests & substances container (`/w/<company>/compliance/tests`, SCR-054): reads the lots of the address (`GET /quality/lots`:
@@ -54,7 +55,7 @@ function LotsContainer() {
   const [tiles, setTiles] = useState<LotTileRead>(undefined)
   const [rule, setRule] = useState<Read<LabSettings>>(reading())
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<ListDialog | null>(null)
@@ -134,7 +135,7 @@ function LotsContainer() {
 
   const live = useLive(
     (change) => {
-      if (liveMatches(change, ['lot.'])) setUpdates((count) => count + 1)
+      if (liveMatches(change, ['lot.'])) news(change)
       if (liveMatches(change, ['quality.settings_changed'])) void loadRule()
     },
     () => {

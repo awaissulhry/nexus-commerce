@@ -272,6 +272,8 @@ describe('edit, then approve: the edit-spec table', () => {
     expect(parseEditInput(field, 'y'.repeat(500))).toEqual({ ok: true, value: 'y'.repeat(500) })
     expect(parseEditInput(field, 'y'.repeat(501))).toMatchObject({ ok: false })
     expect(parseEditInput(field, 'Thanks a lot')).toEqual({ ok: true, value: 'Thanks a lot' })
+    // The English of the old words must not stand beside the new ones.
+    expect(editPatch(field, 'Grazie', { body: 'Danke', english: 'Thank you' })).toEqual({ body: 'Grazie', english: null })
     const feedback = formOf(detail({ toolName: 'leave-buyer-feedback' }), { lineId: 'l1', text: 'Great buyer!' })
     expect(feedback.initial).toBe('Great buyer!')
     expect(parseEditInput(feedback, 'z'.repeat(501))).toMatchObject({ ok: false })

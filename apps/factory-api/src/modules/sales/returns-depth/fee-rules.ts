@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -27,8 +27,8 @@ import { decimalText, FEE_RULE_COLUMNS, FEE_RULE_RECORD, feeRuleUse, feeRuleView
  *                                              line names it
  */
 
-function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body') ? problem.path : `body/${problem.path}` })))
+function refuse(problems: readonly Issue[], words: string, it: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 /** GET /sales/returns/fee-rules */
@@ -69,8 +69,8 @@ async function reasonProblems(tools: Pick<CommandTools, 'tx'>, codes: readonly s
   const words = await reasonWords(tools.tx, RETURN_REASON_LIST)
   return codes.flatMap((code, index) => {
     const known = words.get(code)
-    if (!known) return [{ path: `reasonCodes/${index}`, message: `${code} is not a reason of the return list.` }]
-    if (!known.active && !before.includes(code)) return [{ path: `reasonCodes/${index}`, message: `${known.labelEn} is switched off in the return reasons.` }]
+    if (!known) return [{ path: `reasonCodes/${index}`, ...inWords(`${code} is not a reason of the return list.`, `${code} non è un motivo dell’elenco dei resi.`) }]
+    if (!known.active && !before.includes(code)) return [{ path: `reasonCodes/${index}`, ...inWords(`${known.labelEn} is switched off in the return reasons.`, `“${known.labelIt}” è spento nei motivi dei resi.`) }]
     return []
   })
 }
@@ -112,7 +112,7 @@ export async function createFeeRule(caller: CommandCaller, body: FeeRuleBody, id
       sequence: body.sequence ?? 100,
     }
     const problems = [...feeRuleProblems(draft), ...(await reasonProblems(tools, draft.reasonCodes))]
-    if (problems.length > 0) refuse(problems, 'The fee rule is not valid.')
+    if (problems.length > 0) refuse(problems, 'The fee rule is not valid.', 'La regola dei costi non è valida.')
     const id = newId()
     const active = body.active ?? true
     await tx.returnFeeRule.create({
@@ -160,12 +160,12 @@ export async function changeFeeRule(caller: CommandCaller, ruleId: string, body:
     }
     const active = body.active ?? row.active
     const problems = [...feeRuleProblems(after), ...(await reasonProblems(tools, after.reasonCodes, before.reasonCodes))]
-    if (problems.length > 0) refuse(problems, 'The fee rule is not valid.')
+    if (problems.length > 0) refuse(problems, 'The fee rule is not valid.', 'La regola dei costi non è valida.')
     const same = (field: keyof FeeRuleDraft) => JSON.stringify(before[field]) === JSON.stringify(after[field])
     const fields = (['name', 'sequence', ...TERMS] as const).filter((field) => !same(field))
     const terms = fields.filter((field) => (TERMS as readonly string[]).includes(field))
     if (terms.length > 0 && ((await feeRuleUse(tx, [row.id])).get(row.id) ?? 0) > 0) {
-      throw new DomainError('conflict', `Fee rule "${row.name}" gave fees on return lines: its terms stay as they were. Switch it off and make another.`, terms.map((field) => ({ path: `body/${field}`, message: 'Used on return lines: make another rule.' })))
+      throw new DomainError('conflict', `Fee rule "${row.name}" gave fees on return lines: its terms stay as they were. Switch it off and make another.`, terms.map((field) => ({ path: `body/${field}`, ...inWords('Used on return lines: make another rule.', 'Già usata su righe di resi: fai un’altra regola.') })), { en: `Fee rule "${row.name}" gave fees on return lines: its terms stay as they were. Switch it off and make another.`, it: `La regola “${row.name}” ha già dato costi a righe di resi: resta com’era. Spegnila e fanne un’altra.` })
     }
     const switched = active !== row.active
     if (fields.length > 0 || switched) {

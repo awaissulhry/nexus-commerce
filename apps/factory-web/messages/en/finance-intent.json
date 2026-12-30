@@ -5,7 +5,7 @@
   "explain": "A customer who exports regularly buys without VAT up to the amount it declared to the tax agency for a year. Record its declaration with the agency's protocol, check it on the agency's site and keep the receipt; an invoice that names it bills its lines without VAT (N3.5) and uses the amount up.",
   "switchOff": {
     "title": "Invoices do not name a declaration yet",
-    "body": "The accountant has not confirmed declarations of intent for this company: you can record and check them now; a draft names one once the switch is on in Finance settings › Tax set-up."
+    "body": "The accountant has not confirmed declarations of intent for this company: you can record and check them now; a draft names one once the switch is on in Finance settings › Tax and no tax."
   },
   "filter": {
     "year": "Year covered",
@@ -142,7 +142,7 @@
     "REVOKED": "This declaration was revoked meanwhile: it changes no more.",
     "CHECKED": "This declaration was checked meanwhile: the check is recorded once.",
     "RECEIPT": "The receipt must be a file added on this declaration and ready in the store: add it again.",
-    "SWITCH_OFF": "Declarations of intent wait for the accountant: a draft names one once the switch is on in Finance settings › Tax set-up.",
+    "SWITCH_OFF": "Declarations of intent wait for the accountant: a draft names one once the switch is on in Finance settings › Tax and no tax.",
     "DECLARATION": "This document rests on no declaration: a credit note gives back what the invoice it credits used.",
     "DATABASE": "The database refused the change: nothing was saved. Try again.",
     "NOT_FOUND": "This declaration is no longer there, or not this customer's: the list is read again."
@@ -155,7 +155,7 @@
     "label": "Declaration of intent",
     "none": "No declaration of intent named: the lines carry the customer's VAT.",
     "letGo": "Let it go",
-    "switchOff": "Declarations wait for the accountant: a draft names one once the switch is on in Finance settings › Tax set-up.",
+    "switchOff": "Declarations wait for the accountant: a draft names one once the switch is on in Finance settings › Tax and no tax.",
     "other": "Name another declaration",
     "choose": "Name a declaration of this customer",
     "option": "{protocol} · {year} · {state}",

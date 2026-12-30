@@ -14,11 +14,12 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { readAgreed } from '../../../finance/agreed-prices/api'
 import { keepAgreedPrices } from '../keep-agreed'
 import { agreePrice, readPrice, setPrice, takeAgreedBack, takePriceBack, type PriceOf, type PriceView } from './api'
-import { askStartsOn, bodyOf, fieldOf, fieldProblem, goesFree, heldOf, keepable, lineTotal, mayAgree, priceStays, problemOf, REASON_MIN, someFixed, sumOf, type Problem, type TypedPrices } from './model'
+import { askStartsOn, bodyOf, fieldOf, fieldProblem, goesFree, heldOf, keepable, lineTotal, mayAgree, priceIn, priceStays, problemOf, REASON_MIN, someFixed, sumOf, type Problem, type TypedPrices } from './model'
 import { usePriceWords } from './words'
 import './set-price.css'
 import { pageYear } from '../../../../lib/i18n/clock'
 import { sized } from '../../../../lib/size'
+import { paidWithVat } from '../../../../lib/lines-grid/vat-on-top'
 
 /**
  * "Set the price" of one order, for who sees prices: every line with its field, the sum, and two ticks — the customer must say yes (asked on its
@@ -169,6 +170,7 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
                     String(line.pieces),
                     <span key="each" className="fw-sp-each">
                       <Input className="fw-sp-field" aria-invalid={fieldProblem(line, typed) !== null || undefined} aria-describedby={fieldProblem(line, typed) ? `fw-sp-most-${line.lineId}` : undefined} inputMode="decimal" autoFocus={index === 0} disabled={!line.open} value={fieldOf(line, typed)} aria-label={p('field', { what: line.what })} onChange={(event) => setTyped((now) => ({ ...now, [line.lineId]: event.target.value }))} />
+                      {paidWithVat(priceIn(line, typed), view.vatOnTop, view.currency, locale) ? <span className="nds-summary-sub">{p('paid', { price: paidWithVat(priceIn(line, typed), view.vatOnTop, view.currency, locale)! })}</span> : null}
                       {fieldProblem(line, typed) ? (
                         <span id={`fw-sp-most-${line.lineId}`} className="fw-sp-most">
                           {p(fieldProblem(line, typed)!)}

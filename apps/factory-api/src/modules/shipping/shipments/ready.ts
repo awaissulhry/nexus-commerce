@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-lines-tabs
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
@@ -69,11 +70,11 @@ export const READY_PAGE = 100
 
 /** The name and the town of an order's delivery address (SalesOrder.shipTo, as it was accepted); null: it says neither. */
 function placeOfOrder(shipTo: unknown): { name: string | null; city: string | null } | null {
-  const said = (key: 'name' | 'city'): string | null => {
+  const wordOf = (key: 'name' | 'city'): string | null => {
     const value = typeof shipTo === 'object' && shipTo !== null ? (shipTo as Record<string, unknown>)[key] : null
     return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
   }
-  const [name, city] = [said('name'), said('city')]
+  const [name, city] = [wordOf('name'), wordOf('city')]
   return name === null && city === null ? null : { name, city }
 }
 
@@ -314,7 +315,7 @@ async function shipsWithReader(
     if (salesOrderId === asked.id) return null
     const row = others.get(salesOrderId)
     if (!row) return { allowed: false, code: 'CUSTOMER', why: 'Sales order not found.' }
-    if (straight.has(salesOrderId) || straight.has(asked.id)) return { allowed: false, code: 'SHIP_TO', why: `${row.number} and ${asked.number} do not go to the same person.` }
+    if (straight.has(salesOrderId) || straight.has(asked.id)) return { allowed: false, code: 'SHIP_TO', why: said(`${row.number} and ${asked.number} do not go to the same person.`, `${row.number} e ${asked.number} non vanno alla stessa persona.`) }
     return joinVerdict(joinProblems(shipment, joinOrderOf(row, from ? [...new Set(siteIds)] : undefined)))
   }
 }

@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { readFactoryVariables } from '../../../env'
 import { processGateway } from '../../gateway/service'
@@ -57,8 +58,8 @@ export interface PushRuntime {
 const NEVER_QUIET: OfficeQuiet = async () => false
 
 export function createPushRuntime(options: { readonly vapid: VapidKeys | null; readonly transport: PushTransport | null; readonly quiet?: OfficeQuiet }): PushRuntime {
-  const keyProblem = options.vapid ? vapidProblem(options.vapid) : 'Notices and alarms on phones are not switched on yet: the server has no keys for them (FACTORY_VAPID_PUBLIC_KEY, FACTORY_VAPID_PRIVATE_KEY, FACTORY_VAPID_SUBJECT).'
-  const unavailable = keyProblem ?? (options.transport ? null : 'Notices and alarms on phones are not switched on yet: this server has no way to the push services.')
+  const keyProblem = options.vapid ? vapidProblem(options.vapid) : said('Notices and alarms on phones are not switched on yet: the server has no keys for them (FACTORY_VAPID_PUBLIC_KEY, FACTORY_VAPID_PRIVATE_KEY, FACTORY_VAPID_SUBJECT).', 'Gli avvisi e gli allarmi sui telefoni non sono ancora accesi: il server non ha le loro chiavi. Chiedi a chi gestisce il server.')
+  const unavailable = keyProblem ?? (options.transport ? null : said('Notices and alarms on phones are not switched on yet: this server has no way to the push services.', 'Gli avvisi e gli allarmi sui telefoni non sono ancora accesi: questo server non arriva ai servizi push.'))
   return Object.freeze({ vapid: keyProblem ? null : options.vapid, transport: options.transport, unavailable, quiet: options.quiet ?? NEVER_QUIET })
 }
 

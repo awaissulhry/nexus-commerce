@@ -30,6 +30,16 @@
   min-width: 0;
 }
 
+/* On a phone the three do not fit in one line: the "⋯" stands beside the first, never alone under them; the keys go the way the eye does. */
+@media (max-width: 760px) {
+  .fw-fpy-acts {
+    reading-flow: flex-visual;
+  }
+  .fw-fpy-acts > :nth-child(n + 2):not(:last-child) {
+    order: 1;
+  }
+}
+
 .fw-fpy-section,
 .fw-fpy-stack {
   display: flex;

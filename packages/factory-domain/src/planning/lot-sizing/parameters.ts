@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { withUnit } from '../../product/units/words'
@@ -92,28 +92,28 @@ export const changedRules = (a: ItemRuleValues, b: ItemRuleValues): (keyof ItemR
 export function itemRuleProblems(values: ItemRuleValues, itemKind: string, base = 'body'): Issue[] {
   const problems: Issue[] = []
   const at = (field: keyof ItemRuleValues, message: string) => problems.push({ path: `${base}/${field}`, message })
-  if (!(LOT_SIZINGS as readonly string[]).includes(values.lotSizing)) at('lotSizing', `Size the orders by ${LOT_SIZINGS.join(', ')}.`)
+  if (!(LOT_SIZINGS as readonly string[]).includes(values.lotSizing)) at('lotSizing', said(`Size the orders by ${LOT_SIZINGS.join(', ')}.`, 'Scegli dall’elenco come si calcolano gli ordini.'))
   if (values.fixedLotQty !== null) {
-    if (!isQuantity(values.fixedLotQty) || !new Dec(values.fixedLotQty).gt(0)) at('fixedLotQty', 'The fixed lot is a quantity above 0 in the item’s base unit, with at most four decimals.')
-    else if (values.lotSizing !== 'FIXED') at('fixedLotQty', 'A fixed lot belongs to FIXED lot sizing; clear it or size the orders by FIXED.')
-  } else if (values.lotSizing === 'FIXED') at('fixedLotQty', 'FIXED lot sizing needs its lot: how much each order brings.')
+    if (!isQuantity(values.fixedLotQty) || !new Dec(values.fixedLotQty).gt(0)) at('fixedLotQty', said('The fixed lot is a quantity above 0 in the item’s base unit, with at most four decimals.', 'Il lotto fisso è una quantità sopra 0 nell’unità base dell’articolo, con al massimo quattro decimali.'))
+    else if (values.lotSizing !== 'FIXED') at('fixedLotQty', said('A fixed lot belongs to FIXED lot sizing; clear it or size the orders by FIXED.', 'Un lotto fisso va con «lotto fisso»: toglilo, o scegli quel modo.'))
+  } else if (values.lotSizing === 'FIXED') at('fixedLotQty', said('FIXED lot sizing needs its lot: how much each order brings.', '«Lotto fisso» ha bisogno del suo lotto: quanto porta ogni ordine.'))
   const { min, max } = ITEM_RULE_LIMITS.periodDays
   if (values.lotPeriodDays !== null) {
-    if (!Number.isSafeInteger(values.lotPeriodDays) || values.lotPeriodDays < min || values.lotPeriodDays > max) at('lotPeriodDays', `A period is ${min} to ${max} days.`)
-    else if (values.lotSizing !== 'PERIOD') at('lotPeriodDays', 'A period belongs to PERIOD lot sizing; clear it or size the orders by PERIOD.')
-  } else if (values.lotSizing === 'PERIOD') at('lotPeriodDays', 'PERIOD lot sizing needs its period: the days of need one order brings.')
+    if (!Number.isSafeInteger(values.lotPeriodDays) || values.lotPeriodDays < min || values.lotPeriodDays > max) at('lotPeriodDays', said(`A period is ${min} to ${max} days.`, `Un periodo va da ${min} a ${max} giorni.`))
+    else if (values.lotSizing !== 'PERIOD') at('lotPeriodDays', said('A period belongs to PERIOD lot sizing; clear it or size the orders by PERIOD.', 'Un periodo va con «per periodo»: toglilo, o scegli quel modo.'))
+  } else if (values.lotSizing === 'PERIOD') at('lotPeriodDays', said('PERIOD lot sizing needs its period: the days of need one order brings.', '«Per periodo» ha bisogno del suo periodo: i giorni che copre un ordine.'))
   if (values.planLevel !== null) {
-    if (!(PLAN_LEVELS as readonly string[]).includes(values.planLevel)) at('planLevel', `Plan it by ${PLAN_LEVELS.join(', ')}, or by the site’s size-run rule (none).`)
-    else if (!(PLAN_LEVEL_ITEM_KINDS as readonly string[]).includes(itemKind)) at('planLevel', 'Only a finished garment or a component is planned by style, colour or size; a material is planned per colour.')
+    if (!(PLAN_LEVELS as readonly string[]).includes(values.planLevel)) at('planLevel', said(`Plan it by ${PLAN_LEVELS.join(', ')}, or by the site’s size-run rule (none).`, 'Scegli dall’elenco come si pianifica, o lascia la regola dello stabilimento.'))
+    else if (!(PLAN_LEVEL_ITEM_KINDS as readonly string[]).includes(itemKind)) at('planLevel', said('Only a finished garment or a component is planned by style, colour or size; a material is planned per colour.', 'Solo un capo finito o un componente si pianifica per modello, colore o taglia; un materiale si pianifica per colore.'))
   }
   if (values.scrapPct !== null) {
-    if (!PERCENT.test(values.scrapPct) || !new Dec(values.scrapPct).lt(100)) at('scrapPct', 'The scrap is a percent of the need from 0 to under 100, with at most two decimals (5 or 2.5).')
+    if (!PERCENT.test(values.scrapPct) || !new Dec(values.scrapPct).lt(100)) at('scrapPct', said('The scrap is a percent of the need from 0 to under 100, with at most two decimals (5 or 2.5).', 'Lo scarto è una percentuale del fabbisogno da 0 a meno di 100, con al massimo due decimali (5 o 2.5).'))
   }
   if (values.yieldPct !== null) {
-    if (!PERCENT.test(values.yieldPct) || !new Dec(values.yieldPct).gt(0) || new Dec(values.yieldPct).gt(100)) at('yieldPct', 'The yield is a percent above 0 and at most 100, with at most two decimals (92 or 87.5).')
+    if (!PERCENT.test(values.yieldPct) || !new Dec(values.yieldPct).gt(0) || new Dec(values.yieldPct).gt(100)) at('yieldPct', said('The yield is a percent above 0 and at most 100, with at most two decimals (92 or 87.5).', 'La resa è una percentuale sopra 0 e al massimo 100, con al massimo due decimali (92 o 87.5).'))
   }
   const delay = ITEM_RULE_LIMITS.delayDays
-  if (values.delayDays !== null && (!Number.isSafeInteger(values.delayDays) || values.delayDays < delay.min || values.delayDays > delay.max)) at('delayDays', `The days between arrival and use are ${delay.min} to ${delay.max}.`)
+  if (values.delayDays !== null && (!Number.isSafeInteger(values.delayDays) || values.delayDays < delay.min || values.delayDays > delay.max)) at('delayDays', said(`The days between arrival and use are ${delay.min} to ${delay.max}.`, `I giorni tra arrivo e uso vanno da ${delay.min} a ${delay.max}.`))
   return problems
 }
 

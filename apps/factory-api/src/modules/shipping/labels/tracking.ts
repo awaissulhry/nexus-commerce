@@ -1,4 +1,4 @@
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -13,7 +13,7 @@ import { latestStatuses, readTracking, statusMap, type TrackingRow } from './sto
 import { legOf } from '../warehouse-leg/store'
 
 /** owb- (S3 ss1): why a leg shipment's carrier tracking does not deliver it (the move's problem words). */
-const LEG_TRACKING_WORDS = 'This shipment goes through our warehouse: the carrier’s tracking ends there (say it arrived), and it is delivered once the warehouse sent it on.'
+const LEG_TRACKING_WORDS = saidAlways('This shipment goes through our warehouse: the carrier’s tracking ends there (say it arrived), and it is delivered once the warehouse sent it on.', 'Questa spedizione passa dal nostro magazzino: lì finisce il tracciamento del corriere (segna che è arrivata), ed è consegnata dopo che il magazzino l’ha mandata avanti.')
 
 /**
  * Recording tracking (B-W1-48; LOG-025, LOG-059), inside a command: Sendcloud's webhook (the inbound ledger's

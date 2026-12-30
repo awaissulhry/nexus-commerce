@@ -32,7 +32,7 @@ const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({
 
 function mayKeep(who: Actor, companyId: string | null): void {
   if (!reachesWholeCompany(who, CALENDARS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'A tenant-wide shift pattern reaches every company: keeping it needs the right to keep calendars over every company and site.' : "A company's shift pattern reaches all its sites: keeping it needs the right to keep calendars over every site of the company.")
+    throw new ForbiddenError(companyId === null ? 'A tenant-wide shift pattern reaches every company: keeping it needs the right to keep calendars over every company and site.' : "A company's shift pattern reaches all its sites: keeping it needs the right to keep calendars over every site of the company.", companyId === null ? 'Uno schema di turni generale vale per tutte le società: ti serve il permesso sui calendari di tutte le società e di tutti gli stabilimenti.' : 'Lo schema di turni di una società vale per tutti i suoi stabilimenti: ti serve il permesso sui calendari di tutti.')
   }
 }
 
@@ -41,7 +41,7 @@ const segmentsOf = (input: readonly SegmentInput[]): Segment[] =>
 
 function checkSegments(segments: readonly Segment[]): void {
   const problems = segmentProblems(segments)
-  if (problems.length > 0) throw new ValidationError('The shifts and breaks are not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The shifts and breaks are not valid.', prefixed(problems), 'I turni e le pause non vanno bene.')
 }
 
 async function usingCalendars(client: Client, patternId: string): Promise<number> {
@@ -99,7 +99,7 @@ export async function createPattern(caller: CommandCaller, body: CreatePatternBo
   if (companyId !== null) {
     const company = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true, status: true } })) : null
     if (!company || !can(who, CALENDARS_VIEW, { companyId })) throw new NotFoundError('The company was not found.')
-    if (company.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The company is archived.', [{ path: 'body/companyId', message: 'archived' }])
+    if (company.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The company is archived.', [{ path: 'body/companyId', message: 'archived' }], { en: 'The company is archived.', it: 'La società è archiviata.' })
   }
   mayKeep(who, companyId)
   const segments = segmentsOf(body.segments)
@@ -107,7 +107,7 @@ export async function createPattern(caller: CommandCaller, body: CreatePatternBo
   try {
     const { result } = await command(caller, { name: 'calendars.createPattern', idempotencyKey, input: body }, async (tools) => {
       // Inside the work: a repeated Idempotency-Key gets its stored answer before this check.
-      if (await tools.tx.shiftPattern.findFirst({ where: { code: body.code }, select: { id: true } })) throw new ConflictError(`The tenant already has a shift pattern ${body.code}.`)
+      if (await tools.tx.shiftPattern.findFirst({ where: { code: body.code }, select: { id: true } })) throw new ConflictError(`The tenant already has a shift pattern ${body.code}.`, `C’è già uno schema di turni ${body.code}.`)
       const id = newId()
       const row = await tools.tx.shiftPattern.create({
         data: { id, companyId, code: body.code, name: body.name, description: body.description ?? null, createdAt: tools.now, updatedAt: tools.now, createdById: createdBy(tools.context) },
@@ -120,7 +120,7 @@ export async function createPattern(caller: CommandCaller, body: CreatePatternBo
     })
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError(`The tenant already has a shift pattern ${body.code}.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`The tenant already has a shift pattern ${body.code}.`, `C’è già uno schema di turni ${body.code}.`)
     throw error
   }
 }
@@ -136,7 +136,7 @@ async function patternToKeep(caller: CommandCaller, patternId: string): Promise<
 /** The pattern as the command sees it, after the record guard locked it, ACTIVE (a replay never gets here). */
 async function activeInCommand(tools: CommandTools, patternId: string): Promise<PatternRow> {
   const row = await tools.tx.shiftPattern.findUniqueOrThrow({ where: { id: patternId }, select: PATTERN })
-  if (row.status !== 'ACTIVE') throw new DomainError('invalid_state', `The shift pattern ${row.code} is archived: it is kept as it was. Make a new pattern.`, [{ path: 'pattern/status', message: 'ARCHIVED' }])
+  if (row.status !== 'ACTIVE') throw new DomainError('invalid_state', `The shift pattern ${row.code} is archived: it is kept as it was. Make a new pattern.`, [{ path: 'pattern/status', message: 'ARCHIVED' }], { en: `The shift pattern ${row.code} is archived: it is kept as it was. Make a new pattern.`, it: `Lo schema di turni ${row.code} è archiviato: resta com’era. Fanne uno nuovo.` })
   return row
 }
 
@@ -197,7 +197,7 @@ export async function archivePattern(caller: CommandCaller, patternId: string, b
         throw new DomainError(
           'conflict',
           `The shift pattern ${before.code} is used by ${users.length === 1 ? 'a calendar' : `${users.length} calendars`}: give ${users.length === 1 ? 'it' : 'them'} another pattern first.`,
-          users.map((calendar) => ({ path: `calendars/${calendar.id}`, message: calendar.name })),
+          users.map((calendar) => ({ path: `calendars/${calendar.id}`, message: calendar.name })), { en: `The shift pattern ${before.code} is used by ${users.length === 1 ? 'a calendar' : `${users.length} calendars`}: give ${users.length === 1 ? 'it' : 'them'} another pattern first.`, it: users.length === 1 ? `Lo schema di turni ${before.code} è usato da un calendario: prima dagliene un altro.` : `Lo schema di turni ${before.code} è usato da ${users.length} calendari: prima dagliene un altro.` },
         )
       }
       const row = await tools.tx.shiftPattern.update({ where: { id: before.id }, data: { status: 'ARCHIVED', updatedAt: tools.now }, select: PATTERN })

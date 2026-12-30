@@ -281,7 +281,7 @@ describe('cut orders over several work orders (MES-034)', () => {
     ])
     expect(back.cutOrder.lays).toEqual({ count: 2, cut: 0, open: 2 })
     // A stale version is refused.
-    expect((await refused('planner', 'PUT', `/production/cut-orders/${before.cutOrder.id}`, { version: before.cutOrder.version, plies: 10, lines: back.lines.map((line: Json) => ({ workOrderSizeId: line.workOrderSizeId, ratio: line.ratio })) }, 409)).issues).toEqual([
+    expect((await refused('planner', 'PUT', `/production/cut-orders/${before.cutOrder.id}`, { version: before.cutOrder.version, plies: 10, lines: back.lines.map((line: Json) => ({ workOrderSizeId: line.workOrderSizeId, ratio: line.ratio })) }, 409)).issues).toMatchObject([
       { path: 'version', message: `The current version is ${back.cutOrder.version}.` },
     ])
     CO.fabric = back

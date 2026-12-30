@@ -100,7 +100,7 @@ export async function keepLineFor(caller: CommandCaller, db: Reader, orderLineId
   const line = await readKeepLine(db, orderLineId)
   if (!line || line.kind === 'FEE' || !can(actorOf(context), ORDERS_VIEW, { companyId: line.companyId, partyId: line.partyId })) throw new NotFoundError('Order line not found.')
   const site = await makingSiteOf(db, line)
-  if (!site) throw new InvalidStateError(`${line.order.number} line ${line.seq} has no making site yet and its company has no single active plant: choose its site first.`)
+  if (!site) throw new InvalidStateError(`${line.order.number} line ${line.seq} has no making site yet and its company has no single active plant: choose its site first.`, `La riga ${line.seq} di ${line.order.number} non ha ancora uno stabilimento e la società non ne ha uno solo attivo: prima sceglilo.`)
   if (!mayPromiseAt(context, PLANNING_PROMISE_VIEW, site)) throw new ForbiddenError()
   if (permission !== PLANNING_PROMISE_VIEW && !mayPromiseAt(context, permission, site)) throw new ForbiddenError()
   return { context, line, site }

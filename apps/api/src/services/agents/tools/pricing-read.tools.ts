@@ -251,7 +251,8 @@ const promotions: AgentTool = {
   riskTier: 'low',
   readOnly: true,
   description:
-    'Promotions: the sale events (active, the next 25, the last 25 ended) with their price actions (a percent or an '
+    'What runs, is planned or is over on every channel is in price-sales: read that first. This is the older, narrower view of '
+    + 'promotions: the sale events (active, the next 25, the last 25 ended) with their price actions (a percent or an '
     + 'amount off, by channel, market or product type, and the sale dates they set); eBay markdowns (per listing: '
     + 'original and markdown price, currency, dates, status, last sync); and eBay volume pricing (tiers, SKUs, dates, '
     + 'status). Says whether each would act: sale events apply only while the pricing cron runs, and eBay sends only '

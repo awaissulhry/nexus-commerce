@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -51,20 +51,20 @@ export function moveProblems(lines: readonly SplitLine[], asks: readonly MoveAsk
   const issues: Issue[] = []
   const byId = new Map(lines.map((line) => [line.id, line]))
   const seen = new Set<string>()
-  if (asks.length === 0) issues.push({ path: 'lines', message: 'Name the garments that move onto the new shipment.' })
-  if (asks.length > SPLIT_LIMITS.lines) issues.push({ path: 'lines', message: `At most ${SPLIT_LIMITS.lines} lines at a time.` })
+  if (asks.length === 0) issues.push({ path: 'lines', ...inWords('Name the garments that move onto the new shipment.', 'Indica i capi che vanno sulla nuova spedizione.') })
+  if (asks.length > SPLIT_LIMITS.lines) issues.push({ path: 'lines', ...inWords(`At most ${SPLIT_LIMITS.lines} lines at a time.`, `Al massimo ${SPLIT_LIMITS.lines} righe per volta.`) })
   asks.forEach((ask, index) => {
     const at = `lines/${index}`
     const line = byId.get(ask.lineId)
     if (!line) {
-      issues.push({ path: `${at}/lineId`, message: 'Not a line of this shipment.' })
+      issues.push({ path: `${at}/lineId`, ...inWords('Not a line of this shipment.', 'Non è una riga di questa spedizione.') })
       return
     }
-    if (seen.has(ask.lineId)) issues.push({ path: `${at}/lineId`, message: 'Name each line once.' })
+    if (seen.has(ask.lineId)) issues.push({ path: `${at}/lineId`, ...inWords('Name each line once.', 'Indica ogni riga una volta sola.') })
     seen.add(ask.lineId)
     const movable = movableOf(line)
-    if (movable === 0) issues.push({ path: `${at}/quantity`, message: 'None of this line can move: its garments are in a carton or carry serials (take them out first).' })
-    else if (!Number.isSafeInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > movable) issues.push({ path: `${at}/quantity`, message: `From 1 to ${movable} garment(s) of this line can move.` })
+    if (movable === 0) issues.push({ path: `${at}/quantity`, ...inWords('None of this line can move: its garments are in a carton or carry serials (take them out first).', 'Di questa riga non si può spostare nulla: i suoi capi sono in una scatola o hanno un numero (tirali fuori prima).') })
+    else if (!Number.isSafeInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > movable) issues.push({ path: `${at}/quantity`, ...inWords(`From 1 to ${movable} garment(s) of this line can move.`, `Di questa riga si possono spostare da 1 a ${movable} capi.`) })
   })
   return issues
 }
@@ -84,9 +84,9 @@ export interface DeliveryChoice {
 
 /** A split by carrier, service or ship-to changes that on the new shipment (paths are field names). */
 export function reasonProblems(reason: SplitReason, from: DeliveryChoice, to: DeliveryChoice): Issue[] {
-  if (reason === 'CARRIER' && from.transportBy === to.transportBy && from.carrierCode === to.carrierCode) return [{ path: 'carrierCode', message: 'A split by carrier gives the new shipment another carrier (or who carries it).' }]
-  if (reason === 'SERVICE' && from.serviceCode === to.serviceCode) return [{ path: 'serviceCode', message: 'A split by service gives the new shipment another service.' }]
-  if (reason === 'SHIP_TO' && (to.shipToAddressId === null || from.shipToAddressId === to.shipToAddressId)) return [{ path: 'shipToAddressId', message: 'A split by delivery address sends the new shipment to another delivery address of the customer.' }]
+  if (reason === 'CARRIER' && from.transportBy === to.transportBy && from.carrierCode === to.carrierCode) return [{ path: 'carrierCode', ...inWords('A split by carrier gives the new shipment another carrier (or who carries it).', 'Se dividi per corriere, la nuova spedizione ha un altro corriere (o un altro modo di viaggiare).') }]
+  if (reason === 'SERVICE' && from.serviceCode === to.serviceCode) return [{ path: 'serviceCode', ...inWords('A split by service gives the new shipment another service.', 'Se dividi per servizio, la nuova spedizione ha un altro servizio.') }]
+  if (reason === 'SHIP_TO' && (to.shipToAddressId === null || from.shipToAddressId === to.shipToAddressId)) return [{ path: 'shipToAddressId', ...inWords('A split by delivery address sends the new shipment to another delivery address of the customer.', 'Se dividi per indirizzo, la nuova spedizione va a un altro indirizzo di consegna del cliente.') }]
   return []
 }
 
@@ -134,29 +134,29 @@ export interface GroupAsk {
  * it in all; something stays behind. A single group reads exactly as `moveProblems`.
  */
 export function groupMoveProblems(lines: readonly SplitLine[], groups: readonly GroupAsk[]): Issue[] {
-  if (groups.length === 0) return [{ path: 'groups', message: 'Name the new shipments and their garments.' }]
-  if (groups.length > SPLIT_LIMITS.shipments) return [{ path: 'groups', message: `At most ${SPLIT_LIMITS.shipments} new shipments at a time.` }]
+  if (groups.length === 0) return [{ path: 'groups', ...inWords('Name the new shipments and their garments.', 'Indica le nuove spedizioni e i loro capi.') }]
+  if (groups.length > SPLIT_LIMITS.shipments) return [{ path: 'groups', ...inWords(`At most ${SPLIT_LIMITS.shipments} new shipments at a time.`, `Al massimo ${SPLIT_LIMITS.shipments} nuove spedizioni per volta.`) }]
   const issues: Issue[] = []
   const byId = new Map(lines.map((line) => [line.id, line]))
   const asked = new Map<string, number>()
   for (const group of groups) for (const move of group.moves) asked.set(move.lineId, (asked.get(move.lineId) ?? 0) + move.quantity)
   groups.forEach((group, index) => {
     const at = `groups/${index}`
-    if (group.moves.length === 0) issues.push({ path: `${at}/lines`, message: 'Name the garments that move onto this new shipment.' })
-    if (group.moves.length > SPLIT_LIMITS.lines) issues.push({ path: `${at}/lines`, message: `At most ${SPLIT_LIMITS.lines} lines at a time.` })
+    if (group.moves.length === 0) issues.push({ path: `${at}/lines`, ...inWords('Name the garments that move onto this new shipment.', 'Indica i capi che vanno su questa nuova spedizione.') })
+    if (group.moves.length > SPLIT_LIMITS.lines) issues.push({ path: `${at}/lines`, ...inWords(`At most ${SPLIT_LIMITS.lines} lines at a time.`, `Al massimo ${SPLIT_LIMITS.lines} righe per volta.`) })
     const seen = new Set<string>()
     group.moves.forEach((move, position) => {
       const path = `${at}/lines/${position}`
       const line = byId.get(move.lineId)
       if (!line) {
-        issues.push({ path: `${path}/lineId`, message: 'Not a line of this shipment.' })
+        issues.push({ path: `${path}/lineId`, ...inWords('Not a line of this shipment.', 'Non è una riga di questa spedizione.') })
         return
       }
-      if (seen.has(move.lineId)) issues.push({ path: `${path}/lineId`, message: 'Name each line once in a new shipment.' })
+      if (seen.has(move.lineId)) issues.push({ path: `${path}/lineId`, ...inWords('Name each line once in a new shipment.', 'In una nuova spedizione indica ogni riga una volta sola.') })
       seen.add(move.lineId)
       const movable = movableOf(line)
-      if (movable === 0) issues.push({ path: `${path}/quantity`, message: 'None of this line can move: its garments are in a carton or carry serials (take them out first).' })
-      else if (!Number.isSafeInteger(move.quantity) || move.quantity < 1 || (asked.get(move.lineId) ?? 0) > movable) issues.push({ path: `${path}/quantity`, message: `From 1 to ${movable} garment(s) of this line can move, over every new shipment.` })
+      if (movable === 0) issues.push({ path: `${path}/quantity`, ...inWords('None of this line can move: its garments are in a carton or carry serials (take them out first).', 'Di questa riga non si può spostare nulla: i suoi capi sono in una scatola o hanno un numero (tirali fuori prima).') })
+      else if (!Number.isSafeInteger(move.quantity) || move.quantity < 1 || (asked.get(move.lineId) ?? 0) > movable) issues.push({ path: `${path}/quantity`, ...inWords(`From 1 to ${movable} garment(s) of this line can move, over every new shipment.`, `Di questa riga si possono spostare da 1 a ${movable} capi, contando tutte le nuove spedizioni.`) })
     })
   })
   return issues
@@ -197,21 +197,21 @@ export function mergedReason(intoNumber: string, words?: string | null): string 
 export function moveRefusalWords(code: MoveRefusalCode, facts: { readonly number: string; readonly target?: string | null; readonly status?: string | null }): string {
   switch (code) {
     case 'NOT_DRAFT':
-      return `Shipment ${facts.number} is ${facts.status ?? 'not a draft'}: only a DRAFT gives or takes garments (unpack it first).`
+      return said(`Shipment ${facts.number} is ${facts.status ?? 'not a draft'}: only a DRAFT gives or takes garments (unpack it first).`, `Solo una bozza dà o riceve capi: prima riapri la spedizione ${facts.number}.`)
     case 'SAME':
-      return `Garments move to another shipment, not to ${facts.number} itself.`
+      return said(`Garments move to another shipment, not to ${facts.number} itself.`, `I capi vanno su un’altra spedizione, non sulla ${facts.number} stessa.`)
     case 'OTHER_SITE':
-      return `${facts.target ?? 'The other shipment'} leaves from another site: garments move only between shipments of one site.`
+      return said(`${facts.target ?? 'The other shipment'} leaves from another site: garments move only between shipments of one site.`, 'L’altra spedizione parte da un altro stabilimento: i capi si spostano solo tra spedizioni dello stesso.')
     case 'NOTHING_TO_MOVE':
-      return `None of these garments of ${facts.number} can move: they are in a carton or carry serials (take them out first).`
+      return said(`None of these garments of ${facts.number} can move: they are in a carton or carry serials (take them out first).`, `Nessuno di questi capi della ${facts.number} si può spostare: sono in una scatola o hanno un numero (prima tirali fuori).`)
     case 'NOTHING_STAYS':
-      return `Everything of ${facts.number} would move: merge it into ${facts.target ?? 'the other shipment'} instead.`
+      return said(`Everything of ${facts.number} would move: merge it into ${facts.target ?? 'the other shipment'} instead.`, `Si sposterebbe tutto della ${facts.number}: uniscila invece all’altra.`)
     case 'ON_HOLD_QUALITY':
-      return `Quality holds these garments: they wait on ${facts.number} until the hold is released.`
+      return said(`Quality holds these garments: they wait on ${facts.number} until the hold is released.`, `La qualità ha bloccato questi capi: restano sulla ${facts.number} finché il blocco non è tolto.`)
     case 'MERGE_PACKED':
-      return `Garments of ${facts.number} are in cartons or carry serials: take them out of the cartons first, then merge.`
+      return said(`Garments of ${facts.number} are in cartons or carry serials: take them out of the cartons first, then merge.`, `Dei capi della ${facts.number} sono in scatole o hanno un numero: prima tirali fuori dalle scatole, poi unisci.`)
     case 'MERGE_LABELLED':
-      return `A parcel of ${facts.number} carries a carrier label: void it first, then merge.`
+      return said(`A parcel of ${facts.number} carries a carrier label: void it first, then merge.`, `Un collo della ${facts.number} ha un’etichetta del corriere: prima annullala, poi unisci.`)
   }
 }
 
@@ -219,13 +219,13 @@ export function moveRefusalWords(code: MoveRefusalCode, facts: { readonly number
 export function takeOffRefusalWords(code: TakeOffRefusalCode, facts: { readonly number: string; readonly order: string; readonly status?: string | null }): string {
   switch (code) {
     case 'NOT_DRAFT':
-      return `Shipment ${facts.number} is ${facts.status ?? 'not a draft'}: an order comes off only while it is a DRAFT (unpack it first).`
+      return said(`Shipment ${facts.number} is ${facts.status ?? 'not a draft'}: an order comes off only while it is a DRAFT (unpack it first).`, `Un ordine si toglie solo da una bozza: prima riapri la spedizione ${facts.number}.`)
     case 'NOT_ON_IT':
-      return `Shipment ${facts.number} carries no garments of ${facts.order}.`
+      return said(`Shipment ${facts.number} carries no garments of ${facts.order}.`, `Sulla spedizione ${facts.number} non ci sono capi di ${facts.order}.`)
     case 'FIRST_ORDER':
-      return `Shipment ${facts.number} was made for ${facts.order}: move the other orders' garments with Split… or Move garments to…, then cancel it.`
+      return said(`Shipment ${facts.number} was made for ${facts.order}: move the other orders' garments with Split… or Move garments to…, then cancel it.`, `La spedizione ${facts.number} è nata per ${facts.order}: sposta i capi degli altri ordini su un’altra spedizione, poi annullala.`)
     case 'IN_CARTON':
-      return `Garments of ${facts.order} on ${facts.number} are in a carton: take them out of the cartons first (their serials come off with them).`
+      return said(`Garments of ${facts.order} on ${facts.number} are in a carton: take them out of the cartons first (their serials come off with them).`, `Dei capi di ${facts.order} sulla ${facts.number} sono in una scatola: prima tirali fuori (i loro numeri si tolgono con loro).`)
   }
 }
 

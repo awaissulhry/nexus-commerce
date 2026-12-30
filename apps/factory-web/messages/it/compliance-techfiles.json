@@ -436,7 +436,7 @@
     "certificate": "Certificato {number} ({standard})",
     "noCertificate": "Nessun certificato indicato",
     "noKeeper": "Ancora nessun responsabile",
-    "changed": "Cambiato alle {time} da qualcun altro.",
+    "changed": "Questo fascicolo è cambiato alle {time}.",
     "reload": "Rileggi",
     "completeSince": "Completo dal {date} ({name})",
     "completeBody": "Ogni punto è verificato o non applicabile. Per cambiarlo riaprilo da Altro › Riapri…; una nuova valutazione dei rischi firmata lo riapre da sola.",

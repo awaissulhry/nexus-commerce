@@ -730,8 +730,8 @@ const publishListing: AgentTool = {
     + 'is bound to them; photos are not sent to Etsy yet; nothing reaches Etsy while Etsy publishing is off in Nexus. A new '
     + 'Etsy listing (fields "all") is created as an Etsy draft, not for sale (going live comes with photos later); the studio '
     + 'refuses an Active create and a second create while one is still open. Refused: an existing Shopify product '
-    + '(its store fields go through set-shopify-content, '
-    + 'and a person sends them with Review and synchronize in Nexus), anything the review blocks, an FBA '
+    + '(its fields go through set-shopify-content, its title and description through set-listing-content, '
+    + 'and send-shopify-changes sends them), anything the review blocks, an FBA '
     + 'quantity, and an Amazon EU first publish whose quantity differs from the SKU\'s other live EU markets (Amazon '
     + 'keeps one EU quantity). Waits for a person to approve it in Nexus; if the review changed since, nothing is sent.',
   async handler(args) {

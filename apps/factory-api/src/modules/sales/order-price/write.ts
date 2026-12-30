@@ -1,6 +1,6 @@
 import { SECOND_FIRST_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
 import { priceYesOpen } from '../orders-depth/approval'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
@@ -23,6 +23,7 @@ import { firstPriceInCommand } from '../orders/first-price'
 import { lockOrder, readOrder } from '../orders/store'
 import { givenOf, lineOpen, priceFactsOf, priceRecordOf, pricesOpen, type GivenLine, type PriceFacts, type PriceLine, type PriceRecord } from './facts'
 import { pricedRecord, readPrice } from './read'
+import { typedPricesOf } from './with-vat'
 
 /**
  * SET THE PRICE of one order (orders.manage with the price right), all its lines in one press, and with it the question to the customer when the
@@ -143,7 +144,12 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
 }
 
 /** PUT /sales/order-price/:kind/:recordId */
-export const setOrderPrice = (caller: CommandCaller, kind: OrderPriceKind, id: string, body: SetOrderPriceBody, idempotencyKey?: string): Promise<SetOrderPriceAnswer> => givePrices(caller, kind, id, body, idempotencyKey)
+export async function setOrderPrice(caller: CommandCaller, kind: OrderPriceKind, id: string, body: SetOrderPriceBody, idempotencyKey?: string): Promise<SetOrderPriceAnswer> {
+  // A price is typed without VAT; a private customer's order writes it with theirs.
+  const { record } = await pricedRecord(caller, kind, id)
+  const { typed, now } = await caller.withClient(async (client) => ({ typed: await typedPricesOf(client, record), now: record.withVat ? new Map((await client.salesOrderLine.findMany({ where: { orderId: record.id }, select: { id: true, unitPrice: true, priceToFollow: true } })).map((line) => [line.id, line.priceToFollow ? null : line.unitPrice.toString()])) : new Map<string, string | null>() }))
+  return givePrices(caller, kind, id, { ...body, lines: body.lines.map((line) => (line.price === undefined ? line : { ...line, price: typed.onOrder(line.price, now.get(line.lineId)) })) }, idempotencyKey)
+}
 
 /** Whether the customer still thinks about the prices of this order: a question of ours about them is open. */
 export async function priceIsAsked(caller: CommandCaller, orderId: string): Promise<boolean> {
@@ -185,13 +191,13 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
   const own = await theirOwn(caller, record, typedNow)
   const given = typedNow.map((line): GivenLine => (own.has(line.lineId) ? { ...line, own: true } : line))
   const whole = given.length === facts.lines.length
-  if (body.ask === true && !whole) throw new ValidationError('Type a price for every line first: the customer is asked about the whole order.', [{ path: 'body/lines', message: 'Type a price for every line first.' }])
+  if (body.ask === true && !whole) throw new ValidationError('Type a price for every line first: the customer is asked about the whole order.', [{ path: 'body/lines', ...inWords('Type a price for every line first.', 'Prima scrivi un prezzo per ogni riga.') }], 'Prima scrivi un prezzo per ogni riga: al cliente si chiede dell’ordine intero.')
   // Back at the agreed price a line asks nothing: the customer is asked only while the price of another line still waits for them.
   const asksSomething = source !== 'AGREED' || facts.lines.some((line) => facts.holds.has(line.lineId) && !typed.some((entry) => entry.line.lineId === line.lineId))
   const prepared = body.ask === true || (body.ask === 'BY_ITSELF' && whole && asksSomething && own.size < given.length) ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
   const heardAtAll = heard || (prepared !== null && prepared.to !== null)
   const ask = body.ask === true || heardAtAll ? prepared : null
-  if (ask && !heardAtAll) throw new ValidationError('Nobody of this customer can answer a price in the portal or by mail: ask them yourself, and take the tick off.', [{ path: 'body/ask', message: 'Nobody of this customer can answer it.' }])
+  if (ask && !heardAtAll) throw new ValidationError('Nobody of this customer can answer a price in the portal or by mail: ask them yourself, and take the tick off.', [{ path: 'body/ask', ...inWords('Nobody of this customer can answer it.', 'Nessuno di questo cliente può rispondere.') }], 'Nessuno di questo cliente può rispondere a un prezzo nel portale o per e-mail: chiediglielo tu, e togli la spunta.')
   const changes = typed.filter((entry) => entry.changes)
   // Free of charge is somebody's decision: it is invoiced at 0, so its words stand in the history.
   if (changes.some((entry) => samePrice(entry.line.price, '0')) && !body.freeReason) throw new ValidationError(FREE_WORDS, [{ path: 'body/freeReason', message: FREE_WORDS }])
@@ -294,8 +300,8 @@ export async function agreePrice(caller: CommandCaller, kind: OrderPriceKind, id
   })
   return { view: await readPrice(caller, record.kind, record.id), agreedId }
 }
-const NO_PRICE_YET = 'Set the price first: a line has none yet.'
-const NOT_THE_LAST = 'This was changed after that: look at the order again.'
+const NO_PRICE_YET = saidAlways('Set the price first: a line has none yet.', 'Prima metti il prezzo: una riga non ce l’ha ancora.')
+const NOT_THE_LAST = saidAlways('This was changed after that: look at the order again.', 'Dopo è cambiato qualcosa: guarda di nuovo l’ordine.')
 
 /** POST /sales/order-price/:kind/:recordId/agreed/take-back — that was wrong: the invoice waits for the customer again. */
 export async function takeAgreedBack(caller: CommandCaller, kind: OrderPriceKind, id: string, body: { readonly agreedId: string }, idempotencyKey?: string): Promise<{ view: OrderPriceView }> {

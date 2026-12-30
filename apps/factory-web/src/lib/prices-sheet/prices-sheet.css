@@ -465,6 +465,10 @@
 .fw-prs-num {
   font-variant-numeric: tabular-nums;
 }
+.fw-prs-vat {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
 /* owr-s4-20a (look S4 K18, P1 / P8 / P5-a): the order's state chip in "Where it is" at the design's chip size, the same as the department
    chip on its lines (prototype ui.js:30 lifeChip0 → css/v2.css:70 `.chip{min-height:24px;…;font-size:12px;…;line-height:1.2}`, :77
    `.d-comfortable .chip{font-size:13px;min-height:26px}`): the office 12 px / 24 px, the portal 13 px / 26 px — the DS `md` chip (its

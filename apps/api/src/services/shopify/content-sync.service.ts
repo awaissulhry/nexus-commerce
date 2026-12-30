@@ -15,6 +15,7 @@ import { contentDestination, readContent, publicContent, object, digest, CONTENT
 import { shopifyAdmin } from './admin-client.js'
 import { publishContent, readRemoteProduct, shortId, type ShopifyRemoteProduct } from './content-publisher.js'
 import { shopifySendText } from './listing-send-text.js'
+import { ownTextSentPatch } from './own-text.js'
 import { shopifySkuRenames, type ShopifySkuRename } from './variant-match.js'
 import { nativeListingValue } from './native-listing-value.js'
 import { assertPublishAllowed, isStillDraftListing, type PushLockListing, type PushRefusal } from '@nexus/shared/push-lock'
@@ -299,7 +300,9 @@ export async function synchronizeContent(productId: string, scope: ContentScope,
       // New listings — the status Shopify verified for a product created with Publish's choice, kept on the family row as
       // the engine's status change keeps it (the Status column reads Active, or Inactive "Draft in Shopify").
       await tx.channelListing.update({ where: { id: listingId }, data: { version: { increment: 1 }, isPublished, listingStatus, ...(stillDrafts.has(listingId) ? { syncPaused: false } : {}), platformAttributes: { ...object(parent.platformAttributes), nexusFamilyId: current.family.id, inventoryLocationId: input.locationId,
-        ...(createStatus ? { status: verifiedProduct.status } : {}) } as Prisma.InputJsonValue } })
+        ...(createStatus ? { status: verifiedProduct.status } : {}),
+        // What Shopify has of the title and description now: a later edit in the store is then seen as one (`own-text.ts`).
+        ...ownTextSentPatch(parent.platformAttributes, [...sentTexts(result.productId, shopifySendText(current.family, listing)), ...(translations.nativeEdits ?? [])], storeSchema.locales.find(l => l.primary)?.locale) } as Prisma.InputJsonValue } })
     }, { isolationLevel: 'Serializable' })
     await checkpoint({ ...result, error: null })
     return { success: true, ...result, message: `Verified ${current.variants.length} native Shopify variants. Storefront theme verification is a separate review.` }
@@ -309,6 +312,8 @@ export async function synchronizeContent(productId: string, scope: ContentScope,
     throw failure.error
   }
 }
+
+const sentTexts = (ownerId: string, text: { title: string; description: string }) => [{ ownerId, field: 'title' as const, nextValue: text.title }, { ownerId, field: 'descriptionHtml' as const, nextValue: text.description }]
 
 /**
  * How a failed synchronisation is reported. A refusal raised BEFORE any Shopify write (`notSent`, e.g. the family-identity

@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * File versions (COL-046, PLT-216; B-W2b-160 on the B-W2b-153 schema), pure. A new version of a file is a NEW StoredFile
  * row under a new storage key, so nothing in the store is ever overwritten:
@@ -43,23 +44,23 @@ export const uploadingVersionOf = (series: readonly VersionedFile[]): VersionedF
 /** Why the series takes no other version while one is still uploading, in words; null when none is. */
 export function uploadingRefusal(series: readonly VersionedFile[]): string | null {
   const uploading = uploadingVersionOf(series)
-  return uploading ? `Version ${uploading.versionNo} of this file is still uploading: confirm it or give it up first.` : null
+  return uploading ? said(`Version ${uploading.versionNo} of this file is still uploading: confirm it or give it up first.`, `La versione ${uploading.versionNo} di questo file si sta ancora caricando: prima finiscila o annullala.`) : null
 }
 
 /** Why no new version may be added to the series of `named` now, in words; null when it may. */
 export function newVersionRefusal(named: VersionedFile, series: readonly VersionedFile[]): string | null {
-  if (named.kind === 'FISCAL_ARCHIVE') return 'A fiscal archive file has no later version: a correction is a new document.'
-  if (named.status === 'DELETED') return 'This file is deleted; add the new version to a version that is kept.'
+  if (named.kind === 'FISCAL_ARCHIVE') return said('A fiscal archive file has no later version: a correction is a new document.', 'Un file dell’archivio fiscale non ha versioni nuove: una correzione è un documento nuovo.')
+  if (named.status === 'DELETED') return said('This file is deleted; add the new version to a version that is kept.', 'Questo file è eliminato: aggiungi la versione nuova a una che c’è ancora.')
   // s3-files (N11): a removed file takes no new version (sweep A row): put it back first.
-  if (named.status === 'REMOVED') return 'This file is removed: put it back first, then add the new version.'
+  if (named.status === 'REMOVED') return said('This file is removed: put it back first, then add the new version.', 'Questo file è stato tolto: prima rimettilo, poi aggiungi la versione nuova.')
   return uploadingRefusal(series)
 }
 
 /** Why `old` cannot be restored as the series' next version, in words; null when it can. */
 export function restoreRefusal(old: VersionedFile, series: readonly VersionedFile[]): string | null {
-  if (old.kind === 'FISCAL_ARCHIVE') return 'A fiscal archive file has no later version: a correction is a new document.'
-  if (old.status !== 'AVAILABLE') return `This version is ${old.status}; only an available version is restored.`
-  if (isCurrentVersion(old)) return 'This is already the current version.'
+  if (old.kind === 'FISCAL_ARCHIVE') return said('A fiscal archive file has no later version: a correction is a new document.', 'Un file dell’archivio fiscale non ha versioni nuove: una correzione è un documento nuovo.')
+  if (old.status !== 'AVAILABLE') return said(`This version is ${old.status}; only an available version is restored.`, 'Questa versione non è disponibile: si ripristina solo una versione disponibile.')
+  if (isCurrentVersion(old)) return said('This is already the current version.', 'È già la versione di adesso.')
   return uploadingRefusal(series)
 }
 

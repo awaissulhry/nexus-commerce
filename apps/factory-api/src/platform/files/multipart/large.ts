@@ -3,7 +3,7 @@ import { gainsCustomer, passKnownContent } from '../known-content'
 import { randomUUID } from 'node:crypto'
 import type { FileCategory, Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
@@ -133,10 +133,10 @@ export async function startLargeUpload(runtime: FilesRuntime, caller: CommandCal
   const sharing: Sharing = path.viaModule ? asked : await withRecordParty(caller, input, asked)
   const problems: Issue[] = [
     ...largeUploadProblems({ kind: input.kind, contentType, sizeBytes: input.sizeBytes, sha256: input.sha256, partSizeBytes: partSizeOfRequest(input.partSizeBytes) }),
-    ...(originalName === null ? [{ path: 'body/originalName', message: 'The file needs a name.' }] : []),
+    ...(originalName === null ? [{ path: 'body/originalName', ...inWords('The file needs a name.', 'Il file ha bisogno di un nome.') }] : []),
     ...sharingProblems(sharing),
   ]
-  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems, 'Il file da caricare non va bene.')
   mayWrite(caller, FILES_UPLOAD, sharing)
   if (sharing.visibility.length > 1) mayWrite(caller, FILES_MANAGE, sharing)
   const storeAccountId = await storeAccountOf(caller, sharing.companyId)
@@ -153,7 +153,7 @@ export async function startLargeVersion(runtime: FilesRuntime, caller: CommandCa
 async function begin(runtime: FilesRuntime, caller: CommandCaller, announced: Announced, partSizeBytes: number, input: unknown, idempotencyKey: string | undefined) {
   const context = contextOf(caller)
   const open = await caller.withClient((client) => client.fileUploadSession.count({ where: { status: 'OPEN' } }))
-  if (open >= TENANT_OPEN_UPLOADS_MAX) throw new ConflictError(`${open} uploads in parts are still open here: finish or give some up first.`)
+  if (open >= TENANT_OPEN_UPLOADS_MAX) throw new ConflictError(`${open} uploads in parts are still open here: finish or give some up first.`, `Qui ci sono ancora ${open} caricamenti a pezzi aperti: prima finiscine o annullane qualcuno.`)
   const companyId = announced.kind === 'first' ? announced.sharing.companyId : announced.plan.companyId
   const fileKind = announced.kind === 'first' ? announced.request.kind : announced.plan.kind
   const contentType = announced.kind === 'first' ? announced.contentType : announced.plan.contentType
@@ -237,8 +237,8 @@ async function readSession(caller: CommandCaller, sessionId: string): Promise<{ 
 }
 
 function assertOpen(session: SessionRow, now: Date): void {
-  if (session.status !== 'OPEN') throw new InvalidStateError(`This upload is ${session.status}; start it again.`)
-  if (session.expiresAt <= now) throw new InvalidStateError('This upload has expired (after seven days); start it again.')
+  if (session.status !== 'OPEN') throw new InvalidStateError(`This upload is ${session.status}; start it again.`, 'Questo caricamento non è più aperto: ricomincia.')
+  if (session.expiresAt <= now) throw new InvalidStateError('This upload has expired (after seven days); start it again.', 'Questo caricamento è scaduto (dopo sette giorni): ricomincia.')
 }
 
 /** GET /files/uploads/:sessionId. */
@@ -256,13 +256,13 @@ export async function presignParts(runtime: FilesRuntime, caller: CommandCaller,
   const done = new Set(partsDoneOf(session.partsDone).map((part) => part.partNumber))
   const problems: Issue[] = parts.flatMap((part, index) =>
     part.partNumber > count
-      ? [{ path: `body/parts/${index}/partNumber`, message: `This file has ${count} parts.` }]
+      ? [{ path: `body/parts/${index}/partNumber`, ...inWords(`This file has ${count} parts.`, `Questo file ha ${count} pezzi.`) }]
       : done.has(part.partNumber)
-        ? [{ path: `body/parts/${index}/partNumber`, message: `Part ${part.partNumber} is in already.` }]
+        ? [{ path: `body/parts/${index}/partNumber`, ...inWords(`Part ${part.partNumber} is in already.`, `Il pezzo ${part.partNumber} è già arrivato.`) }]
         : [],
   )
-  if (new Set(parts.map((part) => part.partNumber)).size !== parts.length) problems.push({ path: 'body/parts', message: 'Ask for each part once.' })
-  if (problems.length > 0) throw new ValidationError('The parts are not valid.', problems)
+  if (new Set(parts.map((part) => part.partNumber)).size !== parts.length) problems.push({ path: 'body/parts', ...inWords('Ask for each part once.', 'Ogni pezzo una volta sola.') })
+  if (problems.length > 0) throw new ValidationError('The parts are not valid.', problems, 'I pezzi non vanno bene.')
   const signed = await storeCall(() =>
     runtime.multipart.presignParts(
       caller,
@@ -281,7 +281,7 @@ export async function presignParts(runtime: FilesRuntime, caller: CommandCaller,
   return { parts: signed.map((request, index) => ({ partNumber: parts[index]!.partNumber, sizeBytes: partSizeOf(parts[index]!.partNumber, file.sizeBytes, session.partSizeBytes), ...presignedView(request) })) }
 }
 
-const NO_UPLOAD = 'The file store no longer holds this upload (it expired or was given up); start it again.'
+const NO_UPLOAD = saidAlways('The file store no longer holds this upload (it expired or was given up); start it again.', 'L’archivio non ha più questo caricamento (è scaduto o annullato): ricomincia.')
 
 /** The parts the store holds for the session (null: the store has no such upload any more). */
 const storedPartsOf = (runtime: FilesRuntime, caller: CommandCaller, session: SessionRow, file: OfficeRow) =>
@@ -349,14 +349,14 @@ export async function completeLargeUpload(runtime: FilesRuntime, caller: Command
   const session = stored === null ? read.session : await recordStoredParts(caller, read.session, file, stored)
   const missing = missingParts(partsDoneOf(session.partsDone), count)
   if (missing.length > 0) {
-    throw new ConflictError(`Part${missing.length === 1 ? '' : 's'} ${missing.join(', ')} of ${count} ${missing.length === 1 ? 'has' : 'have'} not arrived yet: send ${missing.length === 1 ? 'it' : 'them'}, then complete the upload.`)
+    throw new ConflictError(`Part${missing.length === 1 ? '' : 's'} ${missing.join(', ')} of ${count} ${missing.length === 1 ? 'has' : 'have'} not arrived yet: send ${missing.length === 1 ? 'it' : 'them'}, then complete the upload.`, missing.length === 1 ? `Il pezzo ${missing.join(', ')} di ${count} non è ancora arrivato: mandalo, poi finisci.` : `I pezzi ${missing.join(', ')} di ${count} non sono ancora arrivati: mandali, poi finisci.`)
   }
   if (stored !== null) {
     const parts = stored.filter((part) => part.partNumber >= 1 && part.partNumber <= count)
     await storeCall(() => runtime.multipart.complete(caller, file.storeAccountId, file.storageKey, session.uploadId, parts))
   }
   const object = await storeCall(() => runtime.multipart.digest(caller, file.storeAccountId, file.storageKey))
-  if (!object) throw new InvalidStateError(stored === null ? NO_UPLOAD : 'The joined file is not in the file store; nothing was changed. Try again.')
+  if (!object) throw new InvalidStateError(stored === null ? NO_UPLOAD : 'The joined file is not in the file store; nothing was changed. Try again.', stored === null ? undefined : 'Il file intero non è nell’archivio: non è cambiato niente. Riprova.')
   const differs = mismatchOf(file, object)
   // It came whole and cannot be opened: put aside, and said in words below.
   const opens = differs !== null || (await arrivedOpens(runtime, caller, file))
@@ -419,7 +419,7 @@ export async function endLargeUpload(caller: CommandCaller, session: SessionRow,
 export async function abortLargeUpload(runtime: FilesRuntime, caller: CommandCaller, sessionId: string, idempotencyKey?: string) {
   const { session, file } = await readSession(caller, sessionId)
   if (session.status === 'ABORTED') return { file: viewOf(file), session: sessionViewOf(session, file.sizeBytes) }
-  if (session.status !== 'OPEN') throw new InvalidStateError(`This upload is ${session.status}; there is nothing to give up.`)
+  if (session.status !== 'OPEN') throw new InvalidStateError(`This upload is ${session.status}; there is nothing to give up.`, 'Questo caricamento non è più aperto: non c’è niente da annullare.')
   try {
     await runtime.multipart.abort(caller, file.storeAccountId, file.storageKey, session.uploadId)
   } catch (error) {

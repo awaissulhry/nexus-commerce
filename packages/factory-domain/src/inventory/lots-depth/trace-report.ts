@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { businessDate, isBusinessDate, type BusinessDate } from '../../core/time'
 import { csvText } from '../../views/exports'
 
@@ -43,15 +43,15 @@ export interface TraceReportRequest {
 export function requestProblems(request: TraceReportRequest, today: BusinessDate): Issue[] {
   const problems: Issue[] = []
   const recipient = request.recipient.trim()
-  if (recipient === '') problems.push({ path: 'recipient', message: 'Name who asked: the customer, the notified body or the authority.' })
-  if (recipient.length > TRACE_REPORT_LIMITS.recipient) problems.push({ path: 'recipient', message: `At most ${TRACE_REPORT_LIMITS.recipient} characters.` })
-  if ((request.reference?.trim().length ?? 0) > TRACE_REPORT_LIMITS.reference) problems.push({ path: 'reference', message: `At most ${TRACE_REPORT_LIMITS.reference} characters.` })
-  if ((request.note?.trim().length ?? 0) > TRACE_REPORT_LIMITS.note) problems.push({ path: 'note', message: `At most ${TRACE_REPORT_LIMITS.note} characters.` })
-  if (!isBusinessDate(request.requestedOn)) problems.push({ path: 'requestedOn', message: 'The day they asked, as YYYY-MM-DD.' })
-  else if (request.requestedOn > today) problems.push({ path: 'requestedOn', message: `The day they asked is not after today (${today}).` })
+  if (recipient === '') problems.push({ path: 'recipient', ...inWords('Name who asked: the customer, the notified body or the authority.', 'Di’ chi l’ha chiesto: il cliente, l’organismo notificato o l’autorità.') })
+  if (recipient.length > TRACE_REPORT_LIMITS.recipient) problems.push({ path: 'recipient', ...inWords(`At most ${TRACE_REPORT_LIMITS.recipient} characters.`, `Al massimo ${TRACE_REPORT_LIMITS.recipient} caratteri.`) })
+  if ((request.reference?.trim().length ?? 0) > TRACE_REPORT_LIMITS.reference) problems.push({ path: 'reference', ...inWords(`At most ${TRACE_REPORT_LIMITS.reference} characters.`, `Al massimo ${TRACE_REPORT_LIMITS.reference} caratteri.`) })
+  if ((request.note?.trim().length ?? 0) > TRACE_REPORT_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${TRACE_REPORT_LIMITS.note} characters.`, `Al massimo ${TRACE_REPORT_LIMITS.note} caratteri.`) })
+  if (!isBusinessDate(request.requestedOn)) problems.push({ path: 'requestedOn', ...inWords('The day they asked, as YYYY-MM-DD.', 'Il giorno in cui l’hanno chiesto.') })
+  else if (request.requestedOn > today) problems.push({ path: 'requestedOn', ...inWords(`The day they asked is not after today (${today}).`, 'Il giorno in cui l’hanno chiesto non è dopo oggi.') })
   const asOf = request.asOf ?? today
-  if (!isBusinessDate(asOf)) problems.push({ path: 'asOf', message: 'The day the report speaks for, as YYYY-MM-DD.' })
-  else if (asOf > today) problems.push({ path: 'asOf', message: `The report speaks for today (${today}) or an earlier day, never a later one.` })
+  if (!isBusinessDate(asOf)) problems.push({ path: 'asOf', ...inWords('The day the report speaks for, as YYYY-MM-DD.', 'Il giorno per cui vale il rapporto.') })
+  else if (asOf > today) problems.push({ path: 'asOf', ...inWords(`The report speaks for today (${today}) or an earlier day, never a later one.`, 'Il rapporto vale per oggi o per un giorno prima, mai dopo.') })
   return problems
 }
 

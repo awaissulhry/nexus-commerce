@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js'
-import { ValidationError } from '../core/errors'
+import { said, inWords, ValidationError } from '../core/errors'
 import { toMinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
 import { asMoney } from '../money/marked'
@@ -122,8 +122,8 @@ export function prepareSheet(facts: CostFacts): PreparedSheet {
     return entry.key
   }
   const everywhere: string[] = []
-  if (facts.lines.length === 0) everywhere.push(note(missingOf('NO_BOM', {}, 'The revision has no BOM lines: add its materials to cost them.')))
-  if (facts.steps.length === 0) everywhere.push(note(missingOf('NO_ROUTING', {}, 'The revision has no routing: add its operations to cost the labour.')))
+  if (facts.lines.length === 0) everywhere.push(note(missingOf('NO_BOM', {}, said('The revision has no BOM lines: add its materials to cost them.', 'La versione non ha righe di distinta: aggiungi i suoi materiali per calcolarli.'))))
+  if (facts.steps.length === 0) everywhere.push(note(missingOf('NO_ROUTING', {}, said('The revision has no routing: add its operations to cost the labour.', 'La versione non ha un ciclo: aggiungi le sue operazioni per calcolare la manodopera.'))))
 
   // Labour: the minutes of each kind present in the routing, in floor order, and the rate in force. owb-pd2 2.5: the steps of a
   // department with its own rate valid on the day are a part of their own at that rate (after the kind's part).
@@ -146,11 +146,11 @@ export function prepareSheet(facts: CostFacts): PreparedSheet {
     const keys: string[] = []
     let amount: Decimal | null = null
     if (rate === null) {
-      keys.push(note(missingOf('LABOUR_RATE', { workCentreKind }, `No cost per minute for ${workCentreKind} work centres is in force on ${facts.on}.`)))
+      keys.push(note(missingOf('LABOUR_RATE', { workCentreKind }, said(`No cost per minute for ${workCentreKind} work centres is in force on ${facts.on}.`, `Il ${facts.on} non è in vigore un costo al minuto per i centri di lavoro ${workCentreKind}.`))))
     } else if (rate.currency !== facts.currency) {
-      keys.push(note(missingOf('LABOUR_CURRENCY', { workCentreKind }, `The cost per minute for ${workCentreKind} is in ${rate.currency}; this cost sheet is in ${facts.currency} and has no exchange rate.`)))
+      keys.push(note(missingOf('LABOUR_CURRENCY', { workCentreKind }, said(`The cost per minute for ${workCentreKind} is in ${rate.currency}; this cost sheet is in ${facts.currency} and has no exchange rate.`, `Il costo al minuto di ${workCentreKind} è in ${rate.currency}; questa scheda costo è in ${facts.currency} e non c’è un cambio.`))))
     } else if (!decimalOf(rate.plannedEfficiencyPct, 'plannedEfficiencyPct').gt(0)) {
-      keys.push(note(missingOf('LABOUR_RATE', { workCentreKind }, `The ${workCentreKind} rate's planned efficiency is not above 0.`)))
+      keys.push(note(missingOf('LABOUR_RATE', { workCentreKind }, said(`The ${workCentreKind} rate's planned efficiency is not above 0.`, `L’efficienza prevista della tariffa ${workCentreKind} non è sopra 0.`))))
     } else {
       amount = minutes.times(decimalOf(rate.costPerMinute, 'costPerMinute')).div(pct(decimalOf(rate.plannedEfficiencyPct, 'plannedEfficiencyPct')))
     }
@@ -165,11 +165,11 @@ export function prepareSheet(facts: CostFacts): PreparedSheet {
     const material = facts.materials.get(line.itemId)
     if (!material) throw new Error(`The material ${line.itemId} of BOM line ${line.seq} was not read.`)
     if (material.standardCost === null) {
-      prices.set(line.itemId, { price: null, missing: [note(missingOf('MATERIAL_PRICE', { itemId: material.id }, `${material.code} ${material.name} has no standard purchase price.`))] })
+      prices.set(line.itemId, { price: null, missing: [note(missingOf('MATERIAL_PRICE', { itemId: material.id }, said(`${material.code} ${material.name} has no standard purchase price.`, `${material.code} ${material.name} non ha un prezzo d’acquisto standard.`)))] })
     } else if (material.currency !== facts.currency) {
       prices.set(line.itemId, {
         price: null,
-        missing: [note(missingOf('MATERIAL_CURRENCY', { itemId: material.id }, `${material.code} is priced in ${material.currency}; this cost sheet is in ${facts.currency} and has no exchange rate.`))],
+        missing: [note(missingOf('MATERIAL_CURRENCY', { itemId: material.id }, said(`${material.code} is priced in ${material.currency}; this cost sheet is in ${facts.currency} and has no exchange rate.`, `${material.code} ha il prezzo in ${material.currency}; questa scheda costo è in ${facts.currency} e non c’è un cambio.`)))],
       })
     } else {
       prices.set(line.itemId, { price: decimalOf(material.standardCost, 'standardCost'), missing: [] })
@@ -182,11 +182,11 @@ export function prepareSheet(facts: CostFacts): PreparedSheet {
     const material = facts.materials.get(line.itemId)!
     const unit =
       baseFactor(line.uom, material.units) === null
-        ? note(missingOf('MATERIAL_UNIT', { lineId: line.id }, `BOM line ${line.seq} is in ${unitShort(line.uom, 'en')}, which ${material.code} does not convert to its base unit ${unitShort(material.units.baseUom, 'en')}.`))
+        ? note(missingOf('MATERIAL_UNIT', { lineId: line.id }, said(`BOM line ${line.seq} is in ${unitShort(line.uom, 'en')}, which ${material.code} does not convert to its base unit ${unitShort(material.units.baseUom, 'en')}.`, `La riga ${line.seq} della distinta è in ${unitShort(line.uom, 'it')}, che per ${material.code} non passa alla sua unità base ${unitShort(material.units.baseUom, 'it')}.`)))
         : null
     const sizes = new Map<string, string>()
     for (const size of facts.sizes) {
-      if (netQuantity(line, size) === null) sizes.set(size, note(missingOf('BOM_QUANTITY', { lineId: line.id, size }, `BOM line ${line.seq} (${material.code}) has no quantity for size ${sizeShown(size)}.`)))
+      if (netQuantity(line, size) === null) sizes.set(size, note(missingOf('BOM_QUANTITY', { lineId: line.id, size }, said(`BOM line ${line.seq} (${material.code}) has no quantity for size ${sizeShown(size)}.`, `La riga ${line.seq} della distinta (${material.code}) non ha una quantità per la taglia ${sizeShown(size)}.`))))
     }
     lineProblems.set(line.id, { unit, sizes })
   }
@@ -454,7 +454,7 @@ export function quantityCost(cell: ExactCell, quantity: number | null, currency:
       amount = toMinorUnits(cell.knownTotal.times(quantity), currency)
     } catch (error) {
       if (!(error instanceof RangeError)) throw error
-      throw new ValidationError('The cost of this quantity is too large for one document line.', [{ path: 'quantity', message: 'Split the quantity over several lines.' }])
+      throw new ValidationError('The cost of this quantity is too large for one document line.', [{ path: 'quantity', ...inWords('Split the quantity over several lines.', 'Dividi la quantità su più righe.') }], 'Il costo di questa quantità è troppo grande per una riga sola del documento.')
     }
   }
   return {

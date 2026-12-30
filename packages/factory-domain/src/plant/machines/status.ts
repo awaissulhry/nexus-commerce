@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { PLANT_LIMITS, type MachineStatus } from '../rules'
 
 /**
@@ -89,7 +89,7 @@ export const releasesDoNotUse = (from: MachineStatus, to: SettableStatus): boole
 /** The reason of a hand change: always said, a few words at least, at most a note's length. */
 export function statusReasonProblems(reason: string | undefined, path = 'reason'): Issue[] {
   const text = (reason ?? '').trim()
-  if (text.length < STATUS_REASON_MIN) return [{ path, message: `Say why the status changes (at least ${STATUS_REASON_MIN} characters).` }]
-  if (text.length > PLANT_LIMITS.note) return [{ path, message: `At most ${PLANT_LIMITS.note} characters.` }]
+  if (text.length < STATUS_REASON_MIN) return [{ path, ...inWords(`Say why the status changes (at least ${STATUS_REASON_MIN} characters).`, `Scrivi perché cambia lo stato (almeno ${STATUS_REASON_MIN} caratteri).`) }]
+  if (text.length > PLANT_LIMITS.note) return [{ path, ...inWords(`At most ${PLANT_LIMITS.note} characters.`, `Al massimo ${PLANT_LIMITS.note} caratteri.`) }]
   return []
 }

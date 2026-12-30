@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -43,7 +43,7 @@ const BY = ['requirementId', 'salesOrderLineId', 'workOrderId', 'purchaseOrderLi
 export async function pegging(caller: CommandCaller, query: PeggingQuery) {
   const context = officeContextOf(caller)
   const named = BY.filter((key) => query[key] !== undefined)
-  if (named.length !== 1) throw new ValidationError('Name one of a requirement, an order line, a work order, a purchase order line or a reservation.', [{ path: 'querystring', message: `Exactly one of ${BY.join(', ')}.` }])
+  if (named.length !== 1) throw new ValidationError('Name one of a requirement, an order line, a work order, a purchase order line or a reservation.', [{ path: 'querystring', ...inWords(`Exactly one of ${BY.join(', ')}.`, 'Uno solo di questi.') }], 'Scegli un fabbisogno, una riga d’ordine, un ordine di lavoro, una riga di ordine d’acquisto o una prenotazione.')
   const by = named[0]!
   return caller.withClient(async (db) => {
     let runId: string | null
@@ -58,7 +58,7 @@ export async function pegging(caller: CommandCaller, query: PeggingQuery) {
       assertEveryPartyAt(context, PLANNING_VIEW, row!) // gh-s4 (PL-1, B-PR-07): a run's plan mixes customers
       runId = row!.id
     } else {
-      if (!query.siteId) throw new ValidationError('Name the site (or the run).', [{ path: 'querystring/siteId', message: 'The site whose latest plan to read.' }])
+      if (!query.siteId) throw new ValidationError('Name the site (or the run).', [{ path: 'querystring/siteId', ...inWords('The site whose latest plan to read.', 'Scegli lo stabilimento di cui leggere l’ultima pianificazione.') }], 'Scegli lo stabilimento (o la pianificazione).')
       const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW, db) // gh-s4 (PL-1, B-PR-07)
       runId = (await db.planningRun.findFirst({ where: { siteId: site.id, status: 'DONE' }, select: { id: true }, orderBy: [{ finishedAt: 'desc' }, { id: 'desc' }] }))?.id ?? null
     }

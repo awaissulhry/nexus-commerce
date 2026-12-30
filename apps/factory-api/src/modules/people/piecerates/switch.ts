@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, NotFoundError, ValidationError, type Issue, bothOf } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { PIECE_PAY_SWITCH_CHANGES } from '@nexus/factory-domain/people/events'
@@ -224,28 +224,28 @@ const text = (value: string | null | undefined): string | null | undefined => (v
 /** people.piecerates.manage: records what piece pay rests on (while OFF; the note at any time). The first write makes the row, OFF. */
 export async function recordPreconditions(caller: CommandCaller, siteId: string, body: PreconditionsBody, idempotencyKey?: string): Promise<SwitchView> {
   const { context, site } = await siteOf(caller, siteId, PEOPLE_PIECERATES_MANAGE)
-  refuseProblems(preconditionTextProblems(body), 'Some of what piece pay rests on is not written right.')
+  refuseProblems(preconditionTextProblems(body), said('Some of what piece pay rests on is not written right.', 'Una parte di ciò su cui si basa il cottimo non è scritta come si deve.'))
   const current = await caller.withClient((client) => client.piecePaySwitch.findUnique({ where: { id: site.id }, select: SWITCH_SELECT }))
-  if (current && body.version === undefined) throw new ValidationError('Send the version you read.', [{ path: 'version', message: 'Required once the switch has a record.' }])
+  if (current && body.version === undefined) throw new ValidationError('Send the version you read.', [{ path: 'version', ...inWords('Required once the switch has a record.', 'Serve quando l’interruttore ha già una registrazione.') }], 'Manda la versione che hai letto.')
   if (current?.state === 'ON' && PRECONDITION_FIELDS.some((field) => body[field] !== undefined && (text(body[field] as string | null) ?? null) !== (field === 'consultantAgreedOn' ? day(current.consultantAgreedOn) : current[field]))) {
-    throw new ConflictError(`Piece pay is on at this site (from ${day(current.onFrom)}): what it rests on stays as it is while it runs. Stop it first; the note may change.`)
+    throw new ConflictError(`Piece pay is on at this site (from ${day(current.onFrom)}): what it rests on stays as it is while it runs. Stop it first; the note may change.`, `In questo stabilimento il cottimo è acceso (dal ${day(current.onFrom)}): finché corre, le sue basi restano come sono. Prima fermalo; la nota si può cambiare.`)
   }
   const problems: Issue[] = []
   await caller.withClient(async (client) => {
     if (body.workerNoticeId) {
       const notice = await client.privacyNotice.findUnique({ where: { id: body.workerNoticeId }, select: { companyId: true, kind: true } })
-      if (!notice || notice.companyId !== site.companyId || notice.kind !== 'WORKER_FLOOR') problems.push({ path: 'workerNoticeId', message: "Not a worker notice of this site's company." })
+      if (!notice || notice.companyId !== site.companyId || notice.kind !== 'WORKER_FLOOR') problems.push({ path: 'workerNoticeId', ...inWords("Not a worker notice of this site's company.", 'Non è un’informativa ai lavoratori della società di questo stabilimento.') })
     }
     if (body.dpiaId) {
       const dpia = await client.privacyDpia.findUnique({ where: { id: body.dpiaId }, select: { companyId: true } })
-      if (!dpia || dpia.companyId !== site.companyId) problems.push({ path: 'dpiaId', message: "Not an impact assessment of this site's company." })
+      if (!dpia || dpia.companyId !== site.companyId) problems.push({ path: 'dpiaId', ...inWords("Not an impact assessment of this site's company.", 'Non è una valutazione d’impatto della società di questo stabilimento.') })
     }
     if (body.schemeId) {
       const scheme = await client.incentiveScheme.findUnique({ where: { id: body.schemeId }, select: { companyId: true, siteId: true } })
-      if (!scheme || scheme.companyId !== site.companyId || (scheme.siteId !== null && scheme.siteId !== site.id)) problems.push({ path: 'schemeId', message: "Not a scheme of this site's company (its own or a line's of this site)." })
+      if (!scheme || scheme.companyId !== site.companyId || (scheme.siteId !== null && scheme.siteId !== site.id)) problems.push({ path: 'schemeId', ...inWords("Not a scheme of this site's company (its own or a line's of this site).", 'Non è uno schema della società di questo stabilimento (suo o di una linea di qui).') })
     }
   })
-  refuseProblems(problems, 'Some of what piece pay rests on cannot be named here.')
+  refuseProblems(problems, said('Some of what piece pay rests on cannot be named here.', 'Una parte di ciò su cui si basa il cottimo non si può indicare qui.'))
   const data = {
     ...(body.ccnlName !== undefined ? { ccnlName: text(body.ccnlName) } : {}),
     ...(body.ccnlArticle !== undefined ? { ccnlArticle: text(body.ccnlArticle) } : {}),
@@ -263,7 +263,7 @@ export async function recordPreconditions(caller: CommandCaller, siteId: string,
       const before = await tools.tx.piecePaySwitch.findUnique({ where: { id: site.id }, select: SWITCH_SELECT })
       if (!before) {
         const { count } = await tools.tx.piecePaySwitch.createMany({ data: [{ id: site.id, companyId: site.companyId, siteId: site.id, createdById: context.actorId }], skipDuplicates: true })
-        if (count !== 1) throw new ConflictError('The switch of this site was just recorded by someone else; reload it.')
+        if (count !== 1) throw new ConflictError('The switch of this site was just recorded by someone else; reload it.', 'L’interruttore di questo stabilimento l’ha appena registrato un’altra persona; ricaricalo.')
       }
       await payGuarded(() => tools.tx.piecePaySwitch.update({ where: { id: site.id }, data, select: { id: true } }))
       const after = (await tools.tx.piecePaySwitch.findUnique({ where: { id: site.id }, select: SWITCH_SELECT }))!
@@ -298,10 +298,10 @@ export async function startPiecePay(
     // The day and the reason first (what the person typed), then what is not on record.
     refuseProblems(
       problems.filter((problem) => !problem.path.startsWith('preconditions/')),
-      'Piece pay cannot start this way.',
+      said('Piece pay cannot start this way.', 'Così il cottimo non può partire.'),
     )
     if (missing.length > 0) {
-      throw new DomainError('invalid_state', missing.length === 1 ? `Piece pay cannot start yet: ${missing[0]!.message}` : `Piece pay cannot start yet: ${missing.length} preconditions are not on record.`, missing)
+      throw new DomainError('invalid_state', missing.length === 1 ? `Piece pay cannot start yet: ${missing[0]!.message}` : `Piece pay cannot start yet: ${missing.length} preconditions are not on record.`, missing, { en: missing.length === 1 ? `Piece pay cannot start yet: ${missing[0]!.message}` : `Piece pay cannot start yet: ${missing.length} preconditions are not on record.`, it: missing.length === 1 ? `Il cottimo non può ancora partire: ${bothOf(missing[0]!.message)?.it ?? missing[0]!.message}` : `Il cottimo non può ancora partire: condizioni che mancano: ${missing.length}.` })
     }
   }
   await caller.withClient((client) => judge(client, row))
@@ -367,15 +367,15 @@ export async function stopPiecePayInCommand(
 /** people.piecerates.switch: stops piece pay at a site (a reason; never a step-up: narrowing is always allowed). */
 export async function stopPiecePay(caller: CommandCaller, siteId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string): Promise<SwitchView & { words: string[] }> {
   const { context, site } = await siteOf(caller, siteId, PEOPLE_PIECERATES_SWITCH)
-  refuseProblems(reasonProblems(body.reason), 'Say why piece pay stops.')
+  refuseProblems(reasonProblems(body.reason), said('Say why piece pay stops.', 'Scrivi perché si ferma il cottimo.'))
   const row = await caller.withClient((client) => client.piecePaySwitch.findUnique({ where: { id: site.id }, select: { state: true } }))
-  if (!row || row.state !== 'ON') throw new ConflictError('Piece pay is off at this site already.')
+  if (!row || row.state !== 'ON') throw new ConflictError('Piece pay is off at this site already.', 'In questo stabilimento il cottimo è già spento.')
   const { result } = await command(
     caller,
     { name: 'people.stopPiecePay', idempotencyKey, input: { siteId: site.id, ...body }, record: { type: 'PiecePaySwitch', id: site.id, expectedVersion: body.version } },
     async (tools) => {
       const offFrom = await stopPiecePayInCommand(tools, site, { actorId: context.actorId, reason: body.reason.trim(), by: 'OFFICE', bumpVersion: false })
-      if (offFrom === null) throw new ConflictError('Piece pay was just stopped at this site; reload it.')
+      if (offFrom === null) throw new ConflictError('Piece pay was just stopped at this site; reload it.', 'In questo stabilimento il cottimo è stato appena fermato; ricarica.')
       return {
         ...(await switchViewOf(tools.tx, context, site, tools.now)),
         words: [`Piece pay stops at ${site.name} from ${offFrom}: no piece-pay figure is recorded from that day. Pay earned before stays payable, and an open pay period stays computable.`],

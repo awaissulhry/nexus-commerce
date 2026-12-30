@@ -38,7 +38,7 @@ import {
   refusalSaid,
   rowKey,
   samePlace,
-  sendHeld,
+  sendHeld, sendsPackages,
   sentBar,
   sharesOf,
   shownList,
@@ -175,6 +175,11 @@ describe('ready to send', () => {
     expect(pickRow(draft, hoodieSoon, 0).picks[rowKey(hoodieSoon)]).toBeUndefined()
     // A piece that went away meanwhile is not sent.
     expect(pickedOf(draft, { rows: [], boxes: [] }).pieces).toBe(0)
+  })
+  it('"Send a package" is only for who may send one', () => {
+    const of = (...permissions: string[]) => sendsPackages({ permissions, preview: false })
+    expect([of('portal.salesOrders.ask', 'money.price'), of('portal.salesOrders.ask'), of('money.price'), of()]).toEqual([true, false, false, false])
+    expect(sendsPackages({ permissions: ['portal.salesOrders.ask', 'money.price'], preview: true })).toBe(false)
   })
   it('says why it can not be sent, one reason at a time', () => {
     const picked = pickedOf(pickRow(EMPTY, suit, 1), PIECES)

@@ -39,11 +39,14 @@
   list-style: none; margin: 0; padding: 0; max-height: 440px; overflow-y: auto; overscroll-behavior: contain; min-width: 0;
   border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md);
 }
+/* With every change shown nothing hides under a second scroll bar: the drawer itself scrolls. */
+.stepsWhole { max-height: none; overflow-y: visible; }
 .steps:focus-visible { outline: 2px solid var(--nds-text); outline-offset: 2px; }
 .step { display: flex; align-items: flex-start; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); min-width: 0; }
 .step + .step { border-top: 1px solid var(--nds-border-subtle); }
 .stepKeep { flex: none; padding-top: var(--nds-space-2); }
 .stepMain { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.stepLines { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
 .stepHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); min-width: 0; }
 .stepNo { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .stepTitle { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }

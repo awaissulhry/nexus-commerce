@@ -173,7 +173,7 @@
     "notAnswerable": "Questo ordine non accetta più una risposta.",
     "invalid": "Alcune risposte non sono complete. Aprite ogni riga modificata e controllatela.",
     "rateLimited": "Troppi tentativi. Attendete un minuto, poi inviate di nuovo.",
-    "unavailableNow": "Ora non raggiungiamo il nostro sistema. La risposta non è stata inviata: riprovate tra un momento.",
+    "unavailableNow": "Il server non ha risposto. Controllate la connessione e riprovate.",
     "internal": "Qualcosa non ha funzionato da parte nostra. La risposta non è stata inviata: riprovate.",
     "upload": "Non è stato possibile caricare il PDF. Sceglietelo di nuovo, oppure inviate la risposta senza."
   },

@@ -126,7 +126,7 @@ export async function receiveInbound(request: FastifyRequest, delivery: Delivery
       return { receiptId: id }
     })
     request.log.warn({ ...where, reason }, 'inbound webhook refused: its signature does not verify (stored as REJECTED)')
-    throw new UnauthenticatedError('The webhook signature is not valid.')
+    throw new UnauthenticatedError('The webhook signature is not valid.', 'La firma del webhook non va bene.')
   }
 
   const accepted = verdict

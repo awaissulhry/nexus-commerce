@@ -11,12 +11,15 @@
  *   mail service or a channel answered about the person ("mailbox … does not exist") loses the person: the reason of a request and of a
  *   step, the fault of a run, the note in the history.
  *
+ * Where a buyer lives is not kept that long: it goes when its request is over (address-records.ts), and here when they ask to be forgotten.
+ *
  * It imports no tool: the chats' own services call it, and the tools call them.
  */
 import { Prisma } from '@nexus/database'
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import { namesOf, personOfAddress, withoutPerson, type PersonInText } from '@nexus/shared/message-privacy'
 import prisma from '../../db.js'
+import { forgetAddressesOf } from './address-records.js'
 import { PLAN_TOOL } from './tool-types.js'
 
 /**
@@ -61,12 +64,18 @@ export function withoutWords(value: unknown, key = ''): unknown {
 type Row = { id: string }
 const json = (value: unknown) => (value === null || value === undefined ? Prisma.DbNull : (withoutWords(value) as Prisma.InputJsonValue))
 
+/** Why a request with the address of a buyer who asked to be forgotten is closed. */
+const FORGOTTEN = 'the buyer asked to be forgotten, so the address is gone.'
+
 /**
  * The words of these chats (and orders) go out of the records of every request that was for them: found by the id of the chat or of its order.
+ * `orderIds`: named only when the buyer asked to be forgotten; then their address goes out of a request that still waits too. A chat that is
+ * cleaned because its time has come stops no change of an address.
  * Safe to run twice. Throws when the database does not answer: the caller tries again.
  */
 export async function forgetWordsOf(chatIds: readonly string[], orderIds: readonly string[] = []): Promise<{ requests: number }> {
   if (!chatIds.length && !orderIds.length) return { requests: 0 }
+  await forgetAddressesOf(orderIds, FORGOTTEN)
   const workspaceId = workspaceIdForQuery()
   const chats = await prisma.buyerThread.findMany({ where: { id: { in: [...chatIds] } }, select: { id: true, orderId: true, buyerName: true } })
   const ids = [...new Set([...chatIds, ...orderIds, ...chats.flatMap((chat) => chat.orderId ?? [])])]

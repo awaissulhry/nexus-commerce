@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { CAUSE_FIRST_WORDS, isFinal, type GoodsOutcome, type ReturnDisposition, type ReturnStatus } from '../returns/rules'
 import { dayWords } from '../change-requests/rules'
@@ -53,11 +53,11 @@ export interface SplitFacts {
 
 /** Why the line may not be split now (null: it may), in words. */
 export function splitHeld(facts: SplitFacts): string | null {
-  if (isFinal(facts.status)) return `The return is ${facts.status.toLowerCase()}: its lines change no more.`
-  if (!SPLIT_STATUSES.includes(facts.status)) return `Nothing arrived yet: before the goods, change line ${facts.seq}'s pieces instead.`
-  if (facts.creditWithoutReturn) return `Line ${facts.seq} was credited without the goods: nothing more is expected of it.`
-  if (facts.received < 1) return `Nothing of line ${facts.seq} arrived yet: it waits for its goods as it is.`
-  if (facts.received >= facts.quantity) return `Every piece of line ${facts.seq} arrived: there is nothing to split off.`
+  if (isFinal(facts.status)) return said(`The return is ${facts.status.toLowerCase()}: its lines change no more.`, 'Le righe di questo reso non cambiano più.')
+  if (!SPLIT_STATUSES.includes(facts.status)) return said(`Nothing arrived yet: before the goods, change line ${facts.seq}'s pieces instead.`, `Non è ancora arrivato niente: prima della merce cambia i pezzi della riga ${facts.seq}.`)
+  if (facts.creditWithoutReturn) return said(`Line ${facts.seq} was credited without the goods: nothing more is expected of it.`, `La riga ${facts.seq} è stata accreditata senza la merce: non si aspetta altro.`)
+  if (facts.received < 1) return said(`Nothing of line ${facts.seq} arrived yet: it waits for its goods as it is.`, `Della riga ${facts.seq} non è ancora arrivato niente: aspetta la merce così com’è.`)
+  if (facts.received >= facts.quantity) return said(`Every piece of line ${facts.seq} arrived: there is nothing to split off.`, `I pezzi della riga ${facts.seq} sono arrivati tutti: non c’è niente da dividere.`)
   return null
 }
 
@@ -93,8 +93,8 @@ export const exchangeSizesOf = (facts: Pick<ExchangeFacts, 'size' | 'sizes'>): s
 
 /** Why a size exchange does not fit the line (null: it may be one), in words. */
 export function exchangeHeld(facts: ExchangeFacts): string | null {
-  if (!facts.sizes || !facts.size) return `Line ${facts.seq} names no style and size: replace it instead.`
-  if (exchangeSizesOf(facts).length === 0) return `The style has no other size than ${sizeShown(facts.size)}: replace or credit it instead.`
+  if (!facts.sizes || !facts.size) return said(`Line ${facts.seq} names no style and size: replace it instead.`, `La riga ${facts.seq} non dice prodotto e taglia: sostituiscila.`)
+  if (exchangeSizesOf(facts).length === 0) return said(`The style has no other size than ${sizeShown(facts.size)}: replace or credit it instead.`, `Il prodotto ha solo la taglia ${sizeShown(facts.size)}: sostituisci o accredita.`)
   return null
 }
 
@@ -103,10 +103,10 @@ export function exchangeSizeProblems(facts: ExchangeFacts, exchangeSize: string 
   const held = exchangeHeld(facts)
   if (held) return [{ path, message: held }]
   const size = (exchangeSize ?? '').trim()
-  if (size === '') return [{ path, message: `Name the size the customer gets instead of ${sizeShown(facts.size)}.` }]
-  if (size.length > EXCHANGE_SIZE_MAX) return [{ path, message: `At most ${EXCHANGE_SIZE_MAX} characters.` }]
-  if (size === facts.size) return [{ path, message: `Another size than the one that came back (${sizeShown(facts.size)}).` }]
-  if (!facts.sizes!.includes(size)) return [{ path, message: `Size ${sizeShown(size)} is not one of the style's sizes (${sizeShown(facts.sizes!.join(', '))}).` }]
+  if (size === '') return [{ path, ...inWords(`Name the size the customer gets instead of ${sizeShown(facts.size)}.`, `Indica la taglia che il cliente riceve al posto della ${sizeShown(facts.size)}.`) }]
+  if (size.length > EXCHANGE_SIZE_MAX) return [{ path, ...inWords(`At most ${EXCHANGE_SIZE_MAX} characters.`, `Al massimo ${EXCHANGE_SIZE_MAX} caratteri.`) }]
+  if (size === facts.size) return [{ path, ...inWords(`Another size than the one that came back (${sizeShown(facts.size)}).`, `Una taglia diversa da quella che è tornata (${sizeShown(facts.size)}).`) }]
+  if (!facts.sizes!.includes(size)) return [{ path, ...inWords(`Size ${sizeShown(size)} is not one of the style's sizes (${sizeShown(facts.sizes!.join(', '))}).`, `La taglia ${sizeShown(size)} non è tra quelle del prodotto (${sizeShown(facts.sizes!.join(', '))}).`) }]
   return []
 }
 
@@ -132,11 +132,11 @@ export const goesBackUnchanged = (line: Pick<SendBackLine, 'disposition' | 'good
 
 /** Why the line cannot go back unchanged now (null: it can), in words. */
 export function sendBackHeld(line: SendBackLine): string | null {
-  if (line.received < 1) return `Nothing of line ${line.seq} arrived: there is nothing to send back.`
-  if (line.onDdt) return `Line ${line.seq} travels back with DDT ${line.onDdt} already.`
-  if (line.disposition !== null && !goesBackUnchanged(line)) return `Line ${line.seq} is decided otherwise.`
-  if (line.disposition === null && !line.graded) return `Line ${line.seq} is not inspected yet: grade it first.`
-  if (line.disposition === null && line.safety) return 'A protective garment with a fault goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.'
+  if (line.received < 1) return said(`Nothing of line ${line.seq} arrived: there is nothing to send back.`, `Della riga ${line.seq} non è arrivato niente: non c’è niente da rimandare.`)
+  if (line.onDdt) return said(`Line ${line.seq} travels back with DDT ${line.onDdt} already.`, `La riga ${line.seq} torna indietro già con il DDT ${line.onDdt}.`)
+  if (line.disposition !== null && !goesBackUnchanged(line)) return said(`Line ${line.seq} is decided otherwise.`, `Per la riga ${line.seq} è già deciso altro.`)
+  if (line.disposition === null && !line.graded) return said(`Line ${line.seq} is not inspected yet: grade it first.`, `La riga ${line.seq} non è ancora stata guardata: prima valutala.`)
+  if (line.disposition === null && line.safety) return said('A protective garment with a fault goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.', 'Un capo che protegge con un difetto torna in vendita solo dopo un controllo di sicurezza: riparalo (la riparazione lo controlla), mettilo in quarantena o scartalo.')
   if (line.disposition === null && line.noCause) return `Line ${line.seq}: ${CAUSE_FIRST_WORDS}`
   return null
 }
@@ -186,10 +186,10 @@ export interface FinishFacts {
 
 /** Why the RMA cannot be closed now at all (null: it can), in words. */
 export function finishStateHeld(facts: FinishFacts): string | null {
-  if (isFinal(facts.status)) return `The return is ${facts.status.toLowerCase()} already.`
-  if (facts.status === 'REQUESTED') return 'Authorise or reject the request first.'
+  if (isFinal(facts.status)) return said(`The return is ${facts.status.toLowerCase()} already.`, 'Il reso è già chiuso.')
+  if (facts.status === 'REQUESTED') return said('Authorise or reject the request first.', 'Prima autorizza o rifiuta la richiesta.')
   const undecided = facts.lines.filter((line) => line.received > 0 && line.disposition === null)
-  if (undecided.length > 0) return `Decide every received line first (line${undecided.length === 1 ? '' : 's'} ${undecided.map((line) => line.seq).join(', ')}).`
+  if (undecided.length > 0) return said(`Decide every received line first (line${undecided.length === 1 ? '' : 's'} ${undecided.map((line) => line.seq).join(', ')}).`, `Prima decidi ogni riga arrivata (${undecided.length === 1 ? 'riga' : 'righe'} ${undecided.map((line) => line.seq).join(', ')}).`)
   return null
 }
 
@@ -201,15 +201,15 @@ export function finishReasonHeld(reason: FinishReason, facts: FinishFacts): stri
   const decided = facts.lines.filter((line) => line.disposition !== null)
   switch (reason) {
     case 'COMPLETED':
-      return decided.length > 0 ? null : 'No line is decided: nothing was done to complete.'
+      return decided.length > 0 ? null : said('No line is decided: nothing was done to complete.', 'Per nessuna riga è deciso qualcosa: non c’è niente da concludere.')
     case 'CREDITED_WITHOUT_RETURN':
-      return facts.lines.some((line) => line.creditWithoutReturn) ? null : 'No line was credited without the goods coming back.'
+      return facts.lines.some((line) => line.creditWithoutReturn) ? null : said('No line was credited without the goods coming back.', 'Nessuna riga è stata accreditata senza il ritorno della merce.')
     case 'RETURNED_UNCHANGED':
-      return facts.lines.some((line) => goesBackUnchanged(line)) ? null : 'No line goes back to the customer as it came.'
+      return facts.lines.some((line) => goesBackUnchanged(line)) ? null : said('No line goes back to the customer as it came.', 'Nessuna riga torna al cliente com’è arrivata.')
     case 'GOODS_NOT_RECEIVED':
-      return missingPiecesOf(facts.lines) > 0 ? null : 'Every piece expected arrived (or was credited without the goods).'
+      return missingPiecesOf(facts.lines) > 0 ? null : said('Every piece expected arrived (or was credited without the goods).', 'Sono arrivati tutti i pezzi attesi (o sono stati accreditati senza la merce).')
     case 'CUSTOMER_WITHDREW':
-      return facts.lines.some((line) => (line.creditAmount ?? 0) > 0) ? 'A credit was given: the return was carried out, not withdrawn.' : null
+      return facts.lines.some((line) => (line.creditAmount ?? 0) > 0) ? said('A credit was given: the return was carried out, not withdrawn.', 'Un accredito è già stato dato: il reso è stato fatto, non ritirato.') : null
     case 'OTHER':
       return null
   }
@@ -249,8 +249,8 @@ export function finishProblems(reason: FinishReason, words: string | null | unde
   const held = finishReasonHeld(reason, facts)
   if (held) problems.push({ path: 'body/finishReason', message: held })
   const text = (words ?? '').trim()
-  if (reason === 'OTHER' && text === '') problems.push({ path: 'body/reason', message: 'Other: say why the return is closed.' })
-  if (text.length > FINISH_LIMITS.words) problems.push({ path: 'body/reason', message: `At most ${FINISH_LIMITS.words} characters.` })
+  if (reason === 'OTHER' && text === '') problems.push({ path: 'body/reason', ...inWords('Other: say why the return is closed.', 'Altro: scrivi perché il reso si chiude.') })
+  if (text.length > FINISH_LIMITS.words) problems.push({ path: 'body/reason', ...inWords(`At most ${FINISH_LIMITS.words} characters.`, `Al massimo ${FINISH_LIMITS.words} caratteri.`) })
   return problems
 }
 
@@ -282,8 +282,8 @@ export type RemakeChannel = (typeof REMAKE_CHANNELS)[number]
 /** What is wrong with the fit: needed, at most REMAKE_LIMITS.fit (at `path`). */
 export function fitProblems(fit: string | null | undefined, path: string): Issue[] {
   const words = (fit ?? '').trim()
-  if (words === '') return [{ path, message: 'Say what is wrong with the fit.' }]
-  if (words.length > REMAKE_LIMITS.fit) return [{ path, message: `At most ${REMAKE_LIMITS.fit} characters.` }]
+  if (words === '') return [{ path, ...inWords('Say what is wrong with the fit.', 'Scrivete che cosa non va nella vestibilità.') }]
+  if (words.length > REMAKE_LIMITS.fit) return [{ path, ...inWords(`At most ${REMAKE_LIMITS.fit} characters.`, `Al massimo ${REMAKE_LIMITS.fit} caratteri.`) }]
   return []
 }
 
@@ -303,7 +303,7 @@ export function remakeSentWords(number: string, answerBy: BusinessDate | null): 
 
 /** Why a remake may not be asked on this RMA now (null: it may), in words. */
 export function remakeHeld(facts: { readonly status: ReturnStatus; readonly asked: boolean }): string | null {
-  if (facts.asked) return 'A remake was asked on this return already.'
-  if (!REMAKE_STATUSES.includes(facts.status)) return `The return is ${facts.status.toLowerCase()}: a remake is asked before its lines are decided.`
+  if (facts.asked) return said('A remake was asked on this return already.', 'Per questo reso è già stato chiesto un rifacimento.')
+  if (!REMAKE_STATUSES.includes(facts.status)) return said(`The return is ${facts.status.toLowerCase()}: a remake is asked before its lines are decided.`, 'Un rifacimento si chiede prima di decidere le righe: questo reso è già più avanti.')
   return null
 }

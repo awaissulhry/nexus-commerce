@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { StepData } from '../../product/routing/rules'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import type { ReleaseCheck, ReleaseCheckCode } from './release'
@@ -118,13 +118,13 @@ export function repairSizeOf(garment: GarmentRef, repair: RepairFacts, line: Sol
 export function repairLineProblems(repair: RepairFacts, line: SoldLineFacts, size: string | null, path: string): Issue[] {
   const problems: Issue[] = []
   const what = `${line.orderNumber} line ${line.seq}`
-  if (line.companyId !== repair.companyId) problems.push({ path, message: `${what} is another company's than repair ${repair.number}.` })
-  if (line.partyId !== repair.partyId) problems.push({ path, message: `${what} was sold to another customer than repair ${repair.number}'s.` })
-  if (repair.styleId && repair.styleId !== line.styleId) problems.push({ path, message: `${what} is another style than repair ${repair.number} names.` })
-  if (repair.colourwayId && repair.colourwayId !== line.colourwayId) problems.push({ path, message: `${what} is another colourway than repair ${repair.number} names.` })
-  if (!size) problems.push({ path: `${path}/size`, message: `Name the garment's size (${what}).` })
+  if (line.companyId !== repair.companyId) problems.push({ path, ...inWords(`${what} is another company's than repair ${repair.number}.`, `${what.replace(' line ', ' riga ')} è di un’altra azienda rispetto alla riparazione ${repair.number}.`) })
+  if (line.partyId !== repair.partyId) problems.push({ path, ...inWords(`${what} was sold to another customer than repair ${repair.number}'s.`, `${what.replace(' line ', ' riga ')} è stata venduta a un altro cliente rispetto alla riparazione ${repair.number}.`) })
+  if (repair.styleId && repair.styleId !== line.styleId) problems.push({ path, ...inWords(`${what} is another style than repair ${repair.number} names.`, `${what.replace(' line ', ' riga ')} è di un altro modello rispetto alla riparazione ${repair.number}.`) })
+  if (repair.colourwayId && repair.colourwayId !== line.colourwayId) problems.push({ path, ...inWords(`${what} is another colourway than repair ${repair.number} names.`, `${what.replace(' line ', ' riga ')} è di un’altra variante rispetto alla riparazione ${repair.number}.`) })
+  if (!size) problems.push({ path: `${path}/size`, ...inWords(`Name the garment's size (${what}).`, `Indica la taglia del capo (${what.replace(' line ', ' riga ')}).`) })
   else if (line.kind !== 'MADE_TO_MEASURE' && !line.sizes.some((entry) => entry.size === size && entry.quantity > 0)) {
-    problems.push({ path: `${path}/size`, message: `${what} sold no size ${sizeShown(size)}.` })
+    problems.push({ path: `${path}/size`, ...inWords(`${what} sold no size ${sizeShown(size)}.`, `${what.replace(' line ', ' riga ')} non ha venduto la taglia ${sizeShown(size)}.`) })
   }
   return problems
 }
@@ -134,15 +134,15 @@ export function repairLineProblems(repair: RepairFacts, line: SoldLineFacts, siz
 /** The routing steps the repair needs, at the site's work centres (400 issues at `path/<i>`). */
 export function repairStepPlan(steps: readonly StepData[], seqs: readonly number[], centres: readonly SiteWorkCentre[], revision: number, path: string): { readonly operations: PlannedOperation[]; readonly problems: Issue[] } {
   const problems: Issue[] = []
-  if (seqs.length === 0) problems.push({ path, message: 'Choose at least one routing step the repair needs.' })
-  if (seqs.length > MAX_REPAIR_STEPS) problems.push({ path, message: `At most ${MAX_REPAIR_STEPS} steps.` })
+  if (seqs.length === 0) problems.push({ path, ...inWords('Choose at least one routing step the repair needs.', 'Scegli almeno una fase del ciclo che serve alla riparazione.') })
+  if (seqs.length > MAX_REPAIR_STEPS) problems.push({ path, ...inWords(`At most ${MAX_REPAIR_STEPS} steps.`, `Al massimo ${MAX_REPAIR_STEPS} fasi.`) })
   const bySeq = new Map(steps.map((step) => [step.seq, step]))
   const chosen: StepData[] = []
   const seen = new Set<number>()
   seqs.forEach((seq, index) => {
     const step = bySeq.get(seq)
-    if (seen.has(seq)) problems.push({ path: `${path}/${index}`, message: 'Name each step once.' })
-    else if (!step) problems.push({ path: `${path}/${index}`, message: `Version ${revision}'s routing has no step ${seq}.` })
+    if (seen.has(seq)) problems.push({ path: `${path}/${index}`, ...inWords('Name each step once.', 'Indica ogni fase una volta sola.') })
+    else if (!step) problems.push({ path: `${path}/${index}`, ...inWords(`Version ${revision}'s routing has no step ${seq}.`, `Il ciclo della versione ${revision} non ha la fase ${seq}.`) })
     else chosen.push(step)
     seen.add(seq)
   })
@@ -150,7 +150,7 @@ export function repairStepPlan(steps: readonly StepData[], seqs: readonly number
   for (const gap of missing) {
     for (const step of gap.steps) {
       const index = seqs.indexOf(step.seq)
-      problems.push({ path: `${path}/${index}`, message: `Step ${step.seq} ${step.code} (${step.name}) needs an active ${gap.kind} work centre on the site; it has none.` })
+      problems.push({ path: `${path}/${index}`, ...inWords(`Step ${step.seq} ${step.code} (${step.name}) needs an active ${gap.kind} work centre on the site; it has none.`, `La fase ${step.seq} ${step.code} (${step.name}) ha bisogno di un centro di lavoro attivo del suo tipo in questo stabilimento: non c’è.`) })
     }
   }
   return { operations, problems }
@@ -190,9 +190,9 @@ export function repairWorkCentreCheck(siteCode: string, steps: readonly RepairSt
     return {
       code: 'WORK_CENTRES',
       state: 'BLOCKED',
-      message: `${idle.length} step(s) of the repair run at a work centre of site ${siteCode} that is not active: choose the steps again.`,
-      problems: idle.map((step) => ({ path: `checks/WORK_CENTRES/${step.seq}`, message: `Step ${step.seq} ${step.code} (${step.name}): work centre ${step.workCentreCode ?? '?'} is not active.` })),
+      ...inWords(`${idle.length} step(s) of the repair run at a work centre of site ${siteCode} that is not active: choose the steps again.`, `${idle.length === 1 ? '1 fase' : `${idle.length} fasi`} della riparazione ${idle.length === 1 ? 'è' : 'sono'} in un centro di lavoro dello stabilimento ${siteCode} che non è attivo: scegli di nuovo le fasi.`),
+      problems: idle.map((step) => ({ path: `checks/WORK_CENTRES/${step.seq}`, ...inWords(`Step ${step.seq} ${step.code} (${step.name}): work centre ${step.workCentreCode ?? '?'} is not active.`, `Fase ${step.seq} ${step.code} (${step.name}): il centro di lavoro ${step.workCentreCode ?? '?'} non è attivo.`) })),
     }
   }
-  return { code: 'WORK_CENTRES', state: 'OK', message: `The repair's ${steps.length} step(s) run at active work centres of site ${siteCode}.`, problems: [] }
+  return { code: 'WORK_CENTRES', state: 'OK', ...inWords(`The repair's ${steps.length} step(s) run at active work centres of site ${siteCode}.`, `${steps.length === 1 ? 'La fase' : `Le ${steps.length} fasi`} della riparazione ${steps.length === 1 ? 'è' : 'sono'} in centri di lavoro attivi dello stabilimento ${siteCode}.`), problems: [] }
 }

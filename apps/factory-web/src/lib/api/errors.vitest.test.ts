@@ -25,6 +25,18 @@ describe('what the server says', () => {
     expect(read({ code: 'not_found', message: 'Not found.' }, 404).message).toBe('Non si trova.')
     expect(read({ code: 'not_ready', message: 'The factory is busy. Try again in a moment.' }, 503).message).toBe('La fabbrica è occupata. Riprova tra un momento.')
   })
+  it('calls a customer, a supplier and the holder of a link "voi", and our own people "tu"', () => {
+    italian()
+    for (const pathname of ['/p/orders', '/l/abc', '/doc/x', '/t/y', '/privacy/z']) {
+      vi.stubGlobal('window', { location: { pathname } })
+      expect(read({ code: 'not_ready', message: 'The factory is busy. Try again in a moment.' }, 503).message, pathname).toBe('La fabbrica è occupata. Riprovate tra un momento.')
+      expect(read({ message: 'The request is not valid.', issues: [{ path: 'body/lines', message: 'Too small: expected array to have >=1 items' }] }, 422).message, pathname).toBe('Sceglietene almeno uno.')
+      expect(issueSaid({ message: 'Choose the country.', words: { en: 'Choose the country.', it: 'Scegli il paese dall’elenco (IT, DE, FR…).' } }), pathname).toBe('Scegliete il paese dall’elenco (IT, DE, FR…).')
+      expect(read({ message: EN, words: { en: EN, it: IT } }).message, pathname).toBe(IT)
+    }
+    vi.stubGlobal('window', { location: { pathname: '/parties' } })
+    expect(read({ code: 'not_ready', message: 'The factory is busy. Try again in a moment.' }, 503).message).toBe('La fabbrica è occupata. Riprova tra un momento.')
+  })
   it('stays as it came when there is no Italian, or a broken one', () => {
     italian()
     expect(read({ message: EN }).message).toBe(EN)

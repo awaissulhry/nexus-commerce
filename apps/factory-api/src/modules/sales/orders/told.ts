@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { batchGroupKey, orderChangeBatch } from '@nexus/factory-domain/notifications/rules'
 import { effectiveSupervisor } from '@nexus/factory-domain/production-brand/supervisor'
@@ -98,7 +98,7 @@ export async function whoWasTold(caller: CommandCaller, orderId: string, query: 
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const order = await officeOrder(caller, orderId)
-  if (!query.batchId && !query.messageId) throw new ValidationError('Name the change.', [{ path: 'querystring/batchId', message: 'Send batchId or messageId.' }])
+  if (!query.batchId && !query.messageId) throw new ValidationError('Name the change.', [{ path: 'querystring/batchId', ...inWords('Send batchId or messageId.', 'Indica la modifica o il messaggio.') }], 'Indica la modifica.')
   return caller.withClient(async (db) => {
     const thread = await db.thread.findFirst({ where: { recordType: 'SalesOrder', recordId: order.id }, select: { recordType: true, recordId: true, companyId: true, siteId: true, partyId: true } })
     if (!thread || !mayOnThread(actor, THREADS_READ, 'SalesOrder', await wallScopeOf(db, thread))) throw new NotFoundError(NOT_FOUND)

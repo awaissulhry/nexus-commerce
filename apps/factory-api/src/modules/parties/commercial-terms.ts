@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -199,8 +199,8 @@ const auditOf = (fields: Fields) => ({
 async function checkList(tx: CommandTx, context: OfficeContext, listId: string, party: { companyId: string | null; currency: string; code: string }): Promise<Issue | null> {
   const list = isUuid(listId) ? await tx.priceList.findUnique({ where: { id: listId }, select: LIST_COLUMNS }) : null
   const path = 'body/priceListId'
-  if (!list || !(await seesPriceList(tx, actorOf(context), list.id))) return { path, message: 'Not a price list you may see.' }
-  if (!mayOnList(context, PRICE_LISTS_MANAGE, list.companyId)) return { path, message: `You may not give customers ${list.code}: that needs the right to keep price lists.` }
+  if (!list || !(await seesPriceList(tx, actorOf(context), list.id))) return { path, ...inWords('Not a price list you may see.', 'Non è un listino che puoi vedere.') }
+  if (!mayOnList(context, PRICE_LISTS_MANAGE, list.companyId)) return { path, ...inWords(`You may not give customers ${list.code}: that needs the right to keep price lists.`, `Non puoi dare ai clienti ${list.code}: ti serve il permesso di tenere i listini.`) }
   const refused = await whyNotGive(tx, actorOf(context), list)
   if (refused) return { path, message: refused }
   const problem = listProblemFor(list, party)
@@ -214,16 +214,16 @@ export async function updateCommercialTerms(caller: CommandCaller, partyId: stri
   assertMayWrite(context, PARTIES_MANAGE, seen)
   assertWritable(seen.status)
   const sent = FIELDS.filter((field) => body[field] !== undefined)
-  if (sent.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+  if (sent.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Cambia almeno un campo.') }], 'Non c’è niente da cambiare.')
   const problems = commercialTermsProblems(body).map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The commercial terms are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The commercial terms are not valid.', problems, problems.length === 1 ? undefined : 'Le condizioni commerciali non vanno bene.')
   if (body.paymentTermsId) await termsForParty(caller, body.paymentTermsId, seen.companyId, 'body/paymentTermsId')
 
   const { result } = await command(caller, { name: 'parties.setCommercialTerms', idempotencyKey, input: { partyId, ...body }, record: { type: 'Party', id: partyId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const row = await tx.party.findUniqueOrThrow({ where: { id: partyId }, select: COLUMNS })
     assertWritable(row.status as never)
-    if (!isCustomer(row.roles as PartyRole[])) throw new InvalidStateError(`${row.code} is not a customer: commercial terms are a customer's (give it the customer or brand role first).`)
+    if (!isCustomer(row.roles as PartyRole[])) throw new InvalidStateError(`${row.code} is not a customer: commercial terms are a customer's (give it the customer or brand role first).`, `${row.code} non è un cliente: le condizioni commerciali sono dei clienti (prima dagli il ruolo di cliente o di marchio).`)
     const before = fieldsOf(row)
     const next: Fields = {
       currency: body.currency ?? before.currency,
@@ -241,7 +241,7 @@ export async function updateCommercialTerms(caller: CommandCaller, partyId: stri
     if (next.paymentTermsId !== null && changed.includes('paymentTermsId')) {
       await tx.$queryRaw`SELECT id FROM "PaymentTerms" WHERE id = ${next.paymentTermsId}::uuid FOR SHARE`
       const terms = await tx.paymentTerms.findUnique({ where: { id: next.paymentTermsId }, select: { status: true, code: true } })
-      if (terms?.status !== 'ACTIVE') throw new ValidationError(`${terms?.code ?? 'These terms'} were just archived.`, [{ path: 'body/paymentTermsId', message: 'Archived payment terms.' }])
+      if (terms?.status !== 'ACTIVE') throw new ValidationError(`${terms?.code ?? 'These terms'} were just archived.`, [{ path: 'body/paymentTermsId', ...inWords('Archived payment terms.', 'Termini di pagamento archiviati.') }], 'Questi termini di pagamento sono appena stati archiviati: scegline altri.')
     }
     if (next.priceListId !== null && (changed.includes('priceListId') || changed.includes('currency'))) {
       await tx.$queryRaw`SELECT id FROM "PriceList" WHERE id = ${next.priceListId}::uuid FOR SHARE`
@@ -249,7 +249,7 @@ export async function updateCommercialTerms(caller: CommandCaller, partyId: stri
         ? await checkList(tx, context, next.priceListId, { companyId: row.companyId, currency: next.currency, code: row.code })
         : (async () => {
             const list = await tx.priceList.findUniqueOrThrow({ where: { id: next.priceListId! }, select: LIST_COLUMNS })
-            const problem = list.currency === next.currency ? null : `${row.code} is priced from ${list.code} (${list.currency}): give it a list in ${next.currency} with its new currency.`
+            const problem = list.currency === next.currency ? null : said(`${row.code} is priced from ${list.code} (${list.currency}): give it a list in ${next.currency} with its new currency.`, `${row.code} ha i prezzi del listino ${list.code} (${list.currency}): con la nuova valuta dagli un listino in ${next.currency}.`)
             return problem ? { path: 'body/currency', message: problem } : null
           })()
       const found = await issue

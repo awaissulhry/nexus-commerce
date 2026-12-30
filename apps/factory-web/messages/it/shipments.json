@@ -903,7 +903,7 @@
       "forbidden": "Il tuo ruolo non lo permette.",
       "not_found": "Non esiste più.",
       "rate_limited": "Troppe richieste: aspetta un momento.",
-      "unavailable": "La fabbrica non risponde: non è cambiato nulla.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "internal": "Qualcosa non è andato da parte nostra: non è cambiato nulla.",
       "noService": "Le etichette chiedono il servizio del corriere: indicalo in Cambia consegna (o un servizio predefinito in Corrieri e spedizioni).",
       "address": "Il corriere non accetta l'indirizzo così com'è: controlla la destinazione nell'ordine."

@@ -70,7 +70,7 @@ async function knownLine(caller: CommandCaller, context: DispatchContext, lineId
     const line = await lineRowOf(db, lineId)
     return line ? { line, site: await siteRowOf(db, line.siteId) } : null
   })
-  if (!found?.site || !may(context, permission, { companyId: found.line.companyId, siteId: found.line.siteId })) throw new NotFoundError('Line not found.')
+  if (!found?.site || !may(context, permission, { companyId: found.line.companyId, siteId: found.line.siteId })) throw new NotFoundError('Production line not found.')
   assertEveryCustomer(context, permission, { companyId: found.line.companyId, siteId: found.line.siteId }) // B-PR-07
   return { line: found.line, site: found.site }
 }

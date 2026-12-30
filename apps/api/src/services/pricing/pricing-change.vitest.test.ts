@@ -333,7 +333,7 @@ describe("08 S12 — Claude's pricing records, approved, run and undone", { time
     })
     expect(created.preview).toMatchObject({
       action: 'create', promotion: { days: 10, discount: { type: 'PERCENT_OFF', value: 10 } },
-      scope: { listings: 2, onSale: 1, noSale: { EBAY: expect.stringContaining('no sale price') } },
+      scope: { listings: 2, onSale: 1, noSale: { EBAY: expect.stringContaining('set-price-sale makes a sale there') } },
       applies: expect.stringContaining('pricing cron is off'),
     })
     const { promotionId } = (await changeOf(created.approvalId!)).after as { promotionId: string }

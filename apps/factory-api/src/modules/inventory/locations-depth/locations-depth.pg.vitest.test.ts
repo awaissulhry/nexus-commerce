@@ -148,7 +148,7 @@ describe('location types (SCM-177)', () => {
       tools.audit({ recordType: 'Site', recordId: ids.siteA1 })
       return locationsImportAdapter.check!(tools.tx, [{ rowNumber: 2, key: { site: 'A1', code: 'A1-CLI-IMP' }, values }, { rowNumber: 3, key: { site: 'A1', code: 'A1-CLI-NO' }, values: { ...values, code: 'A1-CLI-NO', workshop: 'FORN-DEPTH' } }], scope, { tenantId: ids.tenantA, grants: [] } as never)
     })
-    expect(checked.result).toEqual([[], [{ column: 'workshop', message: expect.stringContaining('no customer or brand') }]])
+    expect(checked.result).toMatchObject([[], [{ column: 'workshop', message: expect.stringContaining('no customer or brand') }]])
     const keyValues = JSON.parse(keyOf(locationsImporter, values)!) as string[]
     await command(caller, { name: 'test.applyLocations', input: {} }, (tools) => locationsImportAdapter.write(tools, { action: 'CREATE', key: { site: keyValues[0]!, code: keyValues[1]! }, recordId: null, before: {}, values }, scope))
     expect(await f.admin(`SELECT kind::text, "partyId"::text AS "partyId", "parentId" FROM "Location" WHERE code = 'A1-CLI-IMP'`)).toEqual([{ kind: 'CUSTOMER', partyId: extra.customer, parentId: null }])

@@ -748,6 +748,27 @@ describe('import orders from a sheet (SAL-215)', () => {
     expect((await call('sales', 'GET', `/imports/${job.id}`)).json().job).toMatchObject({ status: 'APPLIED', appliedCount: 1, skippedCount: 2 })
   })
 
+  it('a price in the file is without VAT, as one that is typed: a private customer\'s order takes it with theirs', async () => {
+    const mode = await one<{ mode: string }>(`SELECT t."taxMode"::text AS mode FROM "PartyTaxIdentity" t JOIN "Party" p ON p.id = t."partyId" WHERE p.code = 'SEED-C1' AND p."tenantId" = $1`, [A.tenant])
+    const become = (to: string) => admin(`UPDATE "PartyTaxIdentity" SET "taxMode" = $2::"PartyTaxMode" WHERE "partyId" IN (SELECT id FROM "Party" WHERE code = 'SEED-C1' AND "tenantId" = $1)`, [A.tenant, to])
+    const style = body.toString('utf8').split('\r\n')[1]!.split(';')[2]!
+    const priced = (po: string) => Buffer.from(['Ordine;Cliente;Modello;Colore;Taglia;Quantità;PO cliente;Stagione;Prezzo', `1;SEED-C1;${style};BLK;${blk.sizes[0]};2;${po};FW27;100`].join('\r\n'), 'utf8')
+    const priceOf = async (po: string): Promise<number> => {
+      const job = await upload('owner', priced(po))
+      expect(job, JSON.stringify(await rowsOf('owner', job.id))).toMatchObject({ status: 'PLANNED', errorCount: 0 })
+      await ok('owner', 'POST', `/imports/${job.id}/apply`, { version: job.version })
+      await applyPlan(system(), job.id, { lastAttempt: true })
+      return Number((await one<{ price: string }>(`SELECT l."unitPrice"::text AS price FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE o."tenantId" = $1 AND o."customerRef" = $2`, [A.tenant, po])).price)
+    }
+    expect(await priceOf('PO-PRICED-1')).toBe(100)
+    await become('IT_B2C')
+    try {
+      expect(await priceOf('PO-PRICED-2')).toBe(122)
+    } finally {
+      await become(mode.mode)
+    }
+  })
+
   it('owr-b-67 (A7): "Import anyway…" — a reason naming ORDER_PO_USED makes the warned orders; the audit carries it', async () => {
     const job = await upload('sales', again())
     // PO-303-IMP-3 was made by the import before: now it warns too

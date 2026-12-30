@@ -1,3 +1,5 @@
+import { cutOrderIs, layIs } from '@nexus/factory-domain/core/italian-states'
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { issueDecision, lengthIn, type LengthUom } from '@nexus/factory-domain/inventory/rolls/rolls'
 import { PRODUCTION_CUT } from '@nexus/factory-domain/production/cutting/permissions'
@@ -122,9 +124,9 @@ export async function confirmFabricUsed(caller: CommandCaller, layId: string, bo
   return tableCommand(caller, layId, { name: 'production.confirmFabricUsed', input: { ...body }, version: body.version }, idempotencyKey, async (tools, state, context) => {
     const { tx, now } = tools
     const { order, lay } = state
-    if (order.kind !== 'FABRIC') refuse({ code: 'NOT_FABRIC', message: `Cut order ${order.number} cuts leather hide by hide: its lays have no fabric used.` })
-    if (order.status === 'RECONCILED' || order.status === 'CANCELLED') refuse({ code: 'CONSUMPTION_CLOSED', message: `Cut order ${order.number} is ${order.status.toLowerCase()}: its fabric used no longer changes.` })
-    if (lay.status !== 'CUT') refuse({ code: 'LAY_NOT_CUT', message: `Lay ${lay.seq} is ${lay.status.toLowerCase()}: its fabric used is confirmed once it is cut (scan its ticket at the end).` })
+    if (order.kind !== 'FABRIC') refuse({ code: 'NOT_FABRIC', ...inWords(`Cut order ${order.number} cuts leather hide by hide: its lays have no fabric used.`, `L’ordine di taglio ${order.number} taglia la pelle pelle per pelle: i suoi materassi non hanno tessuto usato.`) })
+    if (order.status === 'RECONCILED' || order.status === 'CANCELLED') refuse({ code: 'CONSUMPTION_CLOSED', ...inWords(`Cut order ${order.number} is ${order.status.toLowerCase()}: its fabric used no longer changes.`, `L’ordine di taglio ${order.number} è ${cutOrderIs(order.status)}: il suo tessuto usato non cambia più.`) })
+    if (lay.status !== 'CUT') refuse({ code: 'LAY_NOT_CUT', ...inWords(`Lay ${lay.seq} is ${lay.status.toLowerCase()}: its fabric used is confirmed once it is cut (scan its ticket at the end).`, `Il materasso ${lay.seq} è ${layIs(lay.status)}: il suo tessuto usato si conferma dopo il taglio (alla fine scansiona il suo buono).`) })
     const figures = fabricUsedOf(state)!
     const confirmed: Decimal = body.confirmed !== undefined ? lengthIn(body.confirmed.trim(), body.uom ?? CONSUMPTION_UOM, CONSUMPTION_UOM) : new Dec(figures.confirmed ?? figures.recorded)
     const note = body.note === undefined ? (state.consumption?.note ?? null) : body.note?.trim() || null

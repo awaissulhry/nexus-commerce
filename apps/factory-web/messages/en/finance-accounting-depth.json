@@ -308,7 +308,8 @@
     "PPV": "Purchase price variance",
     "SALES_VAT": "VAT on sales",
     "VAT_DUE": "VAT due",
-    "PURCHASES_VAT": "VAT on purchases"
+    "PURCHASES_VAT": "VAT on purchases",
+    "OWN_VAT": "VAT of bills from abroad, owed and taken back"
   },
   "fix": {
     "WorkOrder": "Work order {number}",

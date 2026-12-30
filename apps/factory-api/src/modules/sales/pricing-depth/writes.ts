@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -71,8 +71,8 @@ type Sent<Row, Money extends keyof Row> = Omit<Row, Money> & { readonly [Field i
 
 /** Every money field of every row sent (null for none): a row without them is refused, never read as a removal. */
 function allSent<Row, Money extends keyof Row & string>(rows: readonly Sent<Row, Money>[], fields: readonly Money[], at: string): Row[] {
-  const missing = rows.flatMap((row, index) => fields.filter((field) => (row as Record<string, unknown>)[field] === undefined).map((field) => ({ path: `${at}/${index}/${field}`, message: `Send ${field} (null for none).` })))
-  if (missing.length > 0) throw invalid(missing, 'Some rows do not say their price.')
+  const missing = rows.flatMap((row, index) => fields.filter((field) => (row as Record<string, unknown>)[field] === undefined).map((field) => ({ path: `${at}/${index}/${field}`, ...inWords(`Send ${field} (null for none).`, 'Manca un dato: scrivilo, o lascialo vuoto apposta.') })))
+  if (missing.length > 0) throw invalid(missing, 'Some rows do not say their price.', 'Alcune righe non dicono il loro prezzo.')
   return rows as unknown as Row[]
 }
 
@@ -92,9 +92,9 @@ export async function setBreaks(caller: CommandCaller, listId: string, versionId
       // A price of a product they do not see is no price of this version for them.
       const entries = await tx.priceListEntry.findMany({ where: { versionId, ...seenPrices(actorOf(tools.context)) }, select: { id: true, unitPrice: true } })
       const prices = new Map(entries.map((entry) => [entry.id, priceOf(entry.unitPrice)]))
-      const unknown = body.breaks.flatMap((row, index) => (row.entryId !== null && !prices.has(row.entryId) ? [{ path: `breaks/${index}/entryId`, message: 'Not a price of this version.' }] : []))
+      const unknown = body.breaks.flatMap((row, index) => (row.entryId !== null && !prices.has(row.entryId) ? [{ path: `breaks/${index}/entryId`, ...inWords('Not a price of this version.', 'Non è un prezzo di questa versione.') }] : []))
       const issues = [...unknown, ...breakProblems(body.breaks, prices)]
-      if (issues.length > 0) throw invalid(issues, 'The quantity breaks are not valid.')
+      if (issues.length > 0) throw invalid(issues, 'The quantity breaks are not valid.', 'I prezzi per quantità non sono validi.')
       const existing = await tx.priceBreak.findMany({ where: { versionId }, select: BREAK_COLUMNS })
       const byKey = new Map(existing.map((row) => [breakKey(row.entryId, row.minQuantity), row]))
       const before: unknown[] = []
@@ -137,7 +137,7 @@ export async function setVersionSurcharges(caller: CommandCaller, listId: string
   await writableList(caller, listId)
   const body = { version: sent.version, surcharges: allSent(sent.surcharges, ['amount', 'pct'], 'surcharges') }
   const problems = surchargeProblems(body.surcharges, false)
-  if (problems.length > 0) throw invalid(problems, 'The size surcharges are not valid.')
+  if (problems.length > 0) throw invalid(problems, 'The size surcharges are not valid.', 'I supplementi per taglia non sono validi.')
   try {
     const { result } = await command(caller, { name: 'priceLists.setSizeSurcharges', idempotencyKey, input: { listId, versionId, ...body } }, async (tools) => {
       const { tx } = tools
@@ -145,9 +145,9 @@ export async function setVersionSurcharges(caller: CommandCaller, listId: string
       const { issues, styles } = await stylesFor(tx, actorOf(tools.context), list, body.surcharges.map((row) => row.styleId), (index) => `surcharges/${index}`)
       for (const [index, row] of body.surcharges.entries()) {
         const style = row.styleId ? styles.get(row.styleId) : undefined
-        if (style && style.sizes.length > 0 && !style.sizes.includes(sizeCodeOf(row.size))) issues.push({ path: `surcharges/${index}/size`, message: `${sizeCodeOf(row.size)} is not a size of ${style.code} (${sizeShown(style.sizes.join(', '))}).` })
+        if (style && style.sizes.length > 0 && !style.sizes.includes(sizeCodeOf(row.size))) issues.push({ path: `surcharges/${index}/size`, ...inWords(`${sizeCodeOf(row.size)} is not a size of ${style.code} (${sizeShown(style.sizes.join(', '))}).`, `${sizeCodeOf(row.size)} non è una taglia di ${style.code} (${sizeShown(style.sizes.join(', '))}).`) })
       }
-      if (issues.length > 0) throw invalid(issues, 'Some size surcharges cannot be saved.')
+      if (issues.length > 0) throw invalid(issues, 'Some size surcharges cannot be saved.', 'Alcuni supplementi per taglia non si possono salvare.')
       const changed = await writeSurcharges(tools, { versionId, currency: list.currency }, body.surcharges)
       if (changed.after.length === 0) throw new Unchanged()
       tools.audit({ action: 'priceLists.setSizeSurcharges', recordType: 'PriceList', recordId: listId, companyId: list.companyId, before: { versionId, revision: version.revision, surcharges: markMoney('price', changed.before) }, after: { versionId, revision: version.revision, surcharges: markMoney('price', changed.after) } })
@@ -218,16 +218,16 @@ export async function getStyleSurcharges(caller: CommandCaller, styleId: string)
 export async function setStyleSurcharges(caller: CommandCaller, styleId: string, sent: { readonly surcharges: readonly Sent<Omit<SurchargeInput, 'styleId'>, 'amount' | 'pct'>[] }, idempotencyKey?: string) {
   const { style, brandPartyId } = await styleFor(caller, styleId)
   const body = { surcharges: allSent(sent.surcharges, ['amount', 'pct'], 'surcharges') }
-  if (!mayWrite(actorOf(officeContextOf(caller)), PRICE_LISTS_MANAGE, style.companyId)) throw new ForbiddenError(style.companyId === null ? "A style of every company's surcharges are changed only by a role over every company." : undefined)
+  if (!mayWrite(actorOf(officeContextOf(caller)), PRICE_LISTS_MANAGE, style.companyId)) throw new ForbiddenError(style.companyId === null ? "A style of every company's surcharges are changed only by a role over every company." : undefined, style.companyId === null ? 'I supplementi di un prodotto di tutte le aziende li cambia solo chi ha il ruolo su tutte.' : undefined)
   // They count in every list: a product of no customer is priced for everybody, one customer's own for that one alone.
   const actor = actorOf(officeContextOf(caller))
   if (brandPartyId === null ? !keepsEveryList(actor, style.companyId) : !can(actor, PRICE_LISTS_MANAGE, { ...(style.companyId === null ? {} : { companyId: style.companyId }), partyId: brandPartyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   const rows = body.surcharges.map((row) => ({ ...row, styleId }))
   const problems = surchargeProblems(rows, true)
   for (const [index, row] of rows.entries()) {
-    if (style.sizes.length > 0 && !style.sizes.includes(sizeCodeOf(row.size))) problems.push({ path: `surcharges/${index}/size`, message: `${sizeCodeOf(row.size)} is not a size of ${style.code} (${sizeShown(style.sizes.join(', '))}).` })
+    if (style.sizes.length > 0 && !style.sizes.includes(sizeCodeOf(row.size))) problems.push({ path: `surcharges/${index}/size`, ...inWords(`${sizeCodeOf(row.size)} is not a size of ${style.code} (${sizeShown(style.sizes.join(', '))}).`, `${sizeCodeOf(row.size)} non è una taglia di ${style.code} (${sizeShown(style.sizes.join(', '))}).`) })
   }
-  if (problems.length > 0) throw invalid(problems, 'The size surcharges are not valid.')
+  if (problems.length > 0) throw invalid(problems, 'The size surcharges are not valid.', 'I supplementi per taglia non sono validi.')
   try {
     const { result } = await command(caller, { name: 'styles.setSizeSurcharges', idempotencyKey, input: { styleId, ...body } }, async (tools) => {
       const { tx } = tools
@@ -278,13 +278,13 @@ export async function setDatedPrices(caller: CommandCaller, listId: string, vers
   const body = { version: sent.version, prices: allSent(sent.prices, ['unitPrice'], 'prices') }
   const issues: Issue[] = entryProblems(body.prices.map((row) => ({ styleId: `${row.styleId}:${row.validFrom ?? '-'}`, colourwayId: row.colourwayId, unitPrice: row.unitPrice }))).map((issue) => ({ path: issue.path.replace(/^entries/, 'prices'), message: issue.message.replace('The same style and colourway twice: one price each.', 'The same style, colourway and first day twice: one price each.') }))
   for (const [index, row] of body.prices.entries()) issues.push(...daysProblems(row.validFrom, row.validTo, `prices/${index}`))
-  if (issues.length > 0) throw invalid(issues, 'The prices are not valid.')
+  if (issues.length > 0) throw invalid(issues, 'The prices are not valid.', 'I prezzi non sono validi.')
   try {
     const { result } = await command(caller, { name: 'priceLists.setDatedPrices', idempotencyKey, input: { listId, versionId, ...body } }, async (tools) => {
       const { tx, now } = tools
       const { list, version } = await lockedDraft(tools, listId, versionId, body.version, 'prices')
       const refused = await targetIssues(tx, actorOf(tools.context), list, body.prices, (index) => `prices/${index}`)
-      if (refused.length > 0) throw invalid(refused, 'Some prices cannot be saved.')
+      if (refused.length > 0) throw invalid(refused, 'Some prices cannot be saved.', 'Alcuni prezzi non si possono salvare.')
       const existing = await tx.priceListEntry.findMany({ where: { versionId }, select: ENTRY_COLUMNS })
       const byKey = new Map(existing.map((entry) => [datedKey(entry.styleId, entry.colourwayId, dayText(entry.validFrom)), entry]))
       const before: unknown[] = []
@@ -306,9 +306,9 @@ export async function setDatedPrices(caller: CommandCaller, listId: string, vers
       // Nothing changed: the version's prices are as they were (their days checked when they were written).
       if (after.length === 0) throw new Unchanged()
       const overlap = await overlapIssues(tx, versionId)
-      if (overlap.length > 0) throw invalid(overlap, 'Some prices hold on the same days.')
+      if (overlap.length > 0) throw invalid(overlap, 'Some prices hold on the same days.', 'Alcuni prezzi valgono negli stessi giorni.')
       const count = await tx.priceListEntry.count({ where: { versionId } })
-      if (count > PRICE_LIST_LIMITS.entries) throw new ConflictError(`A version holds at most ${PRICE_LIST_LIMITS.entries} prices.`)
+      if (count > PRICE_LIST_LIMITS.entries) throw new ConflictError(`A version holds at most ${PRICE_LIST_LIMITS.entries} prices.`, `Una versione ha al massimo ${PRICE_LIST_LIMITS.entries} prezzi.`)
       tools.audit({ action: 'priceLists.setDatedPrices', recordType: 'PriceList', recordId: listId, companyId: list.companyId, before: { versionId, revision: version.revision, prices: markMoney('price', before) }, after: { versionId, revision: version.revision, prices: markMoney('price', after) } })
       tools.emit({ type: 'price_list.version_changed', subject: listId, companyId: list.companyId, payload: { listId, versionId, revision: version.revision, change: 'PRICES' } })
       const row = await tx.priceListVersion.findUniqueOrThrow({ where: { id: versionId }, select: VERSION_COLUMNS })

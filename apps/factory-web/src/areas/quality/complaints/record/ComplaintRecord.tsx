@@ -217,7 +217,7 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
   useLive(
     (change) => {
       if (!liveMatches(change, ['complaint.']) || change.fields.complaintId !== complaintId) return
-      if (quietRef.current) setChangedAt(new Date().toISOString())
+      if (quietRef.current) void (change.own || setChangedAt(new Date().toISOString()))
       else void load()
     },
     () => void load(),

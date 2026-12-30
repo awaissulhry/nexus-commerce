@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -115,7 +115,7 @@ const defaultView = (row: DefaultRow) => ({
 })
 
 /** owb-pd-f5: only a carton default says how many garments it holds (the live cost's carton share). */
-const CARTON_ONLY = 'Only a carton default says how many garments one carton holds.'
+const CARTON_ONLY = saidAlways('Only a carton default says how many garments one carton holds.', 'Solo per una scatola si dice quanti capi contiene.')
 
 const templateView = (row: TemplateRow) => ({
   id: row.id,
@@ -133,7 +133,7 @@ const templateView = (row: TemplateRow) => ({
 })
 
 const invalid = (problems: Issue[], what: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : `The ${what} is not valid.`, problems)
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : `The ${what} is not valid.`, problems, problems.length === 1 ? undefined : 'I dati dell’imballo non sono validi.')
 }
 
 /** The live-one keys (one live default per company, kind and scope; one live template per company and customer) and the type's name. */
@@ -227,7 +227,7 @@ export async function createType(caller: CommandCaller, body: TypeInput & { comp
         tools.audit({ action: 'shipping.createPackagingType', recordType: 'PackagingType', recordId: id, companyId: body.companyId, after: { kind: body.kind, ...values, active: row.active } })
         return { type: typeView(row) }
       }),
-    `The company has a packaging type named "${values.name}" already.`,
+    said(`The company has a packaging type named "${values.name}" already.`, `La società ha già un tipo di imballo che si chiama «${values.name}».`),
   )
   return result
 }
@@ -247,7 +247,7 @@ export async function changeType(caller: CommandCaller, typeId: string, body: Ty
         tools.audit({ action: 'shipping.changePackagingType', recordType: 'PackagingType', recordId: before.id, companyId: before.companyId, before: { ...typeValues(before), active: before.active }, after: { ...values, active: row.active } })
         return { type: typeView(row) }
       }),
-    `The company has a packaging type named "${values.name}" already.`,
+    said(`The company has a packaging type named "${values.name}" already.`, `La società ha già un tipo di imballo che si chiama «${values.name}».`),
   )
   return result
 }
@@ -273,8 +273,8 @@ export async function listDefaults(caller: CommandCaller, query: { companyId?: s
 /** The type a default names: of its company, in use (its kind is the default's). */
 async function liveTypeOf(tx: CommandTx, companyId: string, typeId: string): Promise<{ id: string; kind: PackagingKind }> {
   const type = isUuid(typeId) ? await tx.packagingType.findUnique({ where: { id: typeId }, select: { id: true, companyId: true, kind: true, active: true } }) : null
-  if (!type || type.companyId !== companyId) throw new ValidationError('Not a packaging type of this company.', [{ path: 'body/packagingTypeId', message: 'Choose a packaging type of the company.' }])
-  if (!type.active) throw new ValidationError('That packaging type is switched off.', [{ path: 'body/packagingTypeId', message: 'Choose a packaging type in use.' }])
+  if (!type || type.companyId !== companyId) throw new ValidationError('Not a packaging type of this company.', [{ path: 'body/packagingTypeId', ...inWords('Choose a packaging type of the company.', 'Scegli un tipo di imballo della società.') }], 'Non è un tipo di imballo di questa società.')
+  if (!type.active) throw new ValidationError('That packaging type is switched off.', [{ path: 'body/packagingTypeId', ...inWords('Choose a packaging type in use.', 'Scegli un tipo di imballo in uso.') }], 'Questo tipo di imballo è spento.')
   return type
 }
 
@@ -287,18 +287,18 @@ async function scopeProblems(tx: CommandTx, companyId: string, scope: { styleId:
   const scaleId = scope.sizeScaleId
   if (scope.styleId !== null) {
     const style = isUuid(scope.styleId) ? await tx.style.findFirst({ where: { AND: [{ id: scope.styleId }, styleBrandWhere(actor, SHIPPING_PACKAGING_MANAGE)] }, select: { companyId: true, status: true, sizeScaleId: true } }) : null
-    if (!style || (style.companyId !== null && style.companyId !== companyId) || style.status === 'ARCHIVED') problems.push({ path: 'body/styleId', message: 'Choose a style of the company that is not archived.' })
-    else if (scaleId !== null && scaleId !== style.sizeScaleId) problems.push({ path: 'body/sizeScaleId', message: "A style's size run runs over the style's own size scale." })
+    if (!style || (style.companyId !== null && style.companyId !== companyId) || style.status === 'ARCHIVED') problems.push({ path: 'body/styleId', ...inWords('Choose a style of the company that is not archived.', 'Scegli un modello della società che non sia archiviato.') })
+    else if (scaleId !== null && scaleId !== style.sizeScaleId) problems.push({ path: 'body/sizeScaleId', ...inWords("A style's size run runs over the style's own size scale.", 'Le taglie di un modello seguono la sua scala taglie.') })
   }
   if (scaleId !== null) {
     const scale = isUuid(scaleId) ? await tx.sizeScale.findUnique({ where: { id: scaleId }, select: { companyId: true } }) : null
-    if (!scale || (scale.companyId !== null && scale.companyId !== companyId)) problems.push({ path: 'body/sizeScaleId', message: 'Choose a size scale of the company.' })
+    if (!scale || (scale.companyId !== null && scale.companyId !== companyId)) problems.push({ path: 'body/sizeScaleId', ...inWords('Choose a size scale of the company.', 'Scegli una scala taglie della società.') })
     else if (scope.fromSize !== null && scope.toSize !== null) {
       const sizes = await tx.size.findMany({ where: { scaleId, code: { in: [scope.fromSize, scope.toSize] } }, select: { code: true, seq: true } })
       const from = sizes.find((size) => size.code === scope.fromSize)
       const to = sizes.find((size) => size.code === scope.toSize)
-      if (!from || !to) problems.push({ path: 'body/fromSize', message: 'Choose sizes of the size scale.' })
-      else if (from.seq > to.seq) problems.push({ path: 'body/toSize', message: 'The run goes from a size to one not before it.' })
+      if (!from || !to) problems.push({ path: 'body/fromSize', ...inWords('Choose sizes of the size scale.', 'Scegli taglie di questa scala.') })
+      else if (from.seq > to.seq) problems.push({ path: 'body/toSize', ...inWords('The run goes from a size to one not before it.', 'Si va da una taglia a una che non viene prima.') })
     }
   }
   return problems
@@ -335,7 +335,7 @@ export async function createDefault(caller: CommandCaller, body: DefaultInput, i
         tools.audit({ action: 'shipping.createPackagingDefault', recordType: 'PackagingDefault', recordId: id, companyId: body.companyId, after: { packagingTypeId: type.id, kind: type.kind, ...scope, garmentsPerCarton } })
         return { default: defaultView(row) }
       }),
-    'A default of this kind is live for this style or size run already: switch it off first, or change its packaging.',
+    said('A default of this kind is live for this style or size run already: switch it off first, or change its packaging.', 'Per questo modello o gruppo di taglie c’è già un valore usuale di questo genere: prima spegnilo, oppure cambia il suo imballo.'),
   )
   return result
 }
@@ -354,7 +354,7 @@ export async function changeDefault(caller: CommandCaller, defaultId: string, bo
         const switchingOn = body.active === true && !before.active
         if (body.packagingTypeId !== undefined || switchingOn) {
           const type = await liveTypeOf(tools.tx, before.companyId, typeId)
-          if (type.kind !== before.kind) throw new ValidationError('Not a packaging type of this kind.', [{ path: 'body/packagingTypeId', message: `A ${before.kind.toLowerCase()} default gives a ${before.kind.toLowerCase()}.` }])
+          if (type.kind !== before.kind) throw new ValidationError('Not a packaging type of this kind.', [{ path: 'body/packagingTypeId', ...inWords(`A ${before.kind.toLowerCase()} default gives a ${before.kind.toLowerCase()}.`, 'Scegli un imballo dello stesso genere.') }], 'Non è un tipo di imballo di questo genere.')
         }
         // owb-pd-f5: garments per carton only on a carton default (null clears it).
         if (body.garmentsPerCarton != null && before.kind !== 'CARTON') throw new ValidationError(CARTON_ONLY, [{ path: 'body/garmentsPerCarton', message: CARTON_ONLY }])
@@ -366,7 +366,7 @@ export async function changeDefault(caller: CommandCaller, defaultId: string, bo
         tools.audit({ action: 'shipping.changePackagingDefault', recordType: 'PackagingDefault', recordId: before.id, companyId: before.companyId, before: { packagingTypeId: before.packagingTypeId, active: before.active, garmentsPerCarton: before.garmentsPerCarton }, after: { packagingTypeId: row.packagingTypeId, active: row.active, garmentsPerCarton: row.garmentsPerCarton } })
         return { default: defaultView(row) }
       }),
-    'A default of this kind is live for this style or size run already: switch it off first.',
+    said('A default of this kind is live for this style or size run already: switch it off first.', 'Per questo modello o gruppo di taglie c’è già un valore usuale di questo genere: prima spegnilo.'),
   )
   return result
 }
@@ -412,7 +412,7 @@ const labelOf = (row: TemplateRow): LabelValues => ({ rows: markRowsOf(row), log
 
 /** The label after the input over what is there (a part left out stays), refused in words at its field. */
 export function labelAfter(before: LabelValues, body: LabelInput & { readonly language?: string | undefined }): LabelValues {
-  if (body.fields && body.rows) invalid([{ path: 'body/fields', message: 'Send the rows, or only their fields: not both.' }], 'mark template')
+  if (body.fields && body.rows) invalid([{ path: 'body/fields', ...inWords('Send the rows, or only their fields: not both.', 'Manda le righe, oppure solo i loro campi: non tutti e due.') }], 'mark template')
   const rows = body.rows ? body.rows.map((row) => cleanMarkRow({ ...row, id: row.id ?? (row.kind === 'FIELD' ? row.field : newId()) } as MarkTemplateRow)) : body.fields ? rowsOfFields(body.fields) : before.rows
   const next = { rows, logos: body.logos?.map(({ fileId }) => ({ fileId })) ?? before.logos, showCode: body.showCode ?? before.showCode, language: body.language ?? before.language }
   const problems = markTemplateProblems(next)
@@ -455,7 +455,7 @@ export async function createTemplate(caller: CommandCaller, body: LabelInput & {
         if (body.partyId) {
           const party = isUuid(body.partyId) ? await tools.tx.party.findUnique({ where: { id: body.partyId }, select: { companyId: true, roles: true, status: true } }) : null
           if (!party || (party.companyId !== null && party.companyId !== body.companyId) || party.status === 'ARCHIVED' || !party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) {
-            throw new ValidationError('Not a customer or brand of this company.', [{ path: 'body/partyId', message: 'Choose a customer or brand of the company that is not archived.' }])
+            throw new ValidationError('Not a customer or brand of this company.', [{ path: 'body/partyId', ...inWords('Choose a customer or brand of the company that is not archived.', 'Scegli un cliente o un marchio della società che non sia archiviato.') }], 'Non è un cliente o un marchio di questa società.')
           }
         }
         await assertLogos(tools.tx, label, [], body.companyId, body.partyId ?? null)
@@ -464,7 +464,7 @@ export async function createTemplate(caller: CommandCaller, body: LabelInput & {
         tools.audit({ action: 'shipping.createMarkTemplate', recordType: 'ShippingMarkTemplate', recordId: id, companyId: body.companyId, after: { partyId: body.partyId ?? null, ...label } })
         return { template: templateView(row) }
       }),
-    body.partyId ? 'This customer has a live mark template already: change it, or switch it off first.' : 'The company has a live default mark template already: change it, or switch it off first.',
+    body.partyId ? said('This customer has a live mark template already: change it, or switch it off first.', 'Questo cliente ha già un’etichetta attiva per le scatole: cambiala, oppure prima spegnila.') : said('The company has a live default mark template already: change it, or switch it off first.', 'La società ha già un’etichetta usuale attiva per le scatole: cambiala, oppure prima spegnila.'),
   )
   return result
 }
@@ -493,7 +493,7 @@ export async function changeTemplate(caller: CommandCaller, templateId: string, 
         tools.audit({ action: 'shipping.changeMarkTemplate', recordType: 'ShippingMarkTemplate', recordId: before.id, companyId: before.companyId, before: { ...was, active: before.active }, after: { ...next, active: row.active } })
         return { template: templateView(row) }
       }),
-    'This customer has another live mark template already: switch it off first.',
+    said('This customer has another live mark template already: switch it off first.', 'Questo cliente ha già un’altra etichetta attiva per le scatole: prima spegnila.'),
   )
   return result
 }

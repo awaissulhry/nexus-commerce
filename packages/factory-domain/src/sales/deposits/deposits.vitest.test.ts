@@ -103,7 +103,8 @@ describe("the company's bank account (Q12; stored with a step-up)", () => {
   })
 
   it('refuses a wrong check digit, a wrong length, a country without IBANs, a missing holder, a bad BIC', () => {
-    const issues = (input: Parameters<typeof bankDetailsOf>[0]) => ('issues' in bankDetailsOf(input) ? (bankDetailsOf(input) as { issues: { path: string; message: string }[] }).issues : [])
+    // Its English; the Italian beside it is the guard's to ask.
+    const issues = (input: Parameters<typeof bankDetailsOf>[0]) => ('issues' in bankDetailsOf(input) ? (bankDetailsOf(input) as { issues: { path: string; message: string }[] }).issues.map(({ path, message }) => ({ path, message })) : [])
     expect(issues({ accountHolder: 'X S.r.l.', iban: 'IT61X0542811101000000123456', bic: null, bankName: null })).toEqual([{ path: 'body/iban', message: 'The IBAN check digits do not match: check it again.' }])
     expect(issues({ accountHolder: 'X S.r.l.', iban: 'IT60X054281110100000012345', bic: null, bankName: null })).toEqual([{ path: 'body/iban', message: 'An IBAN of IT has 27 characters.' }])
     expect(issues({ accountHolder: 'X S.r.l.', iban: 'US60X0542811101000000123456', bic: null, bankName: null })[0]!.message).toBe('This country has no IBAN: type the account number instead.')
@@ -120,6 +121,6 @@ describe("the company's bank account (Q12; stored with a step-up)", () => {
 
   it('every field empty removes the account; a holder without an IBAN is refused', () => {
     expect(bankDetailsOf({ accountHolder: ' ', iban: '', bic: null, bankName: null })).toEqual({ value: null })
-    expect(bankDetailsOf({ accountHolder: 'X S.r.l.', iban: null, bic: null, bankName: null })).toEqual({ issues: [{ path: 'body/iban', message: 'Give the IBAN, or clear every bank field to remove the account.' }] })
+    expect(bankDetailsOf({ accountHolder: 'X S.r.l.', iban: null, bic: null, bankName: null })).toMatchObject({ issues: [{ path: 'body/iban', message: 'Give the IBAN, or clear every bank field to remove the account.' }] })
   })
 })

@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { createHash } from 'node:crypto'
 import { plusDays } from '../../calendars/dates'
 import { businessDayRange, type BusinessDate } from '../../core/time'
@@ -35,12 +36,12 @@ export const daySheetRefusalPath = (code: DaySheetRefusalCode): string => `refus
 
 /** The words of each refusal (English; the screens word the code themselves). */
 export const DAY_SHEET_WORDS: Readonly<Record<DaySheetRefusalCode, string>> = Object.freeze({
-  FUTURE_DAY: 'That day has not come yet: a day is closed once its goods were handed over.',
-  TOO_OLD: `Only the last ${DAY_SHEET_LOOKBACK_DAYS} days are closed here; an older day's hand-overs went on later sheets.`,
-  NOTHING_TO_CLOSE: 'Nothing was handed over to this carrier that day: there is no sheet to close.',
-  ALREADY_CLOSED: "This carrier's sheet of that day is closed already: later hand-overs go on the next day's sheet.",
-  DAY_CHANGED: 'A shipment left or came onto the sheet while it was being closed: close the day again.',
-  NOT_CLOSED: 'The sheet is not closed yet: its PDF is made when the day closes (the preview shows it as it stands).',
+  FUTURE_DAY: saidAlways('That day has not come yet: a day is closed once its goods were handed over.', 'Quel giorno non è ancora arrivato: un giorno si chiude dopo che la sua merce è stata consegnata al corriere.'),
+  TOO_OLD: saidAlways(`Only the last ${DAY_SHEET_LOOKBACK_DAYS} days are closed here; an older day's hand-overs went on later sheets.`, `Qui si chiudono solo gli ultimi ${DAY_SHEET_LOOKBACK_DAYS} giorni; le consegne di un giorno più vecchio sono andate su fogli dopo.`),
+  NOTHING_TO_CLOSE: saidAlways('Nothing was handed over to this carrier that day: there is no sheet to close.', 'Quel giorno non è stato consegnato nulla a questo corriere: non c’è un foglio da chiudere.'),
+  ALREADY_CLOSED: saidAlways("This carrier's sheet of that day is closed already: later hand-overs go on the next day's sheet.", 'Il foglio di quel giorno per questo corriere è già chiuso: le consegne dopo vanno sul foglio del giorno seguente.'),
+  DAY_CHANGED: saidAlways('A shipment left or came onto the sheet while it was being closed: close the day again.', 'Una spedizione è uscita o entrata nel foglio mentre lo si chiudeva: chiudi di nuovo il giorno.'),
+  NOT_CLOSED: saidAlways('The sheet is not closed yet: its PDF is made when the day closes (the preview shows it as it stands).', 'Il foglio non è ancora chiuso: il suo PDF si fa quando si chiude il giorno (l’anteprima lo mostra com’è ora).'),
 })
 
 /** The oldest day a close reaches, and the days to come it refuses (the site's today). */

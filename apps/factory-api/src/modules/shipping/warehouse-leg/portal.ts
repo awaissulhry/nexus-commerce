@@ -42,7 +42,7 @@ export async function portalLabel(app: FastifyInstance, request: FastifyRequest,
   const reader = portalReader(app, request)
   const { session } = reader
   const locale: 'en' | 'it' = session.person.locale === 'it' ? 'it' : 'en'
-  if (session.preview) throw new ForbiddenError(locale === 'it' ? "Un'anteprima del portale non invia nulla." : 'A preview of the portal sends nothing.')
+  if (session.preview) throw new ForbiddenError(locale === 'it' ? "Un'anteprima del portale non invia nulla." : 'A preview of the portal sends nothing.', 'Un’anteprima del portale non invia nulla.')
   const order = await partnerOrder(request, reader, orderId) // the party's own order in the portal's company, else 404
   // The shipment, read in the partner scope (the party's rows only): it carries this order.
   const shipment = isUuid(shipmentId)

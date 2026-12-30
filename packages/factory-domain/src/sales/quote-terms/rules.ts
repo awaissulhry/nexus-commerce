@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { formatDate } from '../../documents/format'
 import { addDays, type QuoteVersionStatus } from '../quotes/quotes'
@@ -63,12 +63,12 @@ export interface DeliveryTerms {
 export function deliveryTermsProblems(terms: DeliveryTerms, at = 'body'): Issue[] {
   const issues: Issue[] = []
   const place = terms.incotermPlace?.trim() ?? ''
-  if (terms.incoterm !== null && !isIncoterm(terms.incoterm)) issues.push({ path: `${at}/incoterm`, message: `${terms.incoterm} is not an Incoterms 2020 rule: one of ${INCOTERMS.join(', ')}.` })
-  if (terms.incoterm !== null && place === '') issues.push({ path: `${at}/incotermPlace`, message: `${terms.incoterm} names its place ("${terms.incoterm} Milano"): type the place.` })
-  if (terms.incoterm === null && place !== '') issues.push({ path: `${at}/incoterm`, message: 'A place without an Incoterm: choose the rule it belongs to, or clear the place.' })
-  if (place !== '' && (place.length > PLACE_MAX || !ONE_LINE.test(place))) issues.push({ path: `${at}/incotermPlace`, message: `The place is one line of at most ${PLACE_MAX} characters.` })
-  if (terms.acceptanceMode === 'PAY') issues.push({ path: `${at}/acceptanceMode`, message: 'Accepting by paying alone needs an online payment the accept page does not take yet: choose sign, or sign and pay the deposit.' })
-  if (terms.acceptanceMode !== 'SIGN' && terms.depositPct === null) issues.push({ path: `${at}/acceptanceMode`, message: 'Sign and pay the deposit: the quote must ask a deposit first.' })
+  if (terms.incoterm !== null && !isIncoterm(terms.incoterm)) issues.push({ path: `${at}/incoterm`, ...inWords(`${terms.incoterm} is not an Incoterms 2020 rule: one of ${INCOTERMS.join(', ')}.`, `${terms.incoterm} non è una regola Incoterms 2020: sceglila dall’elenco.`) })
+  if (terms.incoterm !== null && place === '') issues.push({ path: `${at}/incotermPlace`, ...inWords(`${terms.incoterm} names its place ("${terms.incoterm} Milano"): type the place.`, `${terms.incoterm} vuole il suo luogo (“${terms.incoterm} Milano”): scrivilo.`) })
+  if (terms.incoterm === null && place !== '') issues.push({ path: `${at}/incoterm`, ...inWords('A place without an Incoterm: choose the rule it belongs to, or clear the place.', 'Un luogo senza Incoterm: scegli la regola, o togli il luogo.') })
+  if (place !== '' && (place.length > PLACE_MAX || !ONE_LINE.test(place))) issues.push({ path: `${at}/incotermPlace`, ...inWords(`The place is one line of at most ${PLACE_MAX} characters.`, `Il luogo sta su una riga di al massimo ${PLACE_MAX} caratteri.`) })
+  if (terms.acceptanceMode === 'PAY') issues.push({ path: `${at}/acceptanceMode`, ...inWords('Accepting by paying alone needs an online payment the accept page does not take yet: choose sign, or sign and pay the deposit.', 'Accettare solo pagando vuole un pagamento online che la pagina non prende ancora: scegli la firma, o la firma con l’acconto.') })
+  if (terms.acceptanceMode !== 'SIGN' && terms.depositPct === null) issues.push({ path: `${at}/acceptanceMode`, ...inWords('Sign and pay the deposit: the quote must ask a deposit first.', 'Firma e acconto: prima l’offerta deve chiedere un acconto.') })
   return issues
 }
 
@@ -122,9 +122,9 @@ const blank = (value: string | null | undefined): string | null => (value === un
  */
 export function planSchedule(line: ScheduleLine, input: readonly DeliveryInput[], today: BusinessDate, at = 'body/deliveries'): { readonly deliveries: Delivery[]; readonly issues: Issue[] } {
   const issues: Issue[] = []
-  if (line.kind === 'FEE') return { deliveries: [], issues: input.length === 0 ? [] : [{ path: at, message: `Line ${line.seq} is a fee: it has no delivery schedule.` }] }
-  if (input.length > MAX_DELIVERIES) issues.push({ path: at, message: `A line has at most ${MAX_DELIVERIES} deliveries.` })
-  if (line.kind === 'MADE_TO_MEASURE' && input.length > 1) issues.push({ path: at, message: `Line ${line.seq} is a made-to-measure unit: it has one delivery.` })
+  if (line.kind === 'FEE') return { deliveries: [], issues: input.length === 0 ? [] : [{ path: at, ...inWords(`Line ${line.seq} is a fee: it has no delivery schedule.`, `La riga ${line.seq} è un costo aggiuntivo: non ha un piano di consegna.`) }] }
+  if (input.length > MAX_DELIVERIES) issues.push({ path: at, ...inWords(`A line has at most ${MAX_DELIVERIES} deliveries.`, `Una riga ha al massimo ${MAX_DELIVERIES} consegne.`) })
+  if (line.kind === 'MADE_TO_MEASURE' && input.length > 1) issues.push({ path: at, ...inWords(`Line ${line.seq} is a made-to-measure unit: it has one delivery.`, `La riga ${line.seq} è un capo su misura: ha una consegna sola.`) })
   const have = new Map(line.sizes.map((row) => [row.size, row.quantity]))
   const planned = new Map<string, number>()
   const seen = new Set<string>()
@@ -132,22 +132,22 @@ export function planSchedule(line: ScheduleLine, input: readonly DeliveryInput[]
   input.forEach((entry, index) => {
     const path = `${at}/${index}`
     const day = entry.deliveryDate
-    if (!isBusinessDate(day)) issues.push({ path: `${path}/deliveryDate`, message: 'A delivery day written YYYY-MM-DD.' })
-    else if (day < today) issues.push({ path: `${path}/deliveryDate`, message: `${day} has passed: a delivery is planned from today on.` })
-    else if (seen.has(day)) issues.push({ path: `${path}/deliveryDate`, message: `${day} is named twice: one delivery per day, with every size it brings.` })
+    if (!isBusinessDate(day)) issues.push({ path: `${path}/deliveryDate`, ...inWords('A delivery day written YYYY-MM-DD.', 'Un giorno di consegna del calendario.') })
+    else if (day < today) issues.push({ path: `${path}/deliveryDate`, ...inWords(`${day} has passed: a delivery is planned from today on.`, `Il ${day} è passato: una consegna si pianifica da oggi in poi.`) })
+    else if (seen.has(day)) issues.push({ path: `${path}/deliveryDate`, ...inWords(`${day} is named twice: one delivery per day, with every size it brings.`, `Il ${day} è scritto due volte: una consegna al giorno, con tutte le sue taglie.`) })
     seen.add(day)
     const note = blank(entry.note)
-    if (note !== null && note.length > DELIVERY_NOTE_MAX) issues.push({ path: `${path}/note`, message: `A note of at most ${DELIVERY_NOTE_MAX} characters.` })
+    if (note !== null && note.length > DELIVERY_NOTE_MAX) issues.push({ path: `${path}/note`, ...inWords(`A note of at most ${DELIVERY_NOTE_MAX} characters.`, `Una nota di al massimo ${DELIVERY_NOTE_MAX} caratteri.`) })
     if (line.kind === 'MADE_TO_MEASURE') {
-      if (entry.sizes && Object.keys(entry.sizes).length > 0) issues.push({ path: `${path}/sizes`, message: 'A made-to-measure unit has no sizes: its delivery brings the one unit.' })
+      if (entry.sizes && Object.keys(entry.sizes).length > 0) issues.push({ path: `${path}/sizes`, ...inWords('A made-to-measure unit has no sizes: its delivery brings the one unit.', 'Un capo su misura non ha taglie: la sua consegna porta quel capo.') })
       deliveries.push({ deliveryDate: day, sizeQuantities: null, quantity: 1, note })
       return
     }
     const sizes = Object.entries(entry.sizes ?? {}).filter(([, pieces]) => pieces !== 0)
-    if (sizes.length === 0) issues.push({ path: `${path}/sizes`, message: `The delivery of ${day} brings no pieces: give the pieces of each size it brings.` })
+    if (sizes.length === 0) issues.push({ path: `${path}/sizes`, ...inWords(`The delivery of ${day} brings no pieces: give the pieces of each size it brings.`, `La consegna del ${day} non porta pezzi: scrivi quanti per ogni taglia.`) })
     for (const [size, pieces] of sizes) {
-      if (!Number.isInteger(pieces) || pieces < 1) issues.push({ path: `${path}/sizes/${size}`, message: `Size ${sizeShown(size)}: whole pieces from 1.` })
-      else if (!have.has(size)) issues.push({ path: `${path}/sizes/${size}`, message: `Line ${line.seq} has no size ${sizeShown(size)}.` })
+      if (!Number.isInteger(pieces) || pieces < 1) issues.push({ path: `${path}/sizes/${size}`, ...inWords(`Size ${sizeShown(size)}: whole pieces from 1.`, `Taglia ${sizeShown(size)}: pezzi interi da 1.`) })
+      else if (!have.has(size)) issues.push({ path: `${path}/sizes/${size}`, ...inWords(`Line ${line.seq} has no size ${sizeShown(size)}.`, `La riga ${line.seq} non ha la taglia ${sizeShown(size)}.`) })
       else planned.set(size, (planned.get(size) ?? 0) + pieces)
     }
     const sizeQuantities = Object.fromEntries(sizes.filter(([, pieces]) => Number.isInteger(pieces) && pieces >= 1))
@@ -155,7 +155,7 @@ export function planSchedule(line: ScheduleLine, input: readonly DeliveryInput[]
   })
   for (const [size, pieces] of planned) {
     const most = have.get(size) ?? 0
-    if (pieces > most) issues.push({ path: `${at}`, message: `Size ${sizeShown(size)}: the deliveries bring ${pieces} pieces, the line has ${most}.` })
+    if (pieces > most) issues.push({ path: `${at}`, ...inWords(`Size ${sizeShown(size)}: the deliveries bring ${pieces} pieces, the line has ${most}.`, `Taglia ${sizeShown(size)}: le consegne portano ${pieces} pezzi, la riga ne ha ${most}.`) })
   }
   return { deliveries: [...deliveries].sort((a, b) => (a.deliveryDate < b.deliveryDate ? -1 : a.deliveryDate > b.deliveryDate ? 1 : 0)), issues }
 }
@@ -181,7 +181,7 @@ export function scheduleFitProblem(line: Pick<ScheduleLine, 'seq'>, nextSizes: r
   for (const delivery of deliveries) for (const [size, pieces] of Object.entries(delivery.sizeQuantities ?? {})) planned.set(size, (planned.get(size) ?? 0) + pieces)
   for (const [size, pieces] of planned) {
     const most = next.get(size) ?? 0
-    if (pieces > most) return `Line ${line.seq}: its delivery schedule brings ${pieces} pieces of size ${sizeShown(size)}, the line would have ${most}. Change the schedule first (Terms & delivery), then the sizes.`
+    if (pieces > most) return said(`Line ${line.seq}: its delivery schedule brings ${pieces} pieces of size ${sizeShown(size)}, the line would have ${most}. Change the schedule first (Terms & delivery), then the sizes.`, `Riga ${line.seq}: il suo piano di consegna porta ${pieces} pezzi della taglia ${sizeShown(size)}, la riga ne avrebbe ${most}. Prima cambia il piano (Condizioni e consegna), poi le taglie.`)
   }
   return null
 }
@@ -201,6 +201,13 @@ export const REMINDER_MIN_DAYS_SENT = 2
 
 const dayNumber = (day: BusinessDate): number => Math.round(Date.parse(`${day}T00:00:00.000Z`) / 86_400_000)
 export const daysFrom = (from: BusinessDate, to: BusinessDate): number => dayNumber(to) - dayNumber(from)
+
+/**
+ * An offer ends with its last day: from the next morning nobody can accept it, and its page, its link and the portal say so. It is put away as EXPIRED
+ * this many days later: a yes they said on the last day (a Friday, on the phone) can still be written down (sales/quotes/their-answer).
+ */
+export const PUT_AWAY_DAYS = 7
+export const putAwayDue = (validUntil: BusinessDate, today: BusinessDate): boolean => daysFrom(validUntil, today) > PUT_AWAY_DAYS
 
 export const VALIDITY_STATES = ['NOT_SENT', 'OPEN', 'ENDS_SOON', 'LAST_DAY', 'ENDED', 'EXPIRED', 'CLOSED'] as const
 export type ValidityState = (typeof VALIDITY_STATES)[number]
@@ -223,7 +230,7 @@ export interface Validity {
   readonly reminderOn: BusinessDate | null
   /** The reminder is due now (the job sends it on its next run). */
   readonly reminderDue: boolean
-  /** It is SENT past its last day: the job marks it EXPIRED on its next run. */
+  /** It ended some days ago and nobody wrote an answer down: the job marks it EXPIRED on its next run. */
   readonly expiryDue: boolean
 }
 
@@ -236,7 +243,7 @@ export function validityOf(facts: ValidityFacts, today: BusinessDate): Validity 
     return { state: open ? 'NOT_SENT' : 'CLOSED', daysLeft: open ? daysLeft : null, reminderOn: null, reminderDue: false, expiryDue: false }
   }
   if (facts.validUntil === null || daysLeft === null) return { state: 'OPEN', daysLeft: null, reminderOn: null, reminderDue: false, expiryDue: false }
-  if (daysLeft < 0) return { state: 'ENDED', daysLeft, reminderOn: null, reminderDue: false, expiryDue: true }
+  if (daysLeft < 0) return { state: 'ENDED', daysLeft, reminderOn: null, reminderDue: false, expiryDue: putAwayDue(facts.validUntil, today) }
   const reminderDay = addDays(facts.validUntil, -REMINDER_DAYS_BEFORE)
   const firstDay = facts.sentOn === null ? reminderDay : addDays(facts.sentOn, REMINDER_MIN_DAYS_SENT)
   const reminderOn = facts.reminderSentAt === null && facts.current ? (reminderDay > firstDay ? reminderDay : firstDay) : null

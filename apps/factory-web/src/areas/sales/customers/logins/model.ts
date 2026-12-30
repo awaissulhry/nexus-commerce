@@ -198,7 +198,7 @@ export function ownAdmin(brand: LoginBrand, except: string): string | null {
 /** The link's window for an answer that holds a link. */
 export function linkToGive(
   brand: LoginBrand,
-  person: { readonly id: string; readonly name: string; readonly email: string; readonly phone: string | null; readonly language: 'it' | 'en'; readonly version: number },
+  person: { readonly id: string; readonly name: string; readonly email: string; readonly phone: string | null; readonly language: 'it' | 'en'; readonly version: number; readonly kind: PartnerKind | null },
   way: NonNullable<Login['way']>,
   answer: { readonly expiresAt: string; readonly link?: string | undefined; readonly delivery: LinkToGive['delivery'] },
 ): LinkToGive {
@@ -214,6 +214,7 @@ export function linkToGive(
     expiresAt: answer.expiresAt,
     link: answer.link ?? null,
     delivery: answer.delivery,
+    kind: person.kind,
     first: false,
     ...(way === 'INVITATION' ? {} : { again: true }),
     ...(way === 'SIGN_IN' ? { signIn: true } : {}),

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, type Issue } from '../../core/errors'
 import { PEOPLE_DATA_PURPOSES, PURPOSE_RULES, type PeopleDataPurpose } from './purposes'
 
 /**
@@ -54,7 +54,7 @@ export interface DecisionMaker {
 }
 
 export const PERSON_DECIDES_WORDS =
-  'A decision about a worker is made by a person, never by the system: the system may only suggest (D.Lgs. 152/1997 art. 1-bis; GDPR art. 22).'
+  saidAlways('A decision about a worker is made by a person, never by the system: the system may only suggest (D.Lgs. 152/1997 art. 1-bis; GDPR art. 22).', 'Una decisione su un lavoratore la prende una persona, mai il programma: il programma può solo proporre (D.Lgs. 152/1997 art. 1-bis; GDPR art. 22).')
 
 /** Refuses a decision about a worker that no person makes (the scheduler, a rule, a link or a portal session). */
 export function personDecidesProblems(decision: PersonDecision, maker: DecisionMaker, at = 'decidedBy'): Issue[] {

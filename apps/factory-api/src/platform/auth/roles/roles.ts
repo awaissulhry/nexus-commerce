@@ -16,7 +16,7 @@ import { beyondMaker, CUSTOM_ROLE_REFUSALS, customContentRefusals, OWNER_TEMPLAT
 import { ROLE_REFUSAL_ISSUES } from '@nexus/factory-domain/auth/roles/refusals'
 import type { RoleContent } from '@nexus/factory-domain/auth/roles/templates'
 import { ROLE_TEMPLATES, templateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -161,7 +161,7 @@ export async function listRoles(auth: OfficeAuth, request: FastifyRequest) {
 /** The content a create or an edit asks for, checked (400 with the paths of the problems). */
 function checkedContent(content: { name: string; requireMfa: boolean; permissions: readonly string[]; grains: readonly string[] }) {
   const issues = roleProblems({ ...content, permissions: content.permissions as Permission[], grains: content.grains as Grain[] })
-  if (issues.length > 0) throw new ValidationError('The role is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The role is not valid.', issues, 'Il ruolo non va bene.')
   return normalizeContent({ ...content, permissions: [...content.permissions] as Permission[], grains: content.grains.filter(isGrain) })
 }
 
@@ -169,10 +169,10 @@ export async function createRole(auth: OfficeAuth, request: FastifyRequest, body
   const context = officeContextOf(request)
   requireStepUp(auth, request)
   const keyIssues = customKeyProblems(body.key)
-  if (keyIssues.length > 0) throw new ValidationError('The key is not valid.', keyIssues)
+  if (keyIssues.length > 0) throw new ValidationError('The key is not valid.', keyIssues, 'Il codice del ruolo non va bene.')
   const source = body.basedOn === undefined ? undefined : templateOf(body.basedOn)
-  if (body.basedOn !== undefined && !source) throw new ValidationError('No template has this key.', [{ path: 'basedOn', message: 'Expected a template key.' }])
-  if (source && source.audience !== 'office') throw new ValidationError('Custom roles are office roles; a floor template cannot be copied.', [{ path: 'basedOn', message: 'Expected an office template.' }])
+  if (body.basedOn !== undefined && !source) throw new ValidationError('No template has this key.', [{ path: 'basedOn', ...inWords('Expected a template key.', 'Scegli un modello dall’elenco.') }], 'Nessun modello ha questo codice.')
+  if (source && source.audience !== 'office') throw new ValidationError('Custom roles are office roles; a floor template cannot be copied.', [{ path: 'basedOn', ...inWords('Expected an office template.', 'Scegli un modello dell’ufficio.') }], 'I ruoli personalizzati sono dell’ufficio: un modello di reparto non si copia.')
   if (source?.key === OWNER_TEMPLATE) throw new ValidationError(CUSTOM_ROLE_REFUSALS.ownerCopy, [{ path: 'body/basedOn/ownerCopy', message: CUSTOM_ROLE_REFUSALS.ownerCopy }])
   const content = checkedContent({
     name: body.name,
@@ -195,7 +195,7 @@ export async function createRole(auth: OfficeAuth, request: FastifyRequest, body
     })
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError('A role with this key exists already.')
+    if (isUniqueViolation(error)) throw new ConflictError('A role with this key exists already.', 'C’è già un ruolo con questo codice.')
     throw error
   }
 }
@@ -245,13 +245,13 @@ export async function editRole(auth: OfficeAuth, request: FastifyRequest, roleId
     async ({ tx, now, audit, emit }) => {
       const before = staffRole(await tx.role.findUnique({ where: { id: roleId }, select: ROLE_SELECT }))
       if (!before) throw new NotFoundError('Role not found.')
-      if (before.system) throw new InvalidStateError('A system role follows its template and cannot be edited; copy it into a custom role.')
+      if (before.system) throw new InvalidStateError('A system role follows its template and cannot be edited; copy it into a custom role.', 'Un ruolo di sistema segue il suo modello e non si cambia: copialo in un ruolo personalizzato.')
       // No floor role is made by hand, so none gains a right to sign here: who starts to sign gets a new PIN (floor/workers.ts setWorkerRoles).
-      if (before.audience === 'FLOOR') throw new InvalidStateError('A floor role follows its template and cannot be edited.')
+      if (before.audience === 'FLOOR') throw new InvalidStateError('A floor role follows its template and cannot be edited.', 'Un ruolo di reparto segue il suo modello e non si cambia.')
       // B-W2b-404: in words before anything else (the database refuses it too: 409 roles/ROLE_ARCHIVED).
       if (before.archivedAt !== null) throw new DomainError('conflict', CUSTOM_ROLE_REFUSALS.archived, [{ path: ROLE_REFUSAL_ISSUES.archived, message: CUSTOM_ROLE_REFUSALS.archived }])
       const held = await heldRoles(tx, context.actorId, now)
-      if (held.some((entry) => entry.roleId === roleId)) throw new ForbiddenError('You hold this role: ask another administrator to edit it.')
+      if (held.some((entry) => entry.roleId === roleId)) throw new ForbiddenError('You hold this role: ask another administrator to edit it.', 'Questo ruolo è il tuo: chiedi a un altro amministratore di cambiarlo.')
       const after = checkedContent({
         name: body.name ?? before.name,
         requireMfa: body.requireMfa ?? before.requireMfa,
@@ -267,7 +267,7 @@ export async function editRole(auth: OfficeAuth, request: FastifyRequest, roleId
       if (before.permissions.includes(ADMIN_PERMISSION) && !after.permissions.includes(ADMIN_PERMISSION)) {
         const others = await activeAdmins(tx, now, { roleId })
         const through = await activeAdmins(tx, now)
-        if (through.size > 0 && others.size === 0) throw new InvalidStateError('This role makes the last administrators of the tenant; it keeps the right to give roles.')
+        if (through.size > 0 && others.size === 0) throw new InvalidStateError('This role makes the last administrators of the tenant; it keeps the right to give roles.', 'Con questo ruolo lavorano gli ultimi amministratori: tiene il permesso di dare ruoli.')
       }
       const mfaChanged = after.requireMfa !== before.requireMfa
       if (mfaChanged) await assertTwoFactorChange(tx, before, after, context.actorId, now)
@@ -331,12 +331,12 @@ export async function assignRole(auth: OfficeAuth, request: FastifyRequest, user
   const context = officeContextOf(request)
   assertEveryCustomer(request, 'roles.assign') // fix-pr-8
   requireStepUp(auth, request)
-  if (userId === context.actorId) throw new ForbiddenError('You cannot give yourself a role: ask another administrator.')
+  if (userId === context.actorId) throw new ForbiddenError('You cannot give yourself a role: ask another administrator.', 'Non puoi dare un ruolo a te: chiedi a un altro amministratore.')
   const { reason, ...input } = body
   const { result } = await auth.command(context, { name: 'roles.assign', input: body }, async ({ tx, now, audit }) => {
     const user = await tx.user.findUnique({ where: { id: userId }, select: { status: true } })
     if (!user) throw new NotFoundError('User not found.')
-    if (user.status === 'DEACTIVATED') throw new InvalidStateError('A deactivated user holds no roles; invite them again.')
+    if (user.status === 'DEACTIVATED') throw new InvalidStateError('A deactivated user holds no roles; invite them again.', 'Un utente disattivato non ha ruoli: invitalo di nuovo.')
     const view = (await giveRoles(tx, [input], { userId, now, grantedById: context.actorId, assignerGrants: context.grants }))[0]!
     audit({ recordType: 'RoleAssignment', recordId: view.id, after: assignmentAudit(view), ...(reason ? { reason } : {}) })
     return view
@@ -352,8 +352,8 @@ export async function endAssignment(auth: OfficeAuth, request: FastifyRequest, a
     { name: 'roles.unassign', input: body, record: { type: 'RoleAssignment', id: assignmentId, expectedVersion: body.version } },
     async ({ tx, now, audit }) => {
       const row = await findAssignment(tx, assignmentId)
-      if (row.userId === context.actorId) throw new ForbiddenError('You cannot end your own role: ask another administrator.')
-      if (row.endedAt !== null) throw new InvalidStateError('This role assignment has ended already.')
+      if (row.userId === context.actorId) throw new ForbiddenError('You cannot end your own role: ask another administrator.', 'Non puoi toglierti un ruolo: chiedi a un altro amministratore.')
+      if (row.endedAt !== null) throw new InvalidStateError('This role assignment has ended already.', 'Questo ruolo è già finito.')
       await assertWithinAssignerScope(tx, row, context.grants)
       if (row.role.key === OWNER_TEMPLATE) await assertOwnerActsOnOwner(tx, row.userId, context.actorId, now, 'assignmentId') // gh-b-1
       await assertKeepsAnAdmin(tx, row, now)

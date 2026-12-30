@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, inWords, type BothWords, type Issue } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import { daysFrom, isTimeZone, plusDays } from './dates'
 import type { CalendarScope, DayKind } from './working-time'
@@ -32,14 +32,14 @@ export const targetKey = (target: DaysTarget): string => ('calendarId' in target
 
 /** Each target once, between 1 and MAX_TARGETS of them. */
 export function targetsProblems(targets: readonly DaysTarget[], path = 'targets'): Issue[] {
-  if (targets.length === 0) return [{ path, message: 'Name at least one calendar or owner.' }]
-  if (targets.length > MAX_TARGETS) return [{ path, message: `At most ${MAX_TARGETS} calendars in one closure; this one names ${targets.length}.` }]
+  if (targets.length === 0) return [{ path, ...inWords('Name at least one calendar or owner.', 'Scegli almeno un calendario.') }]
+  if (targets.length > MAX_TARGETS) return [{ path, ...inWords(`At most ${MAX_TARGETS} calendars in one closure; this one names ${targets.length}.`, `Una chiusura vale al massimo per ${MAX_TARGETS} calendari; questa ne ha ${targets.length}.`) }]
   const seen = new Map<string, number>()
   const problems: Issue[] = []
   targets.forEach((target, index) => {
     const key = targetKey(target)
     const first = seen.get(key)
-    if (first !== undefined) problems.push({ path: `${path}/${index}`, message: `Named twice (also target ${first + 1}): name each calendar once.` })
+    if (first !== undefined) problems.push({ path: `${path}/${index}`, ...inWords(`Named twice (also target ${first + 1}): name each calendar once.`, `C’è due volte (anche alla destinazione ${first + 1}): ogni calendario una volta sola.`) })
     else seen.set(key, index)
   })
   return problems
@@ -50,16 +50,16 @@ export function copyRange(query: { readonly from?: BusinessDate | undefined; rea
   const from = query.from ?? today
   const to = query.to ?? plusDays(from, MAX_COPY_DAYS - 1)
   const span = daysFrom(from, to)
-  if (span < 0) return { from, to, problems: [{ path: 'to', message: `The range ends (${to}) before it starts (${from}).` }] }
-  if (span + 1 > MAX_COPY_DAYS) return { from, to, problems: [{ path: 'to', message: `A copy covers at most ${MAX_COPY_DAYS} days; this one has ${span + 1}.` }] }
+  if (span < 0) return { from, to, problems: [{ path: 'to', ...inWords(`The range ends (${to}) before it starts (${from}).`, `Il periodo finisce (${to}) prima di iniziare (${from}).`) }] }
+  if (span + 1 > MAX_COPY_DAYS) return { from, to, problems: [{ path: 'to', ...inWords(`A copy covers at most ${MAX_COPY_DAYS} days; this one has ${span + 1}.`, `Una copia prende al massimo ${MAX_COPY_DAYS} giorni; questa ne ha ${span + 1}.`) }] }
   return { from, to, problems: [] }
 }
 
 /** Which calendars may copy into which: ours into ours, a supplier's into a supplier's, never a calendar into itself. */
 export function copyPairProblems(source: { readonly id: string; readonly scope: CalendarScope }, target: { readonly id: string; readonly scope: CalendarScope }, path = 'fromCalendarId'): Issue[] {
-  if (source.id === target.id) return [{ path, message: 'A calendar does not copy its own days: pick another calendar.' }]
+  if (source.id === target.id) return [{ path, ...inWords('A calendar does not copy its own days: pick another calendar.', 'Un calendario non copia i suoi giorni: scegline un altro.') }]
   if ((source.scope === 'SUPPLIER') !== (target.scope === 'SUPPLIER')) {
-    return [{ path, message: "A supplier's days and ours are not copied into each other: a supplier's calendar copies a supplier's." }]
+    return [{ path, ...inWords("A supplier's days and ours are not copied into each other: a supplier's calendar copies a supplier's.", 'I giorni di un fornitore e i nostri non si copiano tra loro: il calendario di un fornitore copia quello di un fornitore.') }]
   }
   return []
 }
@@ -78,10 +78,10 @@ export type PatternUse = 'USABLE' | 'ARCHIVED' | 'OTHER_COMPANY' | 'NOT_FOUND'
 export const COPY_SKIP_REASONS = ['PATTERN_ARCHIVED', 'PATTERN_OTHER_COMPANY', 'PATTERN_NOT_FOUND'] as const
 export type CopySkipReason = (typeof COPY_SKIP_REASONS)[number]
 
-const SKIP_WORDS: Readonly<Record<CopySkipReason, string>> = Object.freeze({
-  PATTERN_ARCHIVED: 'its shift pattern is archived',
-  PATTERN_OTHER_COMPANY: "its shift pattern is another company's",
-  PATTERN_NOT_FOUND: 'its shift pattern was not found',
+const SKIP_WORDS: Readonly<Record<CopySkipReason, BothWords>> = Object.freeze({
+  PATTERN_ARCHIVED: { en: 'its shift pattern is archived', it: 'il suo schema di turni è archiviato' },
+  PATTERN_OTHER_COMPANY: { en: "its shift pattern is another company's", it: 'il suo schema di turni è di un’altra società' },
+  PATTERN_NOT_FOUND: { en: 'its shift pattern was not found', it: 'il suo schema di turni non si trova' },
 })
 
 /** The source's days split into those the target takes and those it skips (with the reason in words), by date. */
@@ -95,7 +95,7 @@ export function copyPlan(days: readonly CopyDay[], patternUse: (patternId: strin
       continue
     }
     const reason: CopySkipReason = use === 'ARCHIVED' ? 'PATTERN_ARCHIVED' : use === 'OTHER_COMPANY' ? 'PATTERN_OTHER_COMPANY' : 'PATTERN_NOT_FOUND'
-    skipped.push({ date: day.date, name: day.name, reason, words: `${day.date} (${day.name}) is not copied: ${SKIP_WORDS[reason]}.` })
+    skipped.push({ date: day.date, name: day.name, reason, words: said(`${day.date} (${day.name}) is not copied: ${SKIP_WORDS[reason].en}.`, `${day.date} (${day.name}) non si copia: ${SKIP_WORDS[reason].it}.`) })
   }
   return { copy, skipped }
 }
@@ -103,7 +103,7 @@ export function copyPlan(days: readonly CopyDay[], patternUse: (patternId: strin
 /** A calendar's own time zone: only a supplier's, and a zone the platform knows (null: the company's, Europe/Rome). */
 export function timeZoneProblems(scope: CalendarScope, timeZone: string | null | undefined, path = 'timeZone'): Issue[] {
   if (timeZone === null || timeZone === undefined) return []
-  if (scope !== 'SUPPLIER') return [{ path, message: "Only a supplier's calendar has a time zone of its own: ours keep their company's and site's." }]
-  if (!isTimeZone(timeZone)) return [{ path, message: `${timeZone} is not a time zone we know: use an IANA name such as Asia/Karachi.` }]
+  if (scope !== 'SUPPLIER') return [{ path, ...inWords("Only a supplier's calendar has a time zone of its own: ours keep their company's and site's.", 'Solo il calendario di un fornitore ha un fuso orario suo: i nostri tengono quello della società e dello stabilimento.') }]
+  if (!isTimeZone(timeZone)) return [{ path, ...inWords(`${timeZone} is not a time zone we know: use an IANA name such as Asia/Karachi.`, `${timeZone} non è un fuso orario che conosciamo: scrivi un nome come Asia/Karachi.`) }]
   return []
 }

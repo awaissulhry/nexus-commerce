@@ -1,4 +1,4 @@
-import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { theOneHurt } from '@nexus/factory-domain/safety/incidents/owed'
@@ -41,7 +41,7 @@ import { isOurs, keepFatalBell, OURS } from './owed'
 
 /** A fatal accident's report runs from the accident: no absence, no certificate. */
 const NO_CERTIFICATE = { expectedAbsenceDays: null, certificateReference: null, certificateReceivedAt: null } as const
-const PEOPLE_WORDS = 'The INAIL filings are kept by the safety roles and HR.'
+const PEOPLE_WORDS = saidAlways('The INAIL filings are kept by the safety roles and HR.', 'Le denunce INAIL le tengono i ruoli della sicurezza e l’ufficio del personale.')
 const TIMER_RECORD = 'InailFiling'
 
 async function placeOf(caller: CommandCaller, incidentId: string) {

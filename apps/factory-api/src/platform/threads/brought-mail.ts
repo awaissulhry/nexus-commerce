@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
+import { can, holds } from '@nexus/factory-domain/core/permissions'
+import { PAYABLES_MANAGE } from '@nexus/factory-domain/payables/permissions'
 import { FILES_UPLOAD, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { companyDomainOf, type InboundAttachment, type SkipReason } from '@nexus/factory-domain/email-in/rules'
@@ -33,6 +35,7 @@ import { contextOf, ensureThread, officeRecord, writeMessage, type RecordRef } f
  *   POST /threads/<type>/<id>/mails/read   the dropped file, only read: who wrote it, when, its words and files, and why one of them cannot be kept. Nothing
  *                                          is kept, nobody is asked for the scanner
  *   POST /threads/<type>/<id>/mails/file   the same file, put in
+ *   POST /threads/<type>/<id>/mails/invoices   the e-invoices in it, for the window of Finance that reads them in
  *   POST /threads/<type>/<id>/mails        pasted words, with who wrote them and when
  *
  * Who may: whoever may answer the customer here (threads.post, the order's wall, the designer's wall), and add files where it has some. Then:
@@ -147,6 +150,12 @@ const leftOutOf = (parts: readonly InboundAttachment[]): LeftOut[] => parts.flat
 const namesOf = (parts: ParsedMail['parts']): string[] => parts.flatMap((entry) => (entry.kept ? [entry.part.name] : []))
 const contentsOf = (parts: ParsedMail['parts']): string[] => [...new Set(parts.flatMap((entry) => (entry.kept ? [entry.part.sha256] : [])))]
 
+/** An Italian e-invoice as it is saved or sent (.xml, or signed .p7m): no file of a chat, and Finance reads it in from its file (modules/payables/from-file). */
+const isInvoice = (part: { readonly name: string; readonly contentType: string }): boolean => /\.(xml|p7m)$/i.test(part.name) || /^(application|text)\/xml$|pkcs7-mime$/i.test(part.contentType)
+const invoicesOf = (parts: ParsedMail['parts']) => parts.flatMap((entry) => (!entry.kept && isInvoice(entry.part) && entry.body.length > 0 ? [{ name: entry.part.name, body: entry.body }] : []))
+/** At the record's company; a conversation of every company (a supplier's own) offers it to who may anywhere: Finance's window asks again, for the company it reads into. */
+const readsInvoices = (place: Place): boolean => (place.scope.companyId !== null ? can(actorOf(place.context), PAYABLES_MANAGE, { companyId: place.scope.companyId }) : holds(actorOf(place.context), PAYABLES_MANAGE))
+
 export interface MailLook {
   readonly from: { readonly address: string; readonly name: string | null }
   readonly contactId: string | null
@@ -155,8 +164,11 @@ export interface MailLook {
   readonly body: string
   /** It is longer than a message may be: its end is left out. */
   readonly cut: boolean
-  readonly files: { readonly name: string; readonly sizeBytes: number }[]
+  /** `key`: how the person says which of them shows prices. */
+  readonly files: { readonly key: string; readonly name: string; readonly sizeBytes: number }[]
   readonly leftOut: LeftOut[]
+  /** The e-invoices it brings, for who may read them in (../../modules/payables/from-file); they are among `leftOut` too. */
+  readonly invoices: string[]
   /** What the person has to look at before it goes in ("It is the right mail"). */
   readonly asks: BroughtMailAsk[]
 }
@@ -169,16 +181,19 @@ export async function lookAtMail(caller: CommandCaller, asked: RecordRef, raw: B
   const body = broughtBodyOf(mail)
   const problem = at && broughtTimeProblem(at, serverClock.now())
   if (problem) throw refusal(problem)
-  if (body === '' && !mail.parts.some((entry) => entry.kept)) throw refusal('EMPTY')
+  const invoices = readsInvoices(place) ? invoicesOf(mail.parts).map((one) => one.name) : []
+  // One that brings an e-invoice and nothing else has nothing for the chat; Finance reads it in all the same.
+  if (body === '' && invoices.length === 0 && !mail.parts.some((entry) => entry.kept)) throw refusal('EMPTY')
   const asks = contactId ? (await caller.withClient((client) => askAgainst(client, place, { contactId, at, body, mailId, contents: contentsOf(mail.parts), names: namesOf(mail.parts) }))).asks : []
   return {
     asks: [...asks],
+    invoices,
     from: mail.from,
     contactId: mail.contactId,
     at: mail.at ? toUtcIso(mail.at) : null,
     body,
     cut: isCut(mail),
-    files: mail.parts.flatMap((entry) => (entry.kept ? [{ name: entry.part.name, sizeBytes: entry.part.body.length }] : [])),
+    files: mail.parts.flatMap((entry) => (entry.kept ? [{ key: entry.part.sha256, name: entry.part.name, sizeBytes: entry.part.body.length }] : [])),
     leftOut: leftOutOf(mail.parts.map((entry) => (entry.kept ? { ...entry.part, kept: true as const, sizeBytes: entry.part.body.length, storeAccountId: '', storageKey: '', fileId: null } : { ...entry.part, kept: false as const }))),
   }
 }
@@ -186,12 +201,21 @@ export async function lookAtMail(caller: CommandCaller, asked: RecordRef, raw: B
 /** Its subject without "Re:" and "Fwd:", and its words alone: an order's draft takes them into its own fields. */
 const saidOf = (mail: Pick<ReadMail, 'subject' | 'text'>): PutIn['said'] => ({ subject: plainSubject(mail.subject) || null, text: cleanBody(mail.text) })
 
+/** POST …/mails/invoices: the e-invoices of a dropped mail as files, for the window that reads them in. Nothing is kept, and the mail is not put in by it. */
+export async function invoicesOfMail(caller: CommandCaller, asked: RecordRef, raw: Buffer): Promise<{ files: { readonly name: string; readonly content: string }[] }> {
+  const place = await openPlace(caller, asked)
+  if (!readsInvoices(place)) throw new ForbiddenError()
+  return { files: invoicesOf((await readRaw(caller, place, raw)).parts).map((one) => ({ name: one.name, content: one.body.toString('base64') })) }
+}
+
 export interface PutIn {
   readonly contactId: string
   readonly at: Date
   readonly body: string
   /** "It is the right mail": its words name another customer, and the person looked. */
   readonly sure: boolean
+  /** Its files that show prices, by their content: only who sees prices opens them. */
+  readonly priced: readonly string[]
   readonly mailId: string | null
   readonly hash: string
   /** The address the mail came from, as it says; null: the words were pasted. */
@@ -225,7 +249,7 @@ async function askAgainst(tx: CommandTx | FactoryClient, place: Place, mail: Ask
   const gone = same.length === 0 ? 0 : await tx.messageErasure.count({ where: { messageId: { in: same.map((row) => row.id) } } })
   if (same.length > gone) throw refusal('ALREADY_HERE')
   const files = mail.contents.map((sha256) => ({ id: newId(), sha256, companyId }))
-  const word = files.length === 0 ? 'GOES' : await strictestWord(tx, actorOf(place.context), files, { partyId, writerId: place.context.actorId })
+  const word = files.length === 0 ? 'GOES' : await strictestWord(tx, actorOf(place.context), files, { partyId, writerId: place.context.actorId, theyWrote: true })
   if (word === 'STAYS') throw refusal('OTHER_FILE')
   const named = (await otherCustomers(tx, [mail.body, ...mail.names].join('\n'), partyId, companyId)).length > 0
   return { name: contact.name, asks: [...(named ? ['NAMES_OTHER_CUSTOMER' as const] : []), ...(word === 'ASK' ? ['SAME_FILE' as const] : [])] }
@@ -257,6 +281,7 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn, mailPart
   const problem = broughtTimeProblem(input.at, serverClock.now())
   if (problem) throw refusal(problem)
   const wanted = mailParts.filter((entry) => entry.kept)
+  if (input.priced.some((key) => !wanted.some((entry) => entry.kept && entry.part.sha256 === key))) throw new ValidationError('One of the ticked files is not in this mail.', [{ path: 'querystring/priced', ...inWords('One of the ticked files is not in this mail.', 'Uno dei file spuntati non è in questa mail.') }], 'Uno dei file spuntati non è in questa mail.')
   if (input.body === '' && wanted.length === 0) throw refusal('EMPTY')
   if (wanted.length > 0 && !mayOnThread(actor, FILES_UPLOAD, record.type, scope)) throw new ForbiddenError()
   const asked: Asked = { contactId: input.contactId, at: input.at, body: input.body, mailId: input.mailId, contents: contentsOf(mailParts), names: namesOf(mailParts) }
@@ -268,7 +293,7 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn, mailPart
   if (!again && input.body === '' && kept.length === 0) throw refusal('EMPTY')
   const { result } = await command(
     caller,
-    { name: COMMAND, idempotencyKey, input: { recordType: record.type, recordId: record.id, contactId: input.contactId, at: toUtcIso(input.at), mail: input.hash, sure: input.sure } },
+    { name: COMMAND, idempotencyKey, input: { recordType: record.type, recordId: record.id, contactId: input.contactId, at: toUtcIso(input.at), mail: input.hash, sure: input.sure, priced: [...input.priced].sort() } },
     async (tools) => {
       const { thread } = await ensureThread(tools, record, context.actorId)
       const wall = await wallScopeOf(tools.tx, thread)
@@ -281,7 +306,7 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn, mailPart
       // Two presses at once put the same mail in once.
       await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.brought-mail', ${thread.id}::uuid), 0))`
       const { name, asks } = await goesIn(tools.tx, place, asked, input.sure)
-      const fileIds = [...new Set(await recordFiles(tools, { recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, partyId: thread.partyId }, kept))]
+      const fileIds = [...new Set(await recordFiles(tools, { recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, partyId: thread.partyId }, kept, new Set(input.priced)))]
       const message = await writeMessage(tools, thread, {
         direction: 'INBOUND',
         channel: 'EMAIL',
@@ -309,15 +334,15 @@ export async function putWordsIn(caller: CommandCaller, asked: RecordRef, input:
   const place = await openPlace(caller, asked)
   const text = cleanBody(await caller.withClient((client) => withoutOurSums(client, place, input.text, { inReplyTo: null, referenceIds: [] })))
   const body = broughtBodyOf({ text })
-  return putIn(caller, place, { contactId: input.contactId, at: new Date(input.at), body, sure: input.sure === true, mailId: null, from: null, said: { subject: null, text }, hash: sha256(body) }, [], processFiles(), idempotencyKey)
+  return putIn(caller, place, { contactId: input.contactId, at: new Date(input.at), body, sure: input.sure === true, priced: [], mailId: null, from: null, said: { subject: null, text }, hash: sha256(body) }, [], processFiles(), idempotencyKey)
 }
 
 /** POST …/mails/file: the dropped file. `contactId` only where nobody knows the address; `at` only where the mail does not say its time. */
-export async function putMailIn(caller: CommandCaller, asked: RecordRef, raw: Buffer, input: { readonly contactId?: string | undefined; readonly at?: string | undefined; readonly sure?: boolean | undefined }, idempotencyKey?: string, files: FilesRuntime = processFiles()): Promise<PutInAnswer> {
+export async function putMailIn(caller: CommandCaller, asked: RecordRef, raw: Buffer, input: { readonly contactId?: string | undefined; readonly at?: string | undefined; readonly sure?: boolean | undefined; readonly priced?: readonly string[] | undefined }, idempotencyKey?: string, files: FilesRuntime = processFiles()): Promise<PutInAnswer> {
   const place = await openPlace(caller, asked)
   const mail = await readRaw(caller, place, raw)
   const contactId = mail.contactId ?? input.contactId
   if (!contactId) throw refusal('NO_CONTACT')
   const at = mail.at ?? (input.at ? new Date(input.at) : serverClock.now())
-  return putIn(caller, place, { contactId, at, body: broughtBodyOf(mail), sure: input.sure === true, mailId: mail.mailId, from: mail.from.address, said: saidOf(mail), hash: sha256(raw) }, mail.parts, files, idempotencyKey)
+  return putIn(caller, place, { contactId, at, body: broughtBodyOf(mail), sure: input.sure === true, priced: input.priced ?? [], mailId: mail.mailId, from: mail.from.address, said: saidOf(mail), hash: sha256(raw) }, mail.parts, files, idempotencyKey)
 }

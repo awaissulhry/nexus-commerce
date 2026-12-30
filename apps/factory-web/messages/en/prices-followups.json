@@ -49,7 +49,7 @@
       "moved": "Someone else changed this minimum: it is read again. Type the change once more.",
       "conflict": "Not saved: another active minimum already counts the same way for this subject.",
       "invalid": "Not saved: the minimum is not valid as typed.",
-      "unavailable": "Not saved: the server could not be reached. Try again."
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again."
     }
   },
   "pdf": {

@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { isBusinessDate } from '@nexus/factory-domain/core/time'
@@ -112,7 +112,7 @@ function idTerm(address: URLSearchParams, names: readonly [string, string], what
   for (const name of names) {
     const value = address.get(name)?.trim()
     if (!value) continue
-    if (!isUuid(value)) throw new ValidationError(`Not a ${what}: the file would hold more than the screen.`, [{ path: `query/${name}`, message: 'An id.' }])
+    if (!isUuid(value)) throw new ValidationError(`Not a ${what}: the file would hold more than the screen.`, [{ path: `query/${name}`, ...inWords('An id.', 'Scegli dall’elenco.') }], 'Un filtro non va bene: il file avrebbe più righe dello schermo.')
     return value
   }
   return undefined
@@ -122,7 +122,7 @@ function idTerm(address: URLSearchParams, names: readonly [string, string], what
 function dayTerm(address: URLSearchParams, name: string): string | undefined {
   const value = address.get(name)?.trim()
   if (!value) return undefined
-  if (!isBusinessDate(value)) throw new ValidationError('Not a day: the file would hold more than the screen.', [{ path: `query/${name}`, message: 'A day (YYYY-MM-DD).' }])
+  if (!isBusinessDate(value)) throw new ValidationError('Not a day: the file would hold more than the screen.', [{ path: `query/${name}`, ...inWords('A day (YYYY-MM-DD).', 'Qui va un giorno.') }], 'Non è un giorno: il file avrebbe più righe dello schermo.')
   return value
 }
 
@@ -133,7 +133,7 @@ function narrowing(address: URLSearchParams): Pick<ListFilters, 'partyId' | 'com
   const companyId = idTerm(address, ['company', 'companyId'], 'company')
   const promiseFrom = dayTerm(address, 'promiseFrom')
   const promiseTo = dayTerm(address, 'promiseTo')
-  if (promiseFrom && promiseTo && promiseFrom > promiseTo) throw new ValidationError('The promise range ends before it starts.', [{ path: 'query/promiseTo', message: 'On or after promiseFrom.' }])
+  if (promiseFrom && promiseTo && promiseFrom > promiseTo) throw new ValidationError('The promise range ends before it starts.', [{ path: 'query/promiseTo', ...inWords('On or after promiseFrom.', 'Uguale al primo giorno, o dopo.') }], 'Il periodo della data promessa finisce prima di iniziare.')
   return { ...(partyId ? { partyId } : {}), ...(companyId ? { companyId } : {}), ...(promiseFrom ? { promiseFrom } : {}), ...(promiseTo ? { promiseTo } : {}), ...(brand ? { brand } : {}) }
 }
 
@@ -143,7 +143,7 @@ function brandTerm(address: URLSearchParams): string | undefined {
   const value = address.get('brand')?.trim()
   if (!value) return undefined
   if (value === 'own') return value
-  if (!isUuid(value)) throw new ValidationError('Not a brand: the file would hold more than the screen.', [{ path: 'query/brand', message: 'A party id or own.' }])
+  if (!isUuid(value)) throw new ValidationError('Not a brand: the file would hold more than the screen.', [{ path: 'query/brand', ...inWords('A party id or own.', 'Scegli un cliente dall’elenco, o la nostra collezione.') }], 'Non è un marchio: il file avrebbe più righe dello schermo.')
   return value
 }
 
@@ -185,7 +185,7 @@ const NAMES: Readonly<Record<ExportLocale, { orders: string; rows: (count: numbe
 /** The address's server sort and custom field filter, as the list reads them; a sort the list does not know is refused. */
 function orderTerms(address: URLSearchParams): Pick<ListQuery, 'sort' | 'cf'> {
   const sort = address.get('sort')?.trim() || undefined
-  if (sort !== undefined && !isOrderSort(sort)) throw new ValidationError('Not a sort of the orders: the file would not follow the screen.', [{ path: 'query/sort', message: 'customer, brand, promise, daysLate, ordered or urgent (- in front: the other way round).' /* B-CW-030: + urgent */ }])
+  if (sort !== undefined && !isOrderSort(sort)) throw new ValidationError('Not a sort of the orders: the file would not follow the screen.', [{ path: 'query/sort', message: 'customer, brand, promise, daysLate, ordered or urgent (- in front: the other way round).' /* B-CW-030: + urgent */ }], 'Gli ordini non si ordinano così: il file non seguirebbe lo schermo.')
   const cf = address.get('cf')?.trim() || undefined
   return { ...(sort ? { sort } : {}), ...(cf ? { cf } : {}) }
 }
@@ -196,7 +196,7 @@ function orderTerms(address: URLSearchParams): Pick<ListQuery, 'sort' | 'cf'> {
 function oneOf<T extends string>(address: URLSearchParams, name: string, values: readonly T[]): T | undefined {
   const value = address.get(name)?.trim()
   if (!value) return undefined
-  if (!(values as readonly string[]).includes(value)) throw new ValidationError(`Not a value of ${name}: the file would not follow the screen.`, [{ path: `query/${name}`, message: values.join(', ') }])
+  if (!(values as readonly string[]).includes(value)) throw new ValidationError(`Not a value of ${name}: the file would not follow the screen.`, [{ path: `query/${name}`, message: values.join(', ') }], 'Un filtro non va bene: il file non seguirebbe lo schermo.')
   return value as T
 }
 
@@ -206,7 +206,7 @@ function doorTerms(address: URLSearchParams): Pick<ListFilters, 'invoiced' | 'at
   const atRisk = oneOf(address, 'atRisk', ['true', 'false'] as const)
   const customerUrgency = oneOf<CustomerUrgency>(address, 'customerUrgency', CUSTOMER_URGENCIES)
   const currency = address.get('currency')?.trim() || undefined
-  if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) throw new ValidationError('Not a currency: the file would not follow the screen.', [{ path: 'query/currency', message: 'Three capital letters (ISO 4217).' }])
+  if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) throw new ValidationError('Not a currency: the file would not follow the screen.', [{ path: 'query/currency', ...inWords('Three capital letters (ISO 4217).', 'Tre lettere maiuscole (ISO 4217).') }], 'Non è una valuta: il file non seguirebbe lo schermo.')
   // B-TH-244: the built-in view "Shipped, not invoiced" (screen = file).
   const shippedNotInvoiced = oneOf(address, 'shippedNotInvoiced', ['true', 'false'] as const)
   return { ...(invoiced ? { invoiced } : {}), ...(atRisk ? { atRisk } : {}), ...(customerUrgency ? { customerUrgency } : {}), ...(currency ? { currency } : {}), ...(shippedNotInvoiced ? { shippedNotInvoiced } : {}) }
@@ -217,7 +217,7 @@ function doorTerms(address: URLSearchParams): Pick<ListFilters, 'invoiced' | 'at
 function kindTerm(address: URLSearchParams): Pick<ListFilters, 'kind'> {
   const value = address.get('kind')?.trim()
   if (!value) return {}
-  if (value !== 'mtm') throw new ValidationError('Not a kind: the file would hold more than the screen.', [{ path: 'query/kind', message: 'mtm' }])
+  if (value !== 'mtm') throw new ValidationError('Not a kind: the file would hold more than the screen.', [{ path: 'query/kind', message: 'mtm' }], 'Non è un tipo di ordine: il file avrebbe più righe dello schermo.')
   return { kind: value }
 }
 
@@ -235,7 +235,7 @@ function ridersText(row: Row): string | null {
 function waitingTerm(address: URLSearchParams): Pick<ListFilters, 'waiting'> {
   const value = address.get('waiting')?.trim()
   if (!value) return {}
-  if (value !== 'us') throw new ValidationError('Not a waiting term: the file would hold more than the screen.', [{ path: 'query/waiting', message: 'us' }])
+  if (value !== 'us') throw new ValidationError('Not a waiting term: the file would hold more than the screen.', [{ path: 'query/waiting', message: 'us' }], 'Non è un filtro delle attese: il file avrebbe più righe dello schermo.')
   return { waiting: value }
 }
 

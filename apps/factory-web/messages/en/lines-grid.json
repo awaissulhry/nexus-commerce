@@ -20,7 +20,7 @@
         "again": "Somebody else emptied this field meanwhile. To keep yours, enter it once more."
       }
     },
-    "failed": "Not saved: the connection failed. Try again.",
+    "failed": "No answer: perhaps it is not saved. Try again.",
     "again": "Try again",
     "refusedRows_one": "{count} row not saved: point at its cell to see why",
     "refusedRows_other": "{count} rows not saved: point at their cells to see why"
@@ -105,6 +105,7 @@
     "historyOf": "History · {line}"
   },
   "bar": {
+    "noVat": "{amount} without VAT",
     "columns": "Columns",
     "columnsHidden_one": "Columns · {count} hidden",
     "columnsHidden_other": "Columns · {count} hidden",

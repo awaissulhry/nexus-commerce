@@ -116,7 +116,7 @@ export async function takePrintBackInCommand(tools: CommandTools, context: Offic
   const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, number: true, status: true, companyId: true, partyId: true } })
   const which: WhichPrint = options.withConfirm ? 'ALL' : (options.which ?? 'LAST')
   const known = await printStandsOf(tx, orderId, which)
-  if (!known.print) throw new InvalidStateError(`${order.number} was not printed: there is nothing to take back.`)
+  if (!known.print) throw new InvalidStateError(`${order.number} was not printed: there is nothing to take back.`, `${order.number} non è stato stampato: non c’è nulla da ritirare.`)
   // The locks a give-out, a cut and a scan take: the work orders' issue locks, then their baskets. What came in before them is counted now.
   for (const row of known.workOrders) await lockWorkOrderIssues(tx, context.tenantId, row.id)
   const ids = known.workOrders.map((row) => row.id)

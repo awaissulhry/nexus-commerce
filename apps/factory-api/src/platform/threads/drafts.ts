@@ -98,14 +98,14 @@ async function viewOf(client: FactoryClient | CommandTx, context: RequestContext
 function checked(body: DraftBody, portal: boolean): { audience: MessageAudience | null; bodyText: string; fields: Record<string, unknown>; attachments: string[] } {
   const problems: Issue[] = []
   const bodyText = body.body.replace(CONTROL, '')
-  if (bodyText.length > DRAFT_LIMITS.body) problems.push({ path: 'body/body', message: `A draft holds up to ${DRAFT_LIMITS.body} characters.` })
+  if (bodyText.length > DRAFT_LIMITS.body) problems.push({ path: 'body/body', ...inWords(`A draft holds up to ${DRAFT_LIMITS.body} characters.`, `Una bozza ha al massimo ${DRAFT_LIMITS.body} caratteri.`) })
   const fields = body.fields ?? {}
-  if (Buffer.byteLength(JSON.stringify(fields), 'utf8') > DRAFT_LIMITS.fieldsBytes) problems.push({ path: 'body/fields', message: 'The draft’s other fields are too large to keep (64 kB at most).' })
+  if (Buffer.byteLength(JSON.stringify(fields), 'utf8') > DRAFT_LIMITS.fieldsBytes) problems.push({ path: 'body/fields', ...inWords('The draft’s other fields are too large to keep (64 kB at most).', 'Gli altri campi della bozza sono troppo grandi (al massimo 64 kB).') })
   const attachments = [...new Set(body.attachments ?? [])]
-  if (attachments.length > DRAFT_LIMITS.attachments) problems.push({ path: 'body/attachments', message: `A draft keeps up to ${DRAFT_LIMITS.attachments} files.` })
+  if (attachments.length > DRAFT_LIMITS.attachments) problems.push({ path: 'body/attachments', ...inWords(`A draft keeps up to ${DRAFT_LIMITS.attachments} files.`, `Una bozza ha al massimo ${DRAFT_LIMITS.attachments} file.`) })
   const audience = body.audience ?? null
   if (portal && audience === 'OFFICE') problems.push({ path: 'body/audience', ...inWords(DRAFT_WORDS.OFFICE_FOR_PORTAL.en, DRAFT_WORDS.OFFICE_FOR_PORTAL.it) })
-  if (problems.length > 0) throw new ValidationError('The draft cannot be kept like this.', problems)
+  if (problems.length > 0) throw new ValidationError('The draft cannot be kept like this.', problems, 'La bozza così non si può tenere.')
   return { audience, bodyText, fields, attachments }
 }
 
@@ -176,7 +176,7 @@ async function officeWriter(caller: CommandCaller, record: RecordRef): Promise<O
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
   const { scope } = await caller.withClient((client) => openedRecord(client, context, record))
-  if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError('A draft is kept for whoever may write on this conversation.')
+  if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError('A draft is kept for whoever may write on this conversation.', 'La bozza si tiene per chi può scrivere in questa chat.')
   return context
 }
 

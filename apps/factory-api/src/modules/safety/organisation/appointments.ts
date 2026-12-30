@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_ORGANISATION_MANAGE, SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
@@ -25,7 +25,7 @@ import { safetyClock, dayAt, type SafetyClock } from '../clock'
  * hold the same rules for every login (…_safety_w2b_guards); these answer first, in words.
  */
 
-const MANAGE_WORDS = 'The safety organisation of this company is kept by a role that keeps it.'
+const MANAGE_WORDS = saidAlways('The safety organisation of this company is kept by a role that keeps it.', 'L’organizzazione della sicurezza di questa società la tiene chi la gestisce.')
 
 const refuseWith = (refusal: OrganisationRefusal | null): void => {
   if (refusal) refuse(refusal.code, refusal.message, refusal.field)
@@ -57,12 +57,12 @@ export async function appoint(caller: CommandCaller, body: AppointBody, idempote
   const context = officeOf(caller)
   const place = { companyId: body.companyId, siteId: body.siteId ?? null }
   assertMayWriteAt(context, SAFETY_ORGANISATION_MANAGE, place, MANAGE_WORDS)
-  if ((body.employeeId === undefined) === (body.outsideName === undefined)) throw bodyIssue(body.employeeId === undefined ? 'employeeId' : 'outsideName', 'Name a person of the company or an outside contact, one of the two.')
-  if (body.employeeId !== undefined && (body.outsidePartyId !== undefined || body.outsideContactId !== undefined)) throw bodyIssue('outsidePartyId', 'A person of the company has no outside party or contact.')
-  if (body.outsideContactId !== undefined && body.outsidePartyId === undefined) throw bodyIssue('outsidePartyId', 'An outside contact is named with its party.')
+  if ((body.employeeId === undefined) === (body.outsideName === undefined)) throw bodyIssue(body.employeeId === undefined ? 'employeeId' : 'outsideName', said('Name a person of the company or an outside contact, one of the two.', 'Indica una persona della società o un contatto esterno, uno dei due.'))
+  if (body.employeeId !== undefined && (body.outsidePartyId !== undefined || body.outsideContactId !== undefined)) throw bodyIssue('outsidePartyId', said('A person of the company has no outside party or contact.', 'Una persona della società non ha ditta né contatto esterno.'))
+  if (body.outsideContactId !== undefined && body.outsidePartyId === undefined) throw bodyIssue('outsidePartyId', said('An outside contact is named with its party.', 'Un contatto esterno si indica con la sua ditta.'))
   const isRls = RLS_ROLES.includes(body.role)
-  if (!isRls && (body.noticeDueOn !== undefined || body.noticeFiled !== undefined)) throw bodyIssue('noticeDueOn', 'Only an RLS or a territorial RLS has a notice to INAIL.')
-  if (body.noticeDueOn !== undefined && body.noticeFiled !== undefined) throw bodyIssue('noticeDueOn', 'A notice is due, or it was filed already: one of the two.')
+  if (!isRls && (body.noticeDueOn !== undefined || body.noticeFiled !== undefined)) throw bodyIssue('noticeDueOn', said('Only an RLS or a territorial RLS has a notice to INAIL.', 'Solo un RLS o un RLS territoriale ha una comunicazione all’INAIL.'))
+  if (body.noticeDueOn !== undefined && body.noticeFiled !== undefined) throw bodyIssue('noticeDueOn', said('A notice is due, or it was filed already: one of the two.', 'Una comunicazione è da fare, o è già stata inviata: una delle due.'))
   refuseWith(appointeeRefusal(body))
 
   const id = newId()
@@ -74,21 +74,21 @@ export async function appoint(caller: CommandCaller, body: AppointBody, idempote
     const actorId = actorIdOf(tools.context)
     if (place.siteId) {
       const site = await tx.site.findUnique({ where: { id: place.siteId }, select: { companyId: true } })
-      if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', 'The site is one of the company’s sites (or the whole company).', 'siteId')
+      if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', said('The site is one of the company’s sites (or the whole company).', 'Lo stabilimento è uno di quelli della società (o tutta la società).'), 'siteId')
     }
     if (body.employeeId) {
       const person = isUuid(body.employeeId) ? await tx.employee.findUnique({ where: { id: body.employeeId }, select: { companyId: true, status: true } }) : null
-      if (!person || person.companyId !== body.companyId) refuse('PERSON_OTHER_COMPANY', 'The person works for another company: appoint a person of this company.', 'employeeId')
-      if (person!.status !== 'ACTIVE') refuse('PERSON_NOT_ACTIVE', 'This person does not work for the company now.', 'employeeId')
+      if (!person || person.companyId !== body.companyId) refuse('PERSON_OTHER_COMPANY', said('The person works for another company: appoint a person of this company.', 'La persona lavora per un’altra società: nomina una persona di questa.'), 'employeeId')
+      if (person!.status !== 'ACTIVE') refuse('PERSON_NOT_ACTIVE', said('This person does not work for the company now.', 'Questa persona ora non lavora per la società.'), 'employeeId')
     }
     if (body.outsidePartyId) {
       const party = await tx.party.findUnique({ where: { id: body.outsidePartyId }, select: { companyId: true, contacts: body.outsideContactId ? { where: { id: body.outsideContactId }, select: { id: true } } : false } })
-      if (!party || (party.companyId !== null && party.companyId !== body.companyId)) refuse('CONTACT_OTHER_PARTY', 'The outside party is one of this company’s or the group’s.', 'outsidePartyId')
-      if (body.outsideContactId && (party!.contacts as { id: string }[]).length === 0) refuse('CONTACT_OTHER_PARTY', 'The contact is one of that party’s contacts.', 'outsideContactId')
+      if (!party || (party.companyId !== null && party.companyId !== body.companyId)) refuse('CONTACT_OTHER_PARTY', said('The outside party is one of this company’s or the group’s.', 'La ditta esterna è di questa società o del gruppo.'), 'outsidePartyId')
+      if (body.outsideContactId && (party!.contacts as { id: string }[]).length === 0) refuse('CONTACT_OTHER_PARTY', said('The contact is one of that party’s contacts.', 'Il contatto è uno di quelli della ditta.'), 'outsideContactId')
     }
     if (body.shiftPatternId) {
       const shift = await tx.shiftPattern.findUnique({ where: { id: body.shiftPatternId }, select: { companyId: true } })
-      if (!shift || (shift.companyId !== null && shift.companyId !== body.companyId)) refuse('SHIFT_OTHER_COMPANY', 'The shift is one of this company’s or the group’s.', 'shiftPatternId')
+      if (!shift || (shift.companyId !== null && shift.companyId !== body.companyId)) refuse('SHIFT_OTHER_COMPANY', said('The shift is one of this company’s or the group’s.', 'Il turno è di questa società o del gruppo.'), 'shiftPatternId')
     }
     // The same person (or contact) in the same role and place, for days that overlap a term already recorded.
     const overlapping = await tx.safetyAppointment.findMany({
@@ -103,7 +103,7 @@ export async function appoint(caller: CommandCaller, body: AppointBody, idempote
       select: { outsideName: true, shiftPatternId: true },
     })
     if (overlapping.some((other) => (body.employeeId || normalName(other.outsideName ?? '') === normalName(body.outsideName ?? '')) && other.shiftPatternId === (body.shiftPatternId ?? null))) {
-      refuse('ALREADY_APPOINTED', 'This person holds this role here already for those days: end that term first, or change its days.', body.employeeId ? 'employeeId' : 'outsideName')
+      refuse('ALREADY_APPOINTED', said('This person holds this role here already for those days: end that term first, or change its days.', 'Questa persona ha già questo ruolo qui in quei giorni: prima chiudi quell’incarico, o cambia i suoi giorni.'), body.employeeId ? 'employeeId' : 'outsideName')
     }
     await tx.safetyAppointment.create({
       data: {

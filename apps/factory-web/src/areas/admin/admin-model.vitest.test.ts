@@ -93,6 +93,15 @@ describe('SCR-008 Companies & sites', () => {
     // An Italian VAT number as it stands on every paper, without its country: taken, and kept with it. Abroad it stays as typed.
     const vat = { ...before, vatNumber: '123 4567 0009' }
     expect(companyProblems(vat)).toEqual({})
+    // A postal code of four digits is said where it is typed; one that stood there before holds back no other change.
+    expect(companyProblems({ ...before, postalCode: '2012' }, before)).toEqual({ postalCode: 'form.cap' })
+    expect(companyProblems({ ...before, postalCode: '2012', tradeName: 'Seed' }, { ...before, postalCode: '2012' })).toEqual({})
+    // The province the same: taken away or typed wrong it is said; one that was never there holds back nothing.
+    expect(companyProblems({ ...before, province: '' }, before)).toEqual({ province: 'form.province' })
+    expect(companyProblems({ ...before, province: '', tradeName: 'Seed' }, { ...before, province: '' })).toEqual({})
+    // An address that comes only now, or a company that moves to Italy, is asked whole: a Swiss code of four digits does not stay unsaid.
+    expect(companyProblems({ ...before, province: '' }, { ...before, line1: '', postalCode: '', city: '', province: '' })).toEqual({ province: 'form.province' })
+    expect(companyProblems({ ...before, postalCode: '6900', province: '' }, { ...before, addressCountry: 'CH', postalCode: '6900', province: '' })).toEqual({ postalCode: 'form.cap', province: 'form.province' })
     expect(companyPatch(before, vat, ['vatNumber'], 7)).toEqual({ version: 7, vatNumber: 'IT12345670009' })
     expect(companyPatch(before, { ...before, vatNumber: ' ' }, ['vatNumber'], 7)).toEqual({ version: 7, vatNumber: null })
     expect(companyPatch(before, { ...before, addressCountry: 'PK', vatNumber: '1234567-8' }, ['vatNumber'], 7)).toEqual({ version: 7, vatNumber: '1234567-8' })

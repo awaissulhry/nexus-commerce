@@ -21,6 +21,7 @@ export const manifest = defineManifest({
   'POST /threads/:recordType/:recordId/mails': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   'POST /threads/:recordType/:recordId/mails/read': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   'POST /threads/:recordType/:recordId/mails/file': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  'POST /threads/:recordType/:recordId/mails/invoices': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   'GET /threads/:recordType/:recordId/people': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   'PUT /threads/:recordType/:recordId/status': { audiences: ['office'], permission: 'threads.manage', scope: 'record' },
   // B-W2a-20 (COL-011): followers. Reading and my own follow need threads.read over the record; adding a colleague

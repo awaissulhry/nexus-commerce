@@ -1,4 +1,4 @@
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { AMOUNT_LIMITS, proposalProblems } from '@nexus/factory-domain/sales/returns/amounts'
 import { SALES_RETURNS_DECIDE } from '@nexus/factory-domain/sales/returns/permissions'
@@ -33,7 +33,7 @@ async function pricedReturn(caller: CommandCaller, returnId: string) {
   return rma
 }
 
-const REASON_WORDS = `Say why (${AMOUNT_LIMITS.reasonMin} to ${AMOUNT_LIMITS.reason} characters): it is kept in the amounts' history.`
+const REASON_WORDS = saidAlways(`Say why (${AMOUNT_LIMITS.reasonMin} to ${AMOUNT_LIMITS.reason} characters): it is kept in the amounts' history.`, `Scrivi perché (da ${AMOUNT_LIMITS.reasonMin} a ${AMOUNT_LIMITS.reason} caratteri): resta nella storia degli importi.`)
 const reasonOf = (reason: string | undefined): string => {
   const text = (reason ?? '').trim()
   if (text.length < AMOUNT_LIMITS.reasonMin || text.length > AMOUNT_LIMITS.reason) throw new ValidationError(REASON_WORDS, [{ path: 'body/reason', message: REASON_WORDS }])
@@ -58,7 +58,7 @@ export interface FactoryAmountBody {
 /** PUT /sales/returns/:returnId/lines/:lineId/amount */
 export async function setFactoryAmount(caller: CommandCaller, returnId: string, lineId: string, body: FactoryAmountBody, idempotencyKey?: string) {
   const rma = await pricedReturn(caller, returnId)
-  if (body.amount === undefined) throw new ValidationError('Send the amount, or null for none.', [{ path: 'body/amount', message: 'The amount in cents, or null.' }])
+  if (body.amount === undefined) throw new ValidationError('Send the amount, or null for none.', [{ path: 'body/amount', ...inWords('The amount in cents, or null.', 'L’importo, o vuoto.') }], 'Scrivi l’importo, o lascialo vuoto.')
   if (body.amount !== null) {
     const problems = proposalProblems(body.amount, body.note)
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -73,7 +73,7 @@ export async function setFactoryAmount(caller: CommandCaller, returnId: string, 
 /** POST /sales/returns/:returnId/lines/:lineId/amount/accept */
 export async function acceptBrandAmount(caller: CommandCaller, returnId: string, lineId: string, body: { readonly brandAmount?: number | undefined; readonly reason?: string | undefined }, idempotencyKey?: string) {
   const rma = await pricedReturn(caller, returnId)
-  if (body.brandAmount === undefined) throw new ValidationError("Send the customer's amount as you read it.", [{ path: 'body/brandAmount', message: "The customer's amount as read, in cents." }])
+  if (body.brandAmount === undefined) throw new ValidationError("Send the customer's amount as you read it.", [{ path: 'body/brandAmount', ...inWords("The customer's amount as read, in cents.", 'L’importo del cliente così come lo leggi.') }], 'Conferma l’importo del cliente così come lo leggi ora.')
   const reason = reasonOf(body.reason)
   const seen = body.brandAmount
   const { result } = await command(caller, { name: 'returns.amountAccept', idempotencyKey, input: { returnId, lineId, ...body } }, async (tools) => {

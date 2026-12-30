@@ -131,7 +131,8 @@ describe('MCP.3 — every tool describes its own arguments', () => {
     // Messages — and automatic-messages, decide-automatic-drafts: drafts to buyers are never kept in an in-app run.
     // Messages — and buyer-chats, buyer-chat, buyer-chat-photo: the words and pictures of buyers too.
     // Messages — and answer-buyer, save-answer-draft, message-buyers: an answer needs the chat read first, which only Claude's door gives.
-    const mcpOnly = new Set(['answer-buyer', 'save-answer-draft', 'message-buyers', 'buyer-chats', 'buyer-chat', 'buyer-chat-photo', 'automatic-messages', 'decide-automatic-drafts', 'confirm-change', 'report-ads-run', 'meta-ad-preview', 'meta-leads', 'meta-comments', 'meta-conversations'])
+    // Shopify — and set-order-address: where somebody lives is never kept in an in-app run.
+    const mcpOnly = new Set(['set-order-address', 'answer-buyer', 'save-answer-draft', 'message-buyers', 'buyer-chats', 'buyer-chat', 'buyer-chat-photo', 'automatic-messages', 'decide-automatic-drafts', 'confirm-change', 'report-ads-run', 'meta-ad-preview', 'meta-leads', 'meta-comments', 'meta-conversations'])
     expect(offered.map((t) => t.name).sort()).toEqual(listTools().filter((t) => !mcpOnly.has(t.name)).map((t) => t.name).sort())
     for (const tool of offered) expect(tool.input_schema).toBe(inputJsonSchema(listTools().find((t) => t.name === tool.name)!))
   })

@@ -24,7 +24,7 @@ import { loadShipReadiness } from '../fulfillment/ship-readiness.js'
 import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
 import { businessPlace } from '../numbers/period.js'
 import { OPEN_RETURN, orderListScope, PAID_BACK_WHERE } from './order-scope.js'
-import { linePrices } from './line-money.js'
+import { linePrices, paidOf } from './line-money.js'
 import { withVariant } from './piece-names.js'
 import { REAL_RETURN } from '../returns/rest-of-refund.js'
 
@@ -244,6 +244,7 @@ export async function orderDetail(id: string) {
   })
 
   const prices = linePrices(order)
+  const paid = paidOf(order).lines
   return {
     ...order,
     totalPrice: Number(order.totalPrice),
@@ -251,6 +252,8 @@ export async function orderDetail(id: string) {
       ...it,
       // `price` is one piece and `lineTotal` the whole line, on every channel (orders/line-money.ts).
       ...prices[i],
+      // What the buyer paid for the whole line, after a discount or a code.
+      paid: paid[i].paid / 100,
       product: it.product ? pageProduct(it.product) : null,
     })),
     financialTransactions: order.financialTransactions.map((tx) => ({

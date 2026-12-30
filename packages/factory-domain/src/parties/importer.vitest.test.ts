@@ -38,7 +38,7 @@ describe('the parties import (SCM-289, PLT-176)', () => {
       action: 'ERROR',
       errors: [
         { column: 'vatNumber', message: expect.stringContaining('check digit') },
-        { column: 'postalCode', message: 'An Italian CAP is 5 digits.' },
+        { column: 'postalCode', message: 'An Italian CAP is 5 digits.', words: { en: 'An Italian CAP is 5 digits.', it: 'Un CAP italiano ha 5 cifre.' } },
       ],
     })
   })

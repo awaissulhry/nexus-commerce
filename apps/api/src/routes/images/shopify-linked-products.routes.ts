@@ -47,7 +47,7 @@ export const shopifyLinkedProductsRoutes: FastifyPluginAsync = async app => {
         }
         if (suffix === '/synchronize' || suffix === '/advance') {
           const workspace = await getLinkedWorkspace(id, query)
-          const hasMedia = suffix === '/advance' ? workspace.operation?.includesSheetMedia : workspace.hasSheetMedia && (await previewLinkedWorkspace(id, query)).plan.sheetGalleries?.length
+          const hasMedia = suffix === '/advance' ? workspace.operation?.includesSheetMedia : workspace.hasSheetMedia && (await previewLinkedWorkspace(id, query, { ownText: false })).plan.sheetGalleries?.length
           if (hasMedia) {
             const permissions = request.__rbacResolved ?? (request.authUser ? await resolvePermissions(request.authUser) : null)
             if (!permissions || !hasPermission(permissions, 'products.images.edit')) throw new WorkspaceScopeError('Gallery synchronization requires the Nexus products.images.edit permission.', 403)

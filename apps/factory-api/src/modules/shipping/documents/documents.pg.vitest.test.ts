@@ -297,8 +297,10 @@ describe('the documents of a packed shipment (LOG-020)', () => {
       {
         path: 'documents/DECLARATION_OF_CONFORMITY/SEED-JKT-03',
         message: 'No signed EU Declaration of Conformity of SEED-JKT-03 for version 1 is on file in it or en: PPE is shipped only with it (Reg. (EU) 2016/425 art. 8(8), art. 15).',
+        words: { en: expect.stringMatching(/^No signed EU Declaration/), it: expect.stringMatching(/^Manca la dichiarazione di conformità UE firmata di SEED-JKT-03 per la versione 1 /) },
       },
     ])
+    expect(documents.blockers[0].words.it).toMatch(/^La dichiarazione di conformità UE non c’è per SEED-JKT-03 versione 1 /)
     expect(documents.recipients).toEqual([{ contactId: A.buyer, name: 'Seed Buyer One', email: BUYER }])
     // The ship step's question, inside its own transaction: the same blockers.
     const blockers = await system().withClient((client) => shipmentDocumentBlockers(client, sh2()))

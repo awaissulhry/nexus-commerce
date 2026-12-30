@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { codeProblems, mergedWords, PLANT_LIMITS, plantWordsProblems } from '@nexus/factory-domain/plant/rules'
@@ -151,9 +151,9 @@ export async function createClass(caller: CommandCaller, body: ClassBody, idempo
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'plant.createClass', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    if ((await tx.machineClass.count()) >= PLANT_LIMITS.classes) throw new ConflictError(`At most ${PLANT_LIMITS.classes} machine classes: retire some first.`)
+    if ((await tx.machineClass.count()) >= PLANT_LIMITS.classes) throw new ConflictError(`At most ${PLANT_LIMITS.classes} machine classes: retire some first.`, `Al massimo ${PLANT_LIMITS.classes} tipi di macchina: prima dismettine qualcuno.`)
     const taken = await tx.machineClass.findFirst({ where: { code }, select: { active: true } })
-    if (taken) throw new ConflictError(`Class ${code} is taken${taken.active ? '' : ' by a retired class'}.`)
+    if (taken) throw new ConflictError(`Class ${code} is taken${taken.active ? '' : ' by a retired class'}.`, `Il codice ${code} è già usato${taken.active ? '' : ' da un tipo di macchina dismesso'}.`)
     const row = await tx.machineClass.create({
       data: { id, code, labelIt: body.labelIt.trim(), labelEn: body.labelEn.trim(), labelI18n: mergedWords({}, body.labelI18n), icon: body.icon ?? null, sortOrder: body.sortOrder ?? (await nextOrder(tx, 'class')), createdAt: now, updatedAt: now, createdById: context.actorId },
       select: CLASS_COLUMNS,
@@ -228,13 +228,13 @@ export async function createSymptom(caller: CommandCaller, body: SymptomBody, id
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'plant.createSymptom', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    if ((await tx.machineSymptom.count()) >= PLANT_LIMITS.symptoms) throw new ConflictError(`At most ${PLANT_LIMITS.symptoms} symptoms: retire some first.`)
+    if ((await tx.machineSymptom.count()) >= PLANT_LIMITS.symptoms) throw new ConflictError(`At most ${PLANT_LIMITS.symptoms} symptoms: retire some first.`, `Al massimo ${PLANT_LIMITS.symptoms} sintomi: prima dismettine qualcuno.`)
     const taken = await tx.machineSymptom.findFirst({ where: { code }, select: { active: true } })
-    if (taken) throw new ConflictError(`Symptom ${code} is taken${taken.active ? '' : ' by a retired symptom'}.`)
+    if (taken) throw new ConflictError(`Symptom ${code} is taken${taken.active ? '' : ' by a retired symptom'}.`, `Il codice ${code} è già usato${taken.active ? '' : ' da un sintomo dismesso'}.`)
     if (body.classId) {
       const machineClass = await tx.machineClass.findUnique({ where: { id: body.classId }, select: { active: true } })
-      if (!machineClass) throw bodyIssue('classId', 'Not a machine class of the group.')
-      if (!machineClass.active) throw bodyIssue('classId', 'This class is retired: make it active again first.')
+      if (!machineClass) throw bodyIssue('classId', said('Not a machine class of the group.', 'Non è un tipo di macchina del gruppo.'))
+      if (!machineClass.active) throw bodyIssue('classId', said('This class is retired: make it active again first.', 'Questo tipo di macchina è dismesso: prima riattivalo.'))
     }
     const row = await tx.machineSymptom.create({
       data: {

@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { RepeatBody } from '@nexus/factory-domain/sales/mtm/contracts'
 import { isOld, monthsBetween, OLD_AFTER_MONTHS, type ReviewStatus } from '@nexus/factory-domain/sales/mtm/rules'
@@ -39,7 +39,7 @@ async function readableProfile(caller: CommandCaller, profileId: string) {
   return row
 }
 
-const reMeasureWords = (takenOn: string, months: number): string => `Measured on ${takenOn}, ${months} months ago (more than ${OLD_AFTER_MONTHS}): ask for a new measure first (a measurement link, or a fitting), or say you order on these measures anyway.`
+const reMeasureWords = (takenOn: string, months: number): string => said(`Measured on ${takenOn}, ${months} months ago (more than ${OLD_AFTER_MONTHS}): ask for a new measure first (a measurement link, or a fitting), or say you order on these measures anyway.`, `Misurato il ${takenOn}, ${months} mesi fa (più di ${OLD_AFTER_MONTHS}): prima chiedi una misura nuova (un link per le misure, o una prova), o di’ che ordini lo stesso con queste.`)
 
 /** GET /sales/mtm/profiles/:profileId/repeat */
 export async function repeatFacts(caller: CommandCaller, profileId: string) {
@@ -74,7 +74,7 @@ export async function repeatOrder(caller: CommandCaller, profileId: string, body
     return { latest, units }
   })
   const from = body.fromLineId ? facts.units.find((unit) => unit.lineId === body.fromLineId) : facts.units[0]
-  if (!from) throw body.fromLineId ? new NotFoundError('Made-to-measure line not found (not a unit of this rider).') : new DomainError('conflict', `${row.riderName} has no made-to-measure unit yet to repeat: add one to the quote (…/lines/made-to-measure).`, [{ path: 'body/fromLineId', message: 'No earlier unit.' }])
+  if (!from) throw body.fromLineId ? new NotFoundError('Made-to-measure line not found (not a unit of this rider).') : new DomainError('conflict', `${row.riderName} has no made-to-measure unit yet to repeat: add one to the quote (…/lines/made-to-measure).`, [{ path: 'body/fromLineId', ...inWords('No earlier unit.', 'Nessun capo di prima.') }], { en: `${row.riderName} has no made-to-measure unit yet to repeat: add one to the quote (…/lines/made-to-measure).`, it: `${row.riderName} non ha ancora un capo su misura da ripetere: aggiungine uno all’offerta.` })
   // The offer's company sells it again: the measures are old, or not, on its clock.
   const zone = await caller.withClient((db) => companyZone(db, quote.companyId))
   const takenOn = businessDate(facts.latest.takenAt, zone)

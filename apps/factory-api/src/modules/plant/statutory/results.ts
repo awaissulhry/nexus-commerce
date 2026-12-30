@@ -1,5 +1,5 @@
 import type { CheckOutcome as DbCheckOutcome, Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANT_JOBS_MANAGE, PLANT_REPORT, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
@@ -95,9 +95,9 @@ export interface RecordBody {
 
 /** What a caller must hold over the machine for each part of the step, asked before anything is written. */
 function assertParts(context: OfficeContext, machine: { readonly companyId: string; readonly siteId: string }, parts: { readonly record: boolean; readonly job: boolean; readonly lock: boolean }): void {
-  if (parts.record) assertMayWrite(context, PLANT_CHECKS_MANAGE, machine, 'Check results of this site are recorded by a role that keeps the statutory checks.')
-  if (parts.job) assertMayWrite(context, PLANT_JOBS_MANAGE, machine, 'A job of the check is made by a role that plans maintenance jobs.')
-  if (parts.lock) assertMayWrite(context, PLANT_REPORT, machine, 'The machine is locked by a role that reports machine problems.')
+  if (parts.record) assertMayWrite(context, PLANT_CHECKS_MANAGE, machine, said('Check results of this site are recorded by a role that keeps the statutory checks.', 'Gli esiti delle verifiche di questo stabilimento li registra chi gestisce le verifiche di legge.'))
+  if (parts.job) assertMayWrite(context, PLANT_JOBS_MANAGE, machine, said('A job of the check is made by a role that plans maintenance jobs.', 'Un intervento dalla verifica lo crea chi pianifica gli interventi.'))
+  if (parts.lock) assertMayWrite(context, PLANT_REPORT, machine, said('The machine is locked by a role that reports machine problems.', 'La macchina la blocca chi segnala i problemi delle macchine.'))
 }
 
 /** The newest result of a plan in force (not corrected), other than `except`. */
@@ -201,16 +201,16 @@ function recordedEvent(tools: Pick<CommandTools, 'emit'>, row: { readonly id: st
 /** POST /plant/checks/results. */
 export async function recordResult(caller: CommandCaller, body: RecordBody, idempotencyKey?: string) {
   const context = officeOf(caller)
-  if (!body.planId && !(body.machineId && body.checkTypeId)) throw bodyIssue('planId', 'Name the plan, or the machine and the check type.')
+  if (!body.planId && !(body.machineId && body.checkTypeId)) throw bodyIssue('planId', said('Name the plan, or the machine and the check type.', 'Indica il piano, oppure la macchina e il tipo di verifica.'))
   if (body.job && !takesJob(body.outcome)) refuse(noJobForPassed())
   if (body.lock && !takesLock(body.outcome)) refuse(lockNeedsFailed())
   // Where it goes: the plan's machine, or the machine named.
   const known = await caller.withClient(async (client) => {
     const plan = body.planId && isUuid(body.planId) ? await readPlan(client, body.planId) : null
-    if (body.planId && !plan) throw bodyIssue('planId', 'Not a check plan of the group.')
+    if (body.planId && !plan) throw bodyIssue('planId', said('Not a check plan of the group.', 'Non è un piano di verifica del gruppo.'))
     if (plan && ((body.machineId && body.machineId !== plan.machineId) || (body.checkTypeId && body.checkTypeId !== plan.checkTypeId))) refuse(planOther())
     const machine = await readMachine(client, context, plan?.machineId ?? body.machineId!)
-    if (!machine) throw bodyIssue('machineId', 'Not a machine of the group.')
+    if (!machine) throw bodyIssue('machineId', said('Not a machine of the group.', 'Non è una macchina del gruppo.'))
     return { plan, machine }
   })
   assertMay(context, PLANT_VIEW, known.machine, 'Machine')
@@ -224,7 +224,7 @@ export async function recordResult(caller: CommandCaller, body: RecordBody, idem
     if (machine.status === 'RETIRED') refuse(machineRetired(machine.assetNumber))
     const checkTypeId = known.plan?.checkTypeId ?? body.checkTypeId!
     const type = await tx.machineCheckType.findFirst({ where: { id: checkTypeId }, select: { id: true, code: true, labelEn: true, retentionYears: true } })
-    if (!type) throw bodyIssue('checkTypeId', 'Not a check type of the group.')
+    if (!type) throw bodyIssue('checkTypeId', said('Not a check type of the group.', 'Non è un tipo di verifica del gruppo.'))
     // The plan: the one named, else the ACTIVE plan of the machine and type (a result of it moves it).
     const planRef = known.plan ?? (await tx.machineCheckPlan.findFirst({ where: { machineId: machine.id, checkTypeId: type.id, status: 'ACTIVE' }, select: { id: true } }))
     const plan: PlanRow | null = planRef ? await lockPlan(tx, planRef.id) : null
@@ -233,7 +233,7 @@ export async function recordResult(caller: CommandCaller, body: RecordBody, idem
     let corrected: Pick<ResultRow, 'id' | 'planId' | 'machineId' | 'checkTypeId'> | null = null
     if (body.correctsId) {
       corrected = isUuid(body.correctsId) ? await tx.machineCheckResult.findUnique({ where: { id: body.correctsId }, select: { id: true, planId: true, machineId: true, checkTypeId: true } }) : null
-      if (!corrected) throw bodyIssue('correctsId', 'Not a check result of the group.')
+      if (!corrected) throw bodyIssue('correctsId', said('Not a check result of the group.', 'Non è un esito di verifica del gruppo.'))
       if (corrected.machineId !== machine.id || corrected.checkTypeId !== type.id) refuse(correctsOther())
       if ((await tx.machineCheckResult.count({ where: { correctsId: corrected.id } })) > 0) refuse(correctedAlready())
     }

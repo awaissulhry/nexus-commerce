@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError } from '@nexus/factory-domain/core/errors'
 import { OWN_PHONE_PIN_ISSUE, staysSignedIn } from '@nexus/factory-domain/auth/floor/session'
 import type { CommandTools } from '../../../core/command'
 import type { Clock } from '../../../core/time'
@@ -13,7 +13,7 @@ import { floorSteppedUp } from './step-up'
  * every screen: apps/factory-web floor/own-phone/pin-gate).
  */
 
-const WORDS = 'Enter your PIN first: this passes a stop.'
+const WORDS = saidAlways('Enter your PIN first: this passes a stop.', 'Prima scrivi il tuo PIN: così si passa un blocco.')
 
 /** The refusal: `stepUp` (the PIN opens it) and the issue that says the app may ask it by itself and send the act again. */
 export class OwnPhonePinError extends DomainError {

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output } from '../../core/contracts'
+import { bothWords, id, input, instant, output } from '../../core/contracts'
 import { LINK_STATES } from '../../links/purposes'
 import { complianceCheckView } from '../../product/compliance/contracts'
 import { SHIPMENT_STATUSES } from '../shipments'
@@ -11,7 +11,8 @@ import { LINK_DOCUMENT_KINDS, LINK_EXPIRY_DAYS, SHIPMENT_DOCUMENT_KINDS, SHIPMEN
  * answer, a command's result, a stored row or a log.
  */
 
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
+const checkView = complianceCheckView.extend({ problems: z.array(issue), words: bothWords().optional() })
 
 export const travelFileView = output({ id: id(), originalName: z.string(), sha256: z.string(), sizeBytes: z.number().int() })
 export const sharedFileView = travelFileView.extend({ contentType: z.string(), availableAt: instant() })
@@ -59,8 +60,8 @@ export const shipmentDocumentsView = output({
   languages: z.array(z.string()),
   documents: z.array(shipmentDocumentView),
   /** The DoC and the leaflet in the compliance step's words (they block SHIPPING). */
-  checks: z.array(complianceCheckView),
-  blockers: z.array(complianceCheckView),
+  checks: z.array(checkView),
+  blockers: z.array(checkView),
   warnings: z.array(issue),
   counts: output({ attached: z.number().int(), toAttach: z.number().int(), missing: z.number().int() }),
   /** Who the link goes to by default: the party's ACTIVE ORDERS and QUALITY contacts with an address. */

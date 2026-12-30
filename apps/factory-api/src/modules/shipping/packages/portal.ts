@@ -367,7 +367,7 @@ export async function portalLabelDone(files: FilesRuntime, app: FastifyInstance,
   const pack = await takesLabel(open, await ownPackage(request, open, packageId))
   const uploader = labelUploader(request, open)
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Package', recordId: pack.id, partyId: open.place.partyId }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError(open.locale === 'it' ? 'File non trovato.' : 'File not found.')
+  if (!file) throw new NotFoundError(open.locale === 'it' ? 'File non trovato.' : 'File not found.', 'Il file non si trova.')
   await takeLabelFile(files, uploader, file.id, idempotencyKey, () => refused('LABEL_UNREADABLE', open.locale))
   if (pack.labelFileId === file.id) return oneView(request, open, pack.id)
   return act(app, request, pack.id, 'packages.label', { fileId: file.id }, undefined, idempotencyKey ? `${idempotencyKey}:label`.slice(0, 128) : undefined, async (tools) => {

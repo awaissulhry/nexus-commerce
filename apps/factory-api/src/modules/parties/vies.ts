@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { PartyView, ViesCheckBody, ViesCheckView, ViesHistoryQuery, ViesStandingView } from '@nexus/factory-domain/parties/contracts'
 import { PARTIES_VIES } from '@nexus/factory-domain/parties/permissions'
@@ -130,22 +130,22 @@ async function viesAccountOf(caller: CommandCaller, companyId: string): Promise<
   )
   const own = accounts.filter((account) => account.companyId === companyId)
   const chosen = own.length > 0 ? own : accounts.filter((account) => account.companyId === null)
-  if (chosen.length === 0) throw new ConflictError('VIES is not set up: this tenant has no VIES connection (an integration account of provider VIES).')
-  if (chosen.length > 1) throw new ConflictError('This tenant has more than one VIES connection for this company; disable the ones not in use.')
+  if (chosen.length === 0) throw new ConflictError('VIES is not set up: this tenant has no VIES connection (an integration account of provider VIES).', 'Il controllo VIES non è ancora collegato: si collega in Sistema › Connessioni e API.')
+  if (chosen.length > 1) throw new ConflictError('This tenant has more than one VIES connection for this company; disable the ones not in use.', 'Per questa azienda ci sono più collegamenti al VIES: spegni quelli che non servono.')
   return chosen[0]!.id
 }
 
 /** The company that asks: the party's own, else the one named, else the tenant's only active company. */
 async function requesterCompanyOf(caller: CommandCaller, partyCompanyId: string | null, named: string | undefined) {
   if (partyCompanyId !== null && named !== undefined && named !== partyCompanyId) {
-    throw new ValidationError('The check is asked by the party\'s own company.', [{ path: 'body/companyId', message: "Leave it out, or name the party's company." }])
+    throw new ValidationError('The check is asked by the party\'s own company.', [{ path: 'body/companyId', ...inWords("Leave it out, or name the party's company.", 'Lascialo vuoto, o scegli la sua azienda.') }], 'Il controllo lo chiede l’azienda di questa anagrafica.')
   }
   const companyId = partyCompanyId ?? named
   const companies = await caller.withClient((client) =>
     client.company.findMany({ where: { status: 'ACTIVE', ...(companyId ? { id: companyId } : {}) }, select: { id: true, code: true, vatNumber: true }, take: 2 }),
   )
-  if (companies.length === 0) throw new ValidationError('No such company.', [{ path: 'body/companyId', message: 'Expected an active company of the tenant.' }])
-  if (companies.length > 1) throw new ValidationError('Say which company asks.', [{ path: 'body/companyId', message: 'A party for every company is checked for one of them: name it.' }])
+  if (companies.length === 0) throw new ValidationError('No such company.', [{ path: 'body/companyId', ...inWords('Expected an active company of the tenant.', 'Scegli un’azienda attiva.') }], 'Questa azienda non c’è.')
+  if (companies.length > 1) throw new ValidationError('Say which company asks.', [{ path: 'body/companyId', ...inWords('A party for every company is checked for one of them: name it.', 'Un’anagrafica di tutte le aziende si controlla per una di loro: scegli quale.') }], 'Scegli quale azienda chiede.')
   return companies[0]!
 }
 
@@ -156,7 +156,7 @@ async function requesterCompanyOf(caller: CommandCaller, partyCompanyId: string 
 export async function checkVies(caller: CommandCaller, partyId: string, body: ViesCheckBody, idempotencyKey?: string): Promise<{ check: ViesCheckView; vies: ViesStandingView; party: PartyView }> {
   const context = contextOf(caller)
   const party = await readParty(caller, partyId)
-  if (party.status === 'ARCHIVED') throw new ConflictError('This party is archived: reactivate it before checking it.')
+  if (party.status === 'ARCHIVED') throw new ConflictError('This party is archived: reactivate it before checking it.', 'Questa anagrafica è archiviata: riattivala prima del controllo.')
   const identities = await caller.withClient((client) => client.partyTaxIdentity.findMany({ where: { partyId }, select: TAX_COLUMNS }))
   const identity = body.taxIdentityId
     ? (identities.find((row) => row.id === body.taxIdentityId) ?? null)
@@ -168,7 +168,7 @@ export async function checkVies(caller: CommandCaller, partyId: string, body: Vi
   const company = await requesterCompanyOf(caller, party.companyId, body.companyId)
   assertMayWrite(context, PARTIES_VIES, { id: party.id, companyId: company.id })
   const requester = viesRequesterOf(company.vatNumber)
-  if (!requester) throw new ConflictError(`Company ${company.code} has no VAT number: VIES gives a consultation number (the proof) only to a check that names our VAT number.`)
+  if (!requester) throw new ConflictError(`Company ${company.code} has no VAT number: VIES gives a consultation number (the proof) only to a check that names our VAT number.`, `L’azienda ${company.code} non ha la partita IVA: il VIES dà il numero di consultazione (la prova) solo a chi scrive la sua.`)
   const accountId = await viesAccountOf(caller, company.id)
 
   const requestedAt = serverClock.now()

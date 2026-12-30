@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { strangeAccounts } from '@nexus/factory-domain/documents/look/accounts'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandTx } from '../../core/command'
 
 /**
@@ -36,5 +36,5 @@ export async function strangeAccountIn(db: Pick<FactoryClient | CommandTx, 'comp
  */
 export async function refuseStrangeAccount(db: Parameters<typeof strangeAccountIn>[0], companyId: string | null, path: string, words: Words, known: readonly string[] = []): Promise<void> {
   const strange = await strangeAccountIn(db, companyId, words, known)
-  if (strange) throw new ValidationError('These words name another bank account.', [{ path: `${path}/account`, message: `These words name another bank account (${strange}). What goes to customers names only the company's own.` }])
+  if (strange) throw new ValidationError('These words name another bank account.', [{ path: `${path}/account`, ...inWords(`These words name another bank account (${strange}). What goes to customers names only the company's own.`, `Queste parole hanno un altro conto bancario (${strange}). Ciò che va ai clienti ha solo il conto della società.`) }])
 }

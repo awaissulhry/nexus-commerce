@@ -101,7 +101,7 @@ async function saveSettings(
   const context = officeContextOf(request)
   const { result } = await auth.command(context, { name: part === 'SESSIONS' ? 'security.setSessionLengths' : 'security.setStepUpRules', input: { expectedVersion, reason } }, async ({ tx, now, audit, emit }) => {
     const { rules: before, version } = await securityRulesIn(tx, context.tenantId)
-    if (version !== expectedVersion) throw new ConflictError('The security settings changed meanwhile. Reload them, then try again.')
+    if (version !== expectedVersion) throw new ConflictError('The security settings changed meanwhile. Reload them, then try again.', 'Le impostazioni di sicurezza sono cambiate nel frattempo. Ricarica la pagina, poi riprova.')
     const { after, wider, fields } = change(before)
     // Longer = wider: a fresh code first (the database keeps the bounds; nobody loses access by a stricter rule).
     if (wider) requireStepUp(auth, request)
@@ -110,7 +110,7 @@ async function saveSettings(
       await tx.securitySettings.create({ data: { id: context.tenantId, ...data, createdById: context.actorId } })
     } else {
       const { count } = await tx.securitySettings.updateMany({ where: { id: context.tenantId, version }, data: { ...data, version: version + 1 } })
-      if (count !== 1) throw new ConflictError('The security settings changed meanwhile. Reload them, then try again.')
+      if (count !== 1) throw new ConflictError('The security settings changed meanwhile. Reload them, then try again.', 'Le impostazioni di sicurezza sono cambiate nel frattempo. Ricarica la pagina, poi riprova.')
     }
     const newVersion = version === 0 ? 1 : version + 1
     // "May stay signed in" is forbidden with this: the devices kept now are signed out, not only held until it is allowed again.

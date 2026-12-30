@@ -237,7 +237,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
         "images": [],
         "thumbnailUrl": null
       },
-      "lineTotal": 99.8
+      "lineTotal": 99.8,
+      "paid": 99.8
     }
   ],
   "financialTransactions": [
@@ -580,7 +581,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "createdAt": "<clock>",
       "updatedAt": "<clock>",
       "product": null,
-      "lineTotal": 25
+      "lineTotal": 25,
+      "paid": 25
     }
   ],
   "financialTransactions": [],
@@ -727,7 +729,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
         "images": [],
         "thumbnailUrl": null
       },
-      "lineTotal": 60
+      "lineTotal": 60,
+      "paid": 60
     }
   ],
   "financialTransactions": [],

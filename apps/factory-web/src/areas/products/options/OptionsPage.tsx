@@ -12,6 +12,7 @@ import type { GroupFormModel, OptionsViewModel } from './view-model'
 import { OptionsView } from './view/OptionsView'
 // B-W2b-340 (SAL-249): Test a combination.
 import { TestCombination } from './upkeep/TestCombination'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const readDismissed = (): string[] => {
   try {
@@ -53,7 +54,7 @@ export function OptionsPage() {
   const [countsFailed, setCountsFailed] = useState(false)
   const [style, setStyle] = useState<OptionsViewModel['style']>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dismissed, setDismissed] = useState<string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
@@ -105,7 +106,7 @@ export function OptionsPage() {
   useLiveChanges({
     onChange: (change) => {
       // A style's offers changed = W1's style.updated (B-W2b-229): counted for the style the link names.
-      if (change.type === 'option_group.changed' || (change.type === 'style.updated' && filters.style !== null && change.fields.styleId === filters.style)) setUpdates((count) => count + 1)
+      if (change.type === 'option_group.changed' || (change.type === 'style.updated' && filters.style !== null && change.fields.styleId === filters.style)) news(change)
     },
     // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
     // more update": counted, it said "N updates" every 30 s while nothing changed.

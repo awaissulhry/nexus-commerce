@@ -26,7 +26,7 @@ export interface StartForInput extends HandEntryInput {
   readonly occurredAt?: string | undefined
 }
 
-export async function startFor(caller: CommandCaller, input: StartForInput, options: { readonly queued?: boolean | undefined } = {}) {
+export async function startFor(caller: CommandCaller, input: StartForInput, options: { readonly queued?: boolean | undefined; /** From the queue: when it was pressed, by the server's clock (../scans/worked-at). */ readonly workedAt?: Date | null | undefined } = {}) {
   const entry = await handEntry(caller, input, options)
   // What the history's row needs that the floor role cannot read, read before the command opens (none in the office).
   const track = entry.basket ? await prefetchTrack(caller, { workOrderIds: [entry.basket.workOrderId], bundleIds: [entry.basket.id] }) : undefined
@@ -39,6 +39,7 @@ export async function startFor(caller: CommandCaller, input: StartForInput, opti
     ...(input.kindReason !== undefined ? { kindReason: input.kindReason } : {}),
     ...(input.occurredAt !== undefined ? { occurredAt: input.occurredAt } : {}),
     ...(override ? { override } : {}),
+    workedAt: options.workedAt,
   }
   return startOperationFor(caller, start, { ...entry.onBehalf, checks: entry.checks, track }, entry.officeSiteId ? { officeSiteId: entry.officeSiteId } : {})
 }

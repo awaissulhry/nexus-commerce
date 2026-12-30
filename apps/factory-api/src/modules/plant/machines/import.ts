@@ -1,4 +1,4 @@
-import { inWords } from '@nexus/factory-domain/core/errors'
+import { said, inWords } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { fromMinorUnits, isCurrencyCode, minorPlaces, toMinorUnits } from '@nexus/factory-domain/core/money'
@@ -39,7 +39,7 @@ const ACTION = 'plant.importMachine'
 /** Stops the batch: a code the row names changed since the dry run. */
 class ImportRowRefused extends ApiError {
   constructor(assetNumber: string, detail: string) {
-    super('conflict', `The import row for machine ${assetNumber} no longer fits: ${detail}. Run the dry run again.`)
+    super('conflict', said(`The import row for machine ${assetNumber} no longer fits: ${detail}. Run the dry run again.`, `La riga di importazione della macchina ${assetNumber} non va più bene: ${detail}. Fai di nuovo la prova.`))
   }
 }
 

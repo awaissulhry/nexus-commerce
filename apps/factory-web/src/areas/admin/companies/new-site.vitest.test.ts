@@ -108,6 +108,9 @@ describe('a new site stands where its company does', () => {
     const draft = { line1: '9 Seed Road', line2: '', postalCode: '', city: 'Seedpur', province: '', country: 'AE' }
     expect(model.addressProblems(draft)).toEqual({})
     expect(model.addressProblems({ ...draft, country: 'IT' })).toEqual({ postalCode: 'form.required' })
+    // One of four digits stops the electronic invoice weeks later: it is said here.
+    expect(['0000', '2010A', ' 20121 '].map((postalCode) => model.addressProblems({ ...draft, postalCode, country: 'IT' }).postalCode)).toEqual(['form.cap', 'form.cap', undefined])
+    expect(model.addressProblems({ ...draft, postalCode: '0000' })).toEqual({})
   })
 
   it('never drops a country that was chosen: another one than the company’s asks for the address that keeps it', () => {

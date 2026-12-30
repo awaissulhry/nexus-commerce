@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Write-off (B-W2a-11; SCM-193; design warehouse.moves › Write off, warehouse.hides › Scrap N hides), pure. Stock that is
@@ -60,17 +60,17 @@ export interface WriteOffLineInput {
 /** The shape problems of a write-off's lines (paths `lines/<i>/…`): a hide goes whole; anything else by quantity, from one location. */
 export function writeOffLineProblems(lines: readonly WriteOffLineInput[]): Issue[] {
   const problems: Issue[] = []
-  if (lines.length === 0) problems.push({ path: 'lines', message: 'Write off at least one line.' })
-  if (lines.length > MAX_WRITE_OFF_LINES) problems.push({ path: 'lines', message: `At most ${MAX_WRITE_OFF_LINES} lines at once.` })
+  if (lines.length === 0) problems.push({ path: 'lines', ...inWords('Write off at least one line.', 'Scarta almeno una riga.') })
+  if (lines.length > MAX_WRITE_OFF_LINES) problems.push({ path: 'lines', ...inWords(`At most ${MAX_WRITE_OFF_LINES} lines at once.`, `Al massimo ${MAX_WRITE_OFF_LINES} righe in una volta.`) })
   const hides = new Set<string>()
   lines.forEach((line, index) => {
     if (line.hideId) {
-      if (line.quantity !== undefined && line.quantity !== null) problems.push({ path: `lines/${index}/quantity`, message: 'A hide is written off whole: leave the quantity out.' })
-      if (hides.has(line.hideId)) problems.push({ path: `lines/${index}/hideId`, message: 'This hide is named twice.' })
+      if (line.quantity !== undefined && line.quantity !== null) problems.push({ path: `lines/${index}/quantity`, ...inWords('A hide is written off whole: leave the quantity out.', 'Una pelle si scarta intera: lascia vuota la quantità.') })
+      if (hides.has(line.hideId)) problems.push({ path: `lines/${index}/hideId`, ...inWords('This hide is named twice.', 'Questa pelle c’è due volte.') })
       hides.add(line.hideId)
     } else {
-      if (line.quantity === undefined || line.quantity === null) problems.push({ path: `lines/${index}/quantity`, message: 'How much leaves stock?' })
-      if (!line.fromLocationId) problems.push({ path: `lines/${index}/fromLocationId`, message: 'From which location?' })
+      if (line.quantity === undefined || line.quantity === null) problems.push({ path: `lines/${index}/quantity`, ...inWords('How much leaves stock?', 'Quanto esce dal magazzino?') })
+      if (!line.fromLocationId) problems.push({ path: `lines/${index}/fromLocationId`, ...inWords('From which location?', 'Da quale ubicazione?') })
     }
   })
   return problems
@@ -78,7 +78,7 @@ export function writeOffLineProblems(lines: readonly WriteOffLineInput[]): Issue
 
 /** The reason code's problem for a write-off, or null: one of the tenant's active WRITE_OFF codes; one that needs detail needs the note. */
 export function writeOffReasonProblem(code: { readonly active: boolean; readonly needsDetail: boolean } | null, note: string | null | undefined): Issue | null {
-  if (!code || !code.active) return { path: 'reasonCode', message: 'Not an active write-off reason of this company.' }
-  if (code.needsDetail && !(note ?? '').trim()) return { path: 'note', message: 'This reason needs a note: say what happened.' }
+  if (!code || !code.active) return { path: 'reasonCode', ...inWords('Not an active write-off reason of this company.', 'Non è un motivo di scarto attivo di questa azienda.') }
+  if (code.needsDetail && !(note ?? '').trim()) return { path: 'note', ...inWords('This reason needs a note: say what happened.', 'Questo motivo vuole una nota: di’ che cosa è successo.') }
   return null
 }

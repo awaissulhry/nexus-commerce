@@ -92,7 +92,7 @@ export async function listCustomerMaterials(caller: CommandCaller, orderId: stri
 /** POST /sales/orders/:orderId/customer-materials/plan */
 export async function planCustomerMaterials(caller: CommandCaller, orderId: string, idempotencyKey?: string) {
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
-  if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase()}: its materials are no longer planned.`)
+  if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase()}: its materials are no longer planned.`, `In questo stato di ${order.number} i materiali non si pianificano più.`)
   const { result } = await command(caller, { name: 'orders.customerMaterials.plan', idempotencyKey, input: { orderId } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${order.id}::uuid FOR UPDATE`
     await lockGoodsOf(tools.tx, order.partyId)

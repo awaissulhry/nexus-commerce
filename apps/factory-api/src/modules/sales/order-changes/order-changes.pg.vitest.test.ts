@@ -646,7 +646,7 @@ describe("a customer's own freeze rules beat the company's for that customer (B-
     const row = await orderRow(order.id)
     const preview = await ok('sales', 'POST', `/sales/orders/${order.id}/amendments/preview`, { version: row.version, reason: 'Made-up: a later date.', requestedDate: '2027-03-01', lines: [{ id: line10.id }, { id: line20.id }] })
     expect(preview.ok).toBe(false)
-    expect(preview.problems).toEqual(expect.arrayContaining([{ path: 'body/DELIVERY_DATE', message: 'The order: Ships on fixed dates only (made-up).' }]))
+    expect(preview.problems).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'body/DELIVERY_DATE', message: 'The order: Ships on fixed dates only (made-up).' })]))
   })
 
   it('lists a customer\'s own rules beside the company\'s for whoever reaches it; without partyId the company\'s only', async () => {

@@ -49,6 +49,7 @@ import { HoldsView } from './view/HoldsView'
 import { pageDayOf } from '../../../lib/i18n/clock'
 import { useFollow } from '../../../lib/typed-cell/use-follow'
 import { Alone } from '../../../lib/alone/Alone'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /** The most selected holds whose release checks are read for "Release N" (one read each). */
 const DETAILS_MAX = 50
@@ -93,7 +94,7 @@ function HoldsContainer() {
   const [people, setPeople] = useState<Record<string, Read<readonly Person[]>>>({})
   const [cells, setCells] = useState<Record<string, CellMark>>({})
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [details, setDetails] = useState<Record<string, HoldDetail>>({})
   const [detail, setDetail] = useState<Read<HoldDetail>>(reading())
@@ -220,7 +221,7 @@ function HoldsContainer() {
         return
       }
       if (liveMatches(change, LIVE_EVENTS)) {
-        setUpdates((count) => count + 1)
+        news(change)
         void loadCounts()
         if (openId && change.fields.holdId === openId) {
           void loadDetail()

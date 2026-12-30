@@ -1,4 +1,4 @@
-import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { InvalidStateError, NotFoundError, bothOf } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTools } from '../../../core/command'
 import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/numbering/allocate'
@@ -31,7 +31,10 @@ async function issue(tools: CommandTools, kind: 'GOODS_RECEIPT' | 'LOT', company
   try {
     return await allocateNumber(tools, { companyId, kind }, record)
   } catch (error) {
-    if (error instanceof NotFoundError) throw new InvalidStateError(`${error.message} (${kind === 'LOT' ? 'lots' : 'goods receipts'} are numbered from it).`)
+    if (error instanceof NotFoundError) {
+      const [what, cosa] = kind === 'LOT' ? ['lots', 'i lotti'] : ['goods receipts', 'i ricevimenti']
+      throw new InvalidStateError(`${error.message} (${what} are numbered from it).`, `${bothOf(error.message)?.it ?? error.message} (serve per numerare ${cosa}).`)
+    }
     throw error
   }
 }
@@ -47,7 +50,7 @@ export async function lotNumber(tools: CommandTools, input: { readonly companyId
   await assertNumberUniqueInTenant(tools, issued)
   // A lot made without the series (opening stock before it, a seed) is seen only within the caller's reach.
   if (await tools.tx.lot.findFirst({ where: { code: issued.formatted }, select: { id: true } })) {
-    throw new InvalidStateError(`Lot number ${issued.formatted} is another company's lot already: give each company's LOT series its own prefix (an admin, under numbering).`)
+    throw new InvalidStateError(`Lot number ${issued.formatted} is another company's lot already: give each company's LOT series its own prefix (an admin, under numbering).`, `Il numero di lotto ${issued.formatted} è già di un’altra azienda: dai alla serie LOT di ogni azienda un suo prefisso (lo fa chi amministra, nella numerazione).`)
   }
   return issued.formatted
 }

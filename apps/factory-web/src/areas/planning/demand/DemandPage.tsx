@@ -12,6 +12,7 @@ import { getDemand, getDemandRows, type Demand, type DemandAsk, type SourceRows 
 import { cellFilter, cellRefKey, controlsOf, csvOfGrid, demandCan, gridLines, listFilterOf, NAMESPACE, PAGE, POPOVER_LIMIT, queryOf, readProblemOf, type CellRef, type DemandControls, type Words } from './model'
 import type { DemandModel, DemandPopover, ListRows, Loaded } from './view-model'
 import { DemandView } from './view/DemandView'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /** The live changes of the demand's sources (orders, quotes, sample rounds, rework, recuts, returns, shipments, the strategy). */
 const SOURCE_EVENTS = ['sales_order.', 'quote.', 'sample_round.', 'production.rework', 'recut_ticket.', 'return.', 'shipment.', 'planning.item_parameters_changed']
@@ -53,7 +54,7 @@ function DemandContainer() {
   const [choices, setChoices] = useState<{ siteId: string; value: Demand['choices'] } | null>(null) // N33
   const [open, setOpen] = useState<readonly string[]>([])
   const [popover, setPopover] = useState<DemandPopover | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dialog, setDialog] = useState<{ kind: 'keys' } | null>(null)
   const [siteTry, setSiteTry] = useState(0)
   const controlsRef = useRef(controls)
@@ -181,7 +182,7 @@ function DemandContainer() {
     (change) => {
       if (!isSourceChange(change.type)) return
       const own = change.fields.siteId === undefined || change.fields.siteId === siteId
-      if (own) setUpdates((count) => count + 1)
+      if (own) news(change)
     },
     () => {
       void loadDemand()

@@ -252,7 +252,7 @@ export function refusalOfError(error: unknown): SyncRefusal | null {
 const scanItem = batchContract.body.shape.items.element
 const ACTION_OF = { 'production.scan.report': 'REPORT', 'production.scan.undo': 'UNDO', 'production.scan.ask': 'ASK_CORRECTION' } as const
 
-async function applyScan(caller: CommandCaller, event: QueuedEvent, sentAt: string | undefined): Promise<Applied> {
+async function applyScan(caller: CommandCaller, event: QueuedEvent, sentAt: string | undefined, workedAt: Date | null): Promise<Applied> {
   const item = parsed(scanItem, {
     ...event.payload,
     action: ACTION_OF[event.kind as keyof typeof ACTION_OF],
@@ -261,7 +261,7 @@ async function applyScan(caller: CommandCaller, event: QueuedEvent, sentAt: stri
     ...(event.workerId ? { workerId: event.workerId } : {}),
   })
   if (!item.ok) return refusedBy(item.refusal)
-  const answer = (await sendBatch(caller, { ...(sentAt ? { sentAt } : {}), items: [item.value as BatchItem] })).items[0]!
+  const answer = (await sendBatch(caller, { ...(sentAt ? { sentAt } : {}), items: [item.value as BatchItem] }, { workedAt })).items[0]!
   if (answer.status === 'refused') return refusedBy(moduleRefusal(answer.refusal!), { type: 'FloorScanRefusal', id: answer.refusal!.refusalId })
   // owb-fl2 (S5): a second Done answers a basket's FORWARD move (no scan, no request).
   // The final inspection wrote this Done: the tablet's row says so and leaves the queue.
@@ -380,29 +380,29 @@ const TIMING = {
   'production.scan.partial': { action: 'PARTIAL', body: partialBody },
 } as const
 
-async function applyTiming(caller: CommandCaller, event: QueuedEvent): Promise<Applied> {
+async function applyTiming(caller: CommandCaller, event: QueuedEvent, workedAt: Date | null): Promise<Applied> {
   const spec = TIMING[event.kind as keyof typeof TIMING]
   const body = parsed(spec.body as z.ZodType, { ...event.payload, clientScanId: event.clientEventId, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
-  const result = await timeOperation(caller, spec.action, body.value as Parameters<typeof timeOperation>[2])
+  const result = await timeOperation(caller, spec.action, { ...(body.value as Parameters<typeof timeOperation>[2]), workedAt })
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'OperationScan', id: result.scan.id } }
 }
 
 /** B-W2b-47: a queued entry on behalf: the scans' report through onbehalf's own checks (the client event id is its clientScanId). */
-async function applyOnBehalf(caller: CommandCaller, event: QueuedEvent): Promise<Applied> {
+async function applyOnBehalf(caller: CommandCaller, event: QueuedEvent, workedAt: Date | null): Promise<Applied> {
   const body = parsed(onBehalfBody, { ...event.payload, clientScanId: event.clientEventId, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
-  const result = await reportOnBehalf(caller, body.value, { queued: true })
+  const result = await reportOnBehalf(caller, body.value, { queued: true, workedAt })
   // owb-fl2 (S5): a second Done answers a basket's FORWARD move, or the ask for its new count (no scan), as applyScan answers it.
   const wrote = result.scan ? { type: 'OperationScan', id: result.scan.id } : result.movedGroupId ? { type: 'BasketMove', id: result.movedGroupId } : { type: 'ScanCorrectionRequest', id: result.countRequestId! }
   return { status: result.replayed ? 'duplicate' : 'accepted', result: wrote }
 }
 
 /** S5 N25: a queued start for a person: the START through onbehalf's own checks (the client event id is its clientScanId). */
-async function applyStartFor(caller: CommandCaller, event: QueuedEvent): Promise<Applied> {
+async function applyStartFor(caller: CommandCaller, event: QueuedEvent, workedAt: Date | null): Promise<Applied> {
   const body = parsed(startForBody, { ...event.payload, clientScanId: event.clientEventId, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
-  const result = await startFor(caller, body.value, { queued: true })
+  const result = await startFor(caller, body.value, { queued: true, workedAt })
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'OperationScan', id: result.scan.id } }
 }
 
@@ -639,6 +639,8 @@ async function applyCartonScan(callers: PackCallers, event: QueuedEvent, key: st
 export interface QueuedContext {
   readonly key: string
   readonly sentAt?: string | undefined
+  /** When it was done, by the server's clock (production/scans/worked-at); null: nobody can say. */
+  readonly workedAt?: Date | null | undefined
   /** The device's tenant acting as the system (platform/files systemCallerOf): what a module reads for the floor beyond its role. */
   readonly system?: ((tenantId: string) => CommandCaller) | undefined
   /** The report of an accident: who pressed it (null: nobody knows). Never simply who is signed in now. */
@@ -650,12 +652,13 @@ export interface QueuedContext {
  * module refusal or a domain error is a refusal, anything else is thrown (the send fails; resending it is safe).
  */
 export async function applyQueued(caller: CommandCaller, event: QueuedEvent, context: QueuedContext): Promise<Applied> {
+  const workedAt = context.workedAt ?? null
   try {
     switch (event.kind) {
       case 'production.scan.report':
       case 'production.scan.undo':
       case 'production.scan.ask':
-        return await applyScan(caller, event, context.sentAt)
+        return await applyScan(caller, event, context.sentAt, workedAt)
       case 'production.cut.log':
       case 'production.cut.remnant':
         return await applyCut(caller, event, context.key)
@@ -676,11 +679,11 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
       case 'production.scan.resume':
       case 'production.scan.handBack':
       case 'production.scan.partial':
-        return await applyTiming(caller, event)
+        return await applyTiming(caller, event, workedAt)
       case 'production.scan.onBehalf':
-        return await applyOnBehalf(caller, event)
+        return await applyOnBehalf(caller, event, workedAt)
       case 'production.scan.onBehalfStart':
-        return await applyStartFor(caller, event)
+        return await applyStartFor(caller, event, workedAt)
       case 'production.checklist.tick':
         return await applyTick(caller, event)
       case 'production.floorNote.post':

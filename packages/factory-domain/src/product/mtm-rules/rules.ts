@@ -691,7 +691,7 @@ export function styleFindings(style: StyleFacts, template: { readonly id: string
 
 /** "Not compared with the certificate: waist, height."; null: everything was, or it was not asked. */
 export const notComparedWords = (compared: Compared | null | undefined): string | null =>
-  !compared || (compared.main && compared.not.length === 0) ? null : compared.not.length === 0 ? 'The sizes say no body measures: nothing was compared with the certificate.' : `Not compared with the certificate: ${compared.not.map((point) => pointWords(point).en).join(', ')}.`
+  !compared || (compared.main && compared.not.length === 0) ? null : compared.not.length === 0 ? said('The sizes say no body measures: nothing was compared with the certificate.', 'Le taglie non dicono misure del corpo: niente è stato confrontato con il certificato.') : said(`Not compared with the certificate: ${compared.not.map((point) => pointWords(point).en).join(', ')}.`, `Non confrontato con il certificato: ${compared.not.map((point) => pointWords(point).it).join(', ')}.`)
 
 export interface CertificateFacts {
   readonly allowed: boolean

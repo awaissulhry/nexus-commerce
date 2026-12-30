@@ -1,5 +1,5 @@
 import type { Words } from '../../approvals/rules'
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { sizeShown } from '../../product/sizes/shown'
 
@@ -185,7 +185,7 @@ export const verdictsAt = (rules: readonly FreezeRuleFacts[], stage: OrderFreeze
 export function freezeRuleProblems(input: { readonly note?: string | null | undefined }, at = 'body'): Issue[] {
   const issues: Issue[] = []
   const note = input.note?.trim() ?? ''
-  if (note !== '' && (note.length > FREEZE_LIMITS.note || !ONE_LINE.test(note))) issues.push({ path: `${at}/note`, message: `The words beside a frozen field are one line of at most ${FREEZE_LIMITS.note} characters.` })
+  if (note !== '' && (note.length > FREEZE_LIMITS.note || !ONE_LINE.test(note))) issues.push({ path: `${at}/note`, ...inWords(`The words beside a frozen field are one line of at most ${FREEZE_LIMITS.note} characters.`, `Le parole vicino a un campo fermo stanno su una riga di al massimo ${FREEZE_LIMITS.note} caratteri.`) })
   return issues
 }
 
@@ -199,7 +199,7 @@ export function looseningProblem(rules: readonly Pick<FreezeRuleFacts, 'field' |
   if (!blocked) return null
   const looser = active.find((rule) => rule.action === 'CHANGE_REQUEST' && stageRank(rule.frozenFrom) > stageRank(blocked.frozenFrom))
   if (!looser) return null
-  return `The ${FIELD_WORDS[field].en} are blocked from "${STAGE_WORDS[blocked.frozenFrom].en.toLowerCase()}": a later stage (${STAGE_WORDS[looser.frozenFrom].en.toLowerCase()}) cannot open them again for a change request.`
+  return said(`The ${FIELD_WORDS[field].en} are blocked from "${STAGE_WORDS[blocked.frozenFrom].en.toLowerCase()}": a later stage (${STAGE_WORDS[looser.frozenFrom].en.toLowerCase()}) cannot open them again for a change request.`, 'Questo campo è già bloccato da una fase prima: una fase più avanti non lo riapre a una richiesta di modifica.')
 }
 
 // ---- an amendment's changes against the verdicts --------------------------------------------------------------------------

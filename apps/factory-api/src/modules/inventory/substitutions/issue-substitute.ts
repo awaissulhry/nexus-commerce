@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -55,43 +55,43 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
   await lockWorkOrderIssues(tx, tenantId, workOrderId)
   const row = await lockSubstitution(tx, substitutionId)
   if (!row) throw new NotFoundError('Substitute not found.')
-  if (body.version !== undefined && body.version !== row.version) throw new DomainError('conflict', 'This substitute changed since you looked: read it again.', [{ path: 'body/version', message: `Now version ${row.version}.` }])
+  if (body.version !== undefined && body.version !== row.version) throw new DomainError('conflict', 'This substitute changed since you looked: read it again.', [{ path: 'body/version', ...inWords(`Now version ${row.version}.`, `Ora è la versione ${row.version}.`) }], { en: 'This substitute changed since you looked: read it again.', it: 'Questo sostituto è cambiato nel frattempo: rileggilo.' })
   refuse(issueRefusal(row.status as SubstitutionStatus))
   const item = (await readItemsOf(tx, [row.toItemId])).get(row.toItemId)!
-  const notHere = (what: 'hide' | 'lot') => wrongStock(`That is not a ${what} of ${item.code} at this site.`)
+  const notHere = (what: 'hide' | 'lot') => wrongStock(said(`That is not a ${what} of ${item.code} at this site.`, `Non è ${what === 'hide' ? 'una pelle' : 'un lotto'} di ${item.code} in questo stabilimento.`))
 
   // The stock it names. Another customer's own lot, and a hide of it, is not said: it answers as one nobody knows.
   const refs: IssueInput[] = []
   if (item.tracking === 'HIDE') {
-    if (body.quantity !== undefined) throw new ValidationError('A hide is issued whole, with what it measures.', [{ path: 'body/quantity', message: 'Leave it out for hides.' }])
+    if (body.quantity !== undefined) throw new ValidationError('A hide is issued whole, with what it measures.', [{ path: 'body/quantity', ...inWords('Leave it out for hides.', 'Con le pelli lascialo vuoto.') }], 'Una pelle si preleva intera, con ciò che misura.')
     const hideIds = [...(body.hideIds ?? [])]
     if (body.code) {
       const hide = await tx.hide.findFirst({ where: { code: body.code.trim() }, select: { id: true } })
       if (!hide) throw notHere('hide')
       hideIds.push(hide.id)
     }
-    if (hideIds.length === 0) throw new ValidationError(`${item.code} is issued hide by hide: scan or name its hides.`, [{ path: 'body/hideIds', message: 'One hide or more.' }])
+    if (hideIds.length === 0) throw new ValidationError(`${item.code} is issued hide by hide: scan or name its hides.`, [{ path: 'body/hideIds', ...inWords('One hide or more.', 'Una pelle o più.') }], `${item.code} si preleva pelle per pelle: leggi o indica le sue pelli.`)
     const hides = await tx.hide.findMany({ where: { id: { in: hideIds.filter(isUuid) } }, select: { id: true, code: true, itemId: true, lotId: true, siteId: true } })
     const walled = await otherCustomersLotIds(tx, { id: workOrderId }, hides.map((hide) => hide.lotId))
     for (const hideId of [...new Set(hideIds)]) {
       const hide = hides.find((entry) => entry.id === hideId)
       if (!hide || hide.itemId !== item.id || hide.siteId !== row.siteId || walled.has(hide.lotId)) throw notHere('hide')
-      if (row.toLotId && hide.lotId !== row.toLotId) throw wrongStock(`Hide ${hide.code} is of another lot than the approved one.`)
+      if (row.toLotId && hide.lotId !== row.toLotId) throw wrongStock(said(`Hide ${hide.code} is of another lot than the approved one.`, `La pelle ${hide.code} è di un altro lotto, non di quello approvato.`))
       refs.push({ hideId: hide.id })
     }
   } else if (item.tracking === 'LOT') {
     let lotId = body.lotId ?? null
     if (!lotId && body.code) lotId = (await tx.lot.findFirst({ where: { code: body.code.trim() }, select: { id: true } }))?.id ?? null
     if (lotId && lotId !== row.toLotId && (await otherCustomersLotIds(tx, { id: workOrderId }, [lotId])).has(lotId)) {
-      if (body.lotId) throw row.toLotId ? wrongStock('That is another lot than the approved one.') : notHere('lot')
+      if (body.lotId) throw row.toLotId ? wrongStock(said('That is another lot than the approved one.', 'È un altro lotto, non quello approvato.')) : notHere('lot')
       lotId = null
     }
     lotId = lotId ?? row.toLotId
-    if (!lotId) throw new ValidationError(`${item.code} is issued by its lot: scan or name it.`, [{ path: 'body/lotId', message: 'The lot.' }])
-    if (row.toLotId && lotId !== row.toLotId) throw wrongStock('That is another lot than the approved one.')
+    if (!lotId) throw new ValidationError(`${item.code} is issued by its lot: scan or name it.`, [{ path: 'body/lotId', ...inWords('The lot.', 'Il lotto.') }], `${item.code} si preleva dal suo lotto: leggilo o indicalo.`)
+    if (row.toLotId && lotId !== row.toLotId) throw wrongStock(said('That is another lot than the approved one.', 'È un altro lotto, non quello approvato.'))
     const lot = await tx.lot.findUnique({ where: { id: lotId }, select: { id: true, itemId: true, itemColourId: true, siteId: true, code: true } })
     if (!lot || lot.itemId !== item.id || lot.siteId !== row.siteId) throw notHere('lot')
-    if (lot.itemColourId !== row.toItemColourId) throw wrongStock(`Lot ${lot.code} is of another colour than the approved one.`)
+    if (lot.itemColourId !== row.toItemColourId) throw wrongStock(said(`Lot ${lot.code} is of another colour than the approved one.`, `Il lotto ${lot.code} è di un altro colore, non di quello approvato.`))
     refs.push({ lotId: lot.id, ...(body.quantity !== undefined ? { quantity: body.quantity, uom: body.uom, baseQuantity: body.baseQuantity } : {}) })
   } else {
     refs.push({ itemId: item.id, itemColourId: row.toItemColourId, ...(body.quantity !== undefined ? { quantity: body.quantity, uom: body.uom, baseQuantity: body.baseQuantity } : {}) })

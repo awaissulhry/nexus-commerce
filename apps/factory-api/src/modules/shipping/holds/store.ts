@@ -66,7 +66,7 @@ export async function lockShipmentRow(tx: CommandTx, shipmentId: string): Promis
     SELECT "id"::text AS "id", "number", "status"::text AS "status", "companyId"::text AS "companyId", "siteId"::text AS "siteId", "partyId"::text AS "partyId", "salesOrderId"::text AS "salesOrderId"
       FROM "Shipment" WHERE "id" = ${shipmentId}::uuid FOR UPDATE`
   const row = rows[0]
-  if (!row) throw new InvalidStateError('The shipment is gone.')
+  if (!row) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
   return row
 }
 
@@ -112,7 +112,7 @@ export async function releaseHoldInCommand(tools: CommandTools, shipment: Locked
   // Never before it was placed (a hold placed on the database's clock, released on a slower app clock).
   const releasedAt = now.getTime() < hold.placedAt.getTime() ? hold.placedAt : now
   const { count } = await tools.tx.shipmentHold.updateMany({ where: { id: hold.id, releasedAt: null }, data: { releasedAt, releasedById, releaseWords: words, version: { increment: 1 } } })
-  if (count !== 1) throw new InvalidStateError(`This hold of shipment ${shipment.number} was released already.`)
+  if (count !== 1) throw new InvalidStateError(`This hold of shipment ${shipment.number} was released already.`, `Questo blocco della spedizione ${shipment.number} è già stato tolto.`)
   const still = await tools.tx.shipmentHold.count({ where: { shipmentId: shipment.id, releasedAt: null } })
   tools.audit({
     action: 'shipping.holdReleased',

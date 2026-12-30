@@ -1,6 +1,6 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import type { GateMarket } from '@nexus/factory-domain/compliance/gates/gate'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDayStart, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { availableOf } from '@nexus/factory-domain/planning/capacity/available'
@@ -319,13 +319,13 @@ export async function answerPromises(db: Reader, where: PromiseWhere, asks: read
     const path = asks.length === 1 ? 'body' : `body/lines/${index}`
     if (!styleCache.has(ask.styleId)) styleCache.set(ask.styleId, await readStyleFacts(db, ask.styleId))
     const facts = styleCache.get(ask.styleId)
-    if (!facts) throw new ValidationError('The style is not known.', [{ path: `${path}/styleId`, message: 'Name a style.' }])
+    if (!facts) throw new ValidationError('The style is not known.', [{ path: `${path}/styleId`, ...inWords('Name a style.', 'Scegli un modello.') }], 'Questo modello non c’è.')
     const colourwayKey = `${ask.styleId}|${ask.colourwayId}`
     if (!colourwayCache.has(colourwayKey)) colourwayCache.set(colourwayKey, (await db.colourway.findFirst({ where: { id: ask.colourwayId, styleId: ask.styleId }, select: { id: true, code: true, name: true } })) ?? null)
     const colourway = colourwayCache.get(colourwayKey) ?? null
-    if (!colourway) throw new ValidationError('The colourway is not one of the style.', [{ path: `${path}/colourwayId`, message: 'Name a colourway of the style.' }])
+    if (!colourway) throw new ValidationError('The colourway is not one of the style.', [{ path: `${path}/colourwayId`, ...inWords('Name a colourway of the style.', 'Scegli una variante del modello.') }], 'Questa variante non è del modello.')
     const unknown = ask.madeToMeasure ? [] : ask.sizes.filter((entry) => !facts.style.sizes.includes(entry.size))
-    if (unknown.length > 0) throw new ValidationError(`Size ${unknown.map((entry) => sizeShown(entry.size)).join(', ')} is not in the style's range (${sizeShown(facts.style.sizes.join(', '))}).`, unknown.map((entry) => ({ path: `${path}/sizes/${ask.sizes.indexOf(entry)}/size`, message: 'A size of the style.' })))
+    if (unknown.length > 0) throw new ValidationError(`Size ${unknown.map((entry) => sizeShown(entry.size)).join(', ')} is not in the style's range (${sizeShown(facts.style.sizes.join(', '))}).`, unknown.map((entry) => ({ path: `${path}/sizes/${ask.sizes.indexOf(entry)}/size`, ...inWords('A size of the style.', 'Scegli una taglia del modello.') })), `La taglia ${unknown.map((entry) => sizeShown(entry.size)).join(', ')} non è del modello (${sizeShown(facts.style.sizes.join(', '))}).`)
     const revisionKey = `${ask.styleId}|${ask.revisionId ?? ''}`
     if (!revisionCache.has(revisionKey)) revisionCache.set(revisionKey, await revisionFor(db, ask.styleId, ask.revisionId))
     const revision = revisionCache.get(revisionKey) ?? null

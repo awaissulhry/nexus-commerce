@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { SALES_SAFETY_MANAGE } from '@nexus/factory-domain/sales/safety-reports/permissions'
@@ -39,10 +39,10 @@ export interface PhotoBody {
 
 export function photoProblems(body: PhotoBody): void {
   const problems = [
-    ...(PHOTO_TYPES.includes(normaliseContentType(body.contentType)) ? [] : [{ path: 'body/contentType', message: 'A photo: JPEG, PNG, WebP or HEIC.' }]),
-    ...(body.sizeBytes <= PHOTO_MAX_BYTES ? [] : [{ path: 'body/sizeBytes', message: 'At most 15 MB.' }]),
+    ...(PHOTO_TYPES.includes(normaliseContentType(body.contentType)) ? [] : [{ path: 'body/contentType', ...inWords('A photo: JPEG, PNG, WebP or HEIC.', 'Una foto: JPEG, PNG, WebP o HEIC.') }]),
+    ...(body.sizeBytes <= PHOTO_MAX_BYTES ? [] : [{ path: 'body/sizeBytes', ...inWords('At most 15 MB.', 'Al massimo 15 MB.') }]),
   ]
-  if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems)
+  if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems, 'La foto così non si può inviare.')
 }
 
 /** The tenant's system caller holding exactly these permissions over one company. */

@@ -133,7 +133,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
           <div className={`fw-set-line${allDone ? ' is-done' : ''}`}>
             <Icon size={18} aria-hidden />
             <span className="fw-set-line-text">
-              <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : road ? 'ready.then' : later > 0 ? 'ready.later' : 'ready.notYet', { count: later })}</strong> {reading ? null : t('ready.count', { done, total })}
+              <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : road ? 'ready.then' : later > 0 ? 'ready.later' : 'ready.notYet', { count: later })}</strong> {reading ? null : t('ready.count', { count: done, total })}
             </span>
             <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => show(!open)}>
               {t(open ? 'ready.hide' : 'ready.show')}

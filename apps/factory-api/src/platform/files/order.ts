@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { moves, photoOrder, reorder } from '@nexus/factory-domain/files/order'
 import type { CommandTools, CommandTx } from '../../core/command'
 
@@ -42,7 +42,7 @@ export async function livePhotosOf(tx: Pick<CommandTx, 'storedFile'>, record: Pi
  * order, and whether anything moved.
  */
 export async function orderPhotosInCommand(tools: CommandTools, record: PhotoRecord, ids: readonly string[], options: { readonly visible: ReadonlySet<string> | null; readonly byPartner?: boolean | undefined }): Promise<{ photos: string[]; unchanged: boolean }> {
-  if (new Set(ids).size !== ids.length) throw new ValidationError('Each photo once: the same photo was named twice.', [{ path: 'body/ids', message: 'Each photo once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('Each photo once: the same photo was named twice.', [{ path: 'body/ids', ...inWords('Each photo once.', 'Ogni foto una volta sola.') }], 'Ogni foto una volta sola: la stessa foto c’è due volte.')
   const rows = await livePhotosOf(tools.tx, record)
   const current = rows.map((row) => row.id)
   const live = new Set(current)

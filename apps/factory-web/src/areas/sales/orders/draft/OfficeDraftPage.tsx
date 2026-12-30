@@ -693,6 +693,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
     record: mailKey,
     party: mailParty ? { id: mailParty.id, name: mailParty.name } : null,
     partyHref: mailParty && session.permissions.includes('parties.view') ? `${prefix}/sales/customers/${encodeURIComponent(mailParty.id)}` : null,
+    companyId,
     // Its files are among the draft's now: read as it is, after what is being saved, so what stands in the fields stays.
     onDone: () => {
       const id = recordRef.current?.request.id

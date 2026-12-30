@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -296,10 +296,10 @@ export async function explainLine(caller: CommandCaller, requirementId: string) 
   const withCost = seesCost(context)
   return caller.withClient(async (db) => {
     const row = isUuid(requirementId) ? await db.materialRequirement.findUnique({ where: { id: requirementId }, select: REQUIREMENT_COLUMNS }) : null
-    if (!row) throw new NotFoundError('Requirement not found.')
+    if (!row) throw new NotFoundError('Material requirement not found.')
     // B-PR-07: a run another person may not see is an unknown line; the words of a view that mixes customers stay.
     const run = await runFor(caller, db, row.runId).catch((error: unknown) => {
-      throw error instanceof ForbiddenError ? error : new NotFoundError('Requirement not found.')
+      throw error instanceof ForbiddenError ? error : new NotFoundError('Material requirement not found.')
     })
     const lineContext = await readLineContext(db, [row], withCost)
     const today = todayAt(run.timezone)
@@ -408,15 +408,15 @@ interface LineRef {
 async function decide(caller: CommandCaller, refs: readonly LineRef[], to: 'IGNORED' | 'OPEN', note: string | null, idempotencyKey: string | undefined) {
   const context = officeContextOf(caller)
   const ids = refs.map((ref) => ref.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A line is named twice.', [{ path: 'body/lines', message: 'Name each line once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A line is named twice.', [{ path: 'body/lines', ...inWords('Name each line once.', 'Ogni riga una volta sola.') }], 'Una riga c’è due volte.')
   const rows = await caller.withClient((db) => db.materialRequirement.findMany({ where: { id: { in: ids } }, select: { id: true, runId: true } }))
   const runIds = [...new Set(rows.map((row) => row.runId))]
   if (rows.length !== ids.length || runIds.length !== 1) {
-    if (rows.length === ids.length) throw new ValidationError('The lines are of different plans.', [{ path: 'body/lines', message: 'Decide the lines of one plan at a time.' }])
-    throw new NotFoundError('Requirement not found.')
+    if (rows.length === ids.length) throw new ValidationError('The lines are of different plans.', [{ path: 'body/lines', ...inWords('Decide the lines of one plan at a time.', 'Decidi le righe di una pianificazione per volta.') }], 'Le righe sono di pianificazioni diverse.')
+    throw new NotFoundError('Material requirement not found.')
   }
   const run = await caller.withClient((db) => runFor(caller, db, runIds[0]!, PLANNING_DECIDE).catch((error: unknown) => {
-    throw error instanceof NotFoundError ? new NotFoundError('Requirement not found.') : error
+    throw error instanceof NotFoundError ? new NotFoundError('Material requirement not found.') : error
   }))
   const { result, replayed } = await command(
     caller,

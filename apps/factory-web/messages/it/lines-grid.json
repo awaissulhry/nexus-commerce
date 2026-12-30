@@ -20,7 +20,7 @@
         "again": "Nel frattempo un’altra persona ha svuotato questo campo. Per tenere il tuo valore scrivilo ancora una volta."
       }
     },
-    "failed": "Non salvato: la connessione non ha risposto. Riprova.",
+    "failed": "Nessuna risposta: forse non è salvato. Riprova.",
     "again": "Riprova",
     "refusedRows_one": "{count} riga non salvata: punta la sua cella per sapere perché",
     "refusedRows_other": "{count} righe non salvate: punta le loro celle per sapere perché"
@@ -105,6 +105,7 @@
     "historyOf": "Cronologia · {line}"
   },
   "bar": {
+    "noVat": "{amount} senza IVA",
     "columns": "Colonne",
     "columnsHidden_one": "Colonne · {count} nascosta",
     "columnsHidden_other": "Colonne · {count} nascoste",

@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { REASON_CODE } from '../production/scans/reasons'
 import { fieldsOf, type ReasonList } from './lists'
 
@@ -55,33 +55,33 @@ const blank = (value: string | undefined) => value !== undefined && value.trim()
 export function reasonDraftProblems(list: ReasonList, draft: ReasonDraft): Issue[] {
   const fields = fieldsOf(list)
   const problems: Issue[] = []
-  if (draft.code !== undefined && !REASON_CODE.test(draft.code)) problems.push({ path: 'code', message: 'A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (WRONG_SIZE).' })
+  if (draft.code !== undefined && !REASON_CODE.test(draft.code)) problems.push({ path: 'code', ...inWords('A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (WRONG_SIZE).', 'Un codice ha da 2 a 40 lettere maiuscole, cifre e _, e inizia con una lettera (WRONG_SIZE).') })
   for (const field of ['labelIt', 'labelEn'] as const) {
     const value = draft[field]
-    if (blank(value)) problems.push({ path: field, message: field === 'labelIt' ? 'Say the reason in Italian.' : 'Say the reason in English.' })
-    else if (value !== undefined && value.trim().length > REASON_LIMITS.label) problems.push({ path: field, message: `At most ${REASON_LIMITS.label} characters.` })
+    if (blank(value)) problems.push({ path: field, ...inWords(field === 'labelIt' ? 'Say the reason in Italian.' : 'Say the reason in English.', field === 'labelIt' ? 'Scrivi il motivo in italiano.' : 'Scrivi il motivo in inglese.') })
+    else if (value !== undefined && value.trim().length > REASON_LIMITS.label) problems.push({ path: field, ...inWords(`At most ${REASON_LIMITS.label} characters.`, `Al massimo ${REASON_LIMITS.label} caratteri.`) })
   }
   if (draft.labelI18n !== undefined) {
-    if (!fields.languages) problems.push({ path: 'labelI18n', message: 'This list keeps words in Italian and English only.' })
+    if (!fields.languages) problems.push({ path: 'labelI18n', ...inWords('This list keeps words in Italian and English only.', 'Questo elenco ha parole solo in italiano e in inglese.') })
     else {
       const entries = Object.entries(draft.labelI18n)
-      if (entries.length > REASON_LIMITS.languages) problems.push({ path: 'labelI18n', message: `At most ${REASON_LIMITS.languages} other languages.` })
+      if (entries.length > REASON_LIMITS.languages) problems.push({ path: 'labelI18n', ...inWords(`At most ${REASON_LIMITS.languages} other languages.`, `Al massimo altre ${REASON_LIMITS.languages} lingue.`) })
       for (const [language, words] of entries) {
-        if (!LANGUAGE_CODE.test(language) || language === 'it' || language === 'en') problems.push({ path: `labelI18n/${language}`, message: 'A language is its ISO 639 code (ro, ur, zh); Italian and English have their own words.' })
-        else if (words !== null && words.trim() === '') problems.push({ path: `labelI18n/${language}`, message: 'Leave a language out instead of blank words.' })
-        else if (words !== null && words.trim().length > REASON_LIMITS.label) problems.push({ path: `labelI18n/${language}`, message: `At most ${REASON_LIMITS.label} characters.` })
+        if (!LANGUAGE_CODE.test(language) || language === 'it' || language === 'en') problems.push({ path: `labelI18n/${language}`, ...inWords('A language is its ISO 639 code (ro, ur, zh); Italian and English have their own words.', 'Scegli la lingua dall’elenco (ro, ur, zh); italiano e inglese hanno già le loro parole.') })
+        else if (words !== null && words.trim() === '') problems.push({ path: `labelI18n/${language}`, ...inWords('Leave a language out instead of blank words.', 'Togli la lingua invece di lasciarla vuota.') })
+        else if (words !== null && words.trim().length > REASON_LIMITS.label) problems.push({ path: `labelI18n/${language}`, ...inWords(`At most ${REASON_LIMITS.label} characters.`, `Al massimo ${REASON_LIMITS.label} caratteri.`) })
       }
     }
   }
   if (draft.icon !== undefined && draft.icon !== null) {
-    if (!fields.icon) problems.push({ path: 'icon', message: 'This list has no icon.' })
-    else if (!(REASON_ICONS as readonly string[]).includes(draft.icon)) problems.push({ path: 'icon', message: 'Pick one of the icons offered.' })
+    if (!fields.icon) problems.push({ path: 'icon', ...inWords('This list has no icon.', 'Questo elenco non ha icone.') })
+    else if (!(REASON_ICONS as readonly string[]).includes(draft.icon)) problems.push({ path: 'icon', ...inWords('Pick one of the icons offered.', 'Scegli una delle icone proposte.') })
   }
   if (draft.colour !== undefined && draft.colour !== null) {
-    if (!fields.colour) problems.push({ path: 'colour', message: 'This list has no colour.' })
-    else if (!(REASON_COLOURS as readonly string[]).includes(draft.colour.toLowerCase())) problems.push({ path: 'colour', message: 'Pick one of the colours offered.' })
+    if (!fields.colour) problems.push({ path: 'colour', ...inWords('This list has no colour.', 'Questo elenco non ha colori.') })
+    else if (!(REASON_COLOURS as readonly string[]).includes(draft.colour.toLowerCase())) problems.push({ path: 'colour', ...inWords('Pick one of the colours offered.', 'Scegli uno dei colori proposti.') })
   }
-  if (draft.needsDetail === true && !fields.needsDetail) problems.push({ path: 'needsDetail', message: 'This list cannot ask for a note.' })
+  if (draft.needsDetail === true && !fields.needsDetail) problems.push({ path: 'needsDetail', ...inWords('This list cannot ask for a note.', 'Questo elenco non può chiedere una nota.') })
   return problems
 }
 
@@ -138,11 +138,11 @@ export function orderProblems(listIds: readonly string[], sent: readonly string[
   const seen = new Set<string>()
   const problems: Issue[] = []
   sent.forEach((id, index) => {
-    if (!known.has(id)) problems.push({ path: `reasons/${index}/id`, message: 'Not a reason of this list.' })
-    else if (seen.has(id)) problems.push({ path: `reasons/${index}/id`, message: 'Named twice.' })
+    if (!known.has(id)) problems.push({ path: `reasons/${index}/id`, ...inWords('Not a reason of this list.', 'Non è un motivo di questo elenco.') })
+    else if (seen.has(id)) problems.push({ path: `reasons/${index}/id`, ...inWords('Named twice.', 'C’è due volte.') })
     seen.add(id)
   })
   const missing = listIds.filter((id) => !seen.has(id))
-  if (missing.length > 0) problems.push({ path: 'reasons', message: `Send every reason of the list once: ${missing.length} ${missing.length === 1 ? 'is' : 'are'} missing (reload the list).` })
+  if (missing.length > 0) problems.push({ path: 'reasons', ...inWords(`Send every reason of the list once: ${missing.length} ${missing.length === 1 ? 'is' : 'are'} missing (reload the list).`, missing.length === 1 ? 'Manca un motivo dell’elenco: ricarica l’elenco.' : `Mancano ${missing.length} motivi dell’elenco: ricarica l’elenco.`) })
   return problems
 }

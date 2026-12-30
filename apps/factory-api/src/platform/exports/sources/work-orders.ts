@@ -5,7 +5,7 @@ import { listWorkOrders, type ListQuery } from '../../../modules/production/work
 import { barTerm, defineExportSource, /* B-PR-09: shared by the walled lists */ partyTerm } from '../source'
 import { WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/production' // N33
 // B-PR-34: the list by risk — its sort and computed filters in the address, the risk, waiting-on and blocked-by cells in words.
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { HEALTH_REASON_CODES } from '@nexus/factory-domain/production-brand/health'
 import { WAITING_ON } from '@nexus/factory-domain/production-brand/waiting'
 import { HEALTH_REASON_WORDS, HEALTH_WORDS, OFFICE_WAITING_WORDS } from '@nexus/factory-domain/production-brand/words'
@@ -54,7 +54,7 @@ function termOf<Value extends string>(address: URLSearchParams, name: string, va
   const value = address.get(name)?.trim()
   if (!value) return undefined
   if ((values as readonly string[]).includes(value)) return value as Value
-  throw new ValidationError('The file cannot follow this list: one of its terms is not known.', [{ path: `query/${name}`, message: `Expected one of ${values.join(', ')}.` }])
+  throw new ValidationError('The file cannot follow this list: one of its terms is not known.', [{ path: `query/${name}`, ...inWords(`Expected one of ${values.join(', ')}.`, 'Scegli un valore dall’elenco.') }], 'Il file non può seguire questo elenco: uno dei filtri non c’è.')
 }
 
 /** The risk cell: its state, the days late, a person's raise with its reason. */

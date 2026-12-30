@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { officeMessageSchema } from './api'
+import { toTellAgain } from './state'
 import { ownThreadMessage } from './use-record-thread'
 
 /**
@@ -24,5 +25,11 @@ describe('owr-s1-c2: a read mark names a message of the chat\'s own thread only'
     expect(hook).toMatch(/const newest = own\(messageId\)/)
     expect(hook).toMatch(/own\(id\)\?\.mentions\?\.includes\(me\)/)
     expect(hook).toMatch(/if \(newest\) marker\.seen\(\{ id: newest\.id, at: newest\.at \}\)/)
+  })
+
+  it('what was told as seen is told once more within the minute, when a notification comes: its notice may be made only then', () => {
+    const now = 1_000_000
+    expect(toTellAgain(new Map([['old', now - 60_000], ['m1', now - 59_999], ['m2', now]]), now)).toEqual(['m1', 'm2'])
+    expect(toTellAgain(new Map(), now)).toEqual([])
   })
 })

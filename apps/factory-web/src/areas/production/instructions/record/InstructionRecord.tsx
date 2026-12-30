@@ -260,7 +260,7 @@ function Container({ instructionId }: { instructionId: string }) {
         .then((answer) => {
           if (!before) return
           const moved = answer.instruction.version !== before.instruction.version || answer.versions.length !== before.versions.length || answer.versions.some((version) => version.version !== before.versions.find((entry) => entry.id === version.id)?.version)
-          if (moved) setChangedElsewhere(true)
+          if (moved) void (change.own || setChangedElsewhere(true))
         })
         .catch(() => undefined)
     },

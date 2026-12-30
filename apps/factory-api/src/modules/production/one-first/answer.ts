@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { FIRST_NOT_MADE, FIRST_NOT_MADE_WORDS, WHICH_PIECE, type FirstAnswer } from '@nexus/factory-domain/production/one-first/rules'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
@@ -28,8 +28,8 @@ const stop = (code: string, en: string, it: string): never => {
 export async function answerFirst(caller: CommandCaller, pieceId: string, body: { readonly version: number; readonly answer: FirstAnswer; readonly note?: string | undefined; /** SAID_YES: the piece was changed to the version the order takes now. */ readonly changed?: boolean | undefined; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const seen = await pieceFor(caller, pieceId, ORDERS_MANAGE)
-  if (body.answer === 'CHANGE' && !body.note) throw new ValidationError('Say what the customer wants changed.', [{ path: 'body/note', message: 'Say what the customer wants changed.' }])
-  if (body.answer === 'MAKING' && body.note) throw new ValidationError('An answer taken back has no words.', [{ path: 'body/note', message: 'Leave it out.' }])
+  if (body.answer === 'CHANGE' && !body.note) throw new ValidationError('Say what the customer wants changed.', [{ path: 'body/note', ...inWords('Say what the customer wants changed.', 'Scrivi che cosa il cliente vuole cambiare.') }])
+  if (body.answer === 'MAKING' && body.note) throw new ValidationError('An answer taken back has no words.', [{ path: 'body/note', ...inWords('Leave it out.', 'Lascialo vuoto.') }], 'Una risposta ritirata non ha testo.')
   // Over is over (the database holds it in a race): said before the press writes anything.
   if (seen.state === 'TAKEN_BACK') stop('TAKEN_BACK', 'This first piece was taken back.', 'Questo primo pezzo è stato annullato.')
   if (seen.state === 'REPLACED') stop('REPLACED', 'Another first piece is made in its place: answer for that one.', 'Al suo posto si fa un altro primo pezzo: rispondi per quello.')

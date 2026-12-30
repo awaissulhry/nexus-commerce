@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -92,10 +93,10 @@ export async function pinSlot(caller: CommandCaller, slotId: string, body: PinSl
     const current = await lockedSlot(tx, slotId, body.version, target.site.timezone)
     if (current.pinned === body.pinned) {
       const what = await slotWords(tx, current)
-      throw new ScheduleRefusal(body.pinned ? 'ALREADY_PINNED' : 'NOT_PINNED', body.pinned ? `${what} is already pinned.` : `${what} is not pinned.`)
+      throw new ScheduleRefusal(body.pinned ? 'ALREADY_PINNED' : 'NOT_PINNED', body.pinned ? said(`${what} is already pinned.`, `${what} è già fissato.`) : said(`${what} is not pinned.`, `${what} non è fissato.`))
     }
     const { count } = await tx.scheduleSlot.updateMany({ where: { id: current.id, version: current.version }, data: pinData(body.pinned, current, context.actorId, now) })
-    if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', 'The slot moved meanwhile: reload the board.')
+    if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', said('The slot moved meanwhile: reload the board.', 'Nel frattempo la barra si è spostata: ricarica il tabellone.'))
     await logChanges(tx, target.site, plan.id, [{ kind: body.pinned ? 'PIN' : 'UNPIN', slotId: current.id, workOrderId: current.workOrderId, operationId: current.workOrderOperationId }], context.actorId, now)
     tools.audit({
       action: body.pinned ? 'planning.schedule.pin' : 'planning.schedule.unpin',
@@ -134,10 +135,10 @@ export async function pinWorkOrder(caller: CommandCaller, workOrderId: string, b
     const slots = await tx.scheduleSlot.findMany({ where: { planVersionId: plan.id, workOrderId: target.id }, select: SLOT_COLUMNS, orderBy: [{ startAt: 'asc' }, { id: 'asc' }] })
     if (slots.length === 0) throw new ScheduleRefusal('NOTHING_TO_PIN', `${target.number} has nothing on the board to ${body.pinned ? 'pin' : 'unpin'}.`)
     const change = slots.filter((slot) => slot.pinned !== body.pinned)
-    if (change.length === 0) throw new ScheduleRefusal('NOTHING_TO_PIN', body.pinned ? `Every slot of ${target.number} is already pinned.` : `No slot of ${target.number} is pinned.`)
+    if (change.length === 0) throw new ScheduleRefusal('NOTHING_TO_PIN', body.pinned ? said(`Every slot of ${target.number} is already pinned.`, `Tutte le barre di ${target.number} sono già fissate.`) : said(`No slot of ${target.number} is pinned.`, `Nessuna barra di ${target.number} è fissata.`))
     for (const slot of change) {
       const { count } = await tx.scheduleSlot.updateMany({ where: { id: slot.id, version: slot.version }, data: pinData(body.pinned, slot, context.actorId, now) })
-      if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', 'A slot of the work order moved meanwhile: reload the board.')
+      if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', said('A slot of the work order moved meanwhile: reload the board.', 'Nel frattempo una barra dell’ordine di lavoro si è spostata: ricarica il tabellone.'))
     }
     await logChanges(tx, target.site, plan.id, change.map((slot) => ({ kind: body.pinned ? ('PIN' as const) : ('UNPIN' as const), slotId: slot.id, workOrderId: slot.workOrderId, operationId: slot.workOrderOperationId })), context.actorId, now)
     tools.audit({

@@ -88,7 +88,7 @@
     "cannotPost": "Your role does not write notes on these records: nothing was written.",
     "notAPerson": "A person you mentioned is no longer an active office person: nothing was written.",
     "invalid": "The note could not be written as it is.",
-    "offline": "The network is gone: nothing was written. Your text is kept: try again.",
+    "offline": "Nexus Factory did not answer. Your text is kept: check the connection and try again.",
     "failed": "The notes could not be written. Your text is kept: try again."
   },
   "result": {

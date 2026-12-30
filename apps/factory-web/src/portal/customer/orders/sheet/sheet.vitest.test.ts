@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { everyCase, leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
-import { fetchSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
+import { fetchSheet, fetchWholeSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
 import { productsOf } from '../../../../lib/orders-sheet/rows'
 import { productFaceOf } from '../../../../lib/product-cell/model'
 import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrderOfInquiry, sheetOrdersOf, sheetOrdersOfInquiries, sheetRowsOf, sheetRowsOfOrder, tabHolds, withdrawnInquiries } from './adapter'
@@ -11,7 +11,8 @@ import { nextOffsetOf } from '../list-view-model' // PR-16
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { workNowOf } from '../../../../lib/orders-sheet/rows' // owr-s2-21
-import { bulkOf, detailsOf, draftsOf, lifeOf, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
+import { draftRecord } from '../../neworder/design-data'
+import { bulkOf, detailsOf, draftsOf, lifeOf, pageOf, pictureDoorOf, sentElsewhere, sentLineOf, sentRowOf, waitChipsOf, withdrawnCount } from './model'
 import { PictureButton, SentLine, WaitsChips, WithdrawnChip } from './view/SheetParts'
 
 /**
@@ -90,6 +91,49 @@ describe('owb-po7.1: the adapter', () => {
     ])
   })
 
+  it('every order is read, also past the first page: the tabs, the board and the line after Send count in what was read', async () => {
+    const all = Array.from({ length: 260 }, (_, index) => row('ORDER', { id: `o-${index}` }))
+    const asked: { offset: number; limit: number; drafts?: string }[] = []
+    let failFrom = Number.POSITIVE_INFINITY
+    const api = {
+      get: async (_path: string, init: { query: { offset: number; limit: number; drafts?: string } }) => {
+        const { offset, limit, drafts } = init.query
+        asked.push({ offset, limit, ...(drafts ? { drafts } : {}) })
+        if (offset >= failFrom) throw new Error('no network')
+        // The drafts come with the first page only and are not counted.
+        return { asOf: 'x', seesPrices: false, chip: 'ALL', chips: [], count: all.length, items: [...(drafts ? [row('DRAFT', { id: 'd-1' })] : []), ...all.slice(offset, offset + limit)], live: { events: [] } }
+      },
+    } as unknown as Parameters<typeof fetchSheet>[0]
+    const first: number[] = []
+    const whole = await fetchWholeSheet(api, { chip: 'ALL', drafts: true }, { onFirst: (part) => first.push(part.items.length) })
+    expect(first).toEqual([51])
+    expect(asked).toEqual([{ offset: 0, limit: 50, drafts: 'true' }, { offset: 50, limit: 200 }, { offset: 250, limit: 200 }])
+    expect(new Set(whole.items.map((entry) => entry.id)).size).toBe(261)
+    // A list that stands there already is read again in the largest parts.
+    asked.length = 0
+    await fetchWholeSheet(api, { chip: 'ALL' })
+    expect(asked).toEqual([{ offset: 0, limit: 200 }, { offset: 200, limit: 200 }])
+    // An order that moves to the front between two parts is in neither of them: all is read once more, and it is there.
+    let moved = false
+    const moving = {
+      get: async (_path: string, init: { query: { offset: number; limit: number } }) => {
+        const { offset, limit } = init.query
+        if (offset > 0 && !moved) {
+          moved = true
+          all.unshift(all.pop()!)
+        }
+        return { asOf: 'x', seesPrices: false, chip: 'ALL', chips: [], count: all.length, items: all.slice(offset, offset + limit), live: { events: [] } }
+      },
+    } as unknown as Parameters<typeof fetchSheet>[0]
+    expect(new Set((await fetchWholeSheet(moving, { chip: 'ALL' })).items.map((entry) => entry.id)).size).toBe(260)
+    // A later page that fails: what came stands there, and "Show more" goes on from it.
+    failFrom = 250
+    expect(nextOffsetOf((await fetchWholeSheet(api, { chip: 'ALL' }, { onFirst: () => undefined })).items)).toBe(250)
+    // The first page that fails is an error, as before.
+    failFrom = 0
+    await expect(fetchWholeSheet(api, { chip: 'ALL' })).rejects.toThrow('no network')
+  })
+
   it('no price key ever, even from a price holder’s read (the orders sheet has no price column for anybody)', () => {
     const read = ordersSchema.parse({ asOf: '2026-11-28T10:00:00Z', seesPrices: true, chip: 'ALL', chips: [], count: 3, items: [row('ORDER'), row('REQUEST'), row('DRAFT')], live: { events: [] } })
     expect(keysOf(read).some((key) => MONEY.test(key))).toBe(true)
@@ -112,6 +156,18 @@ describe('owb-po7.2: drafts and Send', () => {
     expect(sentLineOf([sent], [sent.id])?.takeBack).toEqual([sent.id])
     expect(sentLineOf([row('ORDER', { id: sent.id })], [sent.id])?.takeBack).toEqual([])
     expect(sentLineOf([sent], [])).toBeNull()
+  })
+
+  it('an order just sent that the list does not hold keeps its name, its number, its page and the way back: it is read by itself', () => {
+    const own = { seq: 7, words: { it: 'Il vostro ordine 7', en: 'Your order 7' } }
+    const sent = draftRecord({ request: { id: 'r-9', status: 'SENT', subject: 'Test suits', yourNumber: own, may: { send: false, withdraw: true, discard: false, takeBack: true } } }).request
+    expect(sentElsewhere([row('DRAFT')], ['r-9'])).toEqual(['r-9'])
+    expect(sentElsewhere([row('REQUEST', { id: 'r-9' })], ['r-9'])).toEqual([])
+    expect(sentLineOf([sentRowOf(sent)!], ['r-9'])).toMatchObject({ titles: ['Test suits'], numbers: ['Your order 7'], takeBack: ['r-9'], page: { kind: 'request', id: 'r-9' } })
+    // Confirmed meanwhile: its page is the order's, and nothing goes back.
+    const confirmed = sentRowOf({ ...sent, status: 'ACCEPTED', salesOrder: { id: 'o-9', number: 'x' }, may: { send: false, withdraw: false, discard: false, takeBack: false } })
+    expect(sentLineOf([confirmed!], ['r-9'])).toMatchObject({ titles: ['Test suits'], takeBack: [], page: { kind: 'order', id: 'o-9' } })
+    for (const status of ['DRAFT', 'WITHDRAWN', 'REFUSED'] as const) expect(sentRowOf({ ...sent, status }), status).toBeNull()
   })
 
   // owr-s2-6 (P16; prototype portal.js `sentBanner`; moved on purpose — was "Take it back + OK"): the green line after Send says "Open the
@@ -594,7 +650,7 @@ describe('PR-16 — a withdrawn or refused request is kept under ‹Withdrawn›
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("count={withdrawnCount(rows) + withdrawnInquiries(group, q, requests.state === 'ready' ? requests.rows : [], locale === 'it' ? 'it' : 'en')}")
     // The page asks the read for them (Home never does: its read stays as it was).
-    expect(page).toMatch(/fetchSheet\(api, \{ chip: chipNow, q, f, \.\.\.\(ordersNow \? \{\} : \{ limit: 1 \}\), .*withdrawn: true \}, control\.signal\)/)
+    expect(page).toMatch(/fetchWholeSheet\(api, \{ chip: chipNow, q, f, .*withdrawn: true \}, control\)/)
   })
 
   it('"Show more" asks from the server\u2019s own offset: a withdrawn request is no counted row (a cancelled order is)', () => {

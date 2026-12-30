@@ -55,11 +55,11 @@ export async function reverseEntry(caller: CommandCaller, entryId: string, reaso
     if (!('tenantId' in tools.context)) throw new NotFoundError('Cost entry not found.')
     await lockWorkOrderCosts(tx, tools.context.tenantId, workOrder.id)
     const entry = await tx.workOrderCostEntry.findUniqueOrThrow({ where: { id: entryId }, select: ENTRY_COLUMNS })
-    if (entry.reversalOfId) throw new ConflictError('This entry is a reversal: it is not reversed in turn (post the cost again through its source).')
+    if (entry.reversalOfId) throw new ConflictError('This entry is a reversal: it is not reversed in turn (post the cost again through its source).', 'Questa riga annulla già un’altra: non si annulla a sua volta (registra di nuovo il costo da dove nasce).')
     const taken = await tx.workOrderCostEntry.findFirst({ where: { reversalOfId: entryId }, select: { occurredAt: true, reason: true } })
-    if (taken) throw new ConflictError(`This entry was reversed on ${await companyDay(tx, workOrder.companyId, taken.occurredAt)}${taken.reason ? ` (${taken.reason})` : ''}: an entry is reversed once.`)
+    if (taken) throw new ConflictError(`This entry was reversed on ${await companyDay(tx, workOrder.companyId, taken.occurredAt)}${taken.reason ? ` (${taken.reason})` : ''}: an entry is reversed once.`, `Questa riga è già stata annullata il ${await companyDay(tx, workOrder.companyId, taken.occurredAt)}: si annulla una volta sola.`)
     const locked = lockAt(await lockedPeriods(tx, workOrder.companyId), now, await companyZone(tx, workOrder.companyId))?.lock
-    if (locked) throw new ConflictError(`Today is in the locked period ${locked.periodStart} to ${locked.periodEnd}: a reversal is dated today, so it waits until the period opens.`)
+    if (locked) throw new ConflictError(`Today is in the locked period ${locked.periodStart} to ${locked.periodEnd}: a reversal is dated today, so it waits until the period opens.`, `Oggi è nel periodo chiuso dal ${locked.periodStart} al ${locked.periodEnd}: un annullamento ha la data di oggi, quindi aspetta che il periodo si apra.`)
     const facts = entryFacts(entry)
     const drafts = [reversalEntry(newId(), facts, now, reason)]
     // The overhead applied on it goes with it.

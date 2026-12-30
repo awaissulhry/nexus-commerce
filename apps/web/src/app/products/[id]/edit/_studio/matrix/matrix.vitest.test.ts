@@ -35,7 +35,7 @@ describe('fixtures — deterministic, region-folded, honest about absence', () =
   it('states every absent kind with a sentence', () => {
     const cs = previewCoordinates(COORDS)
     expect(cs.find(c => c.key === 'EBAY:IT')!.absent).toEqual([{ cell: 'salePrice', reason: expect.stringContaining('promotions') }])
-    expect(cs.find(c => c.key === 'SHOPIFY:GLOBAL')!.absent).toEqual([{ cell: 'fulfilment', reason: 'Shopify has no fulfilment method' }])
+    expect(cs.find(c => c.key === 'SHOPIFY:GLOBAL')!.absent).toEqual([{ cell: 'salePrice', reason: expect.stringContaining('Pricing, Sales and offers') }, { cell: 'fulfilment', reason: 'Shopify has no fulfilment method' }])
   })
   it('Etsy has no sale price on a listing: the Sale cell is absent with its sentence, and Price stays', () => {
     const etsy = previewCoordinates([...COORDS, { channel: 'ETSY', market: 'GLOBAL', label: 'Etsy', connected: true, accountId: 'acc-t' }]).find(c => c.key === 'ETSY:GLOBAL')!

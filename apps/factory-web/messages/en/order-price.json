@@ -8,6 +8,7 @@
   },
   "field": "Price for one: {what}",
   "sum": "In all, without VAT",
+  "paid": "the customer pays {price}",
   "listed": "Our price before: {price}",
   "agreed": "agreed before",
   "fromList": "from the price list",

@@ -161,9 +161,17 @@ const OPEN_WORLD = [
   'set-meta-catalog-access', 'set-meta-catalog-feed', 'set-meta-catalog-items', 'set-meta-comments', 'set-meta-connection', 'set-meta-conversation-labels', 'set-meta-creative', 'set-meta-custom-conversion', 'set-meta-dataset', 'set-meta-dataset-access', 'set-meta-experiment',
   'set-meta-insights-features', 'set-meta-instagram-product-tags', 'set-meta-instant-experience', 'set-meta-labels', 'set-meta-lead-form', 'set-meta-message-templates', 'set-meta-messaging-setup', 'set-meta-page-post', 'set-meta-partner-access', 'set-meta-partnership-access', 'set-meta-placements', 'set-meta-product-set', 'set-meta-spend-cap', 'set-meta-status',
   'set-meta-targeting', 'set-meta-user-access', 'set-meta-value-rules', 'set-meta-webhooks', 'set-monthly-ad-budget', 'set-placement-multipliers', 'set-portfolio', 'set-price',
+  // Shopify — a sale changes what buyers pay; one sale read by its id asks the store what it shows.
+  'price-sales', 'set-price-sale',
   'set-promotion', 'set-sd-brand-safety', 'set-sd-budget-rule', 'set-sd-optimization-rule', 'set-shopify-content', 'set-stock', 'set-stock-policy', 'set-stock-source', 'set-target-bid',
   // Reviews — going on and the rules let Nexus ask buyers by itself.
   'set-review-requests',
+  // Shopify — what waits in Nexus for the store: compared with it, and sent to it.
+  'send-shopify-changes', 'shopify-changes',
+  // Shopify — the discount codes of the store, read and changed live.
+  'set-shop-discount', 'shop-discounts',
+  // Shopify — the collections of the store, read and changed live.
+  'set-shop-collection', 'shop-collections',
   'ship-fba-shipment', 'shipping-rates', 'shopify-content', 'submit-aplus-content', 'submit-change-plan', 'suppress-campaign', 'sync-orders-now', 'transfer-stock',
   'tune-ad-engine', 'turn-down-automation', 'turn-up-automation', 'undo-ad-change', 'undo-worse-ad-change', 'update-mcf-shipment', 'update-transfer-order',
   'upload-ad-asset', 'upload-google-sales', 'upload-meta-events', 'void-shipping-label',
@@ -326,7 +334,8 @@ describe('MCP.7 — every tool, as Claude sees it', () => {
     // Meta ads step 10 (review A2) — and meta-ad-preview: its links are public, and the in-app chat keeps tool results.
     // Meta ads step 14 — and meta-leads, meta-comments: people's data is never kept in an in-app run.
     // Meta ads step 15 — and meta-conversations: people's messages are never kept in an in-app run.
-    expect(listTools().filter((tool) => !offeredOn(tool, 'app')).map((tool) => tool.name).sort()).toEqual(['answer-buyer', 'automatic-messages', 'buyer-chat', 'buyer-chat-photo', 'buyer-chats', 'confirm-change', 'decide-automatic-drafts', 'message-buyers', 'meta-ad-preview', 'meta-comments', 'meta-conversations', 'meta-leads', 'report-ads-run', 'save-answer-draft'])
+    // Shopify — and set-order-address: where somebody lives neither.
+    expect(listTools().filter((tool) => !offeredOn(tool, 'app')).map((tool) => tool.name).sort()).toEqual(['answer-buyer', 'automatic-messages', 'buyer-chat', 'buyer-chat-photo', 'buyer-chats', 'confirm-change', 'decide-automatic-drafts', 'message-buyers', 'meta-ad-preview', 'meta-comments', 'meta-conversations', 'meta-leads', 'report-ads-run', 'save-answer-draft', 'set-order-address'])
   })
 })
 

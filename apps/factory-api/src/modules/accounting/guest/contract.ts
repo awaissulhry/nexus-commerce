@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   accountantParams,
+  againAccountantBody,
   accountantsAnswer,
   accountantsQuery,
   changeAccountantBody,
@@ -36,4 +37,5 @@ export const guestZipContract = defineContract({ body: guestZipBody, response: {
 export const accountantsContract = defineContract({ querystring: accountantsQuery, response: { 200: accountantsAnswer } })
 export const inviteAccountantContract = defineContract({ body: inviteAccountantBody, response: { 201: invitedAccountantAnswer } })
 export const changeAccountantContract = defineContract({ params: accountantParams, body: changeAccountantBody, response: { 200: changedAccountantAnswer } })
+export const againAccountantContract = defineContract({ params: accountantParams, body: againAccountantBody, response: { 200: invitedAccountantAnswer } })
 export const endAccountantContract = defineContract({ params: accountantParams, body: endAccountantBody, response: { 200: endedAccountantAnswer } })

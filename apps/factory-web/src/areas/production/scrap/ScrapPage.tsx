@@ -24,6 +24,7 @@ import { overrideWarningsOf } from '../../../lib/window-shell/override'
 import { getRecutOptions, makeRecutTicket } from './api'
 import { recutAnywayWords, recutBody, recutChoices, recutFirstSource, recutHeld, recutOpenHeld, recutRefusalWords, recutRequestOf, type RecutDraft } from './model'
 import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const PAGE = 50
 
@@ -64,7 +65,7 @@ function Container() {
   const [reductions, setReductions] = useState<readonly Replacement[]>([])
   const [reductionsUnread, setReductionsUnread] = useState(false)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [slow, setSlow] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const [chartOpen, setChartOpen] = useState(true)
@@ -179,7 +180,7 @@ function Container() {
     (change) => {
       const scanScrap = change.type === 'production.scan_recorded' && Number(change.fields.scrap ?? change.fields.scrapQuantity ?? 1) > 0
       if (!scanScrap && !/^production\.(rework_|replacement_|scrap_|garments_downgraded|downgrade_withdrawn|repair_scanned)/.test(change.type)) return
-      setUpdates((count) => count + 1)
+      news(change)
       recount()
     },
     () => void load(),

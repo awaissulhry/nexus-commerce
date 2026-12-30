@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -143,7 +143,7 @@ export async function fileInCommand(tools: CommandTools, shipment: Pick<Shipment
 export async function recordMrn(caller: CommandCaller, shipmentId: string, body: { readonly mrn: string; readonly version?: number | undefined }, idempotencyKey?: string) {
   const { shipment } = await customsShipment(caller, shipmentId, SHIPPING_CUSTOMS_MANAGE)
   const mrn = mrnOf(body.mrn)
-  if (!mrn) throw new ValidationError('An MRN has 18 characters: two digits of the year, the country (two letters), then 14 letters or digits.', [{ path: 'body/mrn', message: 'Not an MRN.' }])
+  if (!mrn) throw new ValidationError('An MRN has 18 characters: two digits of the year, the country (two letters), then 14 letters or digits.', [{ path: 'body/mrn', ...inWords('Not an MRN.', 'Non è un MRN.') }], 'Un MRN ha 18 caratteri: due cifre dell’anno, il paese (due lettere), poi 14 lettere o cifre.')
   const { result } = await command(caller, { name: 'shipping.recordMrn', idempotencyKey, input: { shipmentId, mrn, version: body.version } }, (tools) => fileInCommand(tools, shipment, mrn, 'OFFICE', body.version))
   return result
 }
@@ -182,7 +182,7 @@ export interface ExitBody {
 export async function confirmExit(caller: CommandCaller, shipmentId: string, body: ExitBody, idempotencyKey?: string) {
   const { shipment } = await customsShipment(caller, shipmentId, SHIPPING_CUSTOMS_MANAGE)
   const at = parseInstant(body.exitConfirmedAt)
-  if (!at) throw new ValidationError('Give when the exit was confirmed (date and time).', [{ path: 'body/exitConfirmedAt', message: 'Expected ISO 8601 with a zone.' }])
+  if (!at) throw new ValidationError('Give when the exit was confirmed (date and time).', [{ path: 'body/exitConfirmedAt', ...inWords('Expected ISO 8601 with a zone.', 'Serve un giorno e un’ora con il fuso orario.') }], 'Indica quando è stata confermata l’uscita (giorno e ora).')
   const { result } = await command(caller, { name: 'shipping.confirmExit', idempotencyKey, input: { shipmentId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockedDeclaration(tx, shipment.id, body.version)

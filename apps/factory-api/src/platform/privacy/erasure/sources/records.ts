@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import { kept, ROWS, section, type PersonSource, type PlannedRecord } from './type'
 import { NONE, type Reader, type PersonFacts } from './type' // B-CP-075
 
@@ -95,7 +96,7 @@ export const personalValues: PersonSource = {
 }
 
 /** The package's words where the health of a person stands: who reads it gives it. */
-const HEALTH_ELSEWHERE = 'Kept with the accident papers: the safety office gives it to the person.'
+const HEALTH_ELSEWHERE = saidAlways('Kept with the accident papers: the safety office gives it to the person.', 'Resta con i documenti dell’infortunio: li dà alla persona l’ufficio sicurezza.')
 
 export const workRecords: PersonSource = {
   key: 'workRecords',

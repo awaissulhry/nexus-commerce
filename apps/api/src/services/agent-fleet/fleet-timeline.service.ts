@@ -259,6 +259,7 @@ export const TOOL_PHRASE: Record<string, string> = {
   'confirm-shipment': 'confirm shipments to the channel',
   'cancel-order': 'cancel an order',
   'change-order-size': 'send another size in an order',
+  'set-order-address': 'send an order to another address',
   'create-return': 'open a return',
   'update-return': 'move returns along',
   'dispose-return-items': 'restock or scrap returns',
@@ -277,6 +278,10 @@ export const TOOL_PHRASE: Record<string, string> = {
   'confirm-fba-placement': 'book or void an FBA placement and carrier',
   'ship-fba-shipment': 'make FBA labels or mark a shipment shipped',
   'sync-orders-now': 'sync orders now',
+  'set-shop-discount': 'make, change or end a discount code of the Shopify store',
+  'set-shop-collection': 'make, change or delete a collection of the Shopify store',
+  'set-price-sale': 'make, change or end a sale',
+  'send-shopify-changes': 'send changes that wait in Nexus to the Shopify store',
   'set-shopify-content': "change a Shopify listing's store fields in its Nexus draft",
   // Amazon A+ (2026-10-19) — drafts, their ASINs and their submission, at Amazon.
   'set-aplus-content': 'make or change an Amazon A+ draft',

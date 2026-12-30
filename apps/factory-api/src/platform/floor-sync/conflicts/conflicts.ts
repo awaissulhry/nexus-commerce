@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { shownLineOf } from '@nexus/factory-domain/auth/floor/modes'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
@@ -213,7 +213,7 @@ const order = (rows: ReturnType<typeof viewOf>[]) => [...rows].sort((a, b) => (a
 async function lineOf(db: Db, context: FloorContext, lineId: string | undefined) {
   if (lineId) {
     const line = await db.line.findFirst({ where: { id: lineId, siteId: context.siteId }, select: { id: true, code: true, name: true } })
-    if (!line) throw new ValidationError('No line of this site has this id.', [{ path: 'lineId', message: 'Expected a line of the site.' }])
+    if (!line) throw new ValidationError('No line of this site has this id.', [{ path: 'lineId', ...inWords('Expected a line of the site.', 'Scegli una linea dello stabilimento.') }], 'Questa linea non è di questo stabilimento.')
     return line
   }
   const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { mode: true, lineId: true, station: { select: { lineId: true } } } })
@@ -268,7 +268,7 @@ export async function decideConflict(
 ) {
   const context = floorOf(caller)
   const problem = conflictReasonProblem(body.decision, body.reason)
-  if (problem) throw new ValidationError('Pick one of the reasons offered.', [problem])
+  if (problem) throw new ValidationError('Pick one of the reasons offered.', [problem], 'Scegli uno dei motivi proposti.')
   const conflict = await floorConflictOf(caller, refusedId)
   if (conflict.refused.version !== body.version) throw new StaleVersionError('FloorRefusedAction', conflict.refused.id, conflict.refused.version, body.version)
   const reason = reasonOf(body.decision, body.reason)!
@@ -285,7 +285,7 @@ export async function decideConflict(
       // Under the refused action's row lock, still open at the version the lead saw.
       await tools.tx.$queryRaw`SELECT "id" FROM "FloorRefusedAction" WHERE "id" = ${conflict.refused.id}::uuid FOR UPDATE`
       const current = await readRefusedOne(tools.tx, conflict.refused.id)
-      if (!current || current.status !== 'OPEN') throw new ConflictError('This conflict was closed meanwhile.')
+      if (!current || current.status !== 'OPEN') throw new ConflictError('This conflict was closed meanwhile.', 'Questo conflitto è stato chiuso nel frattempo.')
       if (current.version !== body.version) throw new StaleVersionError('FloorRefusedAction', current.id, current.version, body.version)
       tools.audit({ action: SENT_TO_OFFICE_ACTION, recordType: 'FloorRefusedAction', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { decision: 'SEND_TO_OFFICE', reason: body.reason }, reason: sendToOfficeWords(reason) })
       tools.emit({ type: 'floor.conflict_sent_to_office', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { refusedId: current.id, deviceId: current.deviceId, kind: conflict.kind, reason: body.reason } })

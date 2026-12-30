@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { HealthReasonCode } from '@nexus/factory-domain/production-brand/health'
@@ -183,7 +183,7 @@ export function decodeCursor(sort: ListSort, cursor: string | undefined): SortKe
       return match[4] === undefined ? key : { ...key, urgent: Number(match[4]) }
     }
   }
-  throw new ValidationError('This page of the list cannot be read: start from the first page.', [{ path: 'query/cursor', message: `Not a cursor of the ${sort} sort.` }])
+  throw new ValidationError('This page of the list cannot be read: start from the first page.', [{ path: 'query/cursor', ...inWords(`Not a cursor of the ${sort} sort.`, 'Questa pagina non è di questo ordinamento.') }], 'Questa pagina dell’elenco non si può leggere: riparti dalla prima.')
 }
 
 /** One page of rows in the sort, after the cursor's position, and the cursor of the next page. */

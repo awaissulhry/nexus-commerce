@@ -131,14 +131,11 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   // B-W2b-307: approval.requested (APPROVAL to its deciders), approval.decided (APPROVAL to who asked), an SMV change proposed (APPROVAL to its approvers).
   ...APPROVAL_TASK_NOTICES,
   ...SMV_CHANGE_NOTICES,
-  // purchase_order.confirmed, .changes_proposed, .declined: what the supplier answered, to who sent the order; the order's next step settles it. Before
-  // the followers' own rule, which hears the same events: a person is told once for an event, by the first rule that names them.
+  // purchase_order.confirmed, .changes_proposed, .declined: what the supplier answered, to who sent the order; the order's next step settles it.
   ...SUPPLIER_ANSWER_NOTICES,
   // purchase_order.sent, .cancelled, .link_sent: an order that could not go has gone, or goes no more: what told somebody of it is done.
   ...ORDER_HELD_NOTICES,
-  // B-W2b-385: notification.view_changed and the records' status moves (FOLLOWING to their followers); a request to buy answered
-  // (to who asked), an inquiry given to a person, a product-safety report (ALERT to who assesses them).
-  ...FOLLOWING_RULES,
+  // A request to buy answered (to who asked), an inquiry given to a person, a product-safety report (ALERT to who assesses them).
   ...FOLLOW_UP_RULES,
   // B-W2b-394: a team-inbox mail given to a member (ASSIGNMENT, notifications.mail.assigned), its follow-up due (to its assignee or the members).
   ...TEAM_INBOX_RULES,
@@ -184,4 +181,7 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   // over the order at fan-out; no amount in the words, never a thread line).
   ...BRAND_PRICE_NOTICE_RULES,
   // A rule of law, of safety or of money got softer, on whichever page (ALERT to the Owner, never to who did it).
-  ...SOFTER_RULE_NOTICES])
+  ...SOFTER_RULE_NOTICES,
+  // B-W2b-385: notification.view_changed and the records' status moves (FOLLOWING to their followers). ALWAYS THE LAST: it only says that a record
+  // changed. A person is told once for an event, by the first rule that names them, so one that says what happened goes before it.
+  ...FOLLOWING_RULES])

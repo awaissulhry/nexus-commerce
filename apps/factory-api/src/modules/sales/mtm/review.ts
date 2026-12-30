@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { ConflictError, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
@@ -105,8 +105,8 @@ export async function reviewProfile(request: FastifyRequest, profileId: string, 
     const suppressed = target ? (await suppressedAmong(db, [target.email])).size > 0 : false
     return { target, companyId, template, user, suppressed }
   })
-  if (body.companyId && !facts.companyId && body.decision === 'NEED_MORE' && body.notify) throw new ValidationError('Not a company of yours.', [{ path: 'body/companyId', message: 'Not a company of yours.' }])
-  if (facts.companyId && !can(actorOf(context), SALES_MTM_REVIEW, { partyId: row.partyId, companyId: facts.companyId })) throw new ValidationError('Your roles do not write for this company.', [{ path: 'body/companyId', message: 'Your roles do not write for this company.' }])
+  if (body.companyId && !facts.companyId && body.decision === 'NEED_MORE' && body.notify) throw new ValidationError('Not a company of yours.', [{ path: 'body/companyId', ...inWords('Not a company of yours.', 'Non è una delle tue aziende.') }])
+  if (facts.companyId && !can(actorOf(context), SALES_MTM_REVIEW, { partyId: row.partyId, companyId: facts.companyId })) throw new ValidationError('Your roles do not write for this company.', [{ path: 'body/companyId', ...inWords('Your roles do not write for this company.', 'Il tuo ruolo non scrive per questa azienda.') }])
   const language: 'it' | 'en' = body.language ?? (facts.target?.language === 'en' ? 'en' : 'it')
   const garment = facts.template ? (((facts.template.nameI18n ?? {}) as Record<string, unknown>)[language] as string | undefined) ?? facts.template.name : row.garmentType
   const mail = note ? needMoreMail(language, { riderName: row.riderName, garment, revision: row.revision, note }) : null

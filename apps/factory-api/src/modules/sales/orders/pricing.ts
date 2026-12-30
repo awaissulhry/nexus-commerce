@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-OL-033: + NotFoundError
+import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-OL-033: + NotFoundError
 import { targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
 import type { SnapshotHeader, SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments'
@@ -63,6 +63,8 @@ export interface LineDraft {
   readonly agreedUnitPrice?: string | null
   /** The price taken is the year's price with this customer for the product in its leather: agreed, or our offer that waits for their yes. */
   readonly yearPrice?: 'AGREED' | 'OFFER'
+  /** The price is of the whole garment (a person typed it, or it was agreed or offered; a discount on such a one too): no option adds to it by itself. */
+  readonly wholePrice?: true
   /** The line's leather (its pick of a MATERIAL option group): the agreed price's key; an agreed price holds that option's own effect. */
   readonly materialValueId?: string | null
   /** owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0; a price holder sets it later; the invoice waits). */
@@ -351,7 +353,7 @@ export async function newLineDraft(
   const offersToFollow = 'override' in ctx
   const toFollow = offersToFollow && !typed && base === null && priceToFollowNamed(ctx.override)
   if (!typed && base === null && !toFollow) {
-    issues.push(offersToFollow ? priceToFollowIssue(target.style.code, target.colourway.name) : { path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' })
+    issues.push(offersToFollow ? priceToFollowIssue(target.style.code, target.colourway.name) : { path: `${at}/unitPrice`, ...inWords('No price list prices this style in this colourway for the customer: type its unit price.', 'Nessun listino ha un prezzo di questo prodotto in questo colore per il cliente: scrivi il prezzo.') })
   }
   const price = toFollow ? { unitPrice: '0', listUnitPrice: null } : base === null && !typed ? null : resolvePrice(typed ? { unitPrice: input.unitPrice, listUnitPrice: base } : discounted ? { listUnitPrice: base!, discountPct: input.discountPct } : { unitPrice: base!, listUnitPrice: base! }, null, at)
   if (price !== null && isIssueList(price)) issues.push(...price)
@@ -385,6 +387,7 @@ export async function newLineDraft(
     priceSource: toFollow ? null : typed || discounted ? 'HAND' : agreedPrice !== null ? (saidYes ? 'AGREED' : 'HAND') : null, // owr-s4-ov4c: none while to follow
     agreedUnitPrice: agreedPrice === null || !saidYes ? null : priceText(agreedPrice),
     ...(toFollow || typed || discounted || agreedPrice === null ? {} : { yearPrice: saidYes ? ('AGREED' as const) : ('OFFER' as const) }),
+    ...(!toFollow && (typed || agreedPrice !== null) ? { wholePrice: true as const } : {}),
     materialValueId: agreed?.materialValueId ?? null,
     ...(toFollow ? { priceToFollow: true } : {}), // owr-s4-ov4c (A19)
     ...(rest > 0 ? { pieces: count } : {}), // owr-s2-ov2b: its count, the rest of its sizes to follow

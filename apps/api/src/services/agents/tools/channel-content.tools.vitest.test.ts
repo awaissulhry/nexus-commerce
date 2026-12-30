@@ -326,6 +326,43 @@ describe('set-shopify-content', { timeout: 30_000 }, () => {
   })
 })
 
+describe('Round 37 — sales channels by name', { timeout: 30_000 }, () => {
+  const list = (...ids: string[]) => JSON.stringify(ids.map((publicationId) => ({ publicationId, publishDate: null })))
+  const later = { publicationId: ONLINE, publishDate: '2099-01-15T10:00:00.000Z' }
+  it('adds one and takes one off in one draft; a channel nobody named stays, with its start day; undo turns it round', async () => {
+    shop.publications = STORE_CHANNELS
+    shop.cells.salesChannels = { value: JSON.stringify([later, { publicationId: POS, publishDate: null }]), nexusDraft: false, stored: JSON.stringify([later, { publicationId: POS, publishDate: null }]) }
+    const { approvalId, preview: p } = await queued({ product: family.id, addSalesChannels: ['facebook and instagram'], removeSalesChannels: ['Point of Sale'] })
+    expect(p).toMatchObject({ changes: { salesChannels: { from: ['Online Store', 'Point of Sale'], to: ['Online Store', 'Facebook & Instagram'] } }, salesChannels: { added: ['Facebook & Instagram'], removed: ['Point of Sale'] } })
+    expect(p.note).toMatch(/send-shopify-changes \(a person says yes\).*Added: "Facebook & Instagram"\. Taken off: "Point of Sale"; every other channel stays as it is\..*Meta catalog/)
+    expect((await approveAndRun(approvalId)).ok).toBe(true)
+    expect(JSON.parse(shop.saves.at(-1)!.body.cells[0].value)).toEqual([later, { publicationId: FB_IG, publishDate: null }])
+    const { approvalId: back } = await ask('undo-change', { approvalId }) as { approvalId: string }
+    expect((await inside(() => db().agentApproval.findUniqueOrThrow({ where: { id: back } }))).args).toMatchObject({ product: family.id, addSalesChannels: ['Point of Sale'], removeSalesChannels: ['Facebook & Instagram'], reset: ['salesChannels'] })
+    expect((await approveAndRun(back)).ok).toBe(true)
+    // Where no draft was before, none stays.
+    expect(shop.saves.at(-1)!.body.cells[0]).toMatchObject({ intent: 'reset', value: null })
+  })
+  it('refuses a name the store does not have (and says which it has), one name twice in the store, and no change', async () => {
+    shop.publications = STORE_CHANNELS
+    shop.cells.salesChannels = { value: list(ONLINE), nexusDraft: false, stored: list(ONLINE) }
+    const why = async (args: Record<string, unknown>) => (await preview({ product: family.id, ...args })).error
+    expect(await why({ addSalesChannels: ['Marketplace X'] })).toBe('Not possible on Shopify · TEST-SKU-T11: this store has no sales channel "Marketplace X". It has: Online Store, Facebook & Instagram, Point of Sale. Nothing was queued.')
+    expect(await why({ addSalesChannels: ['Online Store'], removeSalesChannels: ['Point of Sale'] })).toMatch(/^Nothing to change: TEST-SKU-T11 stands on its sales channels that way already/)
+    expect(await why({ addSalesChannels: ['Online Store'], removeSalesChannels: ['online store'] })).toMatch(/cannot be added and taken off in one change/)
+    expect(await why({ addSalesChannels: ['Point of Sale'], fields: { vendor: 'X' } })).toMatch(/^Sales channels are asked alone/)
+    expect(await why({ addSalesChannels: ['Point of Sale'], facebookInstagram: 'publish' })).toMatch(/not both/)
+    shop.publications = [...STORE_CHANNELS, { id: 'gid://shopify/Publication/1009', name: 'Point of sale', supportsFuturePublishing: false }]
+    expect(await why({ addSalesChannels: ['Point of Sale'] })).toMatch(/this store has 2 sales channels named "Point of Sale": a person sets it/)
+  })
+  it('shopify-content names where the product is and which channels the store has', async () => {
+    shop.publications = STORE_CHANNELS
+    shop.cells.salesChannels = { value: JSON.stringify([later, { publicationId: POS, publishDate: null }]), nexusDraft: false }
+    const { visible } = await inside(() => callTool(ALL(), 'shopify-content', { product: family.id })) as { visible: { data: Data } }
+    expect(visible.data.salesChannels).toEqual({ storeHas: ['Online Store', 'Facebook & Instagram', 'Point of Sale'], products: [{ sku: 'TEST-SKU-T11', on: ['Online Store (from 2099-01-15)', 'Point of Sale'] }] })
+  })
+})
+
 describe('Meta ads step 44 — set-shopify-content facebookInstagram: the Shopify-fed Meta catalog (master CT-193)', { timeout: 30_000 }, () => {
   it('publish: only the Facebook & Instagram publication is added to the draft\'s Sales channels, by name in the preview; approved, the writer gets the cell; undo takes it out again', async () => {
     const { approvalId, preview: p } = await queued({ product: family.sku, facebookInstagram: 'publish' })
@@ -416,8 +453,8 @@ describe('Meta ads step 44 — set-shopify-content facebookInstagram: the Shopif
     expect(await preview({ product: family.id, facebookInstagram: 'unpublish', reset: ['salesChannels'] })).toMatchObject({ ok: false, error: expect.stringMatching(/would change more than the Facebook & Instagram channel/) })
     expect(await preview({ product: family.id, facebookInstagram: 'unpublish', reset: ['salesChannels', 'vendor'] })).toMatchObject({ ok: false, error: expect.stringMatching(/facebookInstagram is asked alone/) })
     expect(await preview({ product: family.id, reset: ['salesChannels'] })).toMatchObject({ ok: false, error: expect.stringMatching(/salesChannels: a listing setting/) })
-    // The Sales channels field itself is never set through fields: only facebookInstagram changes it, one publication.
-    expect(await preview({ product: family.id, fields: { salesChannels: '[]' } })).toMatchObject({ ok: false, error: expect.stringMatching(/salesChannels: a listing setting .*\(the Facebook & Instagram channel: facebookInstagram\)/) })
+    // The Sales channels field itself is never set through fields: only by name, so that a channel nobody named stays.
+    expect(await preview({ product: family.id, fields: { salesChannels: '[]' } })).toMatchObject({ ok: false, error: expect.stringMatching(/salesChannels: a listing setting .*\(sales channels: addSalesChannels, removeSalesChannels\)/) })
     expect(() => getToolInput().parse({ product: family.id, facebookInstagram: 'remove' })).toThrow()
     expect(shop.saves).toHaveLength(0)
   })

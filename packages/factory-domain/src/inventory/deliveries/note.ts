@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { z } from 'zod'
 import { UOMS } from '../../product/units/units'
 import { quantityOf, UNPLANNED_LIMITS } from '../unplanned/rules'
@@ -18,7 +19,7 @@ export const noteLine = z.strictObject({
   itemColourId: z.uuid().nullable().default(null),
   kind: z.enum(DOOR_KINDS).nullable().default(null),
   uom: z.enum(UOMS).nullable().default(null),
-  quantity: z.string().trim().refine((value) => quantityOf(value) !== null, 'A quantity above 0, at most 4 decimals.'),
+  quantity: z.string().trim().refine((value) => quantityOf(value) !== null, saidAlways('A quantity above 0, at most 4 decimals.', 'Una quantità sopra 0, con al massimo 4 decimali.')),
   hides: z.number().int().min(1).max(NOTE_LIMITS.hides).nullable().default(null),
 })
 export type NoteLine = z.infer<typeof noteLine>

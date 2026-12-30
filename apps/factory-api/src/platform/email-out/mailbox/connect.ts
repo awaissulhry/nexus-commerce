@@ -1,5 +1,5 @@
 import { INTEGRATIONS_MANAGE, INTEGRATIONS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -215,11 +215,11 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
   const server = mailboxServerOf(body.service, body)
   const password = mailboxPasswordOf(body.service, body.password)
   const issues: Issue[] = [
-    ...(address ? [] : [{ path: 'body/address', message: 'Not a mail address.' }]),
-    ...(server ? [] : [{ path: 'body/host', message: 'Not the public name of a mail server (or not port 465 or 587).' }]),
-    ...(password ? [] : [{ path: 'body/password', message: 'Type the app password.' }]),
+    ...(address ? [] : [{ path: 'body/address', ...inWords('Not a mail address.', 'Non è un indirizzo e-mail.') }]),
+    ...(server ? [] : [{ path: 'body/host', ...inWords('Not the public name of a mail server (or not port 465 or 587).', 'Non è il nome pubblico di un server di posta (o la porta non è 465 o 587).') }]),
+    ...(password ? [] : [{ path: 'body/password', ...inWords('Type the app password.', 'Scrivi la password per app.') }]),
   ]
-  if (!address || !server || !password) throw new ValidationError('The mailbox is not valid.', issues)
+  if (!address || !server || !password) throw new ValidationError('The mailbox is not valid.', issues, 'La casella non va bene.')
   if (before?.status === 'PAUSED') throw mailRefused('PAUSED')
   const seen = (mailbox: Mailbox | null): boolean => body.was === undefined || connectedAddressOf(mailbox) === (body.was === null ? null : mailboxAddressOf(body.was))
   if (!seen(before)) throw mailRefused('CHANGED')
@@ -360,7 +360,7 @@ export async function setDailyLimit(runtime: EmailRuntime, caller: CommandCaller
   const { mailbox: found } = await manager(caller)
   const mailbox = connected(found)
   const most = mostLimitOf(mailbox.settings.service, mailbox.settings.address)
-  if (body.dailyLimit > most) throw new ValidationError(`The mail service lets at most ${most} mails go in 24 hours.`, [{ path: 'body/dailyLimit', message: `At most ${most}.` }])
+  if (body.dailyLimit > most) throw new ValidationError(`The mail service lets at most ${most} mails go in 24 hours.`, [{ path: 'body/dailyLimit', ...inWords(`At most ${most}.`, `Al massimo ${most}.`) }], `Il servizio di posta fa partire al massimo ${most} e-mail in 24 ore.`)
   await command(caller, { name: 'email.setMailboxLimit', idempotencyKey, input: { accountId: mailbox.id, ...body }, record: { type: 'IntegrationAccount', id: mailbox.id, expectedVersion: body.version } }, async (tools) => {
     const current = connected(await mailboxOf(tools.tx))
     const settings = await writeSettings(tools.tx, current, { dailyLimit: body.dailyLimit, fullSaidAt: null, codesSaidAt: null, linksSaidAt: null })

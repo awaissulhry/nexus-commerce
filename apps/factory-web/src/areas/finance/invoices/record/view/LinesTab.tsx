@@ -76,10 +76,10 @@ function ChecksCard({ invoice, model, actions, precheck }: { invoice: Invoice; m
           <Link href={`${model.prefix}${recordAddress({ type: 'Party', id: invoice.buyerPartyId }, OFFICE_PAGES)}`}>{t('checks.fix.party')}</Link>
         </Button>
       )
-    if (fix === 'company')
+    if (fix === 'company' || fix === 'tax')
       return (
         <Button size="sm" variant="link" asChild>
-          <Link href={`${model.prefix}/finance/settings`}>{t('checks.fix.company')}</Link>
+          <Link href={`${model.prefix}/finance/settings${fix === 'tax' ? '?topic=tax' : ''}`}>{t('checks.fix.company')}</Link>
         </Button>
       )
     if (fix === 'series' && OFFICE_PAGES.has('/admin/documents') && model.can.viewNumbering)

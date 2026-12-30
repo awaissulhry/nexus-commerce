@@ -213,7 +213,7 @@ export function TechFileRecord({ fileId }: { fileId: string }) {
         if (reports !== null) void loadReports()
       }
       if (mine || (change.type === 'technical_file.test_changed' && fields.styleId === styleId)) {
-        if (popUp.current) setChangedAt(new Date().toISOString())
+        if (popUp.current) void (change.own || setChangedAt(new Date().toISOString()))
         else void load()
       }
     },

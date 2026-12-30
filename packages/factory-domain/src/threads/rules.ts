@@ -1,5 +1,5 @@
 import { fillRandom } from '../core/random'
-import { inWords, type Issue } from '../core/errors'
+import { saidAlways, inWords, type Issue } from '../core/errors'
 import { defineMachine } from '../state/machine'
 
 /**
@@ -72,7 +72,7 @@ export function audienceOf(direction: MessageDirection): MessageAudience {
  * comments are written for the floor.
  */
 export const noteMayGoToFloor = (recordType: string): boolean => recordType === 'WorkOrder'
-export const FLOOR_NOTE_REFUSAL = 'Only a note on a work order can go to the floor.'
+export const FLOOR_NOTE_REFUSAL = saidAlways('Only a note on a work order can go to the floor.', 'Solo una nota di un ordine di lavoro può andare al reparto.')
 
 /** The longest text of one message, and the most people one note mentions and files one message attaches. */
 export const MAX_BODY_LENGTH = 20_000

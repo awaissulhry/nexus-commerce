@@ -1,4 +1,5 @@
 import { inflateSync } from 'node:zlib'
+import { saidAlways, said } from '@nexus/factory-domain/core/errors'
 
 /**
  * Merges PDF files page by page into one PDF (B-W2b-391; LOG-031 "one print job per shipment"). The API has no PDF library
@@ -65,7 +66,7 @@ export const UNPACKED_MAX = 16 * 1024 * 1024
 const MAX_OBJECTS = 500_000
 const MAX_DEPTH = 64
 
-const TOO_MUCH = 'One of the files says too much for its size: it cannot be read.'
+const TOO_MUCH = saidAlways('One of the files says too much for its size: it cannot be read.', 'Uno dei file dice troppo per la sua grandezza: non si legge.')
 
 /** The letters of one file that are looked at: a few times its length and what its lists unpack to. */
 class Work {
@@ -122,18 +123,18 @@ class Parser {
   }
 
   value(depth = 0): Value {
-    if (depth > MAX_DEPTH) throw new PdfMergeError('The PDF nests its objects too deeply.')
+    if (depth > MAX_DEPTH) throw new PdfMergeError(said('The PDF nests its objects too deeply.', 'Il PDF ha oggetti troppo annidati.'))
     if (this.i > this.until) throw new PdfMergeError(TOO_MUCH)
     this.skip()
     const s = this.s
     const code = s.charCodeAt(this.i)
-    if (Number.isNaN(code)) throw new PdfMergeError('The PDF ends inside an object.')
+    if (Number.isNaN(code)) throw new PdfMergeError(said('The PDF ends inside an object.', 'Il PDF finisce a metà di un oggetto.'))
     if (code === 0x2f) return this.name()
     if (code === 0x28) return this.literal()
     if (code === 0x3c) {
       if (s.charCodeAt(this.i + 1) === 0x3c) return this.dict(depth)
       const end = s.indexOf('>', this.i)
-      if (end < 0) throw new PdfMergeError('The PDF ends inside a string.')
+      if (end < 0) throw new PdfMergeError(said('The PDF ends inside a string.', 'Il PDF finisce a metà di un testo.'))
       const raw = s.slice(this.i, end + 1)
       this.i = end + 1
       return { t: 'str', raw }
@@ -155,7 +156,7 @@ class Parser {
     if (this.keyword('null')) return NULL
     NUMBER.lastIndex = this.i
     const match = NUMBER.exec(s)
-    if (!match) throw new PdfMergeError('The PDF has an object it cannot read.')
+    if (!match) throw new PdfMergeError(said('The PDF has an object it cannot read.', 'Il PDF ha un oggetto che non si legge.'))
     this.i += match[0].length
     if (/^\d+$/.test(match[0])) {
       // "12 0 R" is a reference.
@@ -188,7 +189,7 @@ class Parser {
         return { t: 'str', raw: s.slice(start, this.i) }
       }
     }
-    throw new PdfMergeError('The PDF ends inside a string.')
+    throw new PdfMergeError(said('The PDF ends inside a string.', 'Il PDF finisce a metà di un testo.'))
   }
 
   private dict(depth: number): Value {
@@ -201,7 +202,7 @@ class Parser {
         return { t: 'dict', map }
       }
       const key = this.value(depth + 1)
-      if (key.t !== 'name') throw new PdfMergeError('The PDF has a dictionary it cannot read.')
+      if (key.t !== 'name') throw new PdfMergeError(said('The PDF has a dictionary it cannot read.', 'Il PDF ha un elenco che non si legge.'))
       map.set(key.v, this.value(depth + 1))
     }
   }
@@ -231,7 +232,7 @@ class SourcePdf {
     this.s = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('latin1')
     this.work = new Work(this.s.length, most)
     const header = this.s.indexOf('%PDF-')
-    if (header < 0 || header > 1024) throw new PdfMergeError('One of the files is not a PDF.')
+    if (header < 0 || header > 1024) throw new PdfMergeError(said('One of the files is not a PDF.', 'Uno dei file non è un PDF.'))
     try {
       this.readXref()
     } catch (error) {
@@ -240,12 +241,12 @@ class SourcePdf {
       this.trailer = new Map()
     }
     if (this.xref.size === 0 || !this.trailer.has('Root')) this.scan()
-    if (this.trailer.has('Encrypt')) throw new PdfMergeError('One of the files is encrypted: it cannot be merged.')
+    if (this.trailer.has('Encrypt')) throw new PdfMergeError(said('One of the files is encrypted: it cannot be merged.', 'Uno dei file è protetto: non si può unire.'))
   }
 
   private readXref(): void {
     const start = this.s.lastIndexOf('startxref')
-    if (start < 0) throw new PdfMergeError('No cross-reference.')
+    if (start < 0) throw new PdfMergeError(said('No cross-reference.', 'Manca l’indice del PDF.'))
     const parser = new Parser(this.s, start + 'startxref'.length, this.work.left)
     let at = parser.integer()
     const seen = new Set<number>()
@@ -266,7 +267,7 @@ class SourcePdf {
   /** A list says how many lines it has before it is read. */
   private list(lines: number): void {
     this.listed += lines
-    if (this.listed > MAX_OBJECTS) throw new PdfMergeError('One of the files has too many objects.')
+    if (this.listed > MAX_OBJECTS) throw new PdfMergeError(said('One of the files has too many objects.', 'Uno dei file ha troppi oggetti.'))
   }
 
   /** One cross-reference section (a table or a stream) at a byte offset; earlier sections never replace a later one's entry. */
@@ -277,7 +278,7 @@ class SourcePdf {
         if (parser.keyword('trailer')) break
         const first = parser.integer()
         const count = parser.integer()
-        if (first === null || count === null) throw new PdfMergeError('A cross-reference table it cannot read.')
+        if (first === null || count === null) throw new PdfMergeError(said('A cross-reference table it cannot read.', 'Una tabella dell’indice del PDF non si legge.'))
         this.list(count)
         for (let k = 0; k < count; k++) {
           const offset = parser.integer()
@@ -285,28 +286,28 @@ class SourcePdf {
           parser.skip()
           const kind = this.s.charAt(parser.i)
           parser.i++
-          if (offset === null || generation === null || (kind !== 'n' && kind !== 'f')) throw new PdfMergeError('A cross-reference entry it cannot read.')
+          if (offset === null || generation === null || (kind !== 'n' && kind !== 'f')) throw new PdfMergeError(said('A cross-reference entry it cannot read.', 'Una riga dell’indice del PDF non si legge.'))
           if (kind === 'n' && !this.xref.has(first + k)) this.xref.set(first + k, { at: offset })
         }
       }
       const trailer = dictOf(parser.value())
       this.work.spend(parser.i - at)
-      if (!trailer) throw new PdfMergeError('A trailer it cannot read.')
+      if (!trailer) throw new PdfMergeError(said('A trailer it cannot read.', 'La fine del PDF non si legge.'))
       return trailer
     }
     const object = this.parseAt(at)
     const dict = dictOf(object.value)
-    if (!dict || nameOf(dict.get('Type')) !== 'XRef' || object.stream === null) throw new PdfMergeError('A cross-reference it cannot read.')
+    if (!dict || nameOf(dict.get('Type')) !== 'XRef' || object.stream === null) throw new PdfMergeError(said('A cross-reference it cannot read.', 'L’indice del PDF non si legge.'))
     const data = decode(dict, object.stream, this.room)
     const widths = dict.get('W')
     const w = widths?.t === 'arr' ? widths.items.map((item) => intOf(item) ?? 0) : []
-    if (w.length !== 3) throw new PdfMergeError('A cross-reference stream it cannot read.')
+    if (w.length !== 3) throw new PdfMergeError(said('A cross-reference stream it cannot read.', 'Una parte dell’indice del PDF non si legge.'))
     const size = intOf(dict.get('Size')) ?? 0
     const index = dict.get('Index')
     const ranges = index?.t === 'arr' ? index.items.map((item) => intOf(item) ?? 0) : [0, size]
     const row = w[0]! + w[1]! + w[2]!
     // A line has a length.
-    if (row === 0) throw new PdfMergeError('A cross-reference stream it cannot read.')
+    if (row === 0) throw new PdfMergeError(said('A cross-reference stream it cannot read.', 'Una parte dell’indice del PDF non si legge.'))
     for (let r = 0; r + 1 < ranges.length; r += 2) this.list(ranges[r + 1]!)
     const field = (offset: number, width: number) => {
       let value = 0
@@ -316,7 +317,7 @@ class SourcePdf {
     let offset = 0
     for (let r = 0; r + 1 < ranges.length; r += 2) {
       for (let k = 0; k < ranges[r + 1]!; k++) {
-        if (offset + row > data.length) throw new PdfMergeError('A cross-reference stream ends early.')
+        if (offset + row > data.length) throw new PdfMergeError(said('A cross-reference stream ends early.', 'Una parte dell’indice del PDF finisce troppo presto.'))
         const type = w[0] === 0 ? 1 : field(offset, w[0]!)
         const second = field(offset + w[0]!, w[1]!)
         const third = field(offset + w[0]! + w[1]!, w[2]!)
@@ -342,7 +343,7 @@ class SourcePdf {
       const number = generation && numberBefore(this.s, generation.at)
       if (!number) continue
       this.xref.set(number.value, { at: number.at })
-      if (this.xref.size > MAX_OBJECTS) throw new PdfMergeError('One of the files has too many objects.')
+      if (this.xref.size > MAX_OBJECTS) throw new PdfMergeError(said('One of the files has too many objects.', 'Uno dei file ha troppi oggetti.'))
     }
     this.objects.clear()
     const trailerAt = this.s.lastIndexOf('trailer')
@@ -362,12 +363,12 @@ class SourcePdf {
         return
       }
     }
-    throw new PdfMergeError('One of the files has no page tree.')
+    throw new PdfMergeError(said('One of the files has no page tree.', 'Uno dei file non ha l’elenco delle pagine.'))
   }
 
   private parseAt(at: number): PdfObject {
     const parser = new Parser(this.s, at, this.work.left)
-    if (parser.integer() === null || parser.integer() === null || !parser.keyword('obj')) throw new PdfMergeError('An object it cannot read.')
+    if (parser.integer() === null || parser.integer() === null || !parser.keyword('obj')) throw new PdfMergeError(said('An object it cannot read.', 'Un oggetto del PDF non si legge.'))
     const value = parser.value()
     const packed = parser.keyword('stream')
     this.work.spend(parser.i - at)
@@ -385,7 +386,7 @@ class SourcePdf {
     }
     // The length is wrong or unreadable: up to the keyword, without the end of line before it.
     const end = this.s.indexOf('endstream', start)
-    if (end < 0) throw new PdfMergeError('A stream it cannot read.')
+    if (end < 0) throw new PdfMergeError(said('A stream it cannot read.', 'Una parte del PDF non si legge.'))
     this.work.spend(end - start)
     let stop = end
     if (this.s.charCodeAt(stop - 1) === 0x0a) stop--
@@ -413,7 +414,7 @@ class SourcePdf {
     if (!loaded) {
       const container = this.get(streamNumber)
       const dict = dictOf(container.value)
-      if (!dict || container.stream === null) throw new PdfMergeError('An object stream it cannot read.')
+      if (!dict || container.stream === null) throw new PdfMergeError(said('An object stream it cannot read.', 'Un gruppo di oggetti del PDF non si legge.'))
       const data = Buffer.from(decode(dict, container.stream, this.room)).toString('latin1')
       const count = intOf(dict.get('N')) ?? 0
       const first = intOf(dict.get('First')) ?? 0
@@ -422,7 +423,7 @@ class SourcePdf {
       for (let k = 0; k < count; k++) {
         const objectNumber = parser.integer()
         const offset = parser.integer()
-        if (objectNumber === null || offset === null) throw new PdfMergeError('An object stream it cannot read.')
+        if (objectNumber === null || offset === null) throw new PdfMergeError(said('An object stream it cannot read.', 'Un gruppo di oggetti del PDF non si legge.'))
         if (!at.has(objectNumber)) at.set(objectNumber, first + offset)
       }
       this.work.spend(parser.i)
@@ -471,19 +472,19 @@ function decode(dict: Map<string, Value>, raw: string, room: { left: number }): 
   const filter = dict.get('Filter')
   const filters = filter?.t === 'arr' ? filter.items.map(nameOf) : filter ? [nameOf(filter)] : []
   let data: Uint8Array = Buffer.from(raw, 'latin1')
-  if (filters.length > 1 || (filters.length === 1 && filters[0] !== 'FlateDecode')) throw new PdfMergeError('A stream compressed in a way it cannot read.')
+  if (filters.length > 1 || (filters.length === 1 && filters[0] !== 'FlateDecode')) throw new PdfMergeError(said('A stream compressed in a way it cannot read.', 'Una parte del PDF è compressa in un modo che non si legge.'))
   if (filters.length === 1) {
     try {
       data = inflateSync(data, { maxOutputLength: Math.max(1, room.left) })
       room.left -= data.length
     } catch {
-      throw new PdfMergeError('A compressed stream it cannot read.')
+      throw new PdfMergeError(said('A compressed stream it cannot read.', 'Una parte compressa del PDF non si legge.'))
     }
   }
   const params = dictOf(dict.get('DecodeParms'))
   const predictor = params ? (intOf(params.get('Predictor')) ?? 1) : 1
   if (predictor >= 10) return unpredict(data, intOf(params!.get('Columns')) ?? 1, (intOf(params!.get('Colors')) ?? 1) * Math.max(1, (intOf(params!.get('BitsPerComponent')) ?? 8) / 8))
-  if (predictor !== 1) throw new PdfMergeError('A stream predicted in a way it cannot read.')
+  if (predictor !== 1) throw new PdfMergeError(said('A stream predicted in a way it cannot read.', 'Una parte del PDF è codificata in un modo che non si legge.'))
   return data
 }
 
@@ -511,7 +512,7 @@ function unpredict(data: Uint8Array, columns: number, bytesPerPixel: number): Ui
         const pb = Math.abs(p - up)
         const pc = Math.abs(p - upLeft)
         predicted = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft
-      } else if (filter !== 0) throw new PdfMergeError('A stream predicted in a way it cannot read.')
+      } else if (filter !== 0) throw new PdfMergeError(said('A stream predicted in a way it cannot read.', 'Una parte del PDF è codificata in un modo che non si legge.'))
       out[row + k] = (value + predicted) & 0xff
     }
   }
@@ -564,12 +565,12 @@ export function mergePdfs(files: readonly Uint8Array[], options: { readonly titl
     return merged(files, options)
   } catch (error) {
     // Whatever a file broke is a file that cannot be read, never a fault of the press.
-    throw error instanceof PdfMergeError ? error : new PdfMergeError('One of the files cannot be read.', { cause: error })
+    throw error instanceof PdfMergeError ? error : new PdfMergeError(said('One of the files cannot be read.', 'Uno dei file non si legge.'), { cause: error })
   }
 }
 
 function merged(files: readonly Uint8Array[], options: { readonly title: string; readonly maxPages?: number; readonly most?: number }): MergedPdf {
-  if (files.length === 0) throw new PdfMergeError('There is nothing to merge.')
+  if (files.length === 0) throw new PdfMergeError(said('There is nothing to merge.', 'Non c’è nulla da unire.'))
   const longest = files.reduce((sum, file) => sum + file.byteLength, 0) * 2 + GROWS_BY
   let length = 0
   const grow = (by: number): void => {
@@ -612,7 +613,7 @@ function merged(files: readonly Uint8Array[], options: { readonly title: string;
   sources.forEach((pdf, source) => {
     const root = dictOf(pdf.resolve(pdf.trailer.get('Root') ?? NULL))
     const top = root?.get('Pages')
-    if (!root || top?.t !== 'ref') throw new PdfMergeError('One of the files has no page tree.')
+    if (!root || top?.t !== 'ref') throw new PdfMergeError(said('One of the files has no page tree.', 'Uno dei file non ha l’elenco delle pagine.'))
     const before = pages.length
     const seen = new Set<number>()
     const walk = (node: Value, inherited: Map<string, Value>): void => {
@@ -633,10 +634,10 @@ function merged(files: readonly Uint8Array[], options: { readonly title: string;
       }
       numbers.set(`${source}:${node.num}`, next++)
       pages.push({ source, number: node.num, inherited })
-      if (pages.length > (options.maxPages ?? Number.MAX_SAFE_INTEGER)) throw new PdfMergeError(`The pack would have more than ${options.maxPages} pages.`)
+      if (pages.length > (options.maxPages ?? Number.MAX_SAFE_INTEGER)) throw new PdfMergeError(said(`The pack would have more than ${options.maxPages} pages.`, `Il fascicolo avrebbe più di ${options.maxPages} pagine.`))
     }
     walk(top, new Map())
-    if (pages.length === before) throw new PdfMergeError('One of the files has no page.')
+    if (pages.length === before) throw new PdfMergeError(said('One of the files has no page.', 'Uno dei file non ha pagine.'))
     pagesPerFile.push(pages.length - before)
   })
 
@@ -656,7 +657,7 @@ function merged(files: readonly Uint8Array[], options: { readonly title: string;
     const value = object.stream !== null && object.value.t === 'dict' ? { t: 'dict' as const, map: new Map([...object.value.map, ['Length', num(object.stream.length)]]) } : object.value
     grow(object.stream?.length ?? 0)
     out.set(target, { value: translate(value, source), stream: object.stream })
-    if (out.size > MAX_OBJECTS) throw new PdfMergeError('The pack has too many objects.')
+    if (out.size > MAX_OBJECTS) throw new PdfMergeError(said('The pack has too many objects.', 'Il fascicolo ha troppi oggetti.'))
   }
 
   const kids = pages.map((page) => ref(numbers.get(`${page.source}:${page.number}`)!))

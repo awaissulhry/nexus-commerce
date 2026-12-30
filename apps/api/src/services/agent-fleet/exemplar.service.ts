@@ -11,6 +11,7 @@
  */
 import type { Prisma } from '@nexus/database'
 import prisma from '../../db.js'
+import { argsWithoutAddress, previewWithoutAddress } from '../agents/address-records.js'
 import { maskSecretArgs } from '../agents/secret-args.js'
 
 export async function mintExemplarFromDecision(
@@ -33,10 +34,11 @@ export async function mintExemplarFromDecision(
       label: decision === 'approve' ? 'accepted' : 'rejected',
       situation: {
         toolName: approval.toolName,
-        preview: approval.preview,
+        preview: previewWithoutAddress(approval.toolName, approval.preview),
       } as Prisma.InputJsonValue,
       // Item 7 — a record: a secret argument (a creator's ad code) as the mask, never its sealed or plain value.
-      proposal: (maskSecretArgs(approval.toolName, approval.args) ?? {}) as Prisma.InputJsonValue,
+      // Round 37 — nor where somebody lives.
+      proposal: (argsWithoutAddress(approval.toolName, maskSecretArgs(approval.toolName, approval.args)) ?? {}) as Prisma.InputJsonValue,
       operatorNote: reason ?? null,
     },
   })

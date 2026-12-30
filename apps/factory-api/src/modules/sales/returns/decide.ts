@@ -1,6 +1,6 @@
 import { actorOf } from '../../../core/context'
 import { lockNumbers, oursOf, refusedOurs, type Ours } from './ours'
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
@@ -140,12 +140,12 @@ interface PlannedDecision {
 }
 
 /** s4 (N29): a free row is credited only once the office linked it to a delivered line. */
-const FREE_ROW_CREDIT_WORDS = 'Link this free row to a delivered line first: a free row is credited only once it names what was sold.'
+const FREE_ROW_CREDIT_WORDS = saidAlways('Link this free row to a delivered line first: a free row is credited only once it names what was sold.', 'Prima collega questa riga libera a una riga consegnata: si accredita solo quando si sa che cosa è stato venduto.')
 
 const factsOf = (line: LineRow, sold: SoldFacts | undefined) => gradedOf(line, treatedAsProtective(line, sold?.style), sold)
 
 /** What a free row may be decided to while it names no product: nothing that goes into the stock (it has no style, colour and size). */
-const FREE_ROW_STOCK_WORDS = 'Say which garment it is first: a free row names no style, colour and size, so it cannot go into stock.'
+const FREE_ROW_STOCK_WORDS = saidAlways('Say which garment it is first: a free row names no style, colour and size, so it cannot go into stock.', 'Prima di’ che capo è: una riga libera non dice prodotto, colore e taglia, quindi non può andare a magazzino.')
 const allowedFor = (disposition: ReturnDisposition, line: LineRow): readonly GoodsOutcome[] => {
   const all = OUTCOMES_BY_DISPOSITION[disposition]
   const rest = line.kind === 'FREE' && disposition !== 'OURS' ? all.filter((outcome) => !STOCK_OUTCOMES.includes(outcome)) : all
@@ -164,26 +164,26 @@ function outcomeFor(disposition: ReturnDisposition, line: LineRow, sold: SoldFac
 
 async function placeFor(db: Reader, siteId: string, outcome: GoodsOutcome, toLocationId: string | null | undefined, at: string): Promise<{ place: { id: string; code: string } | null; problems: Issue[] }> {
   if (!STOCK_OUTCOMES.includes(outcome)) {
-    return { place: null, problems: toLocationId ? [{ path: `${at}/toLocationId`, message: `The goods ${outcomeWords(outcome)}: they go into no place of the stock.` }] : [] }
+    return { place: null, problems: toLocationId ? [{ path: `${at}/toLocationId`, ...inWords(`The goods ${outcomeWords(outcome)}: they go into no place of the stock.`, 'Con questa decisione la merce non va in nessun posto del magazzino.') }] : [] }
   }
   if (outcome === 'RESTOCK') {
     const places = await finishedPlaces(db, siteId)
     const place = toLocationId ? places.find((entry) => entry.id === toLocationId && entry.status === 'ACTIVE') : defaultPlaceOf(places)
-    if (!place) return { place: null, problems: [{ path: `${at}/toLocationId`, message: places.length === 0 ? 'The site has no finished-goods place: add one in the warehouse, or decide another outcome.' : 'Pick a finished-goods place of the site.' }] }
+    if (!place) return { place: null, problems: [{ path: `${at}/toLocationId`, ...inWords(places.length === 0 ? 'The site has no finished-goods place: add one in the warehouse, or decide another outcome.' : 'Pick a finished-goods place of the site.', places.length === 0 ? 'Lo stabilimento non ha un posto per i prodotti finiti: aggiungilo in magazzino, o decidi diversamente.' : 'Scegli un posto per i prodotti finiti dello stabilimento.') }] }
     return { place: { id: place.id, code: place.code }, problems: [] }
   }
   if (outcome === 'QUARANTINE') {
     const places = await db.location.findMany({ where: { siteId, kind: 'QUARANTINE', status: 'ACTIVE' }, select: { id: true, code: true } })
     const preset = toLocationId ? null : await defaultPlaceFor(db, { siteId, purpose: 'QUALITY', itemKinds: ['FINISHED'] })
     const place = toLocationId ? places.find((entry) => entry.id === toLocationId) : (places.find((entry) => entry.id === preset?.id) ?? (places.length === 1 ? places[0] : undefined))
-    if (!place) return { place: null, problems: [{ path: `${at}/toLocationId`, message: places.length === 0 ? 'The site has no quarantine place: add one in the warehouse, or decide another outcome.' : 'Pick a quarantine place of the site.' }] }
+    if (!place) return { place: null, problems: [{ path: `${at}/toLocationId`, ...inWords(places.length === 0 ? 'The site has no quarantine place: add one in the warehouse, or decide another outcome.' : 'Pick a quarantine place of the site.', places.length === 0 ? 'Lo stabilimento non ha un posto di quarantena: aggiungilo in magazzino, o decidi diversamente.' : 'Scegli un posto di quarantena dello stabilimento.') }] }
     return { place, problems: [] }
   }
   // Second quality: the place named, else where it went the last time.
   const named = toLocationId ?? (await lastSecondPlace(db, siteId))
   const place = named && isUuid(named) ? await db.location.findUnique({ where: { id: named }, select: { id: true, code: true, siteId: true, status: true, kind: true } }) : null
-  if (place && (await finishedPlaces(db, siteId)).some((entry) => entry.id === place.id)) return { place: null, problems: [{ path: `${at}/toLocationId`, message: `${place.code} holds the good garments: second quality goes to another place, only the place tells them apart.` }] }
-  if (!place || place.siteId !== siteId || place.status !== 'ACTIVE' || !isShelf(place.kind) || (await areasOf(db, [place.id])).get(place.id)?.hold) return { place: null, problems: [{ path: `${at}/toLocationId`, message: 'Name the second-quality place of the site the goods go to.' }] }
+  if (place && (await finishedPlaces(db, siteId)).some((entry) => entry.id === place.id)) return { place: null, problems: [{ path: `${at}/toLocationId`, ...inWords(`${place.code} holds the good garments: second quality goes to another place, only the place tells them apart.`, `${place.code} tiene i capi buoni: la seconda scelta va in un altro posto, perché solo il posto li distingue.`) }] }
+  if (!place || place.siteId !== siteId || place.status !== 'ACTIVE' || !isShelf(place.kind) || (await areasOf(db, [place.id])).get(place.id)?.hold) return { place: null, problems: [{ path: `${at}/toLocationId`, ...inWords('Name the second-quality place of the site the goods go to.', 'Indica il posto della seconda scelta dove va la merce.') }] }
   return { place: { id: place.id, code: place.code }, problems: [] }
 }
 
@@ -202,12 +202,12 @@ async function planDecisions(db: Reader, actor: Actor, rma: Pick<RmaRow, 'id' | 
   for (const [index, entry] of body.lines.entries()) {
     const at = `body/lines/${index}`
     const line = byId.get(entry.lineId)
-    if (!line) throw new ValidationError('Not a line of this return.', [{ path: `${at}/lineId`, message: 'Not a line of this return.' }])
+    if (!line) throw new ValidationError('Not a line of this return.', [{ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') }])
     const facts = sold.get(lineKeyOf(line))
     const problems: Issue[] = []
-    if (seen.has(line.id)) problems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is named twice.` })
+    if (seen.has(line.id)) problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
     seen.add(line.id)
-    if (line.disposition !== null) problems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is decided already (${line.disposition}).` })
+    if (line.disposition !== null) problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is decided already (${line.disposition}).`, `La riga ${line.seq} è già decisa.`) })
     const disposition = entry.disposition
     // B-W2b-360 (SAL-353): a remade unit's goods are scrapped unless the decision holds them in quarantine.
     const goodsOutcome = entry.goodsOutcome ?? (disposition === 'REMAKE' ? REMAKE_DEFAULT_OUTCOME : outcomeFor(disposition, line, facts))
@@ -254,10 +254,10 @@ async function planDecisions(db: Reader, actor: Actor, rma: Pick<RmaRow, 'id' | 
       const orderLine = facts?.orderLine ?? null
       if (disposition === 'OURS') sku = named?.sku ?? null
       else if (line.kind === 'FREE') problems.push({ path: `${at}/goodsOutcome`, message: FREE_ROW_STOCK_WORDS })
-      else if (!orderLine || !line.size) problems.push({ path: `${at}/goodsOutcome`, message: `Line ${line.seq} names no style, colour and size, so it cannot go into stock: repair, scrap or send it back.` })
+      else if (!orderLine || !line.size) problems.push({ path: `${at}/goodsOutcome`, ...inWords(`Line ${line.seq} names no style, colour and size, so it cannot go into stock: repair, scrap or send it back.`, `La riga ${line.seq} non dice prodotto, colore e taglia, quindi non può andare in magazzino: riparala, scartala o rimandala.`) })
       else {
         sku = (await readSkus(db, orderLine.styleId, [{ colourwayId: orderLine.colourwayId, size: line.size }])).get(skuKey(orderLine.colourwayId, line.size)) ?? null
-        if (!sku) problems.push({ path: `${at}/goodsOutcome`, message: `${facts?.style?.code ?? 'The style'} ${facts?.colourway?.code ?? ''} size ${sizeShown(line.size)} has no SKU: generate the style's SKU matrix first.` })
+        if (!sku) problems.push({ path: `${at}/goodsOutcome`, ...inWords(`${facts?.style?.code ?? 'The style'} ${facts?.colourway?.code ?? ''} size ${sizeShown(line.size)} has no SKU: generate the style's SKU matrix first.`, `${facts?.style?.code ?? 'Il prodotto'} ${facts?.colourway?.code ?? ''} taglia ${sizeShown(line.size)} non ha ancora il suo SKU: fallo prima sulla scheda del prodotto.`) })
       }
     }
     // B-W2b-346 (SAL-351): a size exchange names another size of the style; no other disposition names one.
@@ -299,7 +299,7 @@ export async function previewDecisions(caller: CommandCaller, returnId: string, 
     const remakes = await remakeChoicesOf(client, planned.map((entry) => entry.line)) // B-W2b-368
     return {
       ok: planned.every((entry) => entry.problems.length === 0) && DECIDING_STATUSES.includes(rma.status as ReturnStatus),
-      problems: [...(DECIDING_STATUSES.includes(rma.status as ReturnStatus) ? [] : [{ path: 'status', message: `Return ${rma.number} is ${rma.status.toLowerCase()}: lines are decided once goods arrived, before it closes.` }]), ...planned.flatMap((entry) => entry.problems)],
+      problems: [...(DECIDING_STATUSES.includes(rma.status as ReturnStatus) ? [] : [{ path: 'status', ...inWords(`Return ${rma.number} is ${rma.status.toLowerCase()}: lines are decided once goods arrived, before it closes.`, `Il reso ${rma.number} non è in uno stato in cui si decide: le righe si decidono dopo l’arrivo della merce e prima della chiusura.`) }]), ...planned.flatMap((entry) => entry.problems)],
       lines: planned.map((entry) => {
         const currency = currencyOf(entry.sold)
         const decision = { disposition: entry.disposition, goodsOutcome: entry.goodsOutcome, creditAmount: entry.creditAmount }
@@ -335,7 +335,7 @@ export async function previewDecisions(caller: CommandCaller, returnId: string, 
 /** POST /sales/returns/:returnId/decisions */
 export async function decideReturn(caller: CommandCaller, returnId: string, body: DecisionsBody, idempotencyKey?: string): Promise<{ return: ReturnView; moves: { lineId: string; moveId: string; locationId: string | null }[]; registerEntries: SafetyEntry[] }> {
   const { context, rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_DECIDE)
-  if (body.lines.length === 0) throw new ValidationError('Decide at least one line.', [{ path: 'body/lines', message: 'Decide at least one line.' }])
+  if (body.lines.length === 0) throw new ValidationError('Decide at least one line.', [{ path: 'body/lines', ...inWords('Decide at least one line.', 'Decidi almeno una riga.') }])
   const { result } = await command(caller, { name: 'returns.decide', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const rma = await lockReturn(tools, seen.id, body.version, DECIDING_STATUSES, 'lines are decided')
@@ -343,7 +343,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
     await lockNumbers(tx, context.tenantId, body.lines.flatMap((entry) => (entry.disposition === 'OURS' && entry.garment ? [entry.garment] : [])))
     const planned = await planDecisions(tx, actorOf(context), rma, body)
     const problems = planned.flatMap((entry) => entry.problems)
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot be decided like this.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot be decided like this.', problems, problems.length === 1 ? undefined : 'Alcune righe non si possono decidere così.')
     // ── B-CP-026 (Owner answer A, the money wall): a credit is an amount (the line's value less any fee) the person without the
     // price grain cannot see: a credit-only decision, or any line whose credit is more than nothing, is held in words (nothing is
     // decided, moved or credited); a price holder decides it. A repair, a replacement, a scrap without credit go as before.

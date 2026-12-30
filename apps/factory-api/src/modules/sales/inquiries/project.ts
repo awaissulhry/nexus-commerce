@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
 import { summaryOf } from '@nexus/factory-domain/sales/inquiries/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -42,7 +42,7 @@ export async function startProjectFromRequest(caller: CommandCaller, inquiryId: 
   const picked = body.fileIds ?? []
   const files = await requestFiles(caller, inquiry, picked)
   const missing = picked.filter((fileId) => !files.some((file) => file.id === fileId))
-  if (missing.length > 0) throw new ValidationError('Pick files of this request (or of its mail) that are available.', missing.map((fileId) => ({ path: `body/fileIds/${picked.indexOf(fileId)}`, message: 'Not an available file of this request.' })))
+  if (missing.length > 0) throw new ValidationError('Pick files of this request (or of its mail) that are available.', missing.map((fileId) => ({ path: `body/fileIds/${picked.indexOf(fileId)}`, ...inWords('Not an available file of this request.', 'Non è un file disponibile di questa richiesta.') })), 'Scegli file disponibili di questa richiesta (o della sua e-mail).')
   const name = body.name?.trim() || summaryOf(inquiry.request).slice(0, 200).trim() || inquiry.number
   const made = await createProject(
     caller,

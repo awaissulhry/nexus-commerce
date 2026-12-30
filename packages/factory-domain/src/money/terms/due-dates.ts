@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { MinorUnits } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { DocumentLanguage } from '../../documents/model'
@@ -44,9 +44,9 @@ export const SKIPPED_MONTH_RULE = Object.freeze({
 /** The skipped months as given, checked: whole months 1 to 12, each once, at most 11. */
 export function skipMonthsProblems(months: readonly number[], path = 'skipMonths'): Issue[] {
   const issues: Issue[] = []
-  if (months.some((month) => !Number.isInteger(month) || month < 1 || month > 12)) issues.push({ path, message: 'Months are 1 (January) to 12 (December).' })
-  if (new Set(months).size !== months.length) issues.push({ path, message: 'Each month once.' })
-  if (months.length > SKIP_MONTHS_MAX) issues.push({ path, message: `At most ${SKIP_MONTHS_MAX} months are skipped: one month at least stays to pay in.` })
+  if (months.some((month) => !Number.isInteger(month) || month < 1 || month > 12)) issues.push({ path, ...inWords('Months are 1 (January) to 12 (December).', 'I mesi vanno da 1 (gennaio) a 12 (dicembre).') })
+  if (new Set(months).size !== months.length) issues.push({ path, ...inWords('Each month once.', 'Ogni mese una volta sola.') })
+  if (months.length > SKIP_MONTHS_MAX) issues.push({ path, ...inWords(`At most ${SKIP_MONTHS_MAX} months are skipped: one month at least stays to pay in.`, `Si saltano al massimo ${SKIP_MONTHS_MAX} mesi: ne resta almeno uno per pagare.`) })
   return issues
 }
 

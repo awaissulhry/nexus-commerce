@@ -142,7 +142,7 @@ const operator = (workspaceId: string) => principal(workspaceId, EVERY_ACTION)
  * channel login can be opened here, so they answer in words instead of reading; their own tests stand the channel in
  * (channel-content.tools.vitest.test.ts). They still run below: no money key, and never a row of the other business.
  */
-const LIVE_READS = new Set(['shopify-content', 'set-shopify-content', 'listing-live-content'])
+const LIVE_READS = new Set(['shop-discounts', 'set-shop-discount', 'shop-collections', 'set-shop-collection', 'shopify-content', 'set-shopify-content', 'listing-live-content', 'shopify-changes', 'send-shopify-changes'])
 
 const AI_DRAFTS = new Set([
   'draft-alt-text',
@@ -406,6 +406,7 @@ const REFUSED_WITHOUT_A_CHANNEL: Record<string, string> = {
 const NEEDS_CHANNEL = new Set(['link-channel-id'])
 
 /** Arguments per tool, for the business whose rows it should read. */
+const DAY_OF_SALE = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
 const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'product-snapshot': (ids) => ({ productId: ids.productId }),
   'product-search': () => ({ query: 'MONEY' }),
@@ -494,6 +495,7 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   // 08 S5 — pricing reads (price-status above).
   'pricing-rules': () => ({}),
   'price-promotions': () => ({}),
+  'price-sales': () => ({}),
   'scheduled-price-changes': (ids) => ({ productId: ids.productId }),
   'price-explain': (ids) => ({ productId: ids.productId, channel: 'EBAY', marketplace: 'IT' }),
   'replenishment-suggestions': () => ({}),
@@ -512,6 +514,9 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   // T11 — content read from the channel itself (no Shopify store or channel login here: they answer in words).
   'shopify-content': (ids) => ({ product: ids.productId }),
   'set-shopify-content': (ids) => ({ product: ids.productId, fields: { vendor: 'A vendor' } }),
+  // Round 37 — its own suite stands a store in (shop-send.tools test).
+  'shopify-changes': (ids) => ({ product: ids.productId }),
+  'send-shopify-changes': (ids) => ({ products: [ids.productId] }),
   'listing-live-content': (ids) => ({ product: ids.productId, channel: 'EBAY', market: 'IT' }),
   // Amazon A+ (2026-10-19) — read and changed live at Amazon (aplus tools tests).
   'aplus-content': () => ({ market: 'IT' }),
@@ -1061,6 +1066,7 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'cancel-order': (ids) => ({ orderId: ids.freeOrderId, reason: 'The buyer asked to cancel (money test)' }),
   // Another size (preview only; its switch is on: ENV below).
   'change-order-size': (ids) => ({ orderId: ids.sizedOrderId, size: '43' }),
+  'set-order-address': (ids) => ({ orderId: ids.sizedOrderId, address: { name: 'Test Person', company: null, street: 'Testweg 1', street2: null, postalCode: '10115', city: 'Teststadt', province: null, country: 'DE', phone: null } }),
   // 07 O12 — returns and refunds (previews only here; the eBay refund is not sent).
   'create-return': (ids) => ({ orderId: ids.returnableOrderId, items: [{ orderItemId: ids.returnableLineId, quantity: 1 }] }),
   'update-return': (ids) => ({ returns: [{ returnId: ids.returnId, action: 'authorize' }] }),
@@ -1070,6 +1076,11 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'request-review': (ids) => ({ orderId: ids.reviewableOrderId }),
   // Many at once is refused while sending is off (ENV below lets Amazon's be on; the dry run sends nothing).
   'request-reviews': (ids) => ({ orderIds: [ids.reviewableOrderId] }),
+  // Round 37 — its own suite stands a store in (shop-collection.tools test).
+  'shop-collections': () => ({}),
+  'set-shop-collection': (ids) => ({ action: 'add-products', collection: 'Test collection', products: [ids.productId] }),
+  'shop-discounts': () => ({}),
+  'set-shop-discount': () => ({ action: 'create', code: 'TEST10', percent: 10, englishMeaning: 'Test 10' }),
   'set-review-requests': (ids) => ({ action: 'dont-ask', orderIds: [ids.reviewableOrderId] }),
   'reply-to-review': (ids) => ({ reviewId: ids.reviewId, body: 'Thank you for your feedback' }),
   // Reviews eBay REST (PR G) — preview only (a dry run while eBay posting is off).
@@ -1100,6 +1111,7 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   // 08 S12 — pricing records (dry runs only here).
   'set-pricing-rule': (ids) => ({ action: 'update', ruleId: ids.pricingRuleId, priority: 3 }),
   'set-promotion': (ids) => ({ action: 'end', promotionId: ids.promotionId }),
+  'set-price-sale': (ids) => ({ action: 'make', name: 'Test sale', how: 'percent', value: 20, firstDay: DAY_OF_SALE, lastDay: DAY_OF_SALE, products: [ids.productId], where: ['EBAY:IT'], alsoUnderFloor: true }),
   'schedule-price-change': (ids) => ({ action: 'cancel', productId: ids.productId, scheduledChangeId: ids.scheduledId }),
   // 08 S8 — business A borrows from a lender that has A's SKU (seeded below).
   'set-stock-source': (ids) => ({ productIds: [ids.productId], to: 'pool', lender: 'Money lender' }),
@@ -1181,7 +1193,7 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
 }
 
 /** A switch a tool's preview reads, set for that tool's runs only (07 O13: an eBay reply is refused while replies are off). */
-const ENV: Record<string, Record<string, string>> = { 'change-order-size': { NEXUS_ENABLE_CHANGE_SIZE: 'true' }, 'reply-to-review': { NEXUS_EBAY_REAL_API: 'true' }, 'request-reviews': { NEXUS_ENABLE_AMAZON_SOLICITATIONS: 'true' } }
+const ENV: Record<string, Record<string, string>> = { 'set-price-sale': { NEXUS_EBAY_MARKDOWN_LIVE: '1' }, 'change-order-size': { NEXUS_ENABLE_CHANGE_SIZE: 'true' }, 'reply-to-review': { NEXUS_EBAY_REAL_API: 'true' }, 'request-reviews': { NEXUS_ENABLE_AMAZON_SOLICITATIONS: 'true' } }
 /** 07 O17 — rows a tool's preview needs live only for its own runs (an active account would reach other tools). */
 const ROWS: Record<string, { on: () => Promise<unknown>; off: () => Promise<unknown> }> = {
   'sync-orders-now': {
@@ -1789,7 +1801,7 @@ describe('MCP.2 — money a person may not see never comes back', () => {
   // Meta ads step 14 — so are meta-leads and meta-comments (people's data is never kept in an in-app run); no money either.
   // Meta ads step 15 — and meta-conversations (people's messages); its only money is the WhatsApp cost.
   // Messages — and automatic-messages, decide-automatic-drafts (drafts to buyers); no money. The two businesses: tools/automatic-message.tools test.
-  const mcpOnlyMeta = new Set(['answer-buyer', 'save-answer-draft', 'message-buyers', 'automatic-messages', 'decide-automatic-drafts', 'buyer-chats', 'buyer-chat', 'buyer-chat-photo', 'meta-ad-preview', 'meta-leads', 'meta-comments', 'meta-conversations'])
+  const mcpOnlyMeta = new Set(['set-order-address', 'answer-buyer', 'save-answer-draft', 'message-buyers', 'automatic-messages', 'decide-automatic-drafts', 'buyer-chats', 'buyer-chat', 'buyer-chat-photo', 'meta-ad-preview', 'meta-leads', 'meta-comments', 'meta-conversations'])
   const tools = () => listTools().filter((tool) => !AI_DRAFTS.has(tool.name) && tool.name !== 'confirm-change' && tool.name !== 'report-ads-run' && !mcpOnlyMeta.has(tool.name))
 
   it('the money-cleared run really reads the seeded money (positive control)', async () => {

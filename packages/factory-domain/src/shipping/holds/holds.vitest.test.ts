@@ -16,7 +16,7 @@ describe('goods that wait for the credit limit alone', () => {
 
 describe('placing and releasing a hold (LOG-017)', () => {
   it('needs words for OTHER only, at most 2000 characters', () => {
-    expect(placeProblems({ reason: 'OTHER', words: ' ' })).toEqual([{ path: 'words', message: 'Say in words why the shipment is held.' }])
+    expect(placeProblems({ reason: 'OTHER', words: ' ' })).toMatchObject([{ path: 'words', message: 'Say in words why the shipment is held.' }])
     expect(placeProblems({ reason: 'CUSTOMER_REQUEST' })).toEqual([])
     expect(placeProblems({ reason: 'QUALITY', words: 'x'.repeat(2001) })[0]!.path).toBe('words')
     expect(releaseProblems('')).toHaveLength(1)

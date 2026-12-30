@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import type { CheckResult } from '../core/overrides'
 import type { BusinessDate } from '../core/time'
 
@@ -84,9 +85,9 @@ export interface DeliveryUndoFacts {
 
 /** Why "Undo delivered / returned" is refused (empty: it may be done, with a reason). */
 export function deliveryUndoStops(facts: DeliveryUndoFacts): string[] {
-  if (facts.status !== 'DELIVERED' && facts.status !== 'RETURNED') return [`Shipment ${facts.number} is ${facts.status.toLowerCase()}: only a delivery or a return is undone.`]
-  if (facts.returnReceived) return [`The garments of shipment ${facts.number} came back into stock: its return is not undone.`]
-  if (facts.ddtMissing) return [`Shipment ${facts.number} has no valid DDT, and none is issued once the transport is over: its ${facts.status === 'RETURNED' ? 'return' : 'delivery'} is not undone.`]
+  if (facts.status !== 'DELIVERED' && facts.status !== 'RETURNED') return [said(`Shipment ${facts.number} is ${facts.status.toLowerCase()}: only a delivery or a return is undone.`, `Si annulla solo una consegna o un ritorno: la spedizione ${facts.number} non è a questo punto.`)]
+  if (facts.returnReceived) return [said(`The garments of shipment ${facts.number} came back into stock: its return is not undone.`, `I capi della spedizione ${facts.number} sono tornati a magazzino: il suo ritorno non si annulla.`)]
+  if (facts.ddtMissing) return [said(`Shipment ${facts.number} has no valid DDT, and none is issued once the transport is over: its ${facts.status === 'RETURNED' ? 'return' : 'delivery'} is not undone.`, `La spedizione ${facts.number} non ha un DDT valido, e dopo la fine del trasporto non se ne emette uno: questo non si annulla.`)]
   return []
 }
 

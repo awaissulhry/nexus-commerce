@@ -1,6 +1,6 @@
 import { type GroupToday, groupToday } from '../../../core/today'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { OPEN_REPAIR_STAGES, REPAIR_LIMITS, REPAIR_STAGES, safetyStateOf, statusWords, WAITING_WORK_STAGES, type RepairListView, type RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
@@ -66,8 +66,8 @@ function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery,
   const context = officeOf(caller)
   const stages = query.stage ? query.stage.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = stages.find((stage) => !(REPAIR_STAGES as readonly string[]).includes(stage))
-  if (bad) throw new ValidationError('Not a repair stage.', [{ path: 'querystring/stage', message: `One or more of ${REPAIR_STAGES.join(', ')}.` }])
-  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
+  if (bad) throw new ValidationError('Not a repair stage.', [{ path: 'querystring/stage', ...inWords(`One or more of ${REPAIR_STAGES.join(', ')}.`, 'Una o più fasi di una riparazione.') }], 'Non è una fase di una riparazione.')
+  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', ...inWords("A person's id, or me.", 'Una persona, o tu.') }], 'Non è una persona che può averlo in carico.')
   const q = (query.q ?? '').trim()
   return {
     AND: [

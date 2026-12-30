@@ -62,6 +62,7 @@ import {
 } from '../agents/tools/approval.tools.js'
 import { masterCurrency } from '../fx-rate.service.js'
 import { cannotApproveFor, planApprovalRefusal, reversibilityOf, UNDO_WINDOW_MS } from './approval-inbox.service.js'
+import { readAsRun } from '../agents/as-run.js'
 import { askedOrders, OWNER_ONLY, ownerOnly } from '../agents/person-locks.js'
 import { keptWhyAPerson } from '../agents/outside-words.js'
 import { stepUpOf } from '../agents/step-up-approval.js'
@@ -271,6 +272,7 @@ interface Built {
 
 const FLEET_AD_TOOLS = new Set(['set-target-bid', 'create-negative-keyword', 'graduate-keyword'])
 const LINE_MAX = 160
+const PLAN_LINES_MAX = 3000
 
 const clipLine = (change: QueueChange, max: number): QueueChange => ({
   label: clip(change.label, max),
@@ -299,7 +301,7 @@ async function joinsFor(approvals: ApprovalRow[], viewer: ToolPrincipal | null, 
   ])
   const heldSteps = new Map<string, Array<{ toolName: string; level: ClaudeTrust; why: string }>>()
   for (const step of ceilingSteps) {
-    const held = getTool(step.toolName)?.trustCeilingFor?.(rec(step.args) ?? {})
+    const held = getTool(step.toolName)?.trustCeilingFor?.(readAsRun(step.toolName, step.args) ?? rec(step.args) ?? {})
     if (held) heldSteps.set(step.approvalId, [...(heldSteps.get(step.approvalId) ?? []), { toolName: step.toolName, ...held }])
   }
   const runById = new Map(runs.map((r) => [r.id, r]))
@@ -579,7 +581,7 @@ async function automationOf(
   const own = ruleOf(tool, joins.rules.get(tool.name))
   // Amazon Business step 6 — this request's own tool may hold it below the business's level for its arguments
   // (`trustCeilingFor`, as claude-trust.service.ts `narrowed` does): never "Confirm in Claude" for what confirm refuses.
-  const held = tool.trustCeilingFor?.(rec(ap.args) ?? {})
+  const held = tool.trustCeilingFor?.(readAsRun(tool.name, ap.args) ?? rec(ap.args) ?? {})
   const heldHere = held && RANK[held.level] < RANK[own.level] ? held : null
   const rule: ToolRule = heldHere ? { ...own, level: heldHere.level } : own
   let whyWaits: string | null = null
@@ -715,7 +717,7 @@ async function buildRows(
     let canApprove = false
     if (PENDING_STATES.has(state)) {
       cannotApproveWhy = cannotApprove(ap.toolName)
-      if (!cannotApproveWhy && viewer?.kind === 'user' && !viewer.permissions.isOwner && ownerOnly(ap.toolName, ap.args)) cannotApproveWhy = OWNER_ONLY
+      if (!cannotApproveWhy && viewer?.kind === 'user' && !viewer.permissions.isOwner && ownerOnly(ap.toolName, readAsRun(ap.toolName, ap.args))) cannotApproveWhy = OWNER_ONLY
       if (!cannotApproveWhy && isPlan && viewer) cannotApproveWhy = await planApprovalRefusal(ap.id, viewer)
       if (!cannotApproveWhy && ap.expiresAt && ap.expiresAt.getTime() <= now) cannotApproveWhy = 'This request expired before anyone approved it. Nothing changed.'
       if (!cannotApproveWhy && stepUp && !(viewer?.kind === 'user' && (viewer.permissions.isOwner || viewer.permissions.permissions.has(F.settingsSecurityManage)))) {
@@ -1045,12 +1047,15 @@ export async function queueDetail(id: string, viewer: ToolPrincipal | null): Pro
  * GET …/:id/plan, for the drawer: each step this viewer may see gets its change lines in the grid's own words
  * (`stepChangesOf`: "Base price: €154.00 → €149.00", never the preview's raw 154 → 149). A hidden step gets none.
  */
-export function withStepChanges<T extends { tool: string; preview?: unknown }>(list: T[]): Array<T & { changes?: QueueChange[]; changeCount?: number }> {
+export function withStepChanges<T extends { tool: string; preview?: unknown }>(list: T[]): Array<T & { changes?: QueueChange[]; changeCount?: number; says?: string }> {
   const ctx: TargetContext = { masterCurrency: masterCurrency() }
+  // Every line, as a single request shows them. A plan has up to 200 steps: after so many lines each step keeps three, and says how many more.
+  let left = PLAN_LINES_MAX
   return list.map((step) => {
     if (step.preview == null) return step
-    const { changes, changeCount } = stepChangesOf(step.tool, step.preview, ctx)
-    return { ...step, changes: changes.map((c) => clipLine(c, LINE_MAX)), changeCount }
+    const { changes, changeCount, summary } = stepChangesOf(step.tool, step.preview, ctx, Math.max(3, Math.min(200, left)))
+    left -= changes.length
+    return { ...step, changes: changes.map((c) => clipLine(c, 2000)), changeCount, ...(summary ? { says: clip(summary, 2000) } : {}) }
   })
 }
 

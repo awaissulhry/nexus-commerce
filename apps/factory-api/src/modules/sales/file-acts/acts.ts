@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { FILES_DELETE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { mayOpenPriced } from '@nexus/factory-domain/files/priced'
@@ -468,8 +468,8 @@ async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, file
   // s4 (N30): a case's photos are changed by who asks for returns and sends files, as they are added (portal-returns assertMayUpload).
   const rights: readonly Permission[] = place.returnCase ? [PORTAL_UPLOAD, PORTAL_RETURNS_REQUEST] : [PORTAL_UPLOAD]
   if (rights.some((right) => !can(reader.actor, right, { companyId: place.companyId, partyId }))) {
-    const words = portalUploadWords('NO_UPLOAD', reader.session.person.locale)
-    throw new DomainError('forbidden', words, [{ path: 'refusal/NO_UPLOAD', message: words }])
+    const words = inWords(portalUploadWords('NO_UPLOAD', 'en'), portalUploadWords('NO_UPLOAD', 'it'))
+    throw new DomainError('forbidden', words.message, [{ path: 'refusal/NO_UPLOAD', ...words }], words.words)
   }
   const owner = await system.withClient((client) => ownerOf(client, file))
   if (owner.side !== 'CUSTOMER' || owner.partyId !== partyId) throw new ForbiddenError(FILE_ACT_WORDS.factoryFile[partnerLocaleOf(reader.session.person.locale)])

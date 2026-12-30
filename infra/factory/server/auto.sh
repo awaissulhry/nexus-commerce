@@ -164,6 +164,10 @@ tools_of() { # tools_of COMMIT
   done
   grep -q FACTORY_UPDATE_IMAGES "$place/update.sh" 2>/dev/null
 }
+say_once() { # say_once WHY WORDS: the same WHY is not said again at every look (auto/said keeps the last one)
+  grep -qxF "$1" "$place/said" 2>/dev/null || say "$(date -u '+%Y-%m-%d %H:%M UTC'): $2"
+  echo "$1" >"$place/said"
+}
 # After a build went in well the machine's own helpers follow it: this script, and the scripts beside repo/compose.yml. They come from the same whole
 # commit as the build and its update.sh (LIVE names it, and it is on main), never from a branch or a tag. Each must arrive whole and be what it says; a new
 # auto.sh must also be able to say how it stands (`status` only reads). The one before stays beside it as NAME.before. A helper that does not come stops
@@ -176,6 +180,7 @@ renew() { # renew COMMIT
     else target="$home/repo/$name"; mark='FACTORY_BACKUP_REPOSITORY'; fi
     [ -f "$target" ] || continue
     new="$target.new"
+    if ! : 2>/dev/null >"$new"; then say "this user may not write in ${target%/*}: the old $name works on"; all=no; continue; fi
     if ! get "$files/$1/infra/factory/server/$name" -o "$new" 2>/dev/null || ! bash -n "$new" 2>/dev/null || ! grep -q "$mark" "$new"; then
       rm -f "$new"; say "the new $name did not arrive whole: the old one works on"; all=no; continue
     fi
@@ -226,8 +231,7 @@ look() {
     0) ;;
     2) return 0 ;;
     *) # said once for each state of main, not at every look
-      grep -qx "$head" "$place/said" 2>/dev/null || say "$(date -u '+%Y-%m-%d %H:%M UTC'): the file LIVE on GitHub is not as it must be: nothing goes in"
-      echo "$head" >"$place/said"; return 1 ;;
+      say_once "$head" "the file LIVE on GitHub is not as it must be: nothing goes in"; return 1 ;;
   esac
   tag="sha-${commit:0:10}"
   old=$(running)
@@ -243,9 +247,9 @@ look() {
   if [ -d "$home/.update.lock" ]; then return 0; fi # an update by hand runs
   if [ -n "$(find "$place/full" -mmin -60 2>/dev/null)" ]; then return 0; fi # the disk was too full: asked again each hour
   # These two can change (GitHub is slow, a merge is on its way): they are asked again at the next look, not written down.
-  case "$(stands "$head" "$commit")" in identical|behind) ;; '') return 0 ;; *) say "$tag is not on the main branch: it does not go in"; return 1 ;; esac
+  case "$(stands "$head" "$commit")" in identical|behind) ;; '') return 0 ;; *) say_once "$head main" "$tag is not on the main branch: it does not go in"; return 1 ;; esac
   before=$(whole_name "${old#sha-}"); [ -n "$before" ] || return 0
-  case "$(stands "$before" "$commit")" in ahead) ;; '') return 0 ;; *) say "$tag is not newer than $old: it does not go in"; return 1 ;; esac
+  case "$(stands "$before" "$commit")" in ahead) ;; '') return 0 ;; *) say_once "$head newer" "$tag is not newer than $old: it does not go in"; return 1 ;; esac
   tools_of "$commit" || { say "there is no update.sh here that works alone"; return 1; }
 
   say "$(date -u '+%Y-%m-%d %H:%M UTC'): a finished build waits: $tag. It goes in now"
@@ -323,17 +327,36 @@ on() {
   for name in "$home" "$settings"; do [ -O "$name" ] && chmod go-w "$name" || die "$name does not belong to this user: nothing was changed"; done
   mkdir -p "$place" || die "this user may not write in $home"
   [ -O "$place" ] && chmod go-w "$place" || die "$place does not belong to this user: nothing was changed"
-  for name in update.sh check.sh; do
-    if [ "$beside" = "$place" ]; then [ -f "$place/$name" ] || die "$name is not in $place"
-    elif [ -f "$beside/$name" ] && [ -z "${FACTORY_AUTO_TOOLS:-}" ]; then cp "$beside/$name" "$place/$name"
-    else get "${FACTORY_AUTO_TOOLS:?say where update.sh and check.sh are}/$name" -o "$place/$name" || die "$name cannot be downloaded"; fi
-    bash -n "$place/$name" || die "$name did not arrive whole"
-  done
-  grep -q FACTORY_UPDATE_IMAGES "$place/update.sh" || die "this update.sh does not work alone: take auto.sh and update.sh of one build"
-  [ "$self" = "$place/auto.sh" ] || cp "$self" "$place/auto.sh"
+  # A look that runs may be putting a build in, with these very scripts: nothing is changed under it. The lock is the one of guarded_look.
+  exec 9>"$place/lock" || die "this user may not write in $place"
+  if command -v flock >/dev/null && ! flock -n 9; then
+    say "a look runs now, perhaps a build goes in: this waits until it is done (at most an hour)"
+    flock -w 3600 9 || die "the other look still runs: nothing was changed. Look: bash $place/auto.sh status"
+  fi
+  # All of them arrive whole first, then all of them take their places: moved, not written over.
+  if [ "$beside" = "$place" ]; then
+    for name in update.sh check.sh; do [ -f "$place/$name" ] && bash -n "$place/$name" || die "$name is not whole in $place"; done
+  else
+    for name in update.sh check.sh; do
+      if [ -f "$beside/$name" ] && [ -z "${FACTORY_AUTO_TOOLS:-}" ]; then cp "$beside/$name" "$place/$name.new"
+      else get "${FACTORY_AUTO_TOOLS:?say where update.sh and check.sh are}/$name" -o "$place/$name.new"; fi || die "$name cannot be fetched: nothing was changed"
+      bash -n "$place/$name.new" || die "$name did not arrive whole: nothing was changed"
+    done
+    cp "$self" "$place/auto.sh.new" || die "auto.sh cannot be copied: nothing was changed"
+  fi
+  name=$place/update.sh; [ "$beside" = "$place" ] || name=$name.new
+  grep -q FACTORY_UPDATE_IMAGES "$name" || die "this update.sh does not work alone: take auto.sh and update.sh of one build"
+  if [ "$beside" != "$place" ]; then
+    # The auto.sh of before is kept, as the renewal does it.
+    if [ -f "$place/auto.sh" ] && ! cmp -s "$place/auto.sh" "$place/auto.sh.new"; then
+      { [ -e "$place/auto.sh.first" ] || cp -p "$place/auto.sh" "$place/auto.sh.first"; } && cp -p "$place/auto.sh" "$place/auto.sh.before" || die "the auto.sh of before cannot be kept: nothing was changed"
+    fi
+    for name in update.sh check.sh auto.sh; do mv "$place/$name.new" "$place/$name" || die "$name cannot take its place"; done
+  fi
   : >"$place/failed"; : >"$place/tried"; : >"$place/said"
   rm -f "$place/trouble" "$place/silent" "$place/full"
   echo "on since $(date -u '+%Y-%m-%d %H:%M UTC')" >"$place/state"
+  exec 9>&- # the first look takes the lock itself
 
   if [ -z "${FACTORY_AUTO_NO_TIMER:-}" ]; then
     printf '%s\n' '[Unit]' 'Description=Nexus Factory: each finished build goes live by itself' 'Wants=network-online.target docker.service' \

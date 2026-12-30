@@ -49,7 +49,7 @@ function siteUploader(request: FastifyRequest, tenantId: string, rma: FloorRmaRo
 /** The record a photo goes on and who uploads it: the office (with files.upload) or the dock (the site's system caller). */
 async function photoTarget(request: FastifyRequest, returnId: string, permission: Permission, record: { readonly type: string; readonly id: string }) {
   const { context, rma } = await dockReturn(request, returnId, permission)
-  if (context.audience === 'office' && !can(actorOf(context), FILES_UPLOAD, { companyId: rma.companyId, siteId: rma.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.')
+  if (context.audience === 'office' && !can(actorOf(context), FILES_UPLOAD, { companyId: rma.companyId, siteId: rma.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.', 'Per aggiungere una foto ti serve il permesso di caricare file per questa azienda.')
   const found = isUuid(record.id)
     ? record.type === RECEIPT_RECORD
       ? await request.withClient((client) => client.returnReceipt.findFirst({ where: { id: record.id, returnId: rma.id }, select: { id: true } }))
@@ -65,12 +65,12 @@ const roomOf = (record: { readonly type: string; readonly id: string }): Room =>
   at: record.id,
   where: { recordType: record.type, recordId: record.id, kind: 'PHOTO' },
   most: RETURN_LIMITS.photos,
-  full: () => new InvalidStateError(`It holds ${RETURN_LIMITS.photos} photos already.`),
+  full: () => new InvalidStateError(`It holds ${RETURN_LIMITS.photos} photos already.`, `Ha già ${RETURN_LIMITS.photos} foto.`),
 })
 
 async function announce(request: FastifyRequest, returnId: string, permission: Permission, record: { readonly type: string; readonly id: string }, body: PhotoUpload, idempotencyKey?: string) {
   const { rma, uploader, floor } = await photoTarget(request, returnId, permission, record)
-  if (isFinal(rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${rma.number} is ${rma.status.toLowerCase()}: it takes no photo.`)
+  if (isFinal(rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${rma.number} is ${rma.status.toLowerCase()}: it takes no photo.`, `Il reso ${rma.number} è chiuso: non prende più foto.`)
   return requestUpload(
     processFiles(),
     uploader,

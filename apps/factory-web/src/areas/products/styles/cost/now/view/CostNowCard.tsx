@@ -57,6 +57,8 @@ export interface CostNowModel {
   readonly rows: readonly CostPartRow[]
   /** How many inputs are missing (listed under "More"). */
   readonly missing: number
+  /** The same by name, each with the page where it is written (../gaps.ts). */
+  readonly gaps?: readonly { readonly key: string; readonly words: string; readonly href: string | null }[]
   /** Writes an amount in the page's language and the sheet's currency. */
   readonly money: (amount: string | null | undefined) => string
   /** Why "Keep" waits (null: it opens the window). */
@@ -226,6 +228,17 @@ export function CostNowCard({
               </tbody>
             </table>
           </div>
+          {model.gaps && model.gaps.length > 0 ? (
+            <Banner tone="warning" title={t('now.gap.title')}>
+              <ul className="fw-st-list">
+                {model.gaps.map((gap) => (
+                  <li key={gap.key}>
+                    {gap.words} {gap.href ? <Link className="fw-ct-link" href={gap.href}>{t('now.gap.go')}</Link> : null}
+                  </li>
+                ))}
+              </ul>
+            </Banner>
+          ) : null}
           {other && <OtherCostAdd model={other.model} actions={other.actions} />}
           {keep ? (
             <KeepRow model={keep} onReason={onKeepReason ?? (() => undefined)} onKeep={onKeep} />
