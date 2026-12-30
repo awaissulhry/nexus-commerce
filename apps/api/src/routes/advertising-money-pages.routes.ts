@@ -22,6 +22,9 @@
  *   GET  /advertising/money-pages/pools/look?key=         what one of them would share now
  *   GET  /advertising/money-pages/pools/history?key=      what it moved
  *
+ *   POST /advertising/money-pages/month/bring-back   { campaignIds } or { place }: on again now what Nexus paused at the month limit
+ *   POST /advertising/money-pages/month/keep-off     { campaignIds }: they stay off, and Nexus lets go of them
+ *   POST /advertising/money-pages/month/brands       { place, on }: "Pause Brands at the limit" of one market
  *   POST /advertising/money-pages/pools          a new shared money, or a changed one, with its campaigns
  *   POST /advertising/money-pages/pools/mode     { key, mode }
  *   POST /advertising/money-pages/pools/remove   { key }: every campaign keeps its budget
@@ -51,6 +54,7 @@ import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { budgetBoard, emptyHours, runsOut, scheduleEffect, scheduleHistory, setBudgets, setStartValues } from '../services/advertising/money-pages/budgets.js'
 import { lookLess, payLess, placeDays, placesBoard, setPlaces } from '../services/advertising/money-pages/places.js'
 import { listMoneyRules, moneyRuleDays, setMoneyRuleArchived } from '../services/advertising/money-pages/rules.js'
+import type { PressResult } from '../services/advertising/limit-pause.service.js'
 import { monthBoard, monthLimits, nextLook, pastMonths } from '../services/advertising/money-pages/month.js'
 import { poolBoard, poolHistory, poolLook, removePool, savePool, setPoolMode } from '../services/advertising/money-pages/pools.js'
 import { MONEY_PAGES_KEYS } from '../services/advertising/money-pages/shared.js'
@@ -71,6 +75,9 @@ const LESS_LOOK = z.object({ lessPct: z.coerce.number().int().min(5).max(50), at
 const LESS = z.object({ campaigns: z.array(z.object({ id: ID, best: z.enum(['top', 'rest', 'page']), saw: z.object({ middleBidCents: z.number().int().nullable(), pct: z.number().int() }).optional(), keep: z.object({ low: SIDE, high: SIDE, moreCents: z.number().int() }).optional() })).min(1).max(20), lessPct: z.number().int().min(5).max(50) })
 const MONTH = z.object({ month: z.string().trim().refine(isAdsMonth, 'a month written YYYY-MM').optional() })
 const PLACE = z.object({ place: z.string().trim().regex(/^[a-z]+-[A-Z]{2}$/, 'a place like amazon-IT') })
+const OFF = z.object({ campaignIds: z.array(ID).min(1).max(500) })
+const BACK = z.object({ campaignIds: OFF.shape.campaignIds.optional(), place: z.string().trim().regex(/^amazon-[A-Z]{2}$/, 'a place like amazon-IT').optional() }).refine((q) => q.campaignIds || q.place, 'which campaigns, or which place')
+const BRANDS = z.object({ place: z.string().trim().regex(/^amazon-[A-Z]{2}$/, 'a place like amazon-IT'), on: z.boolean() })
 const KEY = z.object({ key: z.string().trim().regex(/^[ax]:[\w-]{1,64}$/, 'not a shared money') })
 const MODE = z.enum(['OFF', 'WATCH', 'AUTO', 'HAND'])
 const MONEY_CENTS = z.number().int().min(100, 'Amazon’s smallest budget a day is 1').max(100_000_000)
@@ -104,6 +111,9 @@ function mayBids(request: FastifyRequest): boolean {
 const wait = (request: FastifyRequest) => stopWindowOf((request.body as { stopWindow?: unknown } | null | undefined)?.stopWindow)
 const params = (request: FastifyRequest) => request.params as { id?: string; kind?: string }
 const RULE = z.object({ kind: KIND, id: ID })
+const limitPause = () => import('../services/advertising/limit-pause.service.js')
+/** `results`: the same, as the Ad Manager reads what became of a change. */
+const pressed = (items: PressResult[]) => ({ items, results: items.map((x) => ({ entityId: x.campaignId, ok: x.ok, error: x.why })) })
 
 const advertisingMoneyPagesRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preSerialization', financialFilterHookWith(MONEY_PAGES_MONEY))
@@ -132,6 +142,9 @@ const advertisingMoneyPagesRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/money-pages/month/past', (request, reply) => answer(reply, PLACE, request.query, (q) => pastMonths(q.place), 'There are no ads there.'))
   app.get('/advertising/money-pages/month/next-look', (_request, reply) => answer(reply, z.object({}), {}, () => nextLook()))
   app.get('/advertising/money-pages/month/limits', (_request, reply) => answer(reply, z.object({}), {}, () => monthLimits()))
+  app.post('/advertising/money-pages/month/bring-back', (request, reply) => answer(reply, BACK, request.body, async (q) => pressed(await (await limitPause()).bringBack({ ...(q.place ? { market: q.place.slice(-2) } : {}), ...(q.campaignIds ? { campaignIds: q.campaignIds } : {}), actor: person(request) }))))
+  app.post('/advertising/money-pages/month/keep-off', (request, reply) => answer(reply, OFF, request.body, async (q) => pressed(await (await limitPause()).keepOff({ ...q, actor: person(request) }))))
+  app.post('/advertising/money-pages/month/brands', (request, reply) => answer(reply, BRANDS, request.body, async (q) => (await limitPause()).setLimitPause(q.place.slice(-2), q.on, person(request))))
   const GONE = 'This shared money is not there any more.'
   app.get('/advertising/money-pages/pools', (_request, reply) => answer(reply, z.object({}), {}, () => poolBoard()))
   app.get('/advertising/money-pages/pools/look', (request, reply) => answer(reply, KEY, request.query, (q) => poolLook(q.key), GONE))

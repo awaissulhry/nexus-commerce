@@ -42,17 +42,49 @@ export function withChange(draft: MonthDraft, r: AdsMonthRow, field: MonthField,
 export const stopsNow = (engine: AdsMonthEngineState): boolean => engine === 'on' || engine === 'stopped'
 
 /**
- * "Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day." '' when there is none. `stopped`: the market is at its limit now, so it
- * says what a person can do too. It stands behind "All bids come back on the 1st" as well, so the sentence names what goes on by itself.
+ * What goes on at the limit. "Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day." '' when there is none. `stopped`: the market is
+ * at its limit now, so it says what a person can do too. It stands behind "All bids come back on the 1st" as well, so the sentence names what goes on by itself.
+ * Where "Pause Brands at the limit" is on, only some go on, and it says why.
  */
-export function goesOnWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'goesOn' | 'currency'>>, stopped = false): string {
-  const on = rows.flatMap((r) => (r.goesOn ? [{ ...r.goesOn, currency: r.currency }] : []))
-  if (!on.length) return ''
-  const n = on.reduce((a, g) => a + g.campaigns, 0), them = n === 1 ? 'it' : 'them', read = sumByCurrency(on, (g) => g.dayCents ?? null), costs = read.filter((x) => x.cents > 0)
-  return [
-    `Sponsored Brands and Display do not stop: ${many(n, 'campaign')} ${n === 1 ? 'goes' : 'go'} on${costs.length ? `, about ${costs.map((x) => euro(x.cents, x.currency)).join(' and ')} a day` : ''}.`,
-    read.length && !costs.length ? `${n === 1 ? 'It' : 'They'} cost nothing in the last 7 days.` : '', stopped ? `To stop ${them} too, pause ${them} at Amazon.` : '',
-  ].filter(Boolean).join(' ')
+export function goesOnWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'goesOn' | 'currency' | 'brands'>>, stopped = false): string {
+  const on = rows.flatMap((r) => (r.goesOn ? [{ ...r.goesOn, currency: r.currency, brands: r.brands }] : [])), say = (mine: typeof on, pauses: boolean): string => {
+    if (!mine.length) return ''
+    const n = mine.reduce((a, g) => a + g.campaigns, 0), them = n === 1 ? 'it' : 'them', read = sumByCurrency(mine, (g) => g.dayCents ?? null), costs = read.filter((x) => x.cents > 0), sum = (k: 'kept' | 'closed') => mine.reduce((a, g) => a + (g[k] ?? 0), 0), kept = sum('kept'), closed = sum('closed')
+    const about = costs.length ? `, about ${costs.map((x) => euro(x.cents, x.currency)).join(' and ')} a day` : '', free = read.length && !costs.length ? `${n === 1 ? 'It' : 'They'} cost nothing in the last 7 days.` : ''
+    if (!pauses) return [`Sponsored Brands and Display do not stop: ${many(n, 'campaign')} ${n === 1 ? 'goes' : 'go'} on${about}.`, free, !stopped ? '' : mine.every((g) => g.brands) ? `To stop ${them} too, switch on “Pause Brands at the limit”.` : `To stop ${them} too, pause ${them} at Amazon.`].filter(Boolean).join(' ')
+    const why = [kept && `${kept === n ? '' : `${kept} `}somebody switched on again`, closed && `${closed === n ? '' : `${closed} `}Nexus may not change`, n - kept - closed > 0 && `${n - kept - closed === n ? '' : `${n - kept - closed} `}Nexus cannot stop`].filter((x): x is string => !!x)
+    return [`${many(n, 'campaign')} of Sponsored Brands or Display ${n === 1 ? 'goes' : 'go'} on${about}: ${why.length === 1 ? `${them === 'it' ? 'one' : 'those'} that ${why[0]}` : listOf(why.map((w) => w.replace(/^(\d+) /, '$1 that ')))}.`, free, stopped ? `To stop ${them} too, pause ${them} at Amazon.` : ''].filter(Boolean).join(' ')
+  }
+  return [say(on.filter((g) => !g.brands?.on), false), say(on.filter((g) => g.brands?.on), true)].filter(Boolean).join(' ')
+}
+/** The campaigns that Nexus holds off now, and those that are on their way back. */
+const pausedOf = (rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>) => { const all = rows.flatMap((r) => r.brands?.paused?.campaigns ?? []); return { off: all.filter((c) => !c.coming).length, coming: all.filter((c) => c.coming).length } }
+/** "Nexus paused 3 campaigns of Sponsored Brands and Display, because very low bids do not stop them." '' when there is none. */
+export function pausedWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): string {
+  const { off, coming } = pausedOf(rows)
+  return [off ? `Nexus paused ${many(off, 'campaign')} of Sponsored Brands and Display, because very low bids do not stop ${off === 1 ? 'it' : 'them'}.` : '', coming ? `${many(coming, 'campaign')} ${coming === 1 ? 'is' : 'are'} on the way back.` : ''].filter(Boolean).join(' ')
+}
+/** Behind "… and 3 are paused": why, and what is on its way back. '' when there is nothing of it. */
+export function pausedWhy(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): string {
+  const { off, coming } = pausedOf(rows)
+  return [off ? `Very low bids do not stop Sponsored Brands, and Display that pays for views: ${off === 1 ? 'that one is' : 'those are'} paused.` : '', coming ? `${many(coming, 'campaign')} ${coming === 1 ? 'is' : 'are'} on the way back.` : ''].filter(Boolean).join(' ')
+}
+/** When everything that the limit holds comes back. While everything is stopped nothing goes up by itself. */
+export const backWords = (first: string, engine: AdsMonthEngineState, soon = false): string => engine === 'stopped'
+  ? `Everything is stopped now, so it comes back only after you press Start, on ${first} or when you raise the budget.` : `All of it comes back on ${first}, or ${soon ? 'in at most 30 minutes after' : 'when'} you raise the budget.`
+/** What the switch does at the limit in this market: ", and 3 campaigns of Brands and Display are paused". */
+export const willPause = (r: Pick<AdsMonthRow, 'brands'>): string => { const n = r.brands?.on ? r.brands.campaigns : 0; return n ? `, and ${many(n, 'campaign')} of Sponsored Brands and Display ${n === 1 ? 'is' : 'are'} paused` : '' }
+/** The market is at its limit: what is held, and since when. */
+export interface MonthHalt { since: string; low: number; paused: number }
+export function haltOf(r: Pick<AdsMonthRow, 'stopped' | 'brands'>): MonthHalt | null {
+  const off = r.brands?.paused?.campaigns.filter((c) => !c.coming) ?? [], since = [r.stopped?.since, ...off.map((c) => c.since)].filter((x): x is string => !!x).sort()[0] ?? ''
+  return r.stopped || off.length ? { since, low: r.stopped?.campaigns ?? 0, paused: off.length } : null
+}
+/** "9 campaigns have very low bids, and 3 are paused", "9 campaigns have very low bids until 1 January. Nothing is paused". */
+export function haltWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'stopped' | 'brands'>>, until?: string): string {
+  const all = rows.flatMap((r) => haltOf(r) ?? []), low = all.reduce((a, h) => a + h.low, 0), off = all.reduce((a, h) => a + h.paused, 0), till = until ? ` until ${until}` : ''
+  if (!low) return `${many(off, 'campaign')} ${off === 1 ? 'is' : 'are'} paused${till}`
+  return `${many(low, 'campaign')} ${low === 1 ? 'has' : 'have'} very low bids${off ? `, and ${off} ${off === 1 ? 'is' : 'are'} paused${till}` : `${till}. Nothing is paused`}`
 }
 
 /** The amounts were taken out: this person may not see money (WithoutMoney.tsx). */
@@ -84,6 +116,15 @@ export function lineOf(r: AdsMonthRow, draft: MonthDraft, at: Pick<AdsMonthAnswe
   const good = Number.isNaN(budget) ? r.plan.budgetCents : budget, now: AdsMonthRow = { ...r, plan: { ...r.plan, budgetCents: good === undefined ? undefined : good !== null && good > 0 ? good : null, stop } }
   const cap = adsMonthCap(now), stops = adsMonthStops(now) && stopsNow(at.engine.state), look = adsMonthOutlook({ days: at.days, done: at.done, dailySpendCents: r.dailySpendCents, capCents: cap, stops, goesOnDayCents: r.goesOn?.dayCents })
   return { id: r.id, row: r, budget, next: of('next', r.next ? r.next.budgetCents : null), pace: pace === null ? 'NONE' : pace ? 'AUTO' : 'OFF', stop, cap, look, fits: adsMonthFits(look, cap), stops, held: r.noWrite }
+}
+
+/** The word beside the bar of a market on the Overview: held at its limit, by what (on eBay the ads go on), or it stops, or it ends over. null: it fits. */
+export function laneTag(l: MonthLine, month: string): { word: string; tone: 'danger' | 'warning' } | null {
+  const halt = haltOf(l.row)
+  if (halt) return { word: halt.low ? 'Stopped: very low bids' : 'Stopped: paused', tone: 'danger' }
+  if (l.row.heldSince) return { word: 'Nexus stopped, the ads go on', tone: 'warning' }
+  if (l.fits) return null
+  return l.stops ? { word: l.look.emptyDay ? `Stops ${dayWords(month, l.look.emptyDay)}` : 'Stops', tone: 'danger' } : { word: `${euro0(l.look.overCents, l.row.currency)} over`, tone: 'warning' }
 }
 
 /** What is wrong with a month budget, in one sentence. An empty box is right: no budget. */
@@ -142,6 +183,8 @@ export function savePlan(r: AdsMonthRow, month: string, plan: AdsMonthPlan, chan
     back: (answer) => { const id = plan.id ?? (answer as { id?: string } | null)?.id; return plan.id || !id ? { method: 'POST', path: PLANS, body: { ...(id ? { id } : { marketplace: r.market, month, tag: r.tag }), ...bodyOf(old) } } : { method: 'DELETE', path: `${PLANS}/${encodeURIComponent(id)}` } },
   }
 }
+/** "Pause Brands at the limit" of one market. It is no part of a month: it stays as it is until a person switches it. */
+export const saveBrands = (r: Pick<AdsMonthRow, 'place'>, on: boolean): MonthSave => { const to = (v: boolean): MonthWrite => ({ method: 'POST', path: 'money-pages/month/brands', body: { place: r.place, on: v } }); return { keys: ['brands'], send: to(on), back: () => to(!on) } }
 /** Every request a draft of the list needs: this month and the month after are two plans. */
 export function savesOf(rows: readonly AdsMonthRow[], draft: MonthDraft, month: string): MonthSave[] {
   return rows.flatMap((r) => {
@@ -163,7 +206,7 @@ export function reviewOf(lines: readonly MonthLine[], draft: MonthDraft, month: 
     const [id, f] = partsOfKey(key), l = lines.find((x) => x.id === id)
     if (!l) return []
     const r = l.row, was = storedOf(r, f), say = (x: number | boolean | null | undefined) => (typeof x === 'boolean' ? (f === 'pace' ? (x ? 'Auto' : 'Off') : x ? 'On' : 'Off') : x == null ? (f === 'next' ? 'Not set' : 'No limit') : euro(x, r.currency))
-    const note = f === 'stop' && v ? (l.look.emptyDay ? `Its ads get very low bids from about ${dayWords(month, l.look.emptyDay)}${r.goesOn ? '. Sponsored Brands and Display do not stop' : ''}` : 'It fits now, so nothing stops')
+    const note = f === 'stop' && v ? (l.look.emptyDay ? `Its ads get very low bids from about ${dayWords(month, l.look.emptyDay)}${willPause(r) || (r.goesOn ? '. Sponsored Brands and Display do not stop' : '')}` : 'It fits now, so nothing stops')
       : f === 'stop' && !v && r.settingsLimitCents != null ? `Your limit of ${euro0(r.settingsLimitCents, r.currency)} in Ads settings stops it all the same`
       : f === 'pace' && v ? 'It acts only when the month would go over'
       : f === 'next' ? (r.standing ? 'One limit for every month: it counts now too' : r.next?.id ? `Its helpers: the arrow to ${after}` : `Its two helpers start as in ${monthName(month)}`)
@@ -186,11 +229,11 @@ export function guardWords(begun: readonly MonthLine[]): string {
   ].filter(Boolean).join(' ')
 }
 /** The markets that WILL go over. One that is stopped already, by a budget or by a month limit, says that itself, and only once. */
-export const notFitting = (lines: readonly MonthLine[]): MonthLine[] => lines.filter((l) => !l.fits && !l.row.stopped && !l.row.heldSince)
+export const notFitting = (lines: readonly MonthLine[]): MonthLine[] => lines.filter((l) => !l.fits && !haltOf(l.row) && !l.row.heldSince)
 /** "Amazon Germany: no money left from about 26 December, then very low bids until 1 January". */
 export function troubleWords(l: MonthLine, month: string): string {
   const who = placeWords(l.row), over = l.look.overCents ?? 0, first = dayWords(adsMonthPlus(month, 1), 1)
-  if (l.stops) return `${who}: no money left from about ${l.look.emptyDay ? dayWords(month, l.look.emptyDay) : 'the last days'}, then very low bids until ${first}${l.row.goesOn ? `. ${goesOnWords([l.row]).replace(/\.$/, '')}` : ''}`
+  if (l.stops) return `${who}: no money left from about ${l.look.emptyDay ? dayWords(month, l.look.emptyDay) : 'the last days'}, then very low bids until ${first}${willPause(l.row)}${l.row.goesOn ? `. ${goesOnWords([l.row]).replace(/\.$/, '')}` : ''}`
   return `${who}: about ${euro0(over, l.row.currency)} over, and ${l.held ? 'Nexus may only read it, so it cannot stop it' : l.row.standing ? 'at the limit only Nexus stops, the ads go on' : 'nothing stops it'}`
 }
 export { listOf as listWords }

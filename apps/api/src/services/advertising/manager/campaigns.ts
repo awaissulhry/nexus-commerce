@@ -18,6 +18,7 @@ import { mutationDelivery } from '../bid-delivery.js'
 import { weightedIS } from '../placement-grid.service.js'
 import { dateOf, dayOf } from '../places/source.js'
 import { addDays } from '../places/sums.js'
+import { limitStopOf } from '../limit-pause.js'
 import { asksItself } from '../rule-runs-as.js'
 import type { SqlLine } from './line-sql.js'
 import type { ManagerScope } from './scope.js'
@@ -95,7 +96,7 @@ type AmazonRow = Awaited<ReturnType<typeof amazonRows>>[number]
 const amazonRows = (ids: string[]) => prisma.campaign.findMany({
   where: { id: { in: ids } },
   select: {
-    id: true, externalCampaignId: true, marketplace: true, portfolioId: true, adProduct: true, dailyBudget: true, dynamicBidding: true, biddingStrategy: true, startDate: true, endDate: true,
+    id: true, externalCampaignId: true, marketplace: true, status: true, type: true, costType: true, portfolioId: true, adProduct: true, dailyBudget: true, dynamicBidding: true, biddingStrategy: true, startDate: true, endDate: true,
     minBidCents: true, maxBidCents: true, minBudgetCents: true, maxBudgetCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true, bidsGiveBackBy: true,
     deliveryReasons: true, servingStatus: true, lastSyncedAt: true, lastSyncStatus: true, lastSyncError: true, liveBidWritesEnabled: true, pinPlacement: true, pinBids: true, pinBudget: true,
   },
@@ -236,7 +237,9 @@ export async function campaignLines(rows: SqlLine[], scope: ManagerScope, sets: 
   const [amazonList, ebayList, products, setBy] = await Promise.all([aIds.length ? amazonRows(aIds) : [], eIds.length ? ebayRows(eIds) : [], productsIn(aIds, eIds), setByOfCampaigns({ amazon: aIds, ebay: eIds })])
   const [amazon, ebay] = [by(amazonList, (c) => c.id), by(ebayList, (c) => c.id)]
   const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
-  const [names, low, delivery, rules, ebayRules, budgets] = await Promise.all([
+  const brands = amazonList.filter((c) => c.status === 'PAUSED' && limitStopOf(c) === 'pause').map((c) => c.id)
+  const [held, names, low, delivery, rules, ebayRules, budgets] = await Promise.all([
+    brands.length ? import('../limit-pause.service.js').then((m) => m.limitPausesNow(new Date(), brands)).then((all) => by(all, (h) => h.campaignId)) : null,
     portfolioNames(amazonList.map((c) => c.portfolioId)),
     lowOf(amazonList.filter((c) => isLow.has(c.id)).flatMap((c) => stopOf(c.id, null, c))),
     has('delivery') ? deliveries(rows, amazon, ebay, scope) : null,
@@ -256,6 +259,7 @@ export async function campaignLines(rows: SqlLine[], scope: ManagerScope, sets: 
     return {
       level: 'campaigns', ...lineOf(r, scope), status: r.st as AdsManagerStatus, kind: r.kind as AdsManagerKind, shopId: a?.externalCampaignId ?? e?.externalCampaignId ?? null,
       setBy: setBy.get(r.id) ?? null, low: low.get(r.id) ?? null,
+      ...(held?.has(r.id) ? { limitPause: { since: held.get(r.id)!.since.toISOString(), backOn: held.get(r.id)!.backOn, ...(held.get(r.id)!.backAt ? { coming: true as const } : {}) } } : {}),
       portfolio: a?.portfolioId ? { id: a.portfolioId, name: names.get(a.portfolioId) ?? a.portfolioId } : null, products: { count: p?.count ?? 0, first: p?.first ?? [] },
       ...(has('settings') ? { settings } : {}), ...(delivery ? { delivery: delivery.get(r.id)! } : {}), ...(has('auto') ? { auto: auto() } : {}),
       ...(has('orders') ? { orders: ordersOf(r) } : {}), ...(has('new') ? { new: newOf(r) } : {}),

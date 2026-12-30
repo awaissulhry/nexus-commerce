@@ -3,13 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { marketLimitsRefusal } from '@nexus/shared/ads-market-limits'
 import { adsSwitchedOff } from '@nexus/shared/ads-places'
-import { backSteps, budgetPast, heldWhy, isTest, jobsOf, planOf, shopHeldWhy, type Asked, type Kind, type Line, type Step } from './changes'
+import { backSteps, budgetPast, heldWhy, isTest, jobsOf, nowWords, planOf, shopHeldWhy, type Asked, type Kind, type Line, type Step } from './changes'
 import { serverWords } from '../../_shared/serverWords'
 import { HELD } from '../../_parts/stopTime'
 import { setSendAnywayAsker, type SendAnywayAsk } from '../../_shared/sendAnyway'
 import { bundlesOf, canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Outcome, type Post } from './send'
 import { isGoingBack, lowShort } from './levels'
 import { outsideShop } from './lowest'
+import { goesSays } from './wait'
 import { bidPlan, bidsWait, isProductNumber, nextBid, runPlan } from './small'
 
 const line = (over: Partial<Line> = {}): Line => ({
@@ -75,6 +76,13 @@ describe('on, sleep, pause, archive', () => {
     const s = step(line(), 'onoff', { onoff: 'sleep' })
     expect(JSON.stringify(s.req.body)).not.toMatch(/PAUSED/)
     expect(s).toMatchObject({ stops: true, many: 'suppress', req: { path: '/api/advertising/budget-manager/scenario/commit', body: { changes: [{ entityType: 'campaign', entityId: 'c1', kind: 'suppress' }] } } })
+  })
+  it('a Brands campaign that Nexus paused at the month limit: it can be turned on here, for the rest of the month; nothing else of it can be changed', () => {
+    const l = line({ kind: 'sb', status: 'paused', limitPause: { since: '2026-12-29T09:00:00Z', backOn: '2027-01-01' } }), on = step(l, 'onoff', { onoff: 'on' })
+    expect([on.now, on.next, on.to, on.req]).toEqual(['Paused by Nexus until 1 Jan', 'On for the rest of the month', 'shop', { method: 'POST', path: '/api/advertising/money-pages/month/bring-back', body: { campaignIds: ['c1'] } }])
+    // It goes at once, and the window says so before the press too.
+    expect([on.atOnce, goesSays([on])]).toEqual([true, 'It goes at once.']); expect(nowWords({ ...l, limitPause: { ...l.limitPause!, coming: true } }, 'onoff')).toBe('Nexus brings it back')
+    expect([planOf(l, 'onoff', { onoff: 'archive' }).state, planOf(l, 'budget', { budget: { mode: 'set', value: 5 } as never }).state, planOf(line({ kind: 'sb', status: 'paused' }), 'onoff', { onoff: 'on' }).state]).toEqual(['out', 'out', 'out'])
   })
   it('waking up gives the old bids back; turning on a paused one turns it on', () => {
     expect(step(line({ status: 'sleeping' }), 'onoff', { onoff: 'on' }).many).toBe('restore')

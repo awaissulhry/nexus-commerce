@@ -19,6 +19,17 @@ describe('an alert is one sentence', () => {
     expect(titleOf(alert({ trouble: 'month_budget', product: null, campaigns: [], facts: { month: '2026-03', endDay: 9 } }))).toBe('Italy uses up its month budget on 9 Mar')
     expect(titleOf(alert({ trouble: 'changed_there', channel: 'ebay', facts: { kind: 'budget', n: 3 } }))).toBe('Somebody changed 3 budgets at eBay Italy')
   })
+  it('a month that will be empty, with the stop on: how many campaigns are paused then', () => { expect(textOf(alert({ trouble: 'month_budget', facts: { spent: 1, budget: 2, perDay: 1, stops: 1, goesOn: 1, pauses: 2 } }))).toContain('“Stop at the limit” is on: then its bids go very low, and 2 campaigns of Brands and Display are paused.') })
+  it('the same with “Pause Brands at the limit”: off, it can be switched on; on, only some go on, and why', () => {
+    const at = (pauses: number, n = 2) => alert({ trouble: 'month_goes_on', product: null, campaigns: [], choices: [choice('look', { lines: [] })], facts: { month: '2026-03', spent: 101_000, budget: 100_000, perDay: 420, n, pauses } })
+    expect([textOf(at(0)), pageOf(at(0)), repairWords(at(0), at(0).choices[0]!).says]).toEqual(['€1,010 are spent, the limit is €1,000. Very low bids do not stop Sponsored Brands and Display: 2 campaigns go on, for about €4.20 a day. Switch on “Pause Brands at the limit” in the Budget Manager if the money must stop.', '/marketing/ads/budget-manager?open=amazon-IT', expect.stringMatching(/Switch it on in the Budget Manager/)])
+    expect([textOf(at(1, 1)), new URLSearchParams(pageOf(at(1)).split('?')[1]).get('kind')]).toEqual(['€1,010 are spent, the limit is €1,000. Nexus pauses Brands and Display there, but 1 campaign goes on, for about €4.20 a day: somebody switched it on again, or Nexus may not change it. Pause it at Amazon if the money must stop.', 'sb,sd'])
+  })
+  it('a campaign that Nexus paused at the limit, and that is not on again a day after: which, and the way to it', () => {
+    const at = (...names: string[]) => alert({ trouble: 'still_paused', product: null, campaigns: names.map((name) => ({ id: name, name })), choices: [choice('look', { lines: [] })], facts: { n: names.length }, moneyCents: null })
+    expect([titleOf(at('Lamp brand')), titleOf(at('a', 'b')), pageOf(at('a'))]).toEqual(['“Lamp brand” is still paused by Nexus', '2 campaigns in Italy are still paused by Nexus', '/marketing/ads/budget-manager?win=paused&market=IT'])
+    expect(textOf(at('a'))).toBe('Nexus paused it at the month limit. That is over for more than a day, but Amazon does not have it on again. Nexus asks on by itself.'); expect(repairWords(at('a'), at('a').choices[0]!).says).toMatch(/Press “Bring back” there/)
+  })
   it('a market at its month limit while Brands and Display go on: what is spent, how many, for how much a day, and that only Amazon can pause them', () => {
     const a = alert({ trouble: 'month_goes_on', product: null, campaigns: [], choices: [choice('look', { lines: [] })], moneyCents: 5_040, facts: { month: '2026-03', spent: 101_000, budget: 100_000, perDay: 420, n: 3 } })
     expect([titleOf(a), textOf(a)]).toEqual(['Italy is at its month limit, but Brands and Display go on', '€1,010 are spent, the limit is €1,000. Very low bids do not stop Sponsored Brands and Display: 3 campaigns go on, for about €4.20 a day. Pause them at Amazon if the money must stop.'])

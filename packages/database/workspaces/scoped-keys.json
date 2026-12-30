@@ -6978,6 +6978,11 @@
     "compound": {},
     "relations": []
   },
+  "AdsLimitPause": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
   "AdsBrainStrategyDecision": {
     "scalar": {},
     "compound": {},

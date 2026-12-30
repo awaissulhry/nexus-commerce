@@ -13,7 +13,7 @@ import type { AdsManagerRef } from '@nexus/shared/ads-manager'
 
 /** Nexus' own numbers, in the unit of each trouble. `null`: it has no number. */
 export const NEXUS_LIMITS: Readonly<Record<AdsTodayTrouble, { n: number | null; unit: 'cents' | 'times' | 'percent' | 'days' | 'hours' | 'minute' | null }>> = {
-  no_sale: { n: 1000, unit: 'cents' }, too_expensive: { n: 1.5, unit: 'times' }, spend_jump: { n: 2, unit: 'times' }, sales_drop: { n: 50, unit: 'percent' }, month_budget: { n: 0, unit: 'percent' }, month_goes_on: { n: null, unit: null }, out_of_budget: { n: 3, unit: 'days' },
+  no_sale: { n: 1000, unit: 'cents' }, too_expensive: { n: 1.5, unit: 'times' }, spend_jump: { n: 2, unit: 'times' }, sales_drop: { n: 50, unit: 'percent' }, month_budget: { n: 0, unit: 'percent' }, month_goes_on: { n: null, unit: null }, still_paused: { n: null, unit: null }, out_of_budget: { n: 3, unit: 'days' },
   sold_out: { n: null, unit: null }, buy_box: { n: null, unit: null }, old_stock: { n: 180, unit: 'days' }, still_low: { n: null, unit: null },
   ebay_over_limit: { n: null, unit: null }, ebay_over_earn: { n: null, unit: null }, ebay_fees_jump: { n: 3, unit: 'times' }, ebay_clicks_fell: { n: 40, unit: 'percent' }, ebay_ended: { n: 3, unit: 'days' }, changed_there: { n: null, unit: null }, not_compared: { n: 13, unit: 'hours' },
 }
@@ -93,7 +93,22 @@ export function goesOnAlerts(rows: readonly AdsMonthRow[], month: string, now: D
     const left = adsMonthDays(month) - adsMonthDone(month, now)
     return [{
       id: `month_goes_on|${r.market}|${month}`, trouble: 'month_goes_on', serious: true, channel: 'amazon', market: r.market, currency: r.currency ?? 'EUR', product: null, campaigns: [], moneyCents: dayCents * left, since: null,
-      facts: { spent: r.spendCents, budget: at, perDay: dayCents, n: r.goesOn!.campaigns, month }, chart: null, choices: [{ repair: 'look', more: null, lines: [], held: null }],
+      facts: { spent: r.spendCents, budget: at, perDay: dayCents, n: r.goesOn!.campaigns, month, ...(r.brands ? { pauses: r.brands.on ? 1 : 0 } : {}) }, chart: null, choices: [{ repair: 'look', more: null, lines: [], held: null }],
+    }]
+  })
+}
+
+/**
+ * Nexus paused them at the month limit, the reason is over for longer than a day, and Amazon does not have them on again (limit-pause.service.ts): it asks on by
+ * itself, and a person has to look why. One alert for each market; `rows` of this month.
+ */
+export function stillPausedAlerts(rows: readonly AdsMonthRow[]): Array<Omit<AdsTodayAlert, 'mark'>> {
+  return rows.flatMap((r): Array<Omit<AdsTodayAlert, 'mark'>> => {
+    const late = r.tag ? [] : r.brands?.paused?.campaigns.filter((c) => c.late) ?? []
+    if (!late.length) return []
+    return [{
+      id: `still_paused|${r.market}`, trouble: 'still_paused', serious: true, channel: 'amazon', market: r.market, currency: r.currency ?? 'EUR', product: null, campaigns: late.map((c) => ({ id: c.id, name: c.name })), moneyCents: null,
+      since: late.map((c) => c.since).sort()[0]!, facts: { n: late.length }, chart: null, choices: [{ repair: 'look', more: null, lines: [], held: null }],
     }]
   })
 }

@@ -647,7 +647,7 @@ const A7: AutomationAdapter = {
 
 const A8: AutomationAdapter = {
   id: 'A8', key: 'ads-budget-manager', name: 'Budget manager',
-  what: 'Paces a monthly budget and suppresses over-spending campaigns (never pauses).',
+  what: 'Paces a monthly budget and puts very low bids on campaigns at the month limit. Only what very low bids cannot stop (Sponsored Brands, Display that pays for views) is paused there, and comes back on the 1st.',
   area: 'amazon-ads', writesTo: ['amazon'], view: FEATURES.adsView, claude: 'switch', preview: 'saved',
   previewNote: "This month's enforcement as it would run now, computed and not written.",
   crons: ['ad-budget-enforce'], schedule: process.env.NEXUS_BUDGET_ENFORCE_SCHEDULE ?? '*/30 * * * *',
@@ -663,7 +663,7 @@ const A8: AutomationAdapter = {
     const [rows, dial] = await Promise.all([this.rows!(), adsDial()])
     return withEngineCaps(underDial(rows, dial, 'budget-enforce', 'No budget plan for this month.'), 'budget-enforce')
   },
-  explain: (opts: ExplainOptions) => engineExplain(['ad-budget-enforce'], ['automation:budget-manager-cron', 'automation:budget-manager'], opts),
+  explain: (opts: ExplainOptions) => engineExplain(['ad-budget-enforce'], ['automation:budget-manager-cron', 'automation:budget-manager', 'automation:budget-manager-pause'], opts),
   async runPreview(): Promise<PreviewOutcome> {
     const { computeBudgetEnforcement } = await import('./ads-budget-enforce.service.js')
     return { kind: 'saved', subject: null, result: await computeBudgetEnforcement() }

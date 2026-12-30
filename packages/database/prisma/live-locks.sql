@@ -211,6 +211,7 @@ ALTER TABLE "Workspace" ADD CONSTRAINT "Workspace_name_check" CHECK (((length(bt
 ALTER TABLE "Workspace" ADD CONSTRAINT "Workspace_status_check" CHECK ((status = ANY (ARRAY['active'::text, 'archived'::text])));
 ALTER TABLE "WorkspaceMembership" ADD CONSTRAINT "WorkspaceMembership_status_check" CHECK ((status = ANY (ARRAY['active'::text, 'revoked'::text])));
 CREATE UNIQUE INDEX "AdMutation_idempotencyKey_key" ON "AdMutation" USING btree ("workspaceId", "idempotencyKey") WHERE ("idempotencyKey" IS NOT NULL);
+CREATE UNIQUE INDEX "AdsLimitPause_one_open_per_campaign" ON "AdsLimitPause" USING btree ("workspaceId", "campaignId") WHERE ("endedAt" IS NULL);
 CREATE UNIQUE INDEX "CarrierServiceMapping_unique_no_warehouse" ON "CarrierServiceMapping" USING btree ("carrierId", channel, marketplace) WHERE ("warehouseId" IS NULL);
 CREATE UNIQUE INDEX "CarrierServiceMapping_unique_with_warehouse" ON "CarrierServiceMapping" USING btree ("carrierId", channel, marketplace, "warehouseId") WHERE ("warehouseId" IS NOT NULL);
 DROP INDEX "ChannelListing_productId_channelMarket_akey_key"; CREATE UNIQUE INDEX "ChannelListing_productId_channelMarket_akey_key" ON "ChannelListing" USING btree ("workspaceId", "productId", "channelMarket", "channelConnectionId", "aliasKey") NULLS NOT DISTINCT;

@@ -20,6 +20,7 @@
  */
 
 import prisma from '../../db.js'
+import { LIMIT_PAUSE_ACTOR } from './limit-pause.js'
 import { logger } from '../../utils/logger.js'
 import { STOPPED_PLACES, type StoppedNote } from './stop-writes.js'
 import { GIVE_BACK_NOT_UNDONE, isGiveBackLog, rollbackWindowMsFor, rollbackWindowLabel } from './rollback.service.js'
@@ -708,6 +709,18 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
       if (notBack) r.reason = r.reason ? `${notBack} · ${r.reason}` : notBack
       r.undoable = usable
       r.undoActionLogId = usable ? chosen.id : null
+    }
+  }
+
+  // What Nexus paused at the month limit goes back by its note, as long as it holds the campaign off (limit-pause.service.ts bringBack).
+  const paused = fieldRows.filter((r) => r.actor === LIMIT_PAUSE_ACTOR && r.field === 'status' && r.newValue === 'PAUSED')
+  if (paused.length) {
+    const held = new Map((await prisma.adsLimitPause.findMany({ where: { campaignId: { in: paused.map((r) => r.entity.id) }, endedAt: null, backAt: null }, select: { campaignId: true, pausedAt: true } })).map((n) => [n.campaignId, n.pausedAt.getTime()]))
+    for (const r of paused) {
+      const op = ops.find((o) => o.userId === LIMIT_PAUSE_ACTOR && o.entityId === r.entity.id && (o.payloadAfter as { status?: unknown } | null)?.status === 'PAUSED' && Math.abs(o.createdAt.getTime() - r.at.getTime()) < 60_000)
+      const holds = (held.get(r.entity.id) ?? Infinity) <= r.at.getTime() + 60_000
+      if (op && holds && op.rolledBackAt == null && now - op.createdAt.getTime() < rollbackWindowMsFor(op.actionType)) { r.undoable = true; r.undoActionLogId = op.id }
+      else r.undoBlockedReason = op?.rolledBackAt ? 'Already undone.' : holds ? 'Bring it back in the Budget Manager: it lists what Nexus paused.' : 'Nexus does not hold it off any more.'
     }
   }
 

@@ -232,7 +232,7 @@ describe('1b — the drawer finds an engine\'s rows through the ONE shared actor
 
   it('budget enforcement includes a run started by hand (automation:budget-manager)', async () => {
     await getEngineDetail('budget-enforce')
-    expect(whereOf()).toMatchObject({ OR: [{ userId: { in: ['automation:budget-manager-cron', 'automation:budget-manager'] } }] })
+    expect(whereOf()).toMatchObject({ OR: [{ userId: { in: ['automation:budget-manager-cron', 'automation:budget-manager', 'automation:budget-manager-pause'] } }] })
   })
 })
 

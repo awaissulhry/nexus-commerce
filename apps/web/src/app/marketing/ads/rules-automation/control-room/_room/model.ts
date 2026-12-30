@@ -7,6 +7,8 @@ import { ADS_ROOM_JOBS, ADS_ROOM_STEPS, nowOf, roomRank } from '@nexus/shared/ad
 import type { ClaudeRule, ClaudeRules, ClaudeTrust } from '@/app/settings/ai/claude/claudeWords'
 import { monthSpent } from '@nexus/shared/ads-ebay-stop'
 import { plainWords } from '../../../_shared/serverWords'
+import { dayWords } from '../../../campaigns/_manager/format'
+import { plural } from '../../../_today/values'
 import { CLAUDE_AD_TOOLS } from '../claudeKinds'
 
 export const AI_HIDDEN = 'What Claude may do is hidden from you: you need the permission to see the AI'
@@ -40,12 +42,15 @@ export const ENGINE: Readonly<Record<string, { name: string; says: string }>> = 
 }
 export const nameOf = (h: Pick<AdsRoomHelper, 'key' | 'name'>): string => (h.key && ENGINE[h.key]?.name) || h.name
 
+/** "It paused 3 campaigns at the month limit, until 1 January". */
+export const limitHeldWords = (h: { n: number; until: string }, stopped = false): string => `It paused ${plural(h.n, 'campaign')} at the month limit, ${stopped ? `and brings ${h.n === 1 ? 'it' : 'them'} back only after you press Start` : `until ${dayWords(h.until)}`}`
 /** Under the name: what it reaches and how much it may do, or what it is. `bad`: it can do nothing. */
-export function underName(h: AdsRoomHelper, of: number): { words: string; more?: string; bad?: true } {
+export function underName(h: AdsRoomHelper, of: number, stopped = false): { words: string; more?: string; bad?: true } {
   if (h.kind === 'seen') return { words: 'It wrote to your ads. It has no switch: we only see it in the log' }
   if (h.reach?.n === 0) return { words: '0 campaigns. It can do nothing', bad: true }
   const more = h.perDay != null ? `at most ${h.perDay.toLocaleString('en-GB')} a day` : undefined
   if (h.reach && h.key !== 'auto-undo') return { words: h.reach.of > 0 || of > 0 ? `${h.reach.n.toLocaleString('en-GB')} of ${(h.reach.of || of).toLocaleString('en-GB')} campaigns` : `${h.reach.n} campaigns`, ...(more ? { more } : {}) }
+  if (h.holds) return { words: limitHeldWords(h.holds, stopped) }
   if (h.key) return { words: ENGINE[h.key]?.says ?? 'Part of Nexus' }
   return { words: h.channel === 'ebay' ? `eBay${h.market ? '' : ', all markets'}` : 'All campaigns', ...(more ? { more } : {}) }
 }
@@ -204,7 +209,7 @@ export function logOf(h: Pick<AdsRoomHelper, 'id' | 'key' | 'kind' | 'channel' |
 /** These gave something away before and take it back also while their shop only asks; a stop still lets their bids go down. */
 const GIVES: Readonly<Record<string, { ask: string; stopped: string | null }>> = {
   'rank-defend': { ask: 'It still gives back the bids that it had put low', stopped: 'It may still put bids to the lowest' }, dayparting: { ask: 'It still gives back the bids and places that it had put low', stopped: 'It may still put bids to the lowest' },
-  'budget-enforce': { ask: 'It still gives back the bids that it had put low', stopped: 'It may still put bids to the lowest when the money of the month is spent' }, 'budget-schedules': { ask: 'It still gives back a budget that it had changed', stopped: null },
+  'budget-enforce': { ask: 'It still gives back the bids that it had put low', stopped: 'It may still put bids to the lowest, and pause Brands, when the money of the month is spent' }, 'budget-schedules': { ask: 'It still gives back a budget that it had changed', stopped: null },
 }
 /** What "Run now" does to the ads, and if it needs the tick. `step`: its own step; `now`: how far it goes now. */
 export function runSays(h: Pick<AdsRoomHelper, 'key' | 'onlyTells'>, step: AdsRoomStep, now: AdsRoomNow): { says: string; ask: boolean } {

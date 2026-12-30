@@ -65,6 +65,7 @@ import { strategyWords } from '../../advertising/ads-strategy/source-words.js'
 import { resolveAutonomy } from '../../advertising/ads-autonomy.js'
 import { STATUS_CAMPAIGN_SELECT, adGroupStatuses, adGroupsForStatus, externalStatusChanges, highestServingBids, servingUnder } from '../../advertising/ads-status-lookup.service.js'
 import type { AgentTool, ToolChange, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
+import { LIMIT_PAUSE_ACTOR } from '../../advertising/limit-pause.js'
 import { BRAIN_STATE_ACTOR } from '../../advertising/ads-write-gate.js'
 import { HOLD_SELECT, holdOf, holdWords, keepUntilOf, type HoldColumns, type KeptPaused } from '../../advertising/waste/hold.js'
 
@@ -387,7 +388,9 @@ function pausedByWords(p: PausedBy): string {
     case 'claude': return `Claude request ${p.approvalId} paused it (${when(p.at)})`
     case 'amazon': return `Claude request ${p.approvalId} paused it (${when(p.at)}), but Amazon reported its status changed outside Nexus since (${when(p.seenAt)}): a person may have paused it at Amazon`
     case 'person': return `a person paused it in Nexus (${p.actor}, ${when(p.at)})`
-    case 'rule': return !p.rule
+    case 'rule': return p.actor === LIMIT_PAUSE_ACTOR
+      ? `Nexus paused it at the month limit of its market (${when(p.at)}), and switches it on again on the 1st, or when the limit goes up`
+      : !p.rule
       ? `a Nexus engine paused it (${p.actor}, ${when(p.at)})`
       : p.rule.state === 'deleted'
       ? `a Nexus rule paused it (${p.actor}, ${when(p.at)}); that rule no longer exists`
@@ -408,6 +411,7 @@ function pausedByWords(p: PausedBy): string {
  * cannot tell whether it would, so it stays a person's click in Nexus.
  */
 function ruleStopWords(p: RulePause): string {
+  if (p.actor === LIMIT_PAUSE_ACTOR) return 'the month limit holds it off: a person brings it back for the rest of the month with "Bring back" in the Budget Manager'
   const askAgain = 'then ask again with includePeoplesPauses: true (a person approves it)'
   if (p.rule?.automation) return `the rule is on and would pause it again: switch it off first (turn-down-automation, automation ${p.rule.automation}, rowId ${p.rule.id}, level OFF), ${askAgain}`
   if (p.rule) return `the rule is on and would pause it again: switch it off first (automation-detail names it), ${askAgain}`
@@ -542,8 +546,11 @@ async function decide(kind: Kind, args: Record<string, unknown>, ctx: Pick<ToolC
   // enable-ads releaseKeepPaused — one Amazon serves already (switched on outside Nexus): its hold ends alone, it runs as it is.
   const accept = release ? already.filter((ad) => isTarget(ad) && ad.hold) : []
   const holdOnly = [...keepOnly, ...unkeep, ...accept]
+  // What the month limit holds off comes back by itself: "already paused" alone would read as "off for good".
+  const byLimit = kind === 'pause' && already.some((ad) => ad.level === 'campaign') ? (await (await import('../../advertising/limit-pause.service.js')).limitPausesNow(new Date(), already.filter((ad) => ad.level === 'campaign').map((ad) => ad.id))).filter((h) => !h.backAt) : []
+  const byLimitWords = byLimit.length ? ` ${named(byLimit.map((h) => h.name))}: off only until ${byLimit[0]!.backOn}. Nexus paused ${byLimit.length === 1 ? 'it' : 'them'} at the month limit and switches ${byLimit.length === 1 ? 'it' : 'them'} on again; "Leave it off" in the Budget Manager keeps ${byLimit.length === 1 ? 'it' : 'them'} off.` : ''
   const releases = heldOn.length + unkeep.length + accept.length
-  if (!changing.length && !holdOnly.length) return refuse(`Nothing would change: ${named(already.map((ad) => ad.label))} ${already.length === 1 ? 'is' : 'are'} already ${STATUS_WORDS[to].toLowerCase()}${keepAsk === true ? ' and kept paused' : ''}.`)
+  if (!changing.length && !holdOnly.length) return refuse(`Nothing would change: ${named(already.map((ad) => ad.label))} ${already.length === 1 ? 'is' : 'are'} already ${STATUS_WORDS[to].toLowerCase()}${keepAsk === true ? ' and kept paused' : ''}.${byLimitWords}`)
 
   // enable-ads — what a Claude request paused. W4-2 — asked with includePeoplesPauses, also a pause no Claude request made
   // (liftOf): approved only by a person. Never a pause of a rule that is still on, or of an engine.
@@ -636,7 +643,7 @@ async function decide(kind: Kind, args: Record<string, unknown>, ctx: Pick<ToolC
       + (holdsWords ? ` With them stop ${holdsWords} they hold (their own status stays).` : '')
       + (budgetWords ? ` ${budgetWords} of daily budget stops spending.` : '')
       + ' enable-ads switches them back on; they serve again about an hour after that.'
-      + (already.length ? ` ${plural(already.length, ['ad', 'ads'])} already paused ${already.length === 1 ? 'is' : 'are'} left as ${already.length === 1 ? 'it is' : 'they are'}.` : '')
+      + (already.length ? ` ${plural(already.length, ['ad', 'ads'])} already paused ${already.length === 1 ? 'is' : 'are'} left as ${already.length === 1 ? 'it is' : 'they are'}.` : '') + byLimitWords
     : `Switches ${plural(changing.length, ['ad', 'ads'])} back on at Amazon${coded.length ? '' : ' that a Claude request paused'} (${countWords}): ${named(changing.map((ad) => ad.label))}.`
       // W4-2 — who paused the ones no Claude request paused, and what approving them takes.
       + (coded.length ? ` Not paused by a Claude request (${coded.length} of ${changing.length}): ${named(coded.map((ad) => `${ad.label}: ${pausedByWords(whoPaused(ad))}`))}. ${doorNeedsCode('enable-ads: includePeoplesPauses') ? 'Approving it needs the approver\'s authenticator code; it' : 'A person approves it; it'} never runs by rule.` : '')

@@ -13,6 +13,7 @@ import { adsMarketName, isAdsTestMode } from '@nexus/shared/ads-places'
 import { nextDailyBudget, type BudgetMode } from '../../_shared/budgetInput'
 import { AMAZON_PLACEMENT } from '../../_shared/placementLanes'
 import { DASH, money, percent, unitsOf } from './format'
+import { limitPauseWords } from './levels'
 import { AT_ONCE, HELD } from '../../_parts/stopTime'
 import { NEEDS_MONEY } from '../../_shared/whole'
 
@@ -66,6 +67,8 @@ export interface Step {
   to: 'shop' | 'nexus'
   /** It makes ads stop: it goes at once and nobody waits. */
   stops?: boolean
+  /** It goes at once although it stops nothing. */
+  atOnce?: true
   /** One request; steps with the same `many` go together in one. */
   req: Req
   many?: 'suppress' | 'restore' | 'live-on' | 'live-off' | 'rules' | 'bids' | `ebay:${string}`
@@ -121,7 +124,7 @@ export const typeWords = (t: string | null | undefined): string => ({ down_only:
 export const GOAL_WORDS: Record<BidGoal, string> = { TARGET_ACOS: 'Target ACoS', MAX_IMPRESSIONS: 'Most views', MAX_ORDERS: 'Most orders' }
 export const goalWords = (g: string | null | undefined): string => GOAL_WORDS[g as BidGoal] ?? 'None'
 export const rateWords = (l: Line): string => { const s = l.settings; return s && s.ratePct === undefined ? DASH : s?.ratePct == null ? 'By listing' : `${s.rateBy === 'shop' ? 'up to ' : ''}${percent(s.ratePct, 1)}` }
-export const onoffWords = (l: Line): string => ({ on: 'On', sleeping: 'Sleeps, bids very low', paused: 'Paused', archived: 'Archived', ended: 'Ended', draft: 'Draft' })[l.status]
+export const onoffWords = (l: Line): string => l.status === 'paused' && l.limitPause ? limitPauseWords(l.limitPause) : ({ on: 'On', sleeping: 'Sleeps, bids very low', paused: 'Paused', archived: 'Archived', ended: 'Ended', draft: 'Draft' })[l.status]
 
 /** What the setting is now, in words. */
 export function nowWords(l: Line, k: Kind): string {
@@ -165,9 +168,11 @@ const PLACES_BODY = (at: Partial<Record<Lane, number>>) => ({ partial: true, ...
 /** One kind of change for one campaign. */
 export function planOf(l: Line, k: Kind, asked: Asked, o: { budgetRules?: readonly string[] } = {}): Plan {
   const now = nowWords(l, k)
+  const step = (next: string, req: Req, more: Partial<Step> = {}): Plan => ({ state: 'change', step: { id: `${k}:${l.key}`, kind: k, line: l, now, next, to: goesToShop(k) ? 'shop' : 'nexus', req, ...more } })
+  // Nexus paused it at the month limit: it can be switched on again from here, although Brands and Display are changed at Amazon.
+  if (k === 'onoff' && asked.onoff === 'on' && l.limitPause && !heldWhy(l)) return step('On for the rest of the month', { method: 'POST', path: `${A}/money-pages/month/bring-back`, body: { campaignIds: [l.id] } }, { note: 'Also while its market is over the month limit', atOnce: true })
   const why = outWhy(l, k)
   if (why) return { state: 'out', now, why }
-  const step = (next: string, req: Req, more: Partial<Step> = {}): Plan => ({ state: 'change', step: { id: `${k}:${l.key}`, kind: k, line: l, now, next, to: goesToShop(k) ? 'shop' : 'nexus', req, ...more } })
   const same: Plan = { state: 'same', now }
   const s = l.settings, m = (n: number) => money(n, l.currency)
   switch (k) {

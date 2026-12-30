@@ -30,7 +30,7 @@ import type { ScopeOptionsAnswer } from '../../_shared/scopeFilter/scopeFilterMo
 import '../../_rules/rules.css'
 import { asksHref } from './Helpers'
 import { helperLines, LIMIT, limitTyped, saidLimit, whereSaid } from './helperLines'
-import { ADS_ROOM_STEPS, closedWords, ENGINE, heldWords, LIMITS, logOf, mayPick, nameOf, NOT_TAKEN, runSays, SAYS, SHOP, told, TROUBLE, underName, WORD } from './model'
+import { ADS_ROOM_STEPS, closedWords, ENGINE, heldWords, limitHeldWords, LIMITS, logOf, mayPick, nameOf, NOT_TAKEN, runSays, SAYS, SHOP, told, TROUBLE, underName, WORD } from './model'
 import { LookAndSave, type LookLine } from './LookAndSave'
 import { archiveHeld, lookNowEbay, runNow } from './saves'
 import { NEEDS_MONEY } from '../../../_shared/whole'
@@ -51,7 +51,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
   const one = useRead<AdsRoomOne>(`room/helper?id=${encodeURIComponent(h.id)}`, { keep: false }), log = logOf(h), did = useRead<AdsTodayLog>(tab === 'did' && log.exact ? `today/log?${log.query}&per=20` : null, { keep: false })
   const rule = h.kind === 'rule' && h.channel === 'amazon', ruleId = h.id.slice(h.id.indexOf(':') + 1), whereHere = rule && h.job !== 'harvest', stored = useRead<{ rule: StoredRule }>(whereHere ? `automation-rules/${encodeURIComponent(ruleId)}` : null, { keep: false }), options = useRead<ScopeOptionsAnswer>(whereHere && tab === 'what' ? 'scope-options' : null)
   const [step, setStep] = useState(drafted), [order, setOrder] = useState<number | null>(null), [where, setWhere] = useState<WhereDraft | null>(null), [typed, setTyped] = useState<Readonly<Record<string, string>>>({}), [look, setLook] = useState(false), [run, setRun] = useState(false), [ran, setRan] = useState(false)
-  const o = one.data, name = nameOf(h), dial = room[h.channel], now = nowOf(h, step, dial), holds = heldWords(now, h.channel, step), shut = closedWords(h.closed, h), under = underName(h, room.campaigns), picked = stored.data ? pickedIn(stored.data.rule) : []
+  const o = one.data, name = nameOf(h), dial = room[h.channel], now = nowOf(h, step, dial), holds = heldWords(now, h.channel, step), shut = closedWords(h.closed, h), under = underName(h, room.campaigns, !!dial?.stopped), picked = stored.data ? pickedIn(stored.data.rule) : []
   const was = useMemo(() => (stored.data && options.data ? whereOf(stored.data.rule, options.data) : null), [stored.data, options.data]), cover = options.data && (where ?? was) ? coverOf((where ?? was)!, picked, options.data) : null, moved = !!(was && where && !sameWhere(was, where)), can = h.steps.length > 0
 
   // ── what is changed and not saved ──
@@ -133,6 +133,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
         <div className="ads-col ads-gap">
           {ran && <Banner tone="success" title="Started" onDismiss={() => setRan(false)}>It stands in “Last looks” in a moment.</Banner>}
           {holds && <Banner tone="warning" icon={<ShieldAlert size={16} aria-hidden />} title={`It is set to ${WORD[step]}. ${holds}`} action={now.held === 'month_limit' ? <Button size="sm" asChild><AdsLink href={raiseHref(h.market)}>Raise the limit…</AdsLink></Button> : now.held !== 'server' ? <Button size="sm" onClick={onClose}>To the switches</Button> : undefined}>{roomRank(now.step) < roomRank(step) ? 'Your step stays. It works again as soon as nothing holds it.' : null}</Banner>}
+          {h.holds && <Banner tone="warning" title={limitHeldWords(h.holds, !!dial?.stopped)} action={<Button size="sm" asChild><AdsLink href="/marketing/ads/budget-manager?win=paused">See them, or bring them back…</AdsLink></Button>}>Very low bids do not stop Sponsored Brands, and Display that pays for views. “Pause Brands at the limit” is a switch of each market in the Budget Manager.</Banner>}
           {h.trouble && <Banner tone="danger" title={TROUBLE[h.trouble].word} action={h.trouble === 'failed' || h.trouble === 'late' ? <Button size="sm" onClick={() => onTab('runs')}>See its last looks</Button> : undefined}>{TROUBLE[h.trouble].says}</Banner>}
           {tab === 'what' ? what : tab === 'runs' ? runs : tab === 'did' ? didTab : limitsTab}
         </div>
