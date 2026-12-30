@@ -88,11 +88,11 @@ export function legalName(company: CompanyLegal, language: DocumentLanguage): st
 }
 
 /** The lines under the company's name. Call legalProblems first: a missing value is left out here, not invented. */
-export function legalLines(company: CompanyLegal, language: DocumentLanguage): string[] {
+export function legalLines(company: CompanyLegal, language: DocumentLanguage, /** null: the paper goes over a border, so it names our own country too. */ home: string | null = 'IT'): string[] {
   const words = DOCUMENT_WORDS[language].legal
   const lines: string[] = []
   const italian = inItaly(company)
-  if (company.address) lines.push(`${words.registeredOffice}: ${addressLine(company.address, language)}`)
+  if (company.address) lines.push(`${words.registeredOffice}: ${addressLine(company.address, language, home)}`)
   const tax = [
     filled(company.vatNumber) ? `${italian ? words.vat : numberAbroad(company, 'vatNumber', language)} ${company.vatNumber.trim()}` : null,
     filled(company.fiscalCode) ? `${italian ? words.fiscalCode : numberAbroad(company, 'fiscalCode', language)} ${company.fiscalCode.trim()}` : null,
@@ -126,11 +126,11 @@ function registerAbroad(company: CompanyLegal, language: DocumentLanguage): stri
 }
 
 /** The legal line of every page's footer: name, VAT, REA and capital on one line (art. 2250 "negli atti e nella corrispondenza"). */
-export function legalFooter(company: CompanyLegal, language: DocumentLanguage): string {
+export function legalFooter(company: CompanyLegal, language: DocumentLanguage, home: string | null = 'IT'): string {
   const words = DOCUMENT_WORDS[language].legal
   return [
     legalName(company, language),
-    company.address ? `${words.registeredOffice}: ${addressLine(company.address, language)}` : null,
+    company.address ? `${words.registeredOffice}: ${addressLine(company.address, language, home)}` : null,
     filled(company.vatNumber)
       ? `${inItaly(company) ? words.vat : numberAbroad(company, 'vatNumber', language)} ${company.vatNumber.trim()}`
       : !inItaly(company) && filled(company.fiscalCode)

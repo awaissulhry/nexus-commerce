@@ -434,6 +434,23 @@ describe('quote and purchase order', () => {
     expect(order.blocks.map((block) => block.heading)).toEqual(['Supplier', 'Deliver to'])
     expect(order.table.rows[0]).toEqual(['VAC-14', 'Cowhide 1.4 mm', '120.5', 'm²', '18.125', '15 Nov 2026', '€2,184.06'])
     expect(order.notices).toEqual(['Please quote this order number on your delivery note and invoice.'])
+
+    // At home no country is named; to a supplier abroad every address says its own, ours at the head and at the foot too.
+    const said = (composed: typeof order) => [composed.issuer.lines.join(' '), composed.footer.legal, composed.blocks[0]!.lines.join(' '), composed.blocks[1]!.lines.join(' ')]
+    expect(said(order).filter((lines) => /Italy/.test(lines))).toEqual([])
+    const abroad = composeDocument({
+      ...invoice(),
+      type: 'PURCHASE_ORDER',
+      language: 'en',
+      number: 'PO-2026-0032',
+      invoice: null,
+      party: { name: 'Beispiel Leder GmbH', address: { line1: 'Musterweg 2', postalCode: '70173', city: 'Stuttgart', country: 'DE' } },
+      deliveryDate: '2026-11-15',
+      deliverTo: { name: 'Plant 1', line1: 'Via dei Conciatori Finti 1', postalCode: '20121', city: 'Milano', country: 'IT' },
+      lines: [{ code: 'VAC-14', description: 'Cowhide 1.4 mm', quantity: '120.5', uom: 'M2', unitPrice: '18.125', amountMinor: 218406, deliveryDate: '2026-11-15' }],
+      totals: { netMinor: 218406, vat: [{ rate: '0', taxableMinor: 218406, vatMinor: 0 }], grossMinor: 218406 },
+    })
+    expect(said(abroad)).toEqual([expect.stringContaining('Italy'), expect.stringContaining('Italy'), expect.stringContaining('Germany'), expect.stringContaining('Italy')])
   })
 })
 

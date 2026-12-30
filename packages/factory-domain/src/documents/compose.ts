@@ -545,14 +545,18 @@ const SELF_INVOICE_KINDS: readonly string[] = ['TD16', 'TD17', 'TD18', 'TD19']
 const isSelfInvoiceCopy = (input: Pick<DocumentInput, 'type' | 'invoice'>): boolean => input.type === 'INVOICE_COPY' && SELF_INVOICE_KINDS.includes(input.invoice?.kind ?? '')
 // ---- end B-W2b-GB02
 
+/** An order to a supplier in another country, or for goods that go to one: whoever drives there needs every country on it. */
+const orderOverBorder = (input: Pick<DocumentInput, 'type' | 'company' | 'party' | 'deliverTo'>): boolean =>
+  input.type === 'PURCHASE_ORDER' && [input.party.address?.country, input.deliverTo?.country].some((country) => filled(country) && country.trim().toUpperCase() !== companyCountry(input.company))
+
 function blocks(input: DocumentInput, words: DocumentWords, look = false): ComposedBlock[] {
   const language = input.language
   // W2b (B-W2b-19): a DDT's party is the "cessionario" only when the goods are sold to it (i18n ddtPartyHeading).
   const abroad = !inItaly(input.company)
   // B-W2b-GB02 (G150): a self-invoice's party is its supplier, the seller.
   const heading = input.type === 'DDT' ? ddtPartyHeading(words, input.transport!.reason) : isSelfInvoiceCopy(input) ? words.headings.issuer.INVOICE_COPY : look && input.type === 'INVOICE_COPY' ? (input.invoice?.kind === 'TD04' ? LOOK_WORDS[language].creditNoteTo : LOOK_WORDS[language].invoiceTo) : words.headings.party[input.type]
-  // A company abroad names Italy too; a paper of the customs names every country.
-  const home = input.type === 'COMMERCIAL_INVOICE' ? null : companyCountry(input.company)
+  // A company abroad names Italy too; a paper of the customs and an order over a border name every country.
+  const home = input.type === 'COMMERCIAL_INVOICE' || orderOverBorder(input) ? null : companyCountry(input.company)
   const result: ComposedBlock[] = [{ heading, lines: partyLines(input.party, input.type, words, language, abroad, home) }]
   if ((input.type === 'PURCHASE_ORDER' || input.type === 'ORDER_CONFIRMATION' /* B-W2b-303 */ || input.type === 'PROFORMA' /* B-W2b-391 */ || input.type === 'COMMERCIAL_INVOICE' /* B-W2b-409 */) && input.deliverTo) result.push({ heading: words.headings.deliverTo, lines: namedAddress(input.deliverTo, language, home) })
   if (input.type === 'DDT') {
@@ -722,7 +726,7 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
     title,
     // B-W2b-161: the company's logo above its name, when its branding has one (model.ts attachDocumentLogo: not data).
     // B-W2b-GB02 (G150): the company issues a self-invoice as the buyer.
-    issuer: attachDocumentLogo({ heading: isSelfInvoiceCopy(input) ? words.headings.party.INVOICE_COPY : words.headings.issuer[input.type], name, lines: legalLines(input.company, language) }, input.company.logo),
+    issuer: attachDocumentLogo({ heading: isSelfInvoiceCopy(input) ? words.headings.party.INVOICE_COPY : words.headings.issuer[input.type], name, lines: legalLines(input.company, language, orderOverBorder(input) ? null : undefined) }, input.company.logo),
     identity: [
       { label: words.number, value: input.number.trim() },
       { label: words.date, value: formatDate(input.date, language) },
@@ -739,7 +743,7 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
     notices,
     signatures: layout.signatures ? [words.signatures.driver, words.signatures.carrier, words.signatures.recipient] : [],
     footer: {
-      legal: legalFooter(input.company, language),
+      legal: legalFooter(input.company, language, orderOverBorder(input) ? null : undefined),
       // B-W2b-422: the template's footer text, else the company's own.
       text: footerText,
       page: words.page,

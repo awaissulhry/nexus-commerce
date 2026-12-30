@@ -586,7 +586,14 @@
     "identity": {
       "none": "Ancora nessun dato fiscale: ordini e fatture ne riportano i codici."
     },
-    "questionnaireLabel": "Questionario fornitore"
+    "questionnaireLabel": "Questionario fornitore",
+    "taxModeHint": {
+      "IT_B2B": "Partita IVA; le sue fatture ci arrivano via SDI.",
+      "IT_B2C": "Solo codice fiscale: una persona privata.",
+      "EU_B2B": "Partita IVA del suo Stato. Compriamo senza la sua IVA; VIES dice se il numero è valido.",
+      "EU_B2C": "Nessun codice fiscale: una persona privata.",
+      "EXTRA_EU": "Codice fiscale estero facoltativo; la sua merce passa dalla dogana."
+    }
   },
   "quoteStatus": {
     "DRAFT": "Bozza",
@@ -723,7 +730,8 @@
       "VALID": "VIES: {name} è valido. La risposta resta come prova.",
       "INVALID": "VIES ha risposto che la partita IVA di {name} non è valida.",
       "ERROR": "VIES non ha risposto per {name}: non è un rifiuto. Riprova più tardi."
-    }
+    },
+    "afterCreateRefused": "Creato. VIES non è stato interrogato: forse la nostra azienda non ha ancora la partita IVA (Sistema › Società e stabilimenti), o il collegamento VIES non è configurato. Quando c’è, controlla di nuovo da Fisco e condizioni."
   },
   "list": {
     "updated": "Aggiornato alle {time}",

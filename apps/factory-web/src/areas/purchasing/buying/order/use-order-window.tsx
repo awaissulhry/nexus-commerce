@@ -106,7 +106,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
         const facts = await readOrderWindow(api, { ...ask.place, requests: ask.requests.map(({ kind, id: requestId }) => ({ kind, id: requestId })) })
         if (id !== read.current) return
         const added = (ask.things ?? []).map(({ thing, quantity }): WindowLine => handLine(thing, quantity, comma))
-        change((current) => ({ ...current, facts: { status: 'ready', value: facts }, draft: { ...current.draft, contactId: facts.contact?.id ?? null, lines: [...linesFrom(facts, ask.typed ?? {}, comma), ...added], needDate: facts.needDate, how: usualHow(facts) } }))
+        change((current) => ({ ...current, facts: { status: 'ready', value: facts }, draft: { ...current.draft, contactId: facts.contact?.id ?? null, lines: [...linesFrom(facts, ask.typed ?? {}, comma), ...added], needDate: facts.needDate ?? '', how: usualHow(facts) } }))
       } catch (error) {
         if (id === read.current) change((current) => ({ ...current, facts: { status: 'error', problem: readProblem(error) } }))
       }
@@ -215,7 +215,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
           ...current,
           draftOrder: { id: order.id, number: order.number, version: order.version },
           facts: { status: 'ready', value: facts },
-          draft: { ...current.draft, ...place, contactId: order.contactId, lines, needDate: order.requestedDate ?? days[0] ?? facts.needDate, note: order.note ?? '', how: usualHow(facts) },
+          draft: { ...current.draft, ...place, contactId: order.contactId, lines, needDate: order.requestedDate ?? days[0] ?? facts.needDate ?? '', note: order.note ?? '', how: usualHow(facts) },
         }))
       } catch (error) {
         if (id === read.current) change((current) => ({ ...current, facts: { status: 'error', problem: readProblem(error) } }))

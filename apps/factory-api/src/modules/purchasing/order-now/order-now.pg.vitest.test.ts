@@ -159,6 +159,9 @@ describe('the window', () => {
   })
 
   it('proposes a day the supplier can keep: the need, else the first day they can bring it, and says when it is needed', async () => {
+    // Nobody knows how long it takes, and nothing is needed: no day is proposed, least of all today.
+    await admin(`UPDATE "Party" SET "leadTimeDays" = NULL WHERE id = $1`, [P2])
+    expect(await as('POST', '/purchasing/order-now/window', { ...place, requests: [] })).toMatchObject({ needDate: null, neededOn: null, usualDays: null })
     await admin(`UPDATE "Party" SET "leadTimeDays" = 14 WHERE id = $1`, [P2])
     const empty = await as('POST', '/purchasing/order-now/window', { ...place, requests: [] })
     expect(empty).toMatchObject({ needDate: addDays(today(), empty.usualDays ?? 0), neededOn: null, usualDays: 14 })

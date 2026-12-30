@@ -47,8 +47,8 @@ export const orderWindowContract = defineContract({
       contact: output({ id: id(), name: z.string(), email: z.string().nullable(), phone: z.string().nullable() }).nullable(),
       /** Whether the app can send the mail; why not. The two other ways always work. */
       mail: output({ ready: z.boolean(), why: z.enum(['NO_MAILBOX', 'NO_CONTACT', 'NO_ADDRESS']).nullable() }),
-      /** The day the window proposes: the first need, or the first day the supplier can bring it when that is later. */
-      needDate: z.string(),
+      /** The day the window proposes: the first need, or the first day the supplier can bring it when that is later. Null: nobody knows, a person says it. */
+      needDate: z.string().nullable(),
       /** The first day something of the list is needed (today at the earliest); null: nothing of the list. */
       neededOn: z.string().nullable(),
       /** Calendar days the supplier usually takes; null: not known. */
