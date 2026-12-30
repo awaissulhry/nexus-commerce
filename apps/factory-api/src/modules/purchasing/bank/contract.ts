@@ -66,7 +66,8 @@ const bankView = output({
   payable: z.array(output({ currency: z.string(), accountId: id() })),
   /** "No bank account — payments to this supplier are held" when none is active; null otherwise. */
   emptyWords: z.string().nullable(),
-  may: output({ propose: z.boolean() }),
+  /** `alone`: who proposes one here calls back and checks it too, for nobody else could (platform/approvals/alone, door BANK_ACCOUNTS). */
+  may: output({ propose: z.boolean(), alone: z.boolean() }),
 })
 
 export const getBankContract = defineContract({ params: partyParams, response: { 200: bankView } })

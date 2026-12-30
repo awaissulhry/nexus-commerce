@@ -320,7 +320,8 @@ const bankSchema = z.object({
   supplier: z.object({ id: z.string(), code: z.string(), name: z.string(), companyId: z.string().nullable() }),
   accounts: z.array(accountSchema),
   payable: z.array(z.object({ currency: z.string(), accountId: z.string() })),
-  may: z.object({ propose: z.boolean() }),
+  /** `alone`: who proposes one here calls back and checks it too, for nobody else could (lib/alone). */
+  may: z.object({ propose: z.boolean(), alone: z.boolean().optional() }),
 })
 export type BankView = z.infer<typeof bankSchema>
 

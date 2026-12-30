@@ -94,7 +94,7 @@ export function BankTab({ model, actions, alone }: { model: BankTabModel; action
         </ReadOr>
       </DepthCard>
       {view && view.accounts.length > 0 ? <History accounts={view.accounts} /> : null}
-      <BankDialogs dialog={model.dialog} active={view?.accounts.filter((account) => account.status === 'ACTIVE') ?? []} actions={actions?.dialogs} />
+      <BankDialogs dialog={model.dialog} alone={view?.may.alone === true} active={view?.accounts.filter((account) => account.status === 'ACTIVE') ?? []} actions={actions?.dialogs} />
       <StepUpModal
         open={model.stepUp.open}
         title={t('bank.stepUp.title')}

@@ -307,7 +307,13 @@ describe('one person alone (platform/approvals/alone, door BANK_ACCOUNTS)', () =
     const newest = async (last4: string) => account(await as(me.browser, 'GET', bankUrl), last4)
     const ring = async (row: Json) => call(me.browser, 'POST', `${bankUrl}/${row.id}/call-back`, { version: row.version, contactId: ORDER_DESK, phone: '+39 000 0000315' })
     try {
+      // The window of a new account says that they may do both only while they are alone in a company that said yes to a list with it.
+      const alone = async () => (await as(me.browser, 'GET', bankUrl)).may.alone
+      expect(await alone()).toBe(false)
+      await world.switched(true, 1)
+      expect(await alone()).toBe(false)
       await world.switched(true)
+      expect(await alone()).toBe(true)
       const threeDaysAgo = new Date(h.clock.now().getTime() - 3 * 86_400_000)
       await changed(threeDaysAgo)
       const day = aloneNumberDay({ createdAt: stood!.updatedAt, updatedAt: threeDaysAgo })

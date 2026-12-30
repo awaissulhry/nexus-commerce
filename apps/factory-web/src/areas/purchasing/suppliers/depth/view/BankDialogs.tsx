@@ -36,7 +36,7 @@ export interface BankDialogActions {
 }
 
 /** The pop-ups of Bank details: Change IBAN (typed, checked as typed, reviewed old → new masked), the call-back record, the second check, refuse, retire, reveal. */
-export function BankDialogs({ dialog, active, actions }: { dialog: BankDialog | null; active: readonly BankAccount[]; actions?: BankDialogActions | undefined }) {
+export function BankDialogs({ dialog, active, alone = false, actions }: { dialog: BankDialog | null; active: readonly BankAccount[]; /** Nobody else could confirm what they propose: they do. */ alone?: boolean; actions?: BankDialogActions | undefined }) {
   const { t, say } = useSay()
   const locale = useLocale()
   if (!dialog) return null
@@ -74,7 +74,7 @@ export function BankDialogs({ dialog, active, actions }: { dialog: BankDialog | 
                 { label: t('bank.currency'), value: dialog.draft.currency.trim().toUpperCase() },
               ]}
             />
-            <Banner tone="info" title={t('bank.propose.waits')} />
+            <Banner tone="info" title={t(alone ? 'bank.propose.alone' : 'bank.propose.waits')} />
             {failed}
           </div>
         </Modal>
@@ -84,6 +84,7 @@ export function BankDialogs({ dialog, active, actions }: { dialog: BankDialog | 
       <Modal open onClose={close} title={t('bank.propose.title')} footer={footer(t('bank.propose.review'), dialog.tried && count > 0 ? t('bank.propose.fix', { count }) : null)}>
         <div className="fw-spd-stack">
           <p className="fw-spd-hint">{t('bank.propose.body')}</p>
+          {alone ? <Banner tone="info" title={t('bank.propose.alone')} /> : null}
           <Field label={t('bank.iban')} required hint={t('bank.ibanHint')} error={shown('iban')}>
             <Input value={dialog.draft.iban} autoComplete="off" spellCheck={false} onChange={(event) => set({ iban: event.target.value })} />
           </Field>

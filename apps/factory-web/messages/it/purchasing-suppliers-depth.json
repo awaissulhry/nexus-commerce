@@ -670,6 +670,7 @@
       "new": "Nuovo conto",
       "noOld": "Nessuno in questa valuta",
       "waits": "I pagamenti usano il conto in uso finché il fornitore non viene richiamato su un numero che avevamo e una seconda persona non lo controlla.",
+      "alone": "Qui ci sei solo tu: puoi confermarlo tu, dopo una chiamata a un numero che è qui da 7 giorni.",
       "fix_one": "Correggi prima {count} campo",
       "fix_other": "Correggi prima {count} campi",
       "letter": "Allega la lettera della banca ai file del conto una volta proposto."

@@ -670,6 +670,7 @@
       "new": "New account",
       "noOld": "None in this currency",
       "waits": "Payments keep using the account in use until the supplier is called back on a number we had and a second person checks it.",
+      "alone": "You are alone here: you may confirm it yourself after a call to a number that has stood here for 7 days.",
       "fix_one": "Fix {count} field first",
       "fix_other": "Fix {count} fields first",
       "letter": "Attach the bank's letter to the account's files once it is proposed."

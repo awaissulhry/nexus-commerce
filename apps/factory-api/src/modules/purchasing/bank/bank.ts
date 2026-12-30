@@ -115,8 +115,8 @@ export async function getBank(caller: CommandCaller, partyId: string) {
     const names = await peopleNames(client, namedIn(accounts))
     const tasks = await tasksOf(client, accounts.map((row) => row.id))
     const files = accounts.length === 0 ? [] : await client.storedFile.findMany({ where: { recordType: 'SupplierBankAccount', recordId: { in: accounts.map((row) => row.id) }, status: { not: 'DELETED' } }, select: { id: true, recordId: true, originalName: true, status: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-    // Their own change, and nobody else could do that step: they do it (platform/approvals/alone, door BANK_ACCOUNTS).
-    const mine = accounts.some((row) => isOpen(row.status as BankAccountStatus) && askersOfAccount(factsOf(row)).includes(context.actorId))
+    // Their own change, or one they are about to propose, and nobody else could do that step: they do it (platform/approvals/alone, door BANK_ACCOUNTS).
+    const mine = mayWrite(actor, PURCHASING_BANK_PROPOSE, supplier) || accounts.some((row) => isOpen(row.status as BankAccountStatus) && askersOfAccount(factsOf(row)).includes(context.actorId))
     const alone = {
       callBack: mine && (await isAloneForParty(client, { companyId: supplier.companyId, personId: context.actorId, permission: PURCHASING_BANK_CALL_BACK, door: 'BANK_ACCOUNTS' })),
       verify: mine && (await isAloneForParty(client, { companyId: supplier.companyId, personId: context.actorId, permission: PURCHASING_BANK_VERIFY, door: 'BANK_ACCOUNTS' })),
@@ -158,7 +158,7 @@ export async function getBank(caller: CommandCaller, partyId: string) {
     accounts,
     payable,
     emptyWords: payable.length === 0 ? said('No bank account — payments to this supplier are held.', 'Nessun conto bancario: i pagamenti a questo fornitore sono fermi.') : null,
-    may: { propose: mays.propose },
+    may: { propose: mays.propose, alone: mays.propose && mays.callBack && mays.verify && read.alone.callBack && read.alone.verify },
   }
 }
 
