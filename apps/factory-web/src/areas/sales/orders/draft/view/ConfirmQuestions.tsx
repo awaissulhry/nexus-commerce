@@ -4,7 +4,7 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Skeleton } from '@nexus/ui/primitives'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { currencyPlaces, formatDate, formatMoney } from '../../../../../lib/i18n/format'
-import { Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { sized } from '../../../../../lib/size'
 import { UsualSizes } from '../../../../../lib/usual-sizes/UsualSizes'
@@ -27,7 +27,7 @@ export function ConfirmDays({ promise, noDate, wanted, usual, problem, today, on
     <div className="fw-od-fields fw-od-two">
       <div>
         <Field label={f('cf.promised')} error={problem ?? undefined} hint={said}>
-          <Input type="date" value={noDate ? '' : promise} min={today} disabled={noDate} onChange={(event) => onPromise?.(event.target.value)} aria-invalid={problem ? true : undefined} />
+          <DateField value={noDate ? '' : promise} min={today} disabled={noDate} onChange={(value) => onPromise?.(value)} aria-invalid={problem ? true : undefined} />
         </Field>
         {promise === '' || noDate ? <Checkbox checked={noDate} onChange={(event) => onNoDate?.(event.target.checked)} label={f('cf.noDate')} /> : null}
       </div>

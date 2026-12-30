@@ -3,7 +3,7 @@
 import { useId } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
-import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { MailNowLine } from '../../../../../lib/mail-now/view/MailNowLine'
 import { ddtProblems, MOVE_OF, noteKeyOf } from '../../model'
 import type { RepairActions, RepairDialog, RepairModel } from '../../view-model'
@@ -71,7 +71,7 @@ function ReceiveDialog({ model, dialog, actions }: { model: RepairModel; dialog:
             <Input id={ids.ddt} value={dialog.ddtNumber} onChange={(event) => set({ ddtNumber: event.target.value })} />
           </Field>
           <Field label={t('newRepair.ddtDate')} htmlFor={ids.date}>
-            <Input id={ids.date} type="date" max={model.today} value={dialog.ddtDate} onChange={(event) => set({ ddtDate: event.target.value })} />
+            <DateField id={ids.date} max={model.today} value={dialog.ddtDate} onChange={(value) => set({ ddtDate: value })} />
           </Field>
         </div>
         <Field label={t('receive.note')} htmlFor={ids.note}>

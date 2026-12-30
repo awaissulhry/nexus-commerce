@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { GitBranch, Search } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Skeleton, Spinner, Toggle } from '@nexus/ui/primitives'
-import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { HoldsMessages, useUomWord } from '../../view/parts'
 import { genealogyProblems, impactTree, nodeHeld, planOf, quarantineGaps, summaryWords, type GenealogyDraft, type GenealogyModel, type TreeItem } from '../model'
@@ -237,7 +237,7 @@ function Dialog({ model, prefix, reasonWords, actions }: { model: GenealogyModel
             )}
           </Field>
           <Field label={t('place.expected')} hint={t('place.expectedHint')}>
-            <Input type="date" min={model.today} value={draft.expectedReleaseOn} onChange={(event) => set({ expectedReleaseOn: event.target.value })} aria-label={t('place.expected')} />
+            <DateField min={model.today} value={draft.expectedReleaseOn} onChange={(value) => set({ expectedReleaseOn: value })} ariaLabel={t('place.expected')} />
           </Field>
           <Field label={t('place.quarantine')} hint={gaps.length > 0 && draft.askQuarantine ? t('genealogy.quarantineGap', { sites: gaps.map((gap) => gap.code).join(', ') }) : t('genealogy.quarantineHint')}>
             <Toggle checked={draft.askQuarantine} onChange={(on) => set({ askQuarantine: on })} aria-label={t('place.quarantine')} />

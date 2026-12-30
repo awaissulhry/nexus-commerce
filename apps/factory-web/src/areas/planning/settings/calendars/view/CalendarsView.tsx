@@ -7,7 +7,7 @@ import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { CalendarGrid, type CalendarRange, type CalendarView as GridView } from '@nexus/ui/components/CalendarGrid/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Pill, Radio, Select, Skeleton, Tag } from '@nexus/ui/primitives'
-import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
@@ -653,10 +653,10 @@ function ClosureDialog({ model, options, draft, onDraft, onClose, onAdd }: { mod
       <div className="fw-cal-form">
         <div className="fw-cal-pair">
           <Field label={t('cal.closure.from')} required>
-            <Input size="sm" type="date" value={draft.from} onChange={(event) => onDraft({ ...draft, from: event.target.value, taken: [], takenChoice: null })} />
+            <DateField size="sm" value={draft.from} onChange={(value) => onDraft({ ...draft, from: value, taken: [], takenChoice: null })} />
           </Field>
           <Field label={t('cal.closure.to')} required>
-            <Input size="sm" type="date" value={draft.to} min={draft.from} onChange={(event) => onDraft({ ...draft, to: event.target.value, taken: [], takenChoice: null })} />
+            <DateField size="sm" value={draft.to} min={draft.from} onChange={(value) => onDraft({ ...draft, to: value, taken: [], takenChoice: null })} />
           </Field>
         </div>
         {days > 0 && <p className="fw-ps-hint">{t('cal.closure.days', { count: days })}</p>}

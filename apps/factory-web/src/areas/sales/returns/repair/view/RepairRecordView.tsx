@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { Pencil, Printer, Send, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Stepper, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
-import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DateField, FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { newestOf } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
@@ -256,7 +256,7 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
                 <Input id={ids.ddt} value={edit.draft.inboundDdtNumber} onChange={(event) => set({ inboundDdtNumber: event.target.value })} />
               </Field>
               <Field label={t('newRepair.ddtDate')} hint={t('intake.dateHint')} htmlFor={ids.ddtDate}>
-                <Input id={ids.ddtDate} type="date" value={edit.draft.inboundDdtDate} max={model.today} onChange={(event) => set({ inboundDdtDate: event.target.value })} />
+                <DateField id={ids.ddtDate} value={edit.draft.inboundDdtDate} max={model.today} onChange={(value) => set({ inboundDdtDate: value })} />
               </Field>
             </div>
             <Field label={t('newReturn.note')} hint={t('newReturn.noteHint')} htmlFor={ids.note}>
