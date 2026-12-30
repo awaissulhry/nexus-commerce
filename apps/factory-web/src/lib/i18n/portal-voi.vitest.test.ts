@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { doneKeyOf } from '../chat-panel/delete/model'
 import { LOCALES } from './locales'
@@ -260,6 +261,66 @@ describe('the lines of an order, as a customer reads them', () => {
     const wrong = ['lines-grid', 'product-cell', 'files-cell'].flatMap((namespace) =>
       Object.entries(catalogueFor('it', namespace, 'outside')).flatMap(([key, text]) => (text.trim().split(/\s+/).filter((part) => /\p{L}/u.test(part)).length > 1 && TU.test(text) && !OFFICE.test(key) ? [`${namespace}:${key} ${text}`] : [])),
     )
+    expect(wrong).toEqual([])
+  })
+})
+
+/**
+ * The shared lists (the grid's parts, the files, the chat, the filters …) hold hundreds of words that only the office says. Which of them reach the
+ * portal is read from its programs: every file that app/(portal) and app/(links) bring, now or later, and the keys those files name near the list.
+ */
+describe('the shared lists, as far as the programs of the portal and its links name their words', () => {
+  const SRC = join(import.meta.dirname, '../..')
+  const SHARED = [
+    'agreed-prices', 'alone', 'boardview-kit', 'box-receipt', 'calendar-kit', 'change-log', 'chat-bridge', 'chat-groups', 'chat-panel', 'chat-search', 'department', 'ds-words', 'file-asks', 'files-cell',
+    'lines-grid', 'list-filters', 'lists', 'order-draft', 'order-lines', 'order-message', 'order-waits', 'photo-kit', 'portal-waiting', 'product-cell', 'record-files', 'record-frame', 'record-overview',
+    'record-picture', 'record-thread', 'record-thread-attach', 'record-thread-card', 'record-thread-composer', 'record-thread-feed', 'record-thread-files', 'record-thread-files-view', 'record-thread-head',
+    'record-thread-popups', 'request-compose', 'returns-grid', 'safety-reports', 'scroll-hint', 'shell', 'typed-cell', 'undo', 'window-shell',
+  ]
+  /** The office's own half of a shared list, what only its desk does, and one sentence about the link ("Mostra": it shows). */
+  const OFFICE = /(^|\.)office(\.|$)|Office$|^lines-grid:foot\.others|^shell:links\.state\.valid\.body$/
+  const TU_WORD = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|vuoi|devi|stai)\b/i
+  const COMMAND =
+    /(?:^|[.;:,]\s+|[—·]\s+|\b(?:e|o|poi|oppure|prima)\s+)(aggiungi|apri|aspetta|carica|chiedi|chiudi|continua|controlla|correggi|esporta|guarda|incolla|leggi|manda|metti|mostra|premi|prova|rimuovi|risolvi|riapri|riprova|salva|scarica|scrivi|seleziona|spunta|tieni|togli|torna|trascina|usa)(l[oaie]|ne)?\b/i
+  const PROMPT = /\b(scegli(l[oaie]|ne)?|cambiala)\b/i
+  const isSentence = (text: string): boolean => /[.!?]\s*$/.test(text) && !text.endsWith('…')
+
+  const fileOf = (from: string, path: string): string | null =>
+    ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map((end) => join(dirname(from), path) + end).find((file) => /\.tsx?$/.test(file) && existsSync(file) && statSync(file).isFile()) ?? null
+  const programs = new Map<string, { readonly text: string; readonly imports: readonly string[] }>()
+  const bring = (file: string): void => {
+    if (programs.has(file) || /(fixtures|design-data|demo|\.test)\.tsx?$/.test(file)) return
+    const text = readFileSync(file, 'utf8')
+    const code = text.replace(/^\s*import\s+type\b.*$/gm, '')
+    const imports = [...code.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)['"](\.[^'"]+)['"]/g)].flatMap((hit) => fileOf(file, hit[1]!) ?? [])
+    programs.set(file, { text, imports })
+    for (const next of imports) bring(next)
+  }
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) entry.isDirectory() ? walk(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) && bring(join(dir, entry.name))
+  }
+
+  it('no sentence, tip or reason says "tu" to them', () => {
+    for (const group of ['(portal)', '(links)']) walk(join(SRC, 'app', group))
+    expect(programs.size).toBeGreaterThan(800)
+    const wrong: string[] = []
+    let read = 0
+    for (const namespace of SHARED) {
+      const names = new RegExp(`['"\`]${namespace}['"\`:]`)
+      const near = new Set([...programs].filter(([, program]) => names.test(program.text)).map(([file]) => file))
+      for (const file of [...near]) if (new RegExp(`const \\w+ = '${namespace}'`).test(programs.get(file)!.text)) for (const [other, program] of programs) if (program.imports.includes(file)) near.add(other)
+      for (const file of [...near]) for (const next of programs.get(file)!.imports) near.add(next)
+      const said = [...near].flatMap((file) => programs.get(file)?.text ?? [])
+      const keys = new Set(said.flatMap((text) => [...text.matchAll(/['"`]([\w:.-]+)['"`]/g)].map((hit) => hit[1]!.replace(/^[\w-]+:/, ''))))
+      const starts = [...new Set(said.flatMap((text) => [...text.matchAll(/`([\w:.-]*\.)\$\{/g)].map((hit) => hit[1]!.replace(/^[\w-]+:/, ''))))].filter((start) => start.length > 3)
+      for (const [key, text] of Object.entries(catalogueFor('it', namespace, 'outside'))) {
+        const plain = key.replace(/_(one|other)$/, '')
+        if (OFFICE.test(plain) || OFFICE.test(`${namespace}:${plain}`) || !(keys.has(plain) || starts.some((start) => plain.startsWith(start)))) continue
+        read += 1
+        if (TU_WORD.test(text) || PROMPT.test(text) || (isSentence(text) && COMMAND.test(text))) wrong.push(`${namespace}:${key} ${text}`)
+      }
+    }
+    expect(read).toBeGreaterThan(1500)
     expect(wrong).toEqual([])
   })
 })
