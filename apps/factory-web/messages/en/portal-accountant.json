@@ -308,7 +308,9 @@
       "invalid": "Something in the form is not valid: check the fields.",
       "unavailable": "The factory is not answering. Try again in a moment.",
       "generic": "The change did not go through. Try again.",
-      "stillInvited": "This person was invited already, and their link still works. Send it again from their row (⋯), or end the access and give it anew."
+      "stillInvited": "This person was invited already, and their link still works. Send it again from their row (⋯), or end the access and give it anew.",
+      "alreadyIn": "This person has the access already: they stand in the list below. To change it, use their row (⋯).",
+      "elsewhere": "This address has an access already: with another organisation, or for another of our companies. One address opens one of them: ask for another address of theirs."
     },
     "downloads": {
       "title": "Downloads",

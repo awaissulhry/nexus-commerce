@@ -98,7 +98,7 @@ const batch = (n: number, number: string, month: string, exportedAt: string, pac
   exportedAt,
   amends: null,
   amendedBy: null,
-  files: packages.map(([pkg, rows], index) => ({ package: pkg, format: 'CSV', rowCount: rows, file: file(n * 10 + index, `DEMO_${month}_${pkg.toLowerCase().replace(/_/g, '-')}_${number.slice(-4)}.csv`, 2_400 + rows * 180) })),
+  files: packages.map(([pkg, rows], index) => ({ package: pkg, format: 'CSV', rowCount: rows, amendedBy: pkg === 'PAYMENTS' ? (over.amendedBy ?? null) : null, file: file(n * 10 + index, `DEMO_${month}_${pkg.toLowerCase().replace(/_/g, '-')}_${number.slice(-4)}.csv`, 2_400 + rows * 180) })),
   ...over,
 })
 

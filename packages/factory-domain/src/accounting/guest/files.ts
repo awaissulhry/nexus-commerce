@@ -138,6 +138,14 @@ export function batchStanding(batches: readonly BatchFacts[]): Map<string, { rea
   return standing
 }
 
+/** The first later batch that carries this journal again (its number): an amendment of the purchases leaves the sales final. Null: it is final. */
+export function journalAmendedBy(batches: readonly BatchFacts[], id: string, journal: AccountingPackage): string | null {
+  const next = new Map<string, BatchFacts>()
+  for (const batch of [...batches].sort((a, b) => a.exportedAt.localeCompare(b.exportedAt) || a.number.localeCompare(b.number))) if (batch.supersedesId && !next.has(batch.supersedesId)) next.set(batch.supersedesId, batch)
+  for (let batch = next.get(id), steps = 0; batch && steps < batches.length; batch = next.get(batch.id), steps += 1) if (batch.packages.includes(journal)) return batch.number
+  return null
+}
+
 /**
  * Per register file of a month: the newest batch carrying that package is CURRENT (a whole file is replaced whole); an
  * older one is REPLACED BY that batch's number.

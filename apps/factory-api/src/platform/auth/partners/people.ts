@@ -115,8 +115,8 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   if ((await partnerRoleIds(tx, roleKeys)).size !== roleKeys.length) throw new ConflictError(PARTNER_WORDS.rolesNotReady)
 
   const found = await tx.user.findUnique({ where: { tenantId_email: { tenantId: context.tenantId, email: work.email } }, select: { id: true, status: true, audience: true, partyId: true, version: true, lastSignInAt: true } })
-  const refuse = (message: string): never => {
-    throw new DomainError('conflict', message, [{ path: 'email', message }])
+  const refuse = (message: string, why?: 'ALREADY_IN' | 'OTHER_ORGANISATION'): never => {
+    throw new DomainError('conflict', message, [{ path: 'email', message }, ...(why ? [{ path: `refusal/${why}`, message }] : [])])
   }
   const givenUp = found !== null && found.partyId !== party.id && (await neverUsed(tx, found))
   if (givenUp) {
@@ -131,12 +131,12 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   // address. The person waits under a placeholder address (User.askedEmail keeps the one asked for; the office reads why,
   // store.ts heldByOf), no mail goes, and nothing of the holder's own account changes.
   const heldBy = existing?.audience === 'OFFICE' ? 'OFFICE' : existing && existing.partyId !== party.id ? 'OTHER_ORGANISATION' : null
-  if (heldBy && !by.byPartner) refuse(heldBy === 'OFFICE' ? PARTNER_WORDS.officeAddress : existing?.status === 'DEACTIVATED' ? PARTNER_WORDS.otherOrganisationEnded : PARTNER_WORDS.otherOrganisation)
+  if (heldBy && !by.byPartner) refuse(heldBy === 'OFFICE' ? PARTNER_WORDS.officeAddress : existing?.status === 'DEACTIVATED' ? PARTNER_WORDS.otherOrganisationEnded : PARTNER_WORDS.otherOrganisation, heldBy === 'OFFICE' ? undefined : 'OTHER_ORGANISATION')
   // Asked for before while the address was held: the same person, who gets the address once it is free.
   const waiting = await tx.user.findFirst({ where: { partyId: party.id, audience: 'PARTNER', askedEmail: work.email }, select: { id: true, status: true, version: true, lastSignInAt: true } })
   const own = heldBy ? waiting : (existing ?? waiting)
   const address = heldBy ? { email: heldAddress(), askedEmail: work.email } : { email: work.email, askedEmail: null }
-  if (own && (own.status === 'ACTIVE' || own.status === 'SUSPENDED')) refuse(PARTNER_WORDS.alreadyIn)
+  if (own && (own.status === 'ACTIVE' || own.status === 'SUSPENDED')) refuse(PARTNER_WORDS.alreadyIn, 'ALREADY_IN')
   // Somebody invited this address already and the link still opens: a second invitation would stop it, and change the role, without a word. The
   // same for an address that somebody else holds: a brand's admin hears no difference.
   if (own?.status === 'INVITED' && work.replaces !== true) {

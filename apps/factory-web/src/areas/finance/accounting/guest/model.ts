@@ -132,6 +132,8 @@ export function writeProblemKey(error: unknown): string {
   if (paths.includes('body/firmName')) return 'office.invite.problem.firmName'
   // Invited already, and the link still works: that is not somebody else's address.
   if (paths.includes('refusal/STILL_INVITED')) return 'office.problem.stillInvited'
+  if (paths.includes('refusal/ALREADY_IN')) return 'office.problem.alreadyIn'
+  if (paths.includes('refusal/OTHER_ORGANISATION')) return 'office.problem.elsewhere'
   if (paths.includes('email')) return 'office.problem.email'
   if (paths.includes('accessUntil')) return 'office.problem.until'
   const kind = (error as { kind?: string } | null)?.kind

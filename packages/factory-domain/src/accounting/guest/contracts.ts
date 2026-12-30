@@ -52,7 +52,7 @@ export const guestExportView = output({
   amends: z.string().nullable(),
   /** The re-export that followed it, or null: final. */
   amendedBy: z.string().nullable(),
-  files: z.array(output({ package: z.enum(ACCOUNTING_PACKAGES), format: z.string(), rowCount: z.number().int(), file: guestFileView })),
+  files: z.array(output({ package: z.enum(ACCOUNTING_PACKAGES), format: z.string(), rowCount: z.number().int(), /** The later batch that holds this journal again, or null: final. */ amendedBy: z.string().nullable(), file: guestFileView })),
 })
 export type GuestExportView = z.infer<typeof guestExportView>
 

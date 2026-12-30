@@ -308,7 +308,9 @@
       "invalid": "Qualcosa nel modulo non è valido: controlla i campi.",
       "unavailable": "La fabbrica non risponde. Riprova tra poco.",
       "generic": "La modifica non è andata a buon fine. Riprova.",
-      "stillInvited": "Questa persona è già stata invitata e il suo link vale ancora. Mandalo di nuovo dalla sua riga (⋯), o termina l’accesso e dallo da capo."
+      "stillInvited": "Questa persona è già stata invitata e il suo link vale ancora. Mandalo di nuovo dalla sua riga (⋯), o termina l’accesso e dallo da capo.",
+      "alreadyIn": "Questa persona ha già l’accesso: è nell’elenco qui sotto. Per cambiarlo usa la sua riga (⋯).",
+      "elsewhere": "Questo indirizzo ha già un accesso: con un’altra organizzazione, o per un’altra delle nostre società. Un indirizzo ne apre uno solo: chiedi un altro suo indirizzo."
     },
     "downloads": {
       "title": "Download",
