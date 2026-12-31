@@ -31,6 +31,7 @@ import '../../../_shared/buying/buying.css'
 export type { PlanActions, PlanModel } from '../model'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
+import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
 
 /**
  * SCR-055 — What to buy & make (Planning; design planning.mrp, 00 §2.1 list frame): the band (the plan's state and
@@ -340,8 +341,10 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
     },
   })
 
+  const firstReads = useFirstReads(model.sites.status === 'loading' || (model.sites.status === 'ready' && sites.length > 0 && (model.plan.status === 'loading' || model.depth?.messages?.status === 'loading')))
+
   return (
-    <div className="fw-by">
+    <div className="fw-by fw-stand-still">
       <div className="fw-by-head">
         <span className="fw-by-status" role="status">
           {plan?.run ? (
@@ -448,6 +451,9 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           {failed && <Banner tone="danger" title={t('plan.strip.failedAt', { time: formatTime(failed.startedAt, place) })}>{plan?.run ? t('plan.strip.stillShowing', { time: formatTime(plan.run.finishedAt ?? plan.run.startedAt, place) }) : t('plan.strip.noneShowing')}</Banner>}
         </div>
       </Card>
+
+      {/* The card above grows with the plan, and up to three lines come between it and the tiles. */}
+      {firstReads ? <FirstRead /> : null}
 
       {plan?.run && plan.run.warnings.length > 0 && (
         <Banner tone="warning" title={t('plan.warnings.title', { count: plan.run.warnings.length })}>

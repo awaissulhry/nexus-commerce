@@ -6,6 +6,7 @@ import { useT } from '../../../i18n/provider'
 import { bandFaces, CHAT_PROFILE_NS, doorKey, type ChatDoor, type PersonRow } from '../model'
 import { FaceTile } from './FaceTile'
 import '../profile.css'
+import { FirstRead } from '../../../stand-still/FirstRead'
 
 /**
  * owr-s1-6 step 6.4 — the band's PEOPLE button (prototype chat.js:38 `peopleBtn`, css v2.css:711; walk 23; look rows r11 r22 r23): up to
@@ -25,6 +26,8 @@ export interface PeopleFacesModel {
 
 export function PeopleFacesView({ model, onOpen, controls, className }: { readonly model: PeopleFacesModel; readonly onOpen?: () => void; readonly controls?: string; readonly className?: string }) {
   const t = useT(CHAT_PROFILE_NS)
+  // The head of a record takes a second line for them.
+  if (model.state === 'loading') return <FirstRead page />
   if (model.state !== 'ready') return null
   const { faces, count } = bandFaces(model.people)
   if (count === 0 && !model.mayAdd) return null

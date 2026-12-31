@@ -11,7 +11,7 @@ import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useCameFromBack } from '../../../lib/record-frame/BackLink'
-import { useBandSlot } from '../../../shell/office/band-slot'
+import { IntoBand, useBandSlot } from '../../../shell/office/band-slot'
 import type { DockWidth } from '../../../lib/record-thread/head/model'
 import { useThreadWidth } from '../../../lib/record-thread/head/use-thread-width'
 import { arrivalOf, dockWidth } from './model'
@@ -457,9 +457,6 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const before = useRef<DockWidth>('forty')
   const scrollKept = useRef<number | null>(null)
 
-  // The band row of the shell: claimed while this record is on screen (before paint: no flash of the crumbs).
-  useLayoutEffect(() => slot.claim(), [slot.claim])
-
   // R-8: an old address that asked for Activity opens the thread (and `panel=approvals` its "Ask a partner to approve").
   // F-OP-212: read by the frame that has the thread — a page's frame while its record still loads has none (it is another mount), and
   // the door it took would be lost with it; the address waits for the frame with the thread (once per mount).
@@ -830,7 +827,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
 
   return (
     <FrameContext.Provider value={state}>
-      {slot.element ? createPortal(header, slot.element) : <div className="fw-rcf-band">{header}</div>}
+      <IntoBand own="fw-rcf-band">{header}</IntoBand>
       {ownBody ? (
         // owr-b-24: the page's own body as it is — no body column, no dock — and outside this frame's context (OutsideFrame).
         <OutsideFrame>

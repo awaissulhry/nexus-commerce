@@ -1,0 +1,42 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { BandSlotContext, IntoBand, type BandSlot } from '../../shell/office/band-slot'
+import { FirstDraw } from './FirstDraw'
+import { FirstRead, StandStill } from './FirstRead'
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+const slot = (more: Partial<BandSlot>): BandSlot => ({ element: null, claim: () => () => undefined, ...more })
+const band = (value: BandSlot) => renderToStaticMarkup(createElement(BandSlotContext.Provider, { value }, createElement(IntoBand, { own: 'fw-rcf-band', children: 'Back' })))
+
+describe('a page stands still while it opens', () => {
+  it('a part that is read for the first time leaves its mark, one of the page another', () => {
+    expect(renderToStaticMarkup(createElement(FirstRead))).toBe('<span hidden="" class="fw-first-read"></span>')
+    expect(renderToStaticMarkup(createElement(FirstRead, { page: true }))).toBe('<span hidden="" class="fw-first-page"></span>')
+    const card = (reading: boolean) => renderToStaticMarkup(createElement(StandStill, { reading, children: 'card' }))
+    expect(card(true)).toBe('<div class="fw-stand-still fw-still-group"><span hidden="" class="fw-first-read"></span>card</div>')
+    expect(card(false)).toBe('<div class="fw-stand-still fw-still-group">card</div>')
+  })
+
+  it("the server's table says that a phone will draw it anew", () => {
+    expect(renderToStaticMarkup(createElement(FirstDraw))).toBe('<span hidden="" class="fw-first-draw"></span>')
+    expect(source('../table/table.tsx')).toContain('<FirstDraw />')
+  })
+
+  it('never longer than a moment, never pressable meanwhile, and the same for a person who asked for less motion', () => {
+    const css = source('./stand-still.css')
+    expect(css).toContain('animation: fw-stand-still-comes var(--fw-still, 1.2s) step-end !important;')
+    expect(css).toMatch(/from \{\s+opacity: 0;\s+pointer-events: none;/)
+    // The page and its head, in the office and in the portal.
+    const office = source('../../shell/office/view/OfficeShellView.tsx')
+    expect(office).toContain('className="fw-office-main fw-page-part"')
+    expect(office.split('className="fw-band-slot fw-page-part"')).toHaveLength(3)
+    expect(source('../../portal/shell/view/PortalShellView.tsx')).toContain('className="fw-pmain fw-page-part"')
+  })
+
+  it("the head of a record that waits for the shell's row takes no room in the page; without a row it stands there", () => {
+    expect(band(slot({ awaited: true }))).toBe('<div hidden=""><div class="fw-rcf-band">Back</div></div>')
+    expect(band(slot({}))).toBe('<div class="fw-rcf-band">Back</div>')
+  })
+})

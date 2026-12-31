@@ -212,6 +212,8 @@ export interface OverviewViewModel {
   points: boolean
   /** The points open or folded by a press elsewhere on the page; absent: open while something is missing. */
   showPoints?: boolean | undefined
+  /** Something of the page is still read for the first time. */
+  readsFirst?: boolean
   /** What "Fill in" would make now; null: nothing, or not read yet (the band is not drawn). */
   plan: FillPlan | null
   /** "Which departments do you have?": null while it is not read or not the person's to see (the card is not drawn). */
