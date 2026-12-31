@@ -11,6 +11,7 @@ import { PeopleFaces } from './containers'
 import { DEMO_PEOPLE, designScreen, HIDDEN, type ProfileCase } from './fixtures'
 import { bandChatOf, bandFaces, FACES_SHOWN, type PersonRow } from './model'
 import { PeopleFacesView } from './view/PeopleFaces'
+import { PAGE_WAITS } from '../../stand-still/page-waits'
 
 /**
  * owr-s1-6 step 6.4 — the band's PEOPLE faces, both doors (prototype chat.js:38 `peopleBtn`, css v2.css:711; walk 23; look rows r22 r23):
@@ -41,7 +42,7 @@ describe('the band faces (pure)', () => {
 })
 
 /** Nothing to see: only the mark that the page waits for them (lib/stand-still). */
-const WAITS = '<span hidden="" class="fw-first-page"></span>'
+const WAITS = `<style>${PAGE_WAITS}</style>`
 
 describe('the band faces, drawn', () => {
   it('"4 people" with four faces 24, overlapping, the design’s title', () => {

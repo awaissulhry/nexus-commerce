@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { PAGE_WAITS } from './page-waits'
 import './stand-still.css'
 
 /** Longer than any page waits (stand-still.css, `--fw-still`). */
@@ -18,7 +19,8 @@ export function FirstRead({ page = false }: { readonly page?: boolean }) {
     const timer = setTimeout(() => setOver(true), HOLDS_MS)
     return () => clearTimeout(timer)
   }, [])
-  return over ? null : <span hidden className={page ? 'fw-first-page' : 'fw-first-read'} />
+  if (over) return null
+  return page ? <style>{PAGE_WAITS}</style> : <span hidden className="fw-first-read" />
 }
 
 /** True until `reading` is over for the first time: a page that reads again later keeps what it shows. */

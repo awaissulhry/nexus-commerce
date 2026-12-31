@@ -2,15 +2,15 @@
  * What a person sees stays where it is. A page asks many small questions when it opens; a card that gets its answer grows, or comes new, and everything
  * under it moves, just when a finger comes down. So in a box `fw-stand-still` what stands below a part that is still read for the first time
  * (`FirstRead`) is not shown yet: it has its place, it cannot be pressed, and it comes the moment the part has its size. A part that changes the head of
- * the page, or moves all of it (`FirstRead page`), holds the page and its head together.
+ * the page, or moves all of it (`FirstRead page`), holds the page and its head together: page-waits.ts, a style that is there only as long as the part
+ * waits. A rule here that asked the whole page what it has inside would style all of it again at every change.
  *
  * Never longer than a moment (`--fw-still`: a page that asks for more at once may take more): after that it is shown all the same, and may move once.
  * Only the first reading: a card that asks again keeps its words meanwhile, and carries no `FirstRead`.
  *
  * Unseen, not `hidden`: a field may take the focus and a reader aloud finds the words. It is no motion: it stays for a person who asked for less of that.
  */
-.fw-stand-still > :is(.fw-first-read, :has(.fw-first-read)) ~ *,
-:root:has(.fw-first-page) .fw-page-part > * {
+.fw-stand-still > :is(.fw-first-read, :has(.fw-first-read)) ~ * {
   animation: fw-stand-still-comes var(--fw-still, 1.2s) step-end !important;
 }
 
@@ -27,15 +27,5 @@
   to {
     opacity: 1;
     pointer-events: auto;
-  }
-}
-
-/*
- * The server does not know how wide the screen is: it draws a list as a desk's table, with the desk's buttons over it, and a phone turned that into cards
- * the moment the page awoke. So on a phone a page the server made with a table in it (`FirstDraw`) comes when it is drawn for the phone.
- */
-@media (max-width: 719px) {
-  :root:has(.fw-first-draw) .fw-page-part > * {
-    animation: fw-stand-still-comes 3s step-end !important;
   }
 }
