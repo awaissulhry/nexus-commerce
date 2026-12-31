@@ -9,6 +9,7 @@ import { Button } from '@nexus/ui/primitives'
 import { sentenceOf } from '../../../../orders/record/money/view/say'
 import { word } from '../../../../orders/record/money/word'
 import { AnswerLine, Section } from '../../../../../../lib/record-sections/Kit' // owr-s2-10c step 4: + AnswerLine
+import { FirstRead } from '../../../../../../lib/stand-still/FirstRead'
 import { balanceOf } from '../../money/balance'
 import { collectOf, type StopInvoice } from '../../money/collect' // owr-s2-32 step 5c: one row per order
 import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
@@ -53,6 +54,8 @@ import './customer-money.css'
  */
 
 export interface CustomerMoneyTabProps {
+  /** The cards of the tab are read for the first time: the answer and the balance are seen at once, what stands under them comes when each card has its size. */
+  readonly readsFirst?: boolean
   readonly input: MoneyTabInput
   /** `/w/<company>`: every door names this customer. */
   readonly prefix: string
@@ -120,7 +123,7 @@ const READING_PART: Part<never> = { value: null, problem: null }
 
 const stateOf = (part: Part<unknown> | null): string => (!part ? '-' : part.value !== null ? 'v' : part.problem ? 'p' : 'r')
 
-function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onStop, pictures, lazy }: CustomerMoneyTabProps) {
+function CustomerMoneyBody({ input, readsFirst = false, prefix, asOf, onRetry, onPick, onStop, pictures, lazy }: CustomerMoneyTabProps) {
   const sayIn = useSayIn()
   const unit = input.party.currency ?? 'EUR'
   const say = sayIn(unit)
@@ -298,8 +301,9 @@ function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onStop, pictu
         </p>
       ) : null}
       {/* owr-s2-10b step 3 (O10; prototype rec.js money secFlow): the sections two-up, each from the top (one column under 860 px of the tab). */}
-      <div className="fw-sec-flow">
+      <div className="fw-sec-flow fw-stand-still">
       <BalanceSection model={balance} present={present} sayIn={sayIn} unit={unit} asOf={asOf} menu={balanceMenu} failed={pageFailed} onRetry={() => onRetry('page')} onRetryTerms={() => onRetry('terms') /* ct-fx3 G-W11 */} onRetryWorth={() => onRetry('worth') /* owr-s2-32 */} recordPaymentHref={can.paymentsRecord && can.price ? recordPaymentForCustomerHref(prefix, partyId) : null /* F-CM-204 */} {...(chase?.statement && onStatement ? { onStatement: () => onStatement(false) } : {}) /* F-CM-302 */} />
+      {readsFirst ? <FirstRead /> : null}
       {collect && present.has('collect') ? (
         <CollectSection model={collect} sayIn={sayIn} unit={unit} companyId={input.company?.id ?? null} menu={receivables} onRetry={() => onRetry('worth') /* owr-s2-32 step 5c: the order-worth read */} {...(onPick ? { onPick } : {})} {...(onStop ? { onStop } : {})} pictures={pictures ?? null} />
       ) : null}

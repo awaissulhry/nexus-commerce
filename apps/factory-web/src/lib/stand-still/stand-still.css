@@ -19,7 +19,7 @@
 }
 
 /* The place of what is not read yet (Place.tsx). */
-.fw-place {
+.fw-kept-place {
   display: inline-flex;
   visibility: hidden;
 }

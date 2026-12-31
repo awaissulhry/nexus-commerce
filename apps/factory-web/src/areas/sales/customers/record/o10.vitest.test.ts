@@ -50,10 +50,14 @@ describe('O10: the design’s two-up flow and the Work card', () => {
   it('Money: the answer on top, then every section in ONE two-up flow (the tab’s root keeps its classes)', () => {
     const tab = read('./view/money/CustomerMoneyTab.tsx')
     expect(tab).toContain('<div className="fw-pt fw-om fw-cm">')
-    const flow = tab.indexOf('<div className="fw-sec-flow">')
+    const flow = tab.indexOf('<div className="fw-sec-flow fw-stand-still">')
     expect(flow).toBeGreaterThan(tab.indexOf('<AnswerLine')) // owr-s2-10c step 4 (O10c) — MOVED: the green line in the banner's place
     expect(flow).toBeLessThan(tab.indexOf('<BalanceSection'))
     expect(tab.indexOf('<MarginSection')).toBeGreaterThan(flow)
+    // While the cards are read for the first time only what stands under the balance waits: the answer and the balance are seen at once.
+    expect(tab).toMatch(/<BalanceSection [^\n]*\n\s+\{readsFirst \? <FirstRead \/> : null\}\n/)
+    expect(read('./money/CustomerMoney.tsx')).not.toContain('<StandStill')
+    expect(read('./view/money/customer-money.css')).toContain('.fw-cm > .fw-sec-flow > .fw-first-read { display: none; }')
   })
   it('Terms: Hold and Commercial terms wide, Requirements and Tax identity two-up, How its orders are handled wide after them', () => {
     const tab = read('./view/terms/TermsTab.tsx')

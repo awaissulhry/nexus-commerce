@@ -7,7 +7,7 @@ import './stand-still.css'
  */
 export function Place({ children }: { readonly children: ReactNode }) {
   return (
-    <span className="fw-place" aria-hidden inert>
+    <span className="fw-kept-place" aria-hidden inert>
       {children}
     </span>
   )

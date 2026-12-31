@@ -12,6 +12,8 @@
  */
 
 /* (0) the answer: each currency's sentence on its own line, the quiet lines under them */
+/* The mark of a first reading (lib/stand-still) takes no room between the cards. */
+.fw-cm > .fw-sec-flow > .fw-first-read { display: none; }
 .fw-cm-ans { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
 .fw-cm-al { display: block; overflow-wrap: anywhere; }
 .fw-cm-also { display: inline; }

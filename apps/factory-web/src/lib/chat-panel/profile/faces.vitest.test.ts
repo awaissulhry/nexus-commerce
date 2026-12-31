@@ -45,7 +45,7 @@ describe('the band faces (pure)', () => {
 const WAITS = `<style>${HEAD_WAITS}</style>`
 /** While the people are read: the head waits, and the button has its place, unseen, with nobody's name or face in it. */
 const waits = (html: string, before = '', after = ''): void => {
-  expect(html.startsWith(`${WAITS}${before}<span class="fw-place" aria-hidden="true" inert=""><button `)).toBe(true)
+  expect(html.startsWith(`${WAITS}${before}<span class="fw-kept-place" aria-hidden="true" inert=""><button `)).toBe(true)
   expect(html.endsWith(`</button></span>${after}`)).toBe(true)
   expect(html).not.toContain('fw-cpp-face')
   expect(textOf(html.slice(WAITS.length))).toMatch(/^\s*(Add|Invite)[^\d]*$/)

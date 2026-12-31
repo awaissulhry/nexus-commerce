@@ -23,7 +23,7 @@ import { useAccountWindows } from './use-account-windows' // F-CM-301, F-CM-302:
 import { AccountWindowsView } from './AccountWindowsView' // F-CM-301, F-CM-302
 import { NoPricesWhy } from '../../../../../lib/no-prices/NoPricesWhy'
 import { useCustomerHold } from '../../depth/CustomerDepth' // F-CM-301: the Terms tab's own hold window, one state with Terms
-import { StandStill } from '../../../../../lib/stand-still/FirstRead'
+import { useFirstReads } from '../../../../../lib/stand-still/FirstRead'
 
 /**
  * F-CM-101 (customer page › MONEY tab, 13-backend §5.3) — the tab's container: the reader's rights, the page's money reads (the ageing
@@ -117,11 +117,12 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
           ...(holders ?? []).filter((payment) => payment.unplacedAmount === undefined || payment.unplacedAmount > 0).map((payment): RefundTarget => ({ kind: 'payment', paymentId: payment.id, label: payment.externalRef, partyName: name, currency: payment.currency, cap: payment.unplacedAmount ?? null })),
         ]
   // What the cards of the tab are made of; what is asked only when it is reached is not waited for.
-  const reading = [page.openItems, reads.refunds, reads.stops, reads.reminders, reads.summary, reads.shipped, reads.worth].some((part) => !!part && isReading(part))
+  const readsFirst = useFirstReads([page.openItems, reads.refunds, reads.stops, reads.reminders, reads.summary, reads.shipped, reads.worth].some((part) => !!part && isReading(part)), 1200)
   return (
-    <StandStill reading={reading}>
+    <>
       <CustomerMoneyTab
         input={input}
+        readsFirst={readsFirst}
         prefix={prefix}
         asOf={money?.readAt ?? null}
         onRetry={onRetry}
@@ -160,6 +161,6 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
       <RefundWindowsView windows={windows.refunds} targets={targets} today={today} />
       <AccountWindowsView limit={account.limit} statement={account.statement} companyCode={session.company?.code ?? ''} prefix={prefix} why={account.statement.state ? <NoPricesWhy partyId={account.statement.state.ref.partyId} companyId={account.statement.state.ref.companyId} /> : null} />
       {/* F-CM-301: Release… / Put on hold… open the Terms tab's own hold window — owr-s2-20: mounted ONCE by the record, not here. */}
-    </StandStill>
+    </>
   )
 }

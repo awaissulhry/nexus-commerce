@@ -23,8 +23,8 @@ describe('a page stands still while it opens', () => {
   })
 
   it('a place of what is not read yet has its size, and nobody sees, hears or presses it', () => {
-    expect(renderToStaticMarkup(createElement(Place, { children: 'Add people' }))).toBe('<span class="fw-place" aria-hidden="true" inert="">Add people</span>')
-    expect(source('./stand-still.css')).toMatch(/\.fw-place \{[^}]*visibility: hidden;/)
+    expect(renderToStaticMarkup(createElement(Place, { children: 'Add people' }))).toBe('<span class="fw-kept-place" aria-hidden="true" inert="">Add people</span>')
+    expect(source('./stand-still.css')).toMatch(/\.fw-kept-place \{[^}]*visibility: hidden;/)
   })
 
   it("the server's table says that a phone will draw it anew", () => {
