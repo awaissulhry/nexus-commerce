@@ -65,7 +65,7 @@ describe('the band slot', () => {
 
   it('the shell’s change is the slot only: the claimed row is an empty element the record portals into', () => {
     const source = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('band.claimed ? <div ref={band.ref} className="fw-band-slot" />')
+    expect(source).toContain('band.claimed ? <div ref={band.ref} className="fw-band-slot fw-page-part" />')
     expect(source).toContain('<BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>')
   })
 
