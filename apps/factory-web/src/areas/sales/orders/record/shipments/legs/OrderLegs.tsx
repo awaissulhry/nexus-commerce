@@ -24,6 +24,8 @@ export interface OrderLegsModel {
   readonly onOpenShipment: (shipmentId: string, options?: ShipmentWindowOpen) => void
   /** "It left", the same press as on the page Shipping: its questions, its message with Undo. */
   readonly onLeft: (shipmentId: string, onChanged?: () => void) => void
+  /** What a leg may do moved without the order's shipments (a package was asked for, or refused): read them again. */
+  readonly onMoved: () => void
 }
 
 export interface ShipmentWindowOpen {
@@ -57,6 +59,7 @@ export function OrderLegs({ orderId, stamp, children }: { orderId: string; stamp
     onAct: (shipmentId, act) => setOpen({ shipmentId, act }),
     onOpenShipment: (shipmentId, options = {}) => setWin({ shipmentId, ...options }),
     onLeft: (shipmentId, onChanged) => setLeft((now) => ({ shipmentId, turn: (now?.turn ?? 0) + 1, ...(onChanged ? { onChanged } : {}) })),
+    onMoved: read.reload,
   }
   return (
     <>

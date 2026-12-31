@@ -11,10 +11,11 @@ import type { ContactsRead } from './schemas'
 export const mayOpenContacts = (permissions: readonly string[]): boolean => !isDesigner(permissions) && (permissions.includes('threads.groups.manageOwn') || permissions.includes('threads.groups.manage'))
 
 /** The designers of a customer, or of one of its orders, with their contact; null while it is read, or for a reader it is not for. */
-export function useContactsHere(api: ApiClient, at: { readonly partyId: string } | OrderRef | null, enabled: boolean): { readonly read: ContactsRead | null; readonly port: DesignerContactApi; readonly again: () => void } {
+export function useContactsHere(api: ApiClient, at: { readonly partyId: string } | OrderRef | null, enabled: boolean): { readonly read: ContactsRead | null; /** Asked, and not answered yet. */ readonly reading: boolean; readonly port: DesignerContactApi; readonly again: () => void } {
   const port = useMemo(() => designerContactApiOf(api), [api])
   const [read, setRead] = useState<ContactsRead | null>(null)
   const [turn, setTurn] = useState(0)
+  const [answered, setAnswered] = useState(false)
   const key = at === null ? null : 'partyId' in at ? `party:${at.partyId}` : `${at.type}:${at.id}`
   useEffect(() => {
     if (!enabled || key === null) return setRead(null)
@@ -28,9 +29,12 @@ export function useContactsHere(api: ApiClient, at: { readonly partyId: string }
       .catch(() => {
         if (!control.signal.aborted) setRead(null)
       })
+      .finally(() => {
+        if (!control.signal.aborted) setAnswered(true)
+      })
     return () => control.abort()
   }, [port, key, enabled, turn])
   const again = useCallback(() => setTurn((now) => now + 1), [])
   useLiveChanges({ onChange: (change) => (change.type === 'thread.designer_contact' ? again() : undefined), onReconnect: again }, enabled && key !== null)
-  return { read, port, again }
+  return { read, reading: enabled && key !== null && !answered, port, again }
 }

@@ -46,6 +46,7 @@ import { useT } from '../../lib/i18n/provider'
 import { navWithMfaHint } from './mfa-hint'
 import { testModeRights } from './test-mode'
 import { MailNowProvider } from '../../lib/mail-now/context'
+import type { ShellNotices } from './notices'
 import { useShellNotices } from './use-test-mode'
 import { OfficeShellView, type OfficeFrame, type SystemBanner } from './view/OfficeShellView'
 // F-PR-02: the Production pages' customer filter, carried from page to page.
@@ -104,10 +105,12 @@ interface OfficeShellProps {
   session: OfficeSession
   company: string
   site?: string | null
+  /** What stands above every page, as the server read it (./notices.ts); null: the browser asks. */
+  notices?: ShellNotices | null
   children?: ReactNode
 }
 
-function OfficeShellInside({ session, company, site: initialSite = null, children }: OfficeShellProps) {
+function OfficeShellInside({ session, company, site: initialSite = null, notices = null, children }: OfficeShellProps) {
   // Before anything under it draws: every time of this company's pages is on its clock.
   setPageTimeZone(session.company?.timeZone)
   const router = useRouter()
@@ -169,7 +172,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
   // B-W2b-F49: for every office person (GET /shell/notices); the rights only hold the links to the settings pages.
   const testModeRightsOf = useMemo(() => testModeRights(permissionCheck(session.permissions)), [session.permissions])
   // B-W2b-F58: the same read says when the local test server hides the bar, and whether it keeps a local mailbox.
-  const { testMode, localMailbox, mail } = useShellNotices(company, session.company?.id ?? null, testModeRightsOf)
+  const { testMode, localMailbox, mail } = useShellNotices(company, session.company?.id ?? null, testModeRightsOf, notices)
   const banners: SystemBanner[] = testMode ? [testMode] : []
   // Can mail go now, and from which address: every window that sends says it (lib/mail-now).
   const mailNow = useMemo(() => (mail ? { ...mail, href: `${companyPrefix(company)}/admin/connections` } : null), [mail, company])

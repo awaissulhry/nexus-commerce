@@ -7,6 +7,7 @@ import { rowHeightFor, useGridDensity, type NexusGridProps, type numericEditor a
 import { gridDensity } from '@nexus/ui/tokens/grid'
 import { DidNotCome } from '../ahead/later-part'
 import { useGridWords } from '../i18n/grid-parts'
+import { FirstDraw } from '../stand-still/FirstDraw'
 import { bringTable, tableAhead, tableProgram, useTableHere } from './program'
 import './table.css'
 
@@ -57,5 +58,5 @@ function TableComes<T>({ rows = 'text', density: asked, fill = false, height = 6
   const head = headerHeight ?? tier.header
   const asHighAsRows = head + row * Math.min(MOST, Math.max(1, rowData?.length ?? 1))
   const high = fill ? undefined : domLayout === 'autoHeight' ? asHighAsRows : plain ? Math.min(asHighAsRows, plainMaxHeight) : height
-  return <div className={['fw-table-comes', fill ? 'nds-ag-fill' : '', className].filter(Boolean).join(' ')} aria-busy="true" style={{ height: high, '--fw-row': `${row}px`, '--fw-head': `${head}px` } as CSSProperties} />
+  return <div className={['fw-table-comes', fill ? 'nds-ag-fill' : '', className].filter(Boolean).join(' ')} aria-busy="true" style={{ height: high, '--fw-row': `${row}px`, '--fw-head': `${head}px` } as CSSProperties}><FirstDraw /></div>
 }

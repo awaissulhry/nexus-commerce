@@ -197,6 +197,11 @@
   min-width: 0;
 }
 
+.fw-shd-today.is-reading {
+  /* One line and one row of cards: the list under it stays where it is. */
+  min-height: 100px;
+}
+
 .fw-shd-today-head {
   display: flex;
   flex-wrap: wrap;

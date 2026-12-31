@@ -44,6 +44,7 @@ import { BoardMode, CalendarMode, ModeSwitch } from './w2b/modes'
 import { offeredModes, type ListCards, type ListEdit, type ListModes, type ListQuick } from './w2b/model'
 import { QuickChips, QuickMenu } from './w2b/quick'
 import { MODE_NAMESPACES, useModeWords } from './w2b/words'
+import { FirstDraw } from '../lib/stand-still/FirstDraw'
 import type { BulkValue } from '@nexus/factory-domain/views/bulk/rules'
 // ---- B-TH-241 (threads plan TH-4: custom columns and group rows) ----
 import { useListToolsTransport } from './tools/transport'
@@ -340,6 +341,7 @@ export function ListFrame<T>(props: ListFrameProps<T>) {
   return (
     <WithMessages namespaces={['lists', ...MODE_NAMESPACES]}>
       <Frame {...props} />
+      <FirstDraw />
     </WithMessages>
   )
 }

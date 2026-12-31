@@ -61,6 +61,7 @@ export function CustomerRecordView({
   priceDiffer, // F-CP-141
   quotesBadge, // F-CQ-302
   quotesTabNote, // F-CQ-306
+  numbersCome,
   moneyTab, // F-CM-104
   moneyTabNote, // F-CM-104
   termsTab, // F-CT-406
@@ -114,6 +115,8 @@ export function CustomerRecordView({
   quotesBadge?: { readonly count: number | null; readonly attention: boolean } | null
   /** F-CQ-306 (cq fx3 W2-1b): the reader asked for Quotes & incoming, a tab it may not open: the Work tab shows, with one line why. */
   quotesTabNote?: boolean
+  /** The numbers on the tabs are still read for the first time: their place is there. */
+  numbersCome?: boolean
   /** F-CM-104 (cm-w1 W1.4): the Money tab (the answer line, Balance, To collect…, drawn by the container or a design case). */
   moneyTab?: ReactNode
   /** F-CM-104 (Z27): the reader asked for Money, a tab it may not open: the Work tab shows, with one line why. */
@@ -147,7 +150,7 @@ export function CustomerRecordView({
   return (
     <WithMessages namespaces={[CUSTOMER_MONEY_NAMESPACE, ...TERMS_TAB_NAMESPACES /* owr-s2-39b: the Terms lines' words */]}>
       <PartiesMessages>
-        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} saysPaid={saysPaid ?? null /* owr-s2-32 step 3b */} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} workTools={workTools ?? null /* owr-s2-34 */} termsMore={termsMore ?? null /* owr-s2-39b */} />
+        <Customer model={{ ...model, side: 'customers' }} numbersCome={numbersCome === true} actions={actions} thread={thread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} saysPaid={saysPaid ?? null /* owr-s2-32 step 3b */} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} workTools={workTools ?? null /* owr-s2-34 */} termsMore={termsMore ?? null /* owr-s2-39b */} />
       </PartiesMessages>
     </WithMessages>
   )
@@ -173,6 +176,7 @@ interface CustomerProps {
   onImport?: (() => void) | undefined // F-CP-104
   priceDiffer?: number | null // F-CP-141
   quotesBadge?: { readonly count: number | null; readonly attention: boolean } | null | undefined // F-CQ-302
+  numbersCome?: boolean
   quotesTabNote?: boolean // F-CQ-306: the reader asked for Quotes & incoming, a tab it may not open (the page shows Work)
   moneyTab?: ReactNode // F-CM-104
   moneyTabNote?: boolean // F-CM-104 (Z27)
@@ -260,7 +264,10 @@ function ScrollOnArrival({ id }: { id: string }) {
   return null
 }
 
-function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, saysPaid /* owr-s2-32 step 3b */, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */, workTools /* owr-s2-34 */, termsMore /* owr-s2-39b */ }: CustomerProps & { party: Party }) {
+/** The tabs that say a number. */
+const NUMBERED: ReadonlySet<RecordTab> = new Set<RecordTab>(['people', 'work', 'quotes'])
+
+function CustomerBody({ model, party, numbersCome, actions, thread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, saysPaid /* owr-s2-32 step 3b */, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */, workTools /* owr-s2-34 */, termsMore /* owr-s2-39b */ }: CustomerProps & { party: Party }) {
   const t = useT('parties')
   const termsSay = useTermsSay() // owr-s2-39b step 5: the Terms lines' words (the tab's own sayer)
   const locale = useLocale() // owr-b-5a: the band's country in words
@@ -307,7 +314,11 @@ function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 *
     return {
       id,
       href: `${recordPath}?tab=${id}`,
-      ...(need ? { label: <NeedTabLabel label={label} count={count ?? null} tone={need.tone} tip={need.tip} /> } : { label, count }),
+      ...(need
+        ? { label: <NeedTabLabel label={label} count={count ?? null} tone={need.tone} tip={need.tip} /> }
+        : numbersCome && count == null && NUMBERED.has(id)
+          ? { label: <>{label}<span className="nds-tab-count" style={{ visibility: 'hidden' }} aria-hidden>0</span></> }
+          : { label, count }),
     }
   })
   // F-SA-271: the primary — Activate a prospect, New order for an active customer (orders.manage), none when blocked or archived;

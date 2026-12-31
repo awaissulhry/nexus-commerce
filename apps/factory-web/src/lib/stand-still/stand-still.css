@@ -1,0 +1,65 @@
+/*
+ * What a person sees stays where it is. A page asks many small questions when it opens; a card that gets its answer grows, or comes new, and everything
+ * under it moves, just when a finger comes down. So in a box `fw-stand-still` what stands below a part that is still read for the first time
+ * (`FirstRead`) is not shown yet: it has its place, it cannot be pressed, and it comes the moment the part has its size. A part that changes the head of
+ * the page, or moves all of it (`FirstRead page`), holds the page and its head together: page-waits.ts, a style that is there only as long as the part
+ * waits. A rule here that asked the whole page what it has inside would style all of it again at every change.
+ *
+ * Never longer than a moment (`--fw-still`: a page that asks for more at once may take more): after that it is shown all the same, and may move once.
+ * Only the first reading: a card that asks again keeps its words meanwhile, and carries no `FirstRead`.
+ *
+ * Unseen, not `hidden`: a field may take the focus and a reader aloud finds the words. It is no motion: it stays for a person who asked for less of that.
+ */
+.fw-stand-still > :is(.fw-first-read, :has(.fw-first-read)) ~ * {
+  animation: fw-stand-still-comes var(--fw-still, 1.2s) step-end !important;
+}
+
+.fw-still-group {
+  display: contents;
+}
+
+/* Until its parts come: grey rows in their place. */
+.fw-still-group.is-first {
+  display: block;
+  min-height: 320px;
+  animation: fw-page-comes 1.2s step-end !important;
+}
+
+@keyframes fw-stand-still-comes {
+  from {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  to {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* The grey rows of a page (or a tab) that comes, and of its head: a background, so nothing has to stand there for them. They keep to the page's own room. */
+@keyframes fw-page-comes {
+  from {
+    background-image:
+      linear-gradient(var(--nds-border-subtle) 0 0),
+      repeating-linear-gradient(transparent 0 28px, var(--nds-border-subtle) 28px 38px, transparent 38px 56px);
+    background-origin: content-box;
+    background-clip: content-box;
+    background-position:
+      0 4px,
+      0 40px;
+    background-repeat: no-repeat;
+    background-size:
+      min(320px, 60%) 16px,
+      100% 280px;
+  }
+}
+
+@keyframes fw-page-head-comes {
+  from {
+    background-image: linear-gradient(var(--nds-border-subtle) 0 0);
+    background-position: 16px 50%;
+    background-repeat: no-repeat;
+    background-size: min(260px, 60%) 14px;
+  }
+}

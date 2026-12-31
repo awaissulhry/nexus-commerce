@@ -1,9 +1,8 @@
 'use client'
 
-import { useLayoutEffect, type ReactElement, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { type ReactElement, type ReactNode } from 'react'
 import { ChevronLeft } from 'lucide-react'
-import { useBandSlot } from '../../../../shell/office/band-slot'
+import { IntoBand, useBandSlot } from '../../../../shell/office/band-slot'
 import '../../../_shared/record-frame/record-frame.css'
 import '../structure.css'
 
@@ -40,8 +39,6 @@ export interface PageBandProps {
 
 export function PageBand({ title, meta, kind, flags, back, picture, actions, inPage = false }: PageBandProps): ReactElement | null {
   const slot = useBandSlot()
-  // Claimed before paint while the page is on screen: no flash of the crumbs.
-  useLayoutEffect(() => slot.claim(), [slot.claim])
   const band = (
     <div className="fw-rcf-dband fw-fs-pband">
       {back ? (
@@ -65,6 +62,6 @@ export function PageBand({ title, meta, kind, flags, back, picture, actions, inP
       {actions ? <div className="fw-rcf-dacts">{actions}</div> : null}
     </div>
   )
-  if (slot.element) return createPortal(band, slot.element)
-  return inPage ? <div className="fw-fs-pband-page">{band}</div> : null
+  const place = <IntoBand own="fw-fs-pband-page">{band}</IntoBand>
+  return inPage || slot.element || slot.awaited ? place : null
 }

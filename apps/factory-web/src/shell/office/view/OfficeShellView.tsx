@@ -401,7 +401,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // ---- B-TH-213: a record page claims the band row (its band replaces the crumbs; the live notice stays beside it) ----
   // owr-b-21: the slot gives only the "updates paused" notice — no Print (the design draws none in any band).
   // gh-b-23 (VS10): the band row is also the page's own when it stands alone (a record band claims it there too).
-  const band = useBandSlotHost(frame === 'office' && (Boolean(headArea?.sections?.length) || alone), { status: liveStatus })
+  const band = useBandSlotHost(frame === 'office' && ((headArea !== null && pagesOf(headArea) > 1) || alone), { status: liveStatus })
   // gh-b-23 (VS10): the area whose own address opened none of its pages (its name from the whole manifest).
   const refusedName = model.refusedArea ? ((catalogue ?? nav).areas.find((entry) => entry.id === model.refusedArea)?.label ?? null) : null
 
@@ -630,18 +630,18 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
                 }
                 header={
                   // B-TH-213: a record band claims the row (its DetailHeader is drawn into the slot); else the page's place.
-                  band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} status={liveStatus} /* owr-b-3 W12: a list head = its title; no Live, no Print; owr-b-12: no area word */ />
+                  band.claimed ? <div ref={band.ref} className="fw-band-slot fw-page-part" /> : <DetailHeader dense title={here} status={liveStatus} /* owr-b-3 W12: a list head = its title; no Live, no Print; owr-b-12: no area word */ />
                 }
               />
             </div>
           ) : alone ? (
             // gh-b-23 (VS10): a page outside the person's areas keeps its title band — the same dense DetailHeader, no pages button.
             <div className="fw-office-subheader fw-office-band">
-              {band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} status={liveStatus} />}
+              {band.claimed ? <div ref={band.ref} className="fw-band-slot fw-page-part" /> : <DetailHeader dense title={here} status={liveStatus} />}
               {pageTabs}
             </div>
           ) : null}
-          <main id="main-content" tabIndex={-1} className="fw-office-main">
+          <main id="main-content" tabIndex={-1} className="fw-office-main fw-page-part">
             {refusedName && (
               // gh-b-23 (VS10): an area's own address that opened none of its pages says so here, once (not a silent landing).
               <div className="fw-office-refused">

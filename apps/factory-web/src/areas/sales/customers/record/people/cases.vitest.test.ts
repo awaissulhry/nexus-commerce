@@ -35,7 +35,7 @@ describe('F-CA T.1: the People tab\'s gallery cases (SCR-033, ids ca-*)', () => 
       it(`${locale} · ${part}: each case draws the People tab with no key and no placeholder left on screen`, () => {
         for (const id of ids) {
           const html = draw(id, locale)
-          expect(html, id).toContain('class="fw-pt fw-ca"')
+          expect(html, id).toContain('class="fw-pt fw-ca fw-stand-still"')
           expect(leftKeys(html.replace(EMAIL, ''), KEYS), `${id} (${locale})`).toEqual([])
           expect(textOf(html).match(/\{[a-zA-Z]+\}/)?.[0] ?? null, `${id} (${locale}) placeholder`).toBeNull()
         }

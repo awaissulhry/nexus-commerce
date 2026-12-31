@@ -59,7 +59,7 @@ function CutOffs({ model, actions, cardExtra }: { model: QueueDepthModel; action
     ) : null
   if (model.today.state !== 'ready') {
     return (
-      <section className="fw-shd-today" aria-label={t('today.label')}>
+      <section className={model.today.state === 'loading' ? 'fw-shd-today is-reading' : 'fw-shd-today'} aria-label={t('today.label')}>
         {picker}
         {model.today.state === 'error' ? <PartRead problem={model.today.problem} onRetry={actions?.onRetry} label={t('today.label')} /> : null}
       </section>

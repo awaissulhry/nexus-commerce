@@ -187,7 +187,7 @@
   "POST /plant/checks/types · body .version is a word it does not know · areas/plant/settings/depth-api.ts ← areas/plant/settings/use-depth.ts",
   "POST /plant/settings/routing · body .siteId is needed and does not come · areas/plant/settings/depth-api.ts ← areas/plant/settings/use-depth.ts",
   "POST /plant/settings/routing · body .version is a word it does not know · areas/plant/settings/depth-api.ts ← areas/plant/settings/use-depth.ts",
-  "POST /portal/jobs/:subcontractOrderId/decline · body .reason is \"\": not one of its words · portal/supplier/jobs/api.ts",
+  "POST /portal/jobs/:subcontractOrderId/accept · body .note is a word it does not know · portal/supplier/jobs/api.ts",
   "POST /privacy/retention/rules · body .thenAction is \"\": not one of its words · areas/admin/privacy/retention/api.ts ← areas/admin/privacy/retention/RetentionRules.tsx",
   "POST /product/floor/change-requests · body .problem is needed and does not come · floor/tasks/instructions/api.ts",
   "POST /product/floor/change-requests · body .workOrderId is needed and does not come · floor/tasks/instructions/api.ts",

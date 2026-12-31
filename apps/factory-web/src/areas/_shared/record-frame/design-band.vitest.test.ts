@@ -208,9 +208,9 @@ describe('owr-b-39 — the band goes narrow by its own room too (the design\'s c
   const rulesOf = (block: string) => block.split('\n').slice(1).filter((line) => line.trim() && !line.trim().startsWith('/*') && !line.startsWith('     ')).map((line) => line.trim())
   it('the container sits on what HOLDS the band (a container never styles itself): the shell\'s slot and the page\'s band row', () => {
     expect(css).toContain('.fw-band-slot, .fw-rcf-band { container: fw-band / inline-size; }')
-    // the band is drawn into one of the two (RecordFrame.tsx: the slot's portal, else `<div className="fw-rcf-band">`)
+    // the band is drawn into one of the two (RecordFrame.tsx, IntoBand: the slot's portal, else its own box)
     const frame = readFileSync(new URL('./RecordFrame.tsx', import.meta.url), 'utf8')
-    expect(frame).toContain('{slot.element ? createPortal(header, slot.element) : <div className="fw-rcf-band">{header}</div>}')
+    expect(frame).toContain('<IntoBand own="fw-rcf-band">{header}</IntoBand>')
   })
   it('the twin holds the phone block\'s band rules, line for line, at 653 px; the window-only parts stay out of it', () => {
     expect(twin).not.toBe('')

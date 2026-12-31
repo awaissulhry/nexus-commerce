@@ -30,6 +30,7 @@ import { dayTimeOf, WAITING_ALIASES } from '../layout'
 import { askWordsOf, stillGroupsOf, type StillGroup } from '../model'
 import { countsOf, holdsPointerOf, lastRevisionOf, lateDaysOf, mineCountOf, stillItemsOf, stillWordsOf, waitingAnswerOf, waitingItemOf, type StillItem, type WaitingAnswer, type WaitingItem } from '../waiting'
 import { RowMenu } from './RowMenu' // F-OC-302: the ONE row ⋯
+import { FirstRead } from '../../../../../../lib/stand-still/FirstRead'
 import './changes.css'
 
 /** The catalogues Waiting's rows say their words in (Your turn, an approval's state, the old change's approval body). */
@@ -122,6 +123,8 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
     return (
       <Section id="waiting" {...sectionMarkOf(model.flow, 'waiting')} title={title} answer={waiting.status === 'loading' ? t('changesTab.waiting.reading') : null} info={info}>
         {aliases(false)}
+        {/* What waits makes it many times as high: the sections under it come with it. */}
+        {waiting.status === 'loading' ? <FirstRead /> : null}
         {waiting.status === 'loading' ? <PartReading rows={3} height={44} /> : <PartFailed part={title} problem={waiting.problem} onRetry={() => actions?.onRetryProduction?.()} />}
       </Section>
     )

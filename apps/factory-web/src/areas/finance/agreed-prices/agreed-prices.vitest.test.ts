@@ -204,7 +204,7 @@ describe('owr-s4-10 — the page head (A7)', () => {
 
   it('owr-s4-13 (look S4 K7, lead 14): the title stands alone in the band row — no area word "Finance" beside it (A1, A7, P8), as the design', () => {
     const source = readFileSync(new URL('./FinancePageHead.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('createPortal(<DetailHeader dense title={title} status={slot.status} />, slot.element)')
+    expect(source).toContain('<DetailHeader dense title={title} status={slot.status} />')
     expect(source).not.toContain('meta=')
     expect(source).not.toContain('nav.finance.area')
     expect(source).not.toContain("useT('shell')")

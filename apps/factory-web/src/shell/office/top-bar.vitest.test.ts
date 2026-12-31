@@ -236,7 +236,7 @@ describe('owr-b-3 W12 — a LIST head is its title (no Live, no Print, no Chat, 
     for (const part of ['fw-live', 'fw-band-print', 'Print', 'Chat', 'aria-haspopup="menu"']) expect(band, part).not.toContain(part)
     // owr-b-21 (pin moved; the Owner, 2026-11-30): no Print anywhere in the band row — the slot gives only the "updates paused" notice.
     // gh-b-23 (VS10, pin moved): the band row is the person's area band, or the page's own title band when it stands alone.
-    expect(view).toContain("useBandSlotHost(frame === 'office' && (Boolean(headArea?.sections?.length) || alone), { status: liveStatus })")
+    expect(view).toContain("useBandSlotHost(frame === 'office' && ((headArea !== null && pagesOf(headArea) > 1) || alone), { status: liveStatus })")
     expect(view).not.toContain('printHref')
     // owr-b-12 (12.5 B-1, pin moved): no area word beside the title (prototype ui.js:167 bandHTML: the `<h1>` alone).
     expect(view).toContain('<DetailHeader dense title={here} status={liveStatus} /* owr-b-3 W12')

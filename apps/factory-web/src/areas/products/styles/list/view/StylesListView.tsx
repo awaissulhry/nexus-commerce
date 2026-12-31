@@ -1,7 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CalendarRange, Download, ImageOff, Lock, MoreHorizontal, Plus, Shirt, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Menu } from '@nexus/ui/components'
@@ -26,7 +25,7 @@ import { ListFilterBar, NoRowsWithFilters } from '../../../../../list-frame/filt
 import { listFilter } from '../../../../../list-frame/filters/model'
 // owb-pd-lm1 (look match A1): the page's head in the shell's band row. owb-pd-wf1 (walk W9): the card's head with the section kit's
 // marks (its tile, its count, its one ⓘ) and the sentence on the title's line, as the prototype's.
-import { useBandSlot } from '../../../../../shell/office/band-slot'
+import { IntoBand, useBandSlot } from '../../../../../shell/office/band-slot'
 import { InfoTip, SectionCount, SectionMark } from '../../../../../lib/record-sections/Kit'
 import { StyleCards } from './StyleCards'
 import { StatusPill } from './StatusPill'
@@ -550,7 +549,6 @@ function ArchiveManyDialog({ rows, busy, actions, onDone, onClose }: { rows: rea
  */
 function ListHead({ title, actions }: { title: string; actions: ReactNode }) {
   const slot = useBandSlot()
-  useLayoutEffect(() => slot.claim(), [slot.claim])
   const head = (
     <DetailHeader
       dense
@@ -563,5 +561,5 @@ function ListHead({ title, actions }: { title: string; actions: ReactNode }) {
       }
     />
   )
-  return slot.element ? createPortal(head, slot.element) : head
+  return <IntoBand own={null}>{head}</IntoBand>
 }

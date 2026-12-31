@@ -168,6 +168,9 @@ export function refusedOf(ask: WebAsk, routes: readonly AnsweringRoute[]): { ref
     if (fits.length === 0) nowhere.push(`${method} ${path}`)
     return fits.map((route) => ({ route, path }))
   })
+  // Two routes can refuse a body with as many words each: the first by its address is named. In the order the checker gives them, which changes with
+  // any file, the same request was another line from one day to the next.
+  places.sort((a, b) => (a.route.url < b.route.url ? -1 : a.route.url > b.route.url ? 1 : 0))
   const refused: Refused[] = []
   const bodies: readonly (Shape | null)[] = ask.body?.t === 'either' ? ask.body.of : [ask.body]
   for (const body of bodies) {

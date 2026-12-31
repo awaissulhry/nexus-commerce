@@ -68,6 +68,7 @@ import { useCustomerTerms } from '../depth/CustomerDepth'
 import { useCustomerHold } from '../depth/CustomerDepth' // owr-s2-20: the ONE hold window, mounted once per record
 import { mayKeepPeopleByCustomer, mayReadFactoryPeople, useFactoryPeople } from './people/factory-people' // owb-of7 step 3: the card "Factory people"
 import { FactoryPeopleCard } from './view/people/FactoryPeopleCard'
+import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
 import { useDesignersHere } from './people/use-designers-here' // the designer's wall: each designer's contact with this customer
 import { mayOpenContacts } from '../../../../lib/designer-contact/use-party-contacts'
 // F-CT-405: end
@@ -253,7 +254,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
     named && record.party && tab === 'people' ? (
       <PeopleTab
         logins={peopleCan(session.permissions).portal ? <LoginsCard partyId={partyId} /> : null}
-        factory={factoryPeople ? <FactoryPeopleCard card={factoryPeople} prefix={prefix} designers={designersHere} /> : null}
+        factory={factoryPeople === undefined || (factoryPeople && designersHere === undefined) ? <FirstRead /> : factoryPeople ? <FactoryPeopleCard card={factoryPeople} prefix={prefix} designers={designersHere ?? null} /> : null}
         factoryPeople={factoryPeople ? factoryPeople.people : null}
         byCustomerHref={factoryPeople?.door ? `${prefix}/people/by-customer` : null /* owr-s2-18 (S2-23): the answer line's door, for who keeps the page */}
         model={people.model}
@@ -323,12 +324,14 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   const countOf = (tile: ReturnType<typeof tileOf>): number | null => (tile.status === 'ready' ? tile.count : null)
   // owr-s4-f3 (row 13): + the open agreed-price asks — the same count read's `priceAsks` (null without the price grain: no chip).
   const needs: CustomerNeeds = { toConfirm: pageCounts.counts?.byKind.portalOrders?.TO_ANSWER ?? null, asks: countOf(tileOf('requests', work.reads)), priceAsks: pageCounts.counts?.priceAsks ?? null, late: countOf(tileOf('late', work.reads)) }
+  // The numbers on the tabs make them wider: until they are read their place is there.
+  const firstNumbers = useFirstReads(!!record.party && ((!pageCounts.counts && !pageCounts.failed) || peopleCount === undefined))
   return (
     <>
       {windows /* F-SA-278 */}
       {/* F-OF-301 (T): the docked order's Versions… — the page's ONE depth window (as on the order page). */}
       <DepthDialogs depth={customerDock.fileDepth.model} actions={customerDock.fileDepth.actions} />
-      <CustomerRecordView model={recordModel /* F-CA-118 */} actions={record.actions} thread={dock /* F-SA-276 */} threadButton={threadButton /* F-SA-279 */} work={workTab} workCount={work.attention} quotesIncoming={quotesTab /* F-SA-277 */} overviewTab={overviewTab /* F-CO-102 */} termsTab={termsTab /* F-CT-405 */} termsNotice={termsNotice /* F-CT-405 */} portal={record.portal} saysPaid={work.reads.board.status === 'ready' ? (work.reads.board.value.saysPaid ?? null) : null /* owr-s2-32 step 3b: the board's open "I paid" notices */} onAddTask={task.open} taskDialog={task.dialog} peopleTab={peopleTab /* F-CA-118 */} peopleBadge={peopleBadge /* F-CA-118 */} peopleNotice={peopleNotice /* F-CA-118 */} {...doors /* F-CP-104 */} priceDiffer={priceDifferOf(work.prices) /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote && tab === 'work' /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote && tab === 'work' /* F-CM-104 */} onHold={onHold /* owr-b-5a */} needs={needs /* owr-b-5a */} {...(hold.mayPlace ? { onPutOnHold: hold.place } : {}) /* owr-s2-20 */} workTools={workToolsLine /* owr-s2-34 */} termsMore={tab === 'terms' && terms.model ? { model: terms.model, actions: terms.actions } : null /* owr-s2-39b step 5: D12 */} />
+      <CustomerRecordView numbersCome={firstNumbers} model={recordModel /* F-CA-118 */} actions={record.actions} thread={dock /* F-SA-276 */} threadButton={threadButton /* F-SA-279 */} work={workTab} workCount={work.attention} quotesIncoming={quotesTab /* F-SA-277 */} overviewTab={overviewTab /* F-CO-102 */} termsTab={termsTab /* F-CT-405 */} termsNotice={termsNotice /* F-CT-405 */} portal={record.portal} saysPaid={work.reads.board.status === 'ready' ? (work.reads.board.value.saysPaid ?? null) : null /* owr-s2-32 step 3b: the board's open "I paid" notices */} onAddTask={task.open} taskDialog={task.dialog} peopleTab={peopleTab /* F-CA-118 */} peopleBadge={peopleBadge /* F-CA-118 */} peopleNotice={peopleNotice /* F-CA-118 */} {...doors /* F-CP-104 */} priceDiffer={priceDifferOf(work.prices) /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote && tab === 'work' /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote && tab === 'work' /* F-CM-104 */} onHold={onHold /* owr-b-5a */} needs={needs /* owr-b-5a */} {...(hold.mayPlace ? { onPutOnHold: hold.place } : {}) /* owr-s2-20 */} workTools={workToolsLine /* owr-s2-34 */} termsMore={tab === 'terms' && terms.model ? { model: terms.model, actions: terms.actions } : null /* owr-s2-39b step 5: D12 */} />
       {hold.window /* owr-s2-20: the ONE hold window of the record */}
     </>
   )

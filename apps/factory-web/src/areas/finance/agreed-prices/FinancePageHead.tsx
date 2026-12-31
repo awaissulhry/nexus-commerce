@@ -1,9 +1,7 @@
 'use client'
 
-import { useLayoutEffect } from 'react'
-import { createPortal } from 'react-dom'
 import { DetailHeader } from '@nexus/ui/patterns'
-import { useBandSlot } from '../../../shell/office/band-slot'
+import { IntoBand, useBandSlot } from '../../../shell/office/band-slot'
 import '../../../lib/agreed-grid/agreed-grid.css'
 
 /**
@@ -22,8 +20,12 @@ import '../../../lib/agreed-grid/agreed-grid.css'
  */
 export function FinancePageHead({ title }: { title: string }) {
   const slot = useBandSlot()
-  useLayoutEffect(() => slot.claim(), [slot.claim])
-  if (slot.element) return createPortal(<DetailHeader dense title={title} status={slot.status} />, slot.element)
+  if (slot.element || slot.awaited)
+    return (
+      <IntoBand own={null}>
+        <DetailHeader dense title={title} status={slot.status} />
+      </IntoBand>
+    )
   return (
     <div className="nds-workspace-subheader fw-agr-band">
       <div className="nds-workspace-subheader-main">

@@ -26,6 +26,7 @@ import { waitCountsOf } from '../../../../../../lib/order-waits/model' // N14
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 // ---- F-CO-K2: the groups and their rows are the kit's parts (their look comes with them: the card has no stylesheet of its own) ----
 import { Group, GroupRow, Groups } from '../../../../../../lib/record-overview/Overview'
+import { FirstRead } from '../../../../../../lib/stand-still/FirstRead'
 // ---- end F-CO-K2
 // owr-s2-f3 (P rec.js:98 `WG.html`): the card draws EVERY row of the waiting list — no "N more on Changes ›" (the cap of 3 rows went).
 
@@ -53,7 +54,14 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
   const changes = tabHref(`${model.prefix}/sales/orders/${order.id}`, 'changes', search)
   const customer = order.party ? customerNameOf(order.party) : '' // owr-s2-37a step 1: "Waiting on <short name>" (rec.js:528)
   // F-OP-301 (walk #3): while the production read is out the card says it reads (never "Nothing waits" before it); failed: so said.
-  if (waiting.status !== 'ready') return <PartState problem={waiting.status === 'failed' ? waiting.problem : null} label={t('overview.requests.title')} onRetry={() => actions?.onRetryProduction?.()} />
+  // What it says makes it many times as high: the dates and the facts under it come with it.
+  if (waiting.status !== 'ready')
+    return (
+      <>
+        <PartState problem={waiting.status === 'failed' ? waiting.problem : null} label={t('overview.requests.title')} onRetry={() => actions?.onRetryProduction?.()} />
+        {waiting.status === 'failed' ? null : <FirstRead />}
+      </>
+    )
   const card = waiting.card
   const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
   const asOf = readOf(model.production)?.asOf ?? null

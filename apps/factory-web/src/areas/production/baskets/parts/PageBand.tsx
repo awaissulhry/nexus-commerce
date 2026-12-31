@@ -1,9 +1,8 @@
 'use client'
 
-import { useLayoutEffect, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import type { ReactNode } from 'react'
 import { DetailHeader } from '@nexus/ui/patterns'
-import { useBandSlot } from '../../../../shell/office/band-slot'
+import { IntoBand } from '../../../../shell/office/band-slot'
 import '../baskets.css'
 
 /**
@@ -13,9 +12,6 @@ import '../baskets.css'
  * Where the shell has no band row (a design case, a window) it stands on top of the page instead. No shell change.
  */
 export function PageBand({ title, line, info }: { readonly title: string; readonly line: string; readonly info?: ReactNode }) {
-  const slot = useBandSlot()
-  // The band row is claimed while the page is on screen (before paint: no flash of the crumbs).
-  useLayoutEffect(() => slot.claim(), [slot.claim])
   const header = <DetailHeader dense title={title} meta={<span className="fw-bb-band-line">{line}</span>} actions={info} />
-  return slot.element ? createPortal(header, slot.element) : <div className="fw-bb-band">{header}</div>
+  return <IntoBand own="fw-bb-band">{header}</IntoBand>
 }

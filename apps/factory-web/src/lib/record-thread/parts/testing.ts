@@ -21,6 +21,8 @@ export function renderView<M>(view: ComponentType<{ model: M }>, model: M, local
 /** The words a reader sees (tags out, entities back, spaces folded). */
 export function textOf(html: string): string {
   return html
+    // A style is no word: the mark of a part that waits brings one (lib/stand-still).
+    .replace(/<style>[^<]*<\/style>/g, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;/g, "'")
     .replace(/&quot;/g, '"')

@@ -16,8 +16,8 @@ import { noPricesFor } from '../../../../../lib/no-prices/model'
 import { useNoPrices } from '../../../../../lib/no-prices/use-no-prices'
 import { getInvoicePaper } from '../../../../admin/documents/looks/api'
 import { allocatePayment, createCreditNote, getPayment, normalInvoiceNow, reverseAllocation, updateDraft, type Checks, type CreditAsk, type CreditReason, type Invoice, type Related, type Sdi } from '../../../_shared/api'
-import { isStepUpCancelled, type useStepUp } from '../../../_shared/hooks'
-import { knownName, money, writeProblem, type FinanceAbilities, type Phrase } from '../../../_shared/model'
+import { isStepUpCancelled, useCoalesced, useLive, type useStepUp } from '../../../_shared/hooks'
+import { idsOf, knownName, money, writeProblem, type FinanceAbilities, type Phrase } from '../../../_shared/model'
 import type { PriceCheck } from '../../../../sales/orders/price-check/api'
 import { pricesSaid } from './prices-said'
 import { getMoneyTopics } from '../../../settings/topics/api'
@@ -26,6 +26,9 @@ import { answerOf, beforeOf, pressProblemOf, saidOf, saidOfTaxOffice, warningsOf
 import { getLanguage, putLanguage, type InvoiceLanguage } from './api'
 import { cameInOf, checkRows, happenedOf, pressOn, theirPricesOf, type CameIn, type TaxOffice } from './model'
 import { FrontView, type FrontModel, type FrontWindow } from './view/FrontView'
+
+/** What the invoice's front hears beside the invoice itself: its press, its papers and its mail. */
+const FRONT_HEARS = /^(money_press|email)\.|^invoice\.(files_attached|courtesy_copy)/
 
 /**
  * The front of one invoice: its paper, and beside it everything a person does with it. A draft goes with one press that waits on the server
@@ -136,6 +139,16 @@ export function useInvoiceFront({
     if (draft) getLanguage(api, id).then((said) => here() && setLanguage(said)).catch(() => undefined)
   }, [api, id, companyId, draft, paperHere, can.manageInvoices])
   useEffect(() => void read(), [read, version])
+  // A press that waits goes, or is refused, without a new version of the invoice; so do its papers and its mail. Without this the page said "goes out in
+  // some seconds" of an invoice that never went.
+  const hears = useCoalesced(() => void read())
+  useLive(
+    (change) => {
+      if (id && FRONT_HEARS.test(change.type) && idsOf(change.fields).includes(id)) hears()
+    },
+    () => void read(),
+    id !== null,
+  )
   useEffect(() => {
     if (!companyId || draft) return
     getMoneyTopics(api, companyId)

@@ -17,6 +17,7 @@ import { daysUntil, NS, rowActs, type Act, type Filter, type LoginWindow } from 
 import '../logins.css'
 import { MailNowConnect } from '../../../../../lib/mail-now/view/MailNowLine'
 import { pageDayOf } from '../../../../../lib/i18n/clock'
+import { FirstRead } from '../../../../../lib/stand-still/FirstRead'
 
 /**
  * Who can sign in, as rows: the list of every brand (Customers › Logins) and the card of one organisation (a customer's People, a
@@ -173,6 +174,7 @@ const Reading = () => (
     <Skeleton height={44} />
     <Skeleton height={44} />
     <Skeleton height={44} />
+    <FirstRead />
   </div>
 )
 

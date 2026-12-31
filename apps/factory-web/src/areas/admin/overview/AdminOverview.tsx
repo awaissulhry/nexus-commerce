@@ -42,6 +42,7 @@ import { DepartmentWindow, type DepartmentDialog, type DepartmentWindowProps } f
 import { FillWindow } from './view/FillWindow'
 import { readsLists } from '../../../lib/i18n/program-lists'
 import { scrollWay } from '../../../lib/less-motion/scroll-way'
+import { useFirstReads } from '../../../lib/stand-still/FirstRead'
 
 readsLists('admin-security', 'settings-page')
 
@@ -74,6 +75,8 @@ export function AdminOverview() {
   const [readAt, setReadAt] = useState(() => new Date())
   // B-W2a-36: what went wrong since (any office session; each kind only where the person may read it).
   const [attention, setAttention] = useState<Attention | null>(null)
+  const [attentionRead, setAttentionRead] = useState(false)
+  const readsFirst = useFirstReads(!attentionRead || Object.values(facts).some((fact) => fact.state === 'checking'))
   const [ticks, setTicks] = useState<readonly number[] | null>(null)
   const [notice, setNotice] = useState<SetupNotice | null>(null)
   const [filling, setFilling] = useState(false)
@@ -92,7 +95,9 @@ export function AdminOverview() {
   const { doneWithUndo } = useUndo()
   const laterTurn = useRef<Promise<void>>(Promise.resolve())
   const readAttentionList = useCallback(() => {
-    readAttention(api).then(setAttention, () => undefined)
+    readAttention(api)
+      .then(setAttention, () => undefined)
+      .finally(() => setAttentionRead(true))
   }, [api])
 
   /** `quiet`: a read again behind what is shown (no "Checking…" flicker). */
@@ -335,6 +340,7 @@ export function AdminOverview() {
         now: readAt.toISOString(),
         lists: readyLists(facts, plan?.departments.length ?? 0, prefix, OFFICE_PAGES, locale),
         points: held.has('companies.view'),
+        readsFirst,
         showPoints: points,
         plan,
         departments: own ? { rows: departmentTicks(rows, chosen, locale), may: own.may, busy } : null,

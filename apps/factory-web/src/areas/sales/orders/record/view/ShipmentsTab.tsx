@@ -54,7 +54,7 @@ export function ShipmentsTab({ order, model, actions }: { order: Order; model: O
             <div className="fw-pt fw-os">
               <ShipmentsHead order={order} model={model} actions={actions} where={where} legs={legs} />
               {/* Packages the customer asked for with pieces of this order: the same cards as on the page that sends. */}
-              <OrderPackages order={{ id: order.id, companyId: order.companyId }} onHold={new Set(order.chain.shipments.filter((row) => (row.holds ?? []).length > 0).map((row) => row.id))} />
+              <OrderPackages order={{ id: order.id, companyId: order.companyId }} onHold={new Set(order.chain.shipments.filter((row) => (row.holds ?? []).length > 0).map((row) => row.id))} onMoved={legs.onMoved} />
               <WhereSection order={order} model={model} where={where} atWarehouse={legs.atWarehouse} received={received} />
               <ShipmentsSection order={order} model={model} actions={actions} where={where} legs={legs} />
               {model.shipmentDoor /* F-OP-119 → F-OS-201: the one shipment window opened from its row (its container) */}

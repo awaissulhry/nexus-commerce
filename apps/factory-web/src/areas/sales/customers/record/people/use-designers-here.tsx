@@ -9,13 +9,13 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { DesignersHere } from '../view/people/FactoryPeopleCard'
 
-/** The designers of this customer with the menu of their contact, for all its orders (the customer's page, "Factory people"); null: not for this reader. */
-export function useDesignersHere(api: ApiClient, partyId: string, enabled: boolean): DesignersHere | null {
+/** The designers of this customer with the menu of their contact, for all its orders (the customer's page, "Factory people"); null: not for this reader; undefined: still read for the first time. */
+export function useDesignersHere(api: ApiClient, partyId: string, enabled: boolean): DesignersHere | null | undefined {
   const t = useWallWords()
   const locale = useLocale()
-  const { read, port, again } = useContactsHere(api, useMemo(() => ({ partyId }), [partyId]), enabled)
+  const { read, reading, port, again } = useContactsHere(api, useMemo(() => ({ partyId }), [partyId]), enabled)
   return useMemo(() => {
-    if (!read) return null
+    if (!read) return reading ? undefined : null
     return {
       says: t('people.says', { customer: read.party.name }),
       people: read.designers.map((designer) => {
@@ -28,5 +28,5 @@ export function useDesignersHere(api: ApiClient, partyId: string, enabled: boole
         }
       }),
     }
-  }, [read, port, again, t, locale])
+  }, [read, reading, port, again, t, locale])
 }

@@ -6,8 +6,10 @@ import { Button } from '@nexus/ui/primitives'
 import { NewBridge } from '../../../lib/chat-panel/bridge/containers'
 import { CHAT_BRIDGE_NS } from '../../../lib/chat-panel/bridge/model'
 import { useChatPeopleHost } from '../../../lib/chat-panel/profile'
-import { useT } from '../../../lib/i18n/provider'
+import { useListsHere } from '../../../lib/i18n/lists'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useChatPanel } from '../../../lib/record-frame/chat-panel'
+import { FirstRead } from '../../../lib/stand-still/FirstRead'
 import { WithMessages } from '../../../record-panels/i18n'
 import { OfficeChatStateContext } from './state'
 
@@ -25,14 +27,19 @@ export interface FloorChatOrder {
   readonly party: { readonly id: string; readonly name: string } | null
 }
 
+const CHAT_WORDS = [CHAT_BRIDGE_NS]
+
 export function FloorChatDoor({ order }: { readonly order: FloorChatOrder }): ReactElement | null {
   const state = useContext(OfficeChatStateContext)
   const panel = useChatPanel()
   const host = useChatPeopleHost()
   const [open, setOpen] = useState(false)
+  const here = useListsHere(useLocale(), CHAT_WORDS)
   if (!state?.api.floor || !panel || !host.mayMakeGroups || !order.party) return null
+  // Its words come a moment later when the order is the first page that is opened, and the head takes a second line for it.
+  if (!here && !open) return <FirstRead head />
   return (
-    <WithMessages namespaces={[CHAT_BRIDGE_NS]}>
+    <WithMessages namespaces={CHAT_WORDS}>
       <DoorButton open={open} onPress={() => setOpen(true)} />
       {open ? (
         <NewBridge

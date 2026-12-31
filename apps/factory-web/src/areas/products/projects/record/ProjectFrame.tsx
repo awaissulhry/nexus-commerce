@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Info, MoreHorizontal } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
@@ -9,7 +8,7 @@ import { DetailHeader } from '@nexus/ui/patterns'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { useBandSlot } from '../../../../shell/office/band-slot'
+import { IntoBand, useBandSlot } from '../../../../shell/office/band-slot'
 import { FRAME_NS } from '../../../../lib/record-frame/model' // pp-k1 k1.2: the frame's core
 import '../../../_shared/record-frame/record-frame.css'
 import { DETAILS_PARAM, RECORD_NS } from './model'
@@ -240,9 +239,6 @@ function Frame({ band, thread, threadLabel, notices, side, sideLabel, children, 
   const { open, sideId, openDetails, closeDetails } = details
   const hasSide = side !== null
 
-  // The band row of the shell: claimed while this project is on screen (before paint: no flash of the crumbs).
-  useLayoutEffect(() => slot.claim(), [slot.claim])
-
   const detailsButton = hasSide ? (
     <Button
       size="sm"
@@ -285,7 +281,7 @@ function Frame({ band, thread, threadLabel, notices, side, sideLabel, children, 
 
   return (
     <>
-      {slot.element ? createPortal(header, slot.element) : <div className="fw-rcf-band">{header}</div>}
+      <IntoBand own="fw-rcf-band">{header}</IntoBand>
       <ProjectBody details={details} thread={thread} threadLabel={threadLabel} notices={notices} side={side} sideLabel={sideLabel}>
         {children}
       </ProjectBody>

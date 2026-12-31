@@ -74,6 +74,7 @@ export const sayNewVersion = (_is: boolean): void => undefined
 /** The lists that programs read by themselves (program-lists.ts; the browser only). */
 export const noteProgramLists = (_lists: readonly string[]): void => undefined
 export const programLists = (): readonly string[] => []
+export const onLaterPrograms = (_tell: (lists: readonly string[]) => void): void => undefined
 
 /** Told when a list came. */
 export const onList = (_tell: () => void): (() => void) => () => undefined

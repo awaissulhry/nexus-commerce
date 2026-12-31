@@ -45,3 +45,8 @@
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: var(--nds-space-12);
 }
+
+/* The plan is asked for after the sites, and its open messages after the plan: three answers, one after the other. */
+.fw-mrp-page {
+  --fw-still: 2.4s;
+}

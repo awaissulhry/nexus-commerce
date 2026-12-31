@@ -91,7 +91,7 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, login
   const all = facesOf(model.people.all, factoryPeople)
   const faces = sectionFacesOf(all, { factory: Boolean(factory), logins: Boolean(logins) }) // everybody stands once
   return (
-    <div className="fw-pt fw-ca">
+    <div className="fw-pt fw-ca fw-stand-still">
       {/* owr-s2-18 (look round 2, S2-23 / C-O12; prototype rec.js:232): the tab's ONE answer line is the design's sentence — "4 people of
           the customer, 3 of the factory work for this customer." — with its People by customer door; no extra line of facts and chips. */}
       <PeopleLine faces={all} byCustomerHref={byCustomerHref} />

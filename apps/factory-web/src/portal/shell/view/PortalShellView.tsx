@@ -506,7 +506,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               </>
             )}
           </div>
-          <main id="main-content" tabIndex={-1} className="fw-pmain">
+          <main id="main-content" tabIndex={-1} className="fw-pmain fw-page-part">
             {children}
           </main>
           {/* The legal foot (kept on purpose: law). owb-po-lm5 (S1-webC's ask): the company block on ONE line with "·", the two links at its

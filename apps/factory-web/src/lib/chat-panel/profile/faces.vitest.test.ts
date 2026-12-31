@@ -11,6 +11,7 @@ import { PeopleFaces } from './containers'
 import { DEMO_PEOPLE, designScreen, HIDDEN, type ProfileCase } from './fixtures'
 import { bandChatOf, bandFaces, FACES_SHOWN, type PersonRow } from './model'
 import { PeopleFacesView } from './view/PeopleFaces'
+import { HEAD_WAITS } from '../../stand-still/page-waits'
 
 /**
  * owr-s1-6 step 6.4 — the band's PEOPLE faces, both doors (prototype chat.js:38 `peopleBtn`, css v2.css:711; walk 23; look rows r22 r23):
@@ -40,6 +41,9 @@ describe('the band faces (pure)', () => {
   })
 })
 
+/** Nothing to see: only the mark that the head waits for them (lib/stand-still). */
+const WAITS = `<style>${HEAD_WAITS}</style>`
+
 describe('the band faces, drawn', () => {
   it('"4 people" with four faces 24, overlapping, the design’s title', () => {
     const html = view([DEMO_PEOPLE.bianca, DEMO_PEOPLE.dario, DEMO_PEOPLE.sam, DEMO_PEOPLE.dina].map(row))
@@ -63,8 +67,8 @@ describe('the band faces, drawn', () => {
     expect(textOf(view([], { door: 'portal' }, 'it'))).toBe('Aggiungete persone')
     expect(textOf(view([], { door: 'office' }, 'it'))).toBe('Aggiungi persone')
   })
-  it('nothing while the read runs, when it fails, or when nobody is in and the reader may add nobody', () => {
-    expect(view([row(DEMO_PEOPLE.bianca)], { state: 'loading' })).toBe('')
+  it('nothing to see while the read runs, nothing when it fails, or when nobody is in and the reader may add nobody', () => {
+    expect(view([row(DEMO_PEOPLE.bianca)], { state: 'loading' })).toBe(WAITS)
     expect(view([row(DEMO_PEOPLE.bianca)], { state: 'error' })).toBe('')
     expect(view([], { mayAdd: false })).toBe('')
   })
@@ -80,7 +84,7 @@ describe('the band faces, drawn', () => {
   })
   it('a wrapper only around drawn faces (the office band’s fw-rcf-people)', () => {
     expect(render(createElement(PeopleFacesView, { model: { door: 'office', state: 'ready', people: [row(DEMO_PEOPLE.bianca)], mayAdd: true }, className: 'fw-rcf-people' }))).toContain('<span class="fw-rcf-people">')
-    expect(render(createElement(PeopleFacesView, { model: { door: 'office', state: 'loading', people: [], mayAdd: true }, className: 'fw-rcf-people' }))).toBe('')
+    expect(render(createElement(PeopleFacesView, { model: { door: 'office', state: 'loading', people: [], mayAdd: true }, className: 'fw-rcf-people' }))).toBe(WAITS)
   })
 })
 
@@ -89,7 +93,7 @@ describe('the slots', () => {
   const panel: ChatPanel = { open: () => {}, offer: () => {}, release: () => {}, toggle: () => {}, showing: null, recordHost: null, isOpen: false, panelId: 'chat-panel' }
 
   it('PeopleFaces reads first (draws nothing), never on the floor, never without a chat', () => {
-    expect(render(createElement(PeopleFaces, { door: 'portal', api, chat: { recordType: 'SalesOrder', recordId: 'o1' } }))).toBe('')
+    expect(render(createElement(PeopleFaces, { door: 'portal', api, chat: { recordType: 'SalesOrder', recordId: 'o1' } }))).toBe(WAITS)
     expect(render(createElement(PeopleFaces, { door: 'floor', api, chat: { recordType: 'SalesOrder', recordId: 'o1' } }))).toBe('')
     expect(render(createElement(PeopleFaces, { door: 'portal', api }))).toBe('')
   })

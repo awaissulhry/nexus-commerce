@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Bell, CalendarDays, Check, Image as ImageIcon, List, MessageSquare, Pause, Route, Send, Tag as TagIcon, type LucideIcon } from 'lucide-react'
 import { useToast } from '@nexus/ui/components'
@@ -10,6 +10,7 @@ import { formatDate, formatDayTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { OverviewCard } from '../../../../lib/record-overview/Overview'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useLiveBus } from '../../../../shell/live/use-live'
 import { isDesigner } from '../../../../lib/session/designer'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -39,7 +40,7 @@ export interface BeforeWorkProps {
   /** This reader's doors; null: not theirs. */
   readonly setPrice: (() => void) | null
   readonly look: { readonly held: string | null; readonly onLook: () => void } | null
-  /** Something moved here: the page reads the order's people and design again. */
+  /** Something moved here: the page reads the order's people and design again, and moves `version`; the card reads itself again with it. */
   readonly onChanged: () => void
 }
 
@@ -66,12 +67,16 @@ export function BeforeWorkCard(props: BeforeWorkProps) {
   // A designer who reads only the orders they are on is told nothing of its price.
   const readsPrice = permissions.includes('orders.view')
 
+  const turn = useRef(0)
   const read = useCallback(
     (signal?: AbortSignal) => {
       setFailed(false)
-      const lost = () => (signal?.aborted ? undefined : setFailed(true))
-      readBeforeWork(api, requestId, signal).then(setBefore, lost)
-      if (readsPrice) readPriceState(api, { kind: 'REQUEST', recordId: requestId }, signal).then(setPrice, lost)
+      // Asked again meanwhile: the older answer says nothing any more.
+      const mine = ++turn.current
+      const newest = () => mine === turn.current
+      const lost = () => (signal?.aborted || !newest() ? undefined : setFailed(true))
+      readBeforeWork(api, requestId, signal).then((said) => void (newest() && setBefore(said)), lost)
+      if (readsPrice) readPriceState(api, { kind: 'REQUEST', recordId: requestId }, signal).then((said) => void (newest() && setPrice(said)), lost)
     },
     [api, requestId, readsPrice],
   )
@@ -80,6 +85,13 @@ export function BeforeWorkCard(props: BeforeWorkProps) {
     read(abort.signal)
     return () => abort.abort()
   }, [read, version])
+  // The design is sent, passed on and taken back in the chat beside this page too: no version of the order says so.
+  useLiveBus({
+    onChange: (change) => {
+      if (/^(thread\.designer_|approval_request\.|portal_order_request\.)/.test(change.type) && (change.fields.requestId === requestId || change.fields.recordId === requestId)) read()
+    },
+    onReconnect: () => read(),
+  })
 
   const when = (at: string) => formatDayTime(at, { locale })
   const lines = workLinesOf({
@@ -88,23 +100,19 @@ export function BeforeWorkCard(props: BeforeWorkProps) {
     before,
     price,
     pieces,
-    may: { manage, look: props.look !== null, pass: permissions.includes('threads.groups.manage.own') || permissions.includes('threads.groups.manage'), answer: answer !== null && manage, draws: isDesigner(permissions) },
+    may: { manage, look: props.look !== null, pass: permissions.includes('threads.groups.manageOwn') || permissions.includes('threads.groups.manage'), answer: answer !== null && manage, draws: isDesigner(permissions) },
     when,
     day: (day) => formatDate(`${day}T12:00:00Z`, { locale }),
   })
   const next = nextOf(lines)
 
-  const moved = () => {
-    read()
-    onChanged()
-  }
   const run = (act: LineAct, work: Promise<unknown>) => {
     setBusy(act)
     work.catch((error: unknown) => toast(flowProblemOf(error, 'design.failed').key === 'design.failed' ? w('said.failed') : flow(flowProblemOf(error, 'design.failed').key), 'danger')).finally(() => setBusy(null))
   }
   const given = (name: string) => {
     toast(w('said.given', { name }), 'success')
-    moved()
+    onChanged()
   }
   const reminded = async (what: 'PRICE' | 'DESIGN') => {
     const pressed = Date.now()
@@ -116,8 +124,8 @@ export function BeforeWorkCard(props: BeforeWorkProps) {
     const { designer, approvalId } = before!.design
     const port = designerContactApiOf(api)
     const { pass } = await port.show({ type: 'PortalOrderRequest', id: requestId }, { userId: designer!.id, approvalRequestId: approvalId! })
-    doneWithUndo({ message: w('said.passed', { name: designer!.name }), undo: async (key) => void (await port.undoPass(pass, key)), undone: w('said.passedBack', { name: designer!.name }), onAnswer: moved })
-    moved()
+    doneWithUndo({ message: w('said.passed', { name: designer!.name }), undo: async (key) => void (await port.undoPass(pass, key)), undone: w('said.passedBack', { name: designer!.name }), onAnswer: onChanged })
+    onChanged()
   }
   const giveOne = async () => {
     const people = await listDesigners(api)
@@ -210,7 +218,7 @@ export function BeforeWorkCard(props: BeforeWorkProps) {
             onDone={(words) => {
               setPicking(false)
               if (words) toast(words, 'success')
-              moved()
+              onChanged()
             }}
           />
         </WithMessages>

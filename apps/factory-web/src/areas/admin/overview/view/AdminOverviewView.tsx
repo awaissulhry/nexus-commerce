@@ -6,6 +6,7 @@ import { Check, CircleDashed, Flag } from 'lucide-react'
 import { Banner, Card } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { FirstRead } from '../../../../lib/stand-still/FirstRead'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { AdminMessages } from '../../shared/view/parts'
 import { PageBand } from '../../../people/structure/parts/PageBand'
@@ -71,7 +72,7 @@ export function AdminOverviewView({ model, actions, children }: { model: Overvie
 function Overview({ model, actions }: { model: OverviewViewModel; actions?: OverviewActions }) {
   const t = useT('settings-page')
   return (
-    <div className="fw-adm">
+    <div className="fw-adm fw-set-page fw-stand-still">
       <PageBand
         title={t('title')}
         inPage
@@ -84,6 +85,8 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
       />
       {model.notice && <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} onPackages={actions?.onPackages} />}
       {model.points && <Points model={model} actions={actions} />}
+      {/* The lists of what is missing open over the cards, and each card grows with what is read: all of it comes when it has its size. */}
+      {model.readsFirst ? <FirstRead /> : null}
       {model.cards.length > 0 && (
         <div className="fw-set-cards">
           {model.cards.map((card) => (

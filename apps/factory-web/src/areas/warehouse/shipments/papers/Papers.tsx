@@ -63,13 +63,15 @@ export function Papers({ shipment, version, styles, can }: { shipment: { id: str
     [api, shipmentId, can.pack, can.proforma, can.price, loadDocs],
   )
 
+  // With every read of the page (`shipment` is a new one then), not only with a new version: a paper that is printed again gets its file and moves none.
   useEffect(() => {
     void load(true)
-  }, [load, version])
+  }, [load, version, shipment])
 
   useLive(
     (change) => {
-      if ((change.type === 'shipping.pack_made' || change.type === 'shipping.proforma_made' || change.type.startsWith('shipment.label') || change.type.startsWith('ddt.')) && touchesShipment(change, shipmentId)) void load(true)
+      if ((change.type === 'shipping.pack_made' || change.type === 'shipping.proforma_made' || change.type.startsWith('shipment.label')) && touchesShipment(change, shipmentId)) void load(true)
+      else if (change.type.startsWith('ddt.') && Object.values(change.fields).includes(shipmentId)) void load(true)
     },
     () => void load(true),
   )

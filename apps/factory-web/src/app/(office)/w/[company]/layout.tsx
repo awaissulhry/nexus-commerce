@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { serverApi } from '../../../../lib/api/server'
 import { recallScope, SCOPE_COOKIE } from '../../../../lib/session/scope-memory'
 import { companyPrefix, REQUEST_PATH_HEADER } from '../../../../lib/session/session'
 import { loadOfficeSession } from '../../../../lib/session/server'
+import { firstShellNotices } from '../../../../shell/office/notices'
 import { OfficeShell } from '../../../../shell/office/OfficeShell'
 import { OfficeUnavailable } from '../../../../shell/office/OfficeUnavailable'
 import { signInHref } from '../../../(auth)/_auth/auth-model'
@@ -34,8 +36,10 @@ export default async function CompanyLayout({ children, params }: { children: Re
   // B-W2b-05: the site this person last chose here (among the sites their roles reach), so the first paint shows it.
   const person = { tenantId: load.session.tenant.id, userId: load.session.user.id }
   const site = recallScope((await cookies()).get(SCOPE_COOKIE)?.value, person, { companies: [current], sites: load.session.sites.map((s) => s.id) })?.site ?? null
+  // The strip above every page stands there from the first moment, so nothing under it moves.
+  const notices = await firstShellNotices(await serverApi({ company: current }), load.session.company?.id ?? null)
   return (
-    <OfficeShell session={load.session} company={current} site={site}>
+    <OfficeShell session={load.session} company={current} site={site} notices={notices}>
       {children}
     </OfficeShell>
   )

@@ -15,7 +15,7 @@ describe('F-OC-101: four sections, top to bottom, each its own file and address'
 
   it('the tab is its layout only: the kit\'s room container, the four sections in their order, nothing else drawn there', () => {
     const tab = source('./view/ChangesTab.tsx')
-    expect(tab).toContain('<div className="fw-pt fw-oc">')
+    expect(tab).toContain('<div className="fw-pt fw-oc fw-stand-still">')
     const order = ['<WaitingSection ', '<FreezeSection ', '<AgreementSection ', '<HistorySection '].map((part) => tab.indexOf(part))
     expect(order.every((at) => at > -1)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)

@@ -30,7 +30,7 @@ describe('owb-of-lm23: the area pages open from ONE button beside the page headi
     // ONE WorkspaceSubheader, its drawer opened by its own button; the band (the page's place or a record's band slot) is its header.
     expect(view.match(/<WorkspaceSubheader\b/g)).toHaveLength(1)
     expect(view).toContain('navigationOpen={areaNavOpen}')
-    expect(view).toContain('band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here}')
+    expect(view).toContain('band.claimed ? <div ref={band.ref} className="fw-band-slot fw-page-part" /> : <DetailHeader dense title={here}')
   })
 
   it.each(['owner', 'phone-sales'])('%s: the band holds the button first, the page heading right after it, then the ONE main', (id) => {
