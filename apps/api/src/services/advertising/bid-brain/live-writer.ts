@@ -46,6 +46,7 @@ import { laneOf, placementOf } from './plan-hour.js'
 import { ENGINE_FLOOR_CENTS, laneWords, placementsFor, type Lane } from './recipe.js'
 import { forgetLanes, forgetStrategy, lanesRefused, lanesRestOf, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
 import type { StrategyStep } from './stop-recipe.js'
+import { asOne } from '../stop-writes-count.js'
 
 export interface BrainWrite {
   campaignId: string
@@ -91,6 +92,8 @@ export interface WriteReport {
 // Batch 3 review — an intraday brake (BB-17) is a lowering as well: taken exactly, never waiting behind the dial or the caps.
 // Owner decision A (10-10) — the plan's hour ceiling lowering the bid (`plan_hour`) is a lowering too, taken exactly.
 const FLOOR_LAYERS = new Set(['stop', 'stock', 'phase', 'min_bid_hour', 'money', 'intraday', 'plan_hour'])
+/** Of these, the ones that stop the ads: one decision for all bids of the campaign (stop-writes-count.ts). */
+const STOP_LAYERS = new Set(['stop', 'stock', 'phase', 'min_bid_hour'])
 
 /** A floor: a lowering decided by a stop, stock, the phase, a Min-bid hour or the money brake. Every other write is a forward move. */
 export function isFloorWrite(d: Pick<Decision, 'layer' | 'bidCents' | 'currentCents'>): boolean {
@@ -152,7 +155,7 @@ export async function writeOwnedDecisions(writes: readonly BrainWrite[], ctx: { 
   for (const [campaignId, list] of byCampaign) {
     const permit = ctx.guard.permit({ market: list[0].market })
     const held = nothingHeld()
-    let changes = 0
+    let changes = 0, lowered = 0, back = 0
     for (const { decision: asked, before: own, stopped } of list) {
       const end = stopped == null ? asked : endOfFloor(asked, own)
       if (!end) { out.deferred++; out.byTarget.set(asked.targetId, { sent: 'deferred', why: stopped! }); continue }
@@ -187,12 +190,13 @@ export async function writeOwnedDecisions(writes: readonly BrainWrite[], ctx: { 
           // A floor lands exactly (below the 5¢ engine floor, past the step clamp); the gate sees a forced lowering. A
           // give-back lands exactly too; the gate judges it as a raise (isSuppressionWrite: not every value goes down).
           ...(isExactWrite(d) || stopped != null ? { force: true } : {}),
+          ...(isFloorWrite(d) && STOP_LAYERS.has(d.layer) ? { asStop: true } : {}),
           // The bid before is forgotten as this is sent (shadow.ts rememberFloors): the queue row says so, for a write that is lost.
           ...(d.layer === 'restore' && d.bidCents > d.currentCents ? { lowBid: 'brain-back' as const } : {}),
           // Its stop switch lets this one pass, up to the bid from before (normal-bid.ts endsBrainFloor).
           ...(d.bidCents > d.currentCents && own != null ? { backTo: own } : {}),
         })
-        if (r.ok && r.outboundQueueId) { out.queued++; changes++; out.byTarget.set(d.targetId, { sent: 'queued', outboundQueueId: r.outboundQueueId, actionLogId: r.actionLogId, ...(r.stepped && r.stepped.bidCents !== d.bidCents ? { cents: r.stepped.bidCents } : {}), ...(heldAt ? { heldAt } : {}) }) }
+        if (r.ok && r.outboundQueueId) { out.queued++; if (kind === 'restore') back++; else if (isFloorWrite(d) && STOP_LAYERS.has(d.layer)) lowered++; else changes++; out.byTarget.set(d.targetId, { sent: 'queued', outboundQueueId: r.outboundQueueId, actionLogId: r.actionLogId, ...(r.stepped && r.stepped.bidCents !== d.bidCents ? { cents: r.stepped.bidCents } : {}), ...(heldAt ? { heldAt } : {}) }) }
         else if (r.ok) { out.unchanged++; out.byTarget.set(d.targetId, { sent: 'unchanged' }) }
         else {
           const reason = r.error ?? 'refused by the bid write'
@@ -208,7 +212,7 @@ export async function writeOwnedDecisions(writes: readonly BrainWrite[], ctx: { 
         logger.warn('[bid-brain] a live write failed', { campaignId, targetId: d.targetId, error: reason })
       }
     }
-    ctx.guard.settle(permit, changes, held)
+    ctx.guard.settle(permit, changes + lowered + back, held, changes + asOne(lowered) + asOne(back))
   }
   return out
 }

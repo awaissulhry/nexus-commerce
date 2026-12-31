@@ -261,7 +261,8 @@ describe('rank-defend caps (review 2.5): per run and per day, a campaign never s
   })
 
   it("the day cap counts today's changes; a give-back still runs past it (never refused, only counted)", async () => {
-    // Earlier arms already wrote more than 5 rank-defend changes today.
+    // Five changes of today. The low bids of the arms before are the first of a stop, and leave the day its room (stop-writes-count.ts).
+    await inside(() => db().advertisingActionLog.createMany({ data: Array.from({ length: 5 }, (_, i) => ({ userId: 'automation:rank-defend-rd-other', actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: `rd-other-${i}`, payloadBefore: { bidCents: 40 }, payloadAfter: { bidCents: 45 }, amazonResponseStatus: 'SUCCESS' })) }))
     process.env[ENGINE_CAPS_ENV] = JSON.stringify({ 'rank-defend': { perDay: 5 } })
     await seedCampaign('rd-day-floor', 40, [35])
     await seedCampaign('rd-day-restore', 40, [35], true)
