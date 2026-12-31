@@ -246,6 +246,8 @@ export async function giveBackPlan(campaignId: string, snapshot: EnrollmentSnaps
   adGroups: Array<{ id: string; fromCents: number; toCents: number }>
   placements: { from: Array<{ placement: string; percentage: number }>; to: Array<{ placement: string; percentage: number }> } | null
   biddingStrategy?: { from: string; to: string } | null
+  /** The percents of the places when the campaign went LIVE, all of them, also those that stand like that now. */
+  placesThen: Array<{ placement: string; percentage: number }>
   raises: number
 }> {
   const now = await takeSnapshot(campaignId)
@@ -269,7 +271,7 @@ export async function giveBackPlan(campaignId: string, snapshot: EnrollmentSnaps
   const raises = targets.filter((t) => t.toCents > t.fromCents).length + adGroups.filter((g) => g.toCents > g.fromCents).length
     + (placements && placements.to.some((p) => p.percentage > (placements.from.find((f) => f.placement === p.placement)?.percentage ?? 0)) ? 1 : 0)
     + (biddingStrategy?.to === UP_AND_DOWN ? 1 : 0)
-  return { targets, adGroups, placements, biddingStrategy, raises }
+  return { targets, adGroups, placements, biddingStrategy, placesThen: snapshot.placements, raises }
 }
 
 /** A short fingerprint of the enrollment row: an approval made on another state of it does not run. */

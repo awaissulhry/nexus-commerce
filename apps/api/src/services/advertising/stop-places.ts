@@ -22,7 +22,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdsActor } from './ads-mutation.service.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
-import { fullLanes, lanesWaited, savedLanes, type Placement } from './bid-brain/stop-recipe.js'
+import { fullLanes, lanesTried, lanesWaited, savedLanes, type Placement } from './bid-brain/stop-recipe.js'
 import { STOP_HOLD_KIND } from './bid-brain/facts.js'
 import { finalNo } from './low-bid-memory.js'
 import { personsWindow } from './person-window.js'
@@ -36,8 +36,8 @@ export const lanesOf = (dynamicBidding: unknown): Placement[] => {
 }
 const highest = (lanes: readonly Placement[]): number => Math.max(0, ...lanes.map((l) => l.percentage))
 
-/** What a saved place also says here: since when the stop holds it, and that Amazon has had the 0 % (`gone`). An older version reads the place and its percent only. */
-type Kept = Placement & { before?: number; since?: string; gone?: string }
+/** What a saved place also says here: since when the stop holds it, that Amazon has had the 0 % (`gone`), or that it refused it for good (`no`). An older version reads the place and its percent only. */
+type Kept = Placement & { before?: number; since?: string; gone?: string; no?: string }
 const keptOf = (raw: unknown): Kept[] => (Array.isArray(raw) ? (raw as Kept[]).filter((l) => typeof l?.placement === 'string') : [])
 /** A stop outside of the bid brain holds these places, or its way back still waits. */
 export const heldPlaces = (raw: unknown): boolean => keptOf(raw).some((l) => l.since != null)
@@ -75,7 +75,7 @@ async function change(campaignId: string, next: (raw: unknown) => Kept[] | null)
   for (let i = 0; i < 6; i++) {
     const raw = await rawOf(campaignId), lanes = next(raw)
     if (!lanes) return
-    const data = lanes.map(({ placement, percentage, before, since, gone }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}) })) as unknown as Prisma.InputJsonArray
+    const data = lanes.map(({ placement, percentage, before, since, gone, no }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}), ...(no ? { no } : {}) })) as unknown as Prisma.InputJsonArray
     if ((await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: raw == null ? Prisma.DbNull : (raw as Prisma.InputJsonValue) } }, data: { suppressedFromPlacements: data } })).count) return
   }
   throw new Error('the percents from before the stop could not be saved')
@@ -100,7 +100,20 @@ function merge(saved: ReadonlyArray<Placement & { before?: number }>, wish: read
   return [...saved.filter((l) => !wish.some((w) => w.placement === l.placement)), ...wish.map((w) => ({ ...w, before: was(w.placement) }))]
 }
 /** Amazon said yes to the 0 %. */
-export const noteZero = (campaignId: string, now: Date = new Date()): Promise<void> => change(campaignId, (raw) => (keptOf(raw).length ? keptOf(raw).map((l) => ({ ...l, gone: now.toISOString() })) : null))
+export const noteZero = (campaignId: string, now: Date = new Date()): Promise<void> => change(campaignId, (raw) => (keptOf(raw).length ? keptOf(raw).map(({ no: _over, ...l }) => ({ ...l, gone: now.toISOString() })) : null))
+/** As long as the way back waits after such an answer (stop-memory.ts). */
+const AFTER_NO_MS = 6 * 60 * 60_000
+const refusedAt = (raw: unknown): string | null => keptOf(raw).find((l) => l.no)?.no ?? null
+const zeroRests = (raw: unknown, now: Date): boolean => { const no = refusedAt(raw); return no != null && now.getTime() - new Date(no).getTime() < AFTER_NO_MS }
+/** Amazon refuses the 0 % for good: it is asked again hours later, not every quarter of an hour, and a person is told once: a click can still cost more there. */
+async function zeroRefused(c: Pick<Row, 'id' | 'name' | 'dynamicBidding'>, why: string, now: Date = new Date()): Promise<void> {
+  const before = refusedAt(await rawOf(c.id))
+  await change(c.id, (raw) => (keptOf(raw).length ? keptOf(raw).map((l) => ({ ...l, no: now.toISOString() })) : null))
+  if (before) return
+  const { tell } = await import('./bid-brain/stop-memory.js')
+  await tell('ads_places_refused', 'Amazon refuses 0 % for the places of a stopped campaign', `${c.name}: a stop holds its bids very low, but ${lanesOf(c.dynamicBidding).filter((l) => l.percentage > 0).map((l) => `${WORDS[l.placement] ?? l.placement} ${l.percentage} %`).join(', ')} stay, so a click there can cost more than the low bid. Set them to 0 at Amazon, or pause the campaign.\nAmazon says: ${why.slice(0, 300)}`, c.id)
+}
+const WORDS: Readonly<Record<string, string>> = { PLACEMENT_TOP: 'top of search', PLACEMENT_REST_OF_SEARCH: 'rest of search', PLACEMENT_PRODUCT_PAGE: 'product pages' }
 /** What a person sets while a stop is on: it waits, and comes back when the stop ends. `all`: the whole list (an Undo), not only what moved. Answers with what was kept before and what is kept now. */
 export async function keepWish(campaignId: string, wish: readonly Placement[], live: readonly Placement[], all = false): Promise<{ before: Placement[]; after: Placement[] }> {
   const plain = (l: readonly Placement[]) => l.map(({ placement, percentage }) => ({ placement, percentage })); let before: Placement[] = [], after: Placement[] = []
@@ -124,7 +137,7 @@ export const setPlaces = (dynamicBidding: unknown, raw: unknown): Placement[] =>
 
 /**
  * What comes back: the saved places, and over them, hour after hour, the percents that the hourly plan would have set since the stop began, as the engine sets
- * them: under the plan's highest click price, and an hour without a percent of its own changes none. An hour with a bid of its own (a Min-bid hour, a base bid)
+ * them: under the plan's highest click price. Only of a plan that may write now (planWrites). An hour with a bid of its own (a Min-bid hour, a base bid)
  * chose its percent for that bid, and the normal bids come back first: it may lower a percent here, and the engine raises it at its next run, after its own low
  * bid. The same when the stop began in such an hour and ends in one that sets the place. A place that a person set during the stop stays theirs.
  */
@@ -136,19 +149,20 @@ export async function placesRightNow(campaignId: string, raw: unknown, live: rea
   for (let t = now.getTime(); t > begun; t -= HOUR_MS) moments.push(new Date(t))
   const hours = (await loadPlanHoursAt([campaignId], [...moments, new Date(begun)])).map((m) => m.get(campaignId)).reverse(), same = (a: typeof hours[number], b: typeof hours[number]) => a?.scheduleId === b?.scheduleId && a?.key === b?.key && a?.event === b?.event
   const passed = hours.flatMap((h, i) => (h?.spec && (i === 0 || !same(h, hours[i - 1])) ? [h.spec] : []))
-  if (!passed.length) return lanes
+  if (!passed.length || !(await planWrites(campaignId, hours.at(-1)?.scheduleId ?? hours.find((h) => h?.scheduleId)?.scheduleId ?? '')) ) return lanes
   const [{ buildBlendedAdjustments, buildSearchPlacementAdjustments }, { resolveMaxBaseBidByCampaign }, { cpcCapPct, strategyHeadroom }] = await Promise.all([import('./ads-top-of-search.service.js'), import('./ads-placement-manual.js'), import('./rank-controller.js')])
   const type = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { biddingStrategy: true } }))?.biddingStrategy, highestBid = (await resolveMaxBaseBidByCampaign([campaignId])).get(campaignId)
   const ownBid = (spec: typeof passed[number]): boolean => spec.pause === true || (spec.bidMode != null && spec.bidMode !== 'hold')
-  const sets = (spec: typeof passed[number]): Array<{ placement: string; percentage: number | null }> => (spec.lanes?.length ? spec.lanes.map((l) => ({ placement: l.placement, percentage: l.biasPct })) : spec.biasPct != null ? [{ placement: spec.placement, percentage: spec.biasPct }] : [])
+  // As the engine reads them (ad-rank-defend.job.ts): in a Min-bid hour a percent that is left blank changes nothing, and there is one place only; in every other hour a blank one is 0 %.
+  const sets = (spec: typeof passed[number]): Placement[] => (spec.pause ? (spec.biasPct == null ? [] : [{ placement: spec.placement, percentage: spec.biasPct }]) : spec.lanes?.length ? spec.lanes.map((l) => ({ placement: l.placement, percentage: l.biasPct ?? 0 })) : [{ placement: spec.placement, percentage: spec.biasPct ?? 0 }])
   // It began in an hour with a bid of its own: these percents were chosen for that bid.
   const forLow = new Set(ownBid(passed[0]!) ? sets(passed[0]!).map((l) => l.placement) : [])
   for (const spec of passed) {
     const was = lanes, own = ownBid(spec), cap = cpcCapPct(spec.maxCpcCents, highestBid, strategyHeadroom(type))?.capPct ?? Infinity
-    const hour = sets(spec).map((l) => ({ placement: l.placement, percentage: Math.min(l.percentage ?? pctOf(was, l.placement), cap, own ? pctOf(was, l.placement) : Infinity) }))
+    const hour = sets(spec).map((l) => ({ placement: l.placement, percentage: Math.min(l.percentage, cap, own ? pctOf(was, l.placement) : Infinity) }))
     if (!hour.length) continue
     if (!own) for (const l of hour) forLow.delete(l.placement)
-    lanes = spec.lanes?.length ? buildBlendedAdjustments(was, hour) : buildSearchPlacementAdjustments(was, hour[0]!.placement, hour[0]!.percentage)
+    lanes = !spec.pause && spec.lanes?.length ? buildBlendedAdjustments(was, hour) : buildSearchPlacementAdjustments(was, hour[0]!.placement, hour[0]!.percentage)
   }
   // Only where the hour of now sets the place itself, so that the engine raises it again.
   const now0 = ownBid(passed.at(-1)!) ? sets(passed.at(-1)!).map((l) => l.placement).filter((p) => forLow.has(p)) : []
@@ -156,6 +170,23 @@ export async function placesRightNow(campaignId: string, raw: unknown, live: rea
   return lanes.map((l) => { const theirs = saved.find((x) => x.placement === l.placement && x.before != null && x.before !== x.percentage); return theirs ? { placement: theirs.placement, percentage: theirs.percentage } : l })
 }
 const HOUR_MS = 60 * 60_000
+/**
+ * May the hourly plan set the percents of this campaign itself now? Its switch or the dial is off, a pin or the Owner's lock holds the places, the campaign is not
+ * on the list of live ones: then it changed nothing before the stop and changes nothing after it, and nobody would ever take back a percent that came from it.
+ */
+async function planWrites(campaignId: string, scheduleId: string): Promise<boolean> {
+  try {
+    const [{ liveRunRefusal }, { readEnginePosture }, { readLeverHolds }, { RANK_BRAIN_LEVERS }, { checkAdsWriteGate }] = await Promise.all([import('./ads-engine-lock.js'), import('./ads-engine-guard.js'), import('./brain/engine-skips.js'), import('../../jobs/ad-rank-defend.job.js'), import('./ads-write-gate.js')])
+    if ((await liveRunRefusal('rank-defend')) || (await readEnginePosture()).posture !== 'auto') return false
+    const holds = await readLeverHolds([campaignId], { actor: 'automation:rank-defend' }, 'stop-places')
+    if (RANK_BRAIN_LEVERS.some((lever) => holds.skip(campaignId, lever))) return false
+    const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true } })
+    return (await checkAdsWriteGate({ marketplace: c?.marketplace ?? null, campaignId, payloadValueCents: 0, dimension: 'placement', manual: false, actor: `automation:rank-defend-${scheduleId}` })).allowed
+  } catch (error) {
+    logger.warn('[stop-places] whether the hourly plan may write could not be read — the percents from before the stop come back', { campaignId, error: error instanceof Error ? error.message : String(error) })
+    return false
+  }
+}
 const pctOf = (lanes: readonly Placement[], placement: string): number => lanes.find((l) => l.placement === placement)?.percentage ?? 0
 
 // ── what is missing is done ──────────────────────────────────────────────────────────
@@ -186,7 +217,7 @@ export async function placesFollow(campaignId: string, who: Who): Promise<void> 
 async function wayBackOwed(campaignId: string): Promise<void> {
   const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: SELECT })
   if (!c || !heldPlaces(c.suppressedFromPlacements) || lanesWaited(c.suppressedFromPlacements) || (await stopsOf([c])).has(campaignId)) return
-  await (await import('./bid-brain/stop-memory.js')).lanesWait(campaignId, lanesOf(c.dynamicBidding))
+  await (await import('./bid-brain/stop-memory.js')).lanesWait(campaignId, lanesOf(c.dynamicBidding), true)
 }
 
 /** The run that asks holds a lock, and the watch looks again in a quarter of an hour. */
@@ -197,7 +228,8 @@ export async function settlePlaces(campaignIds: readonly string[], who?: Readonl
   const out: PlacesReport = { zeroed: 0, back: 0, waiting: 0, refused: [] }
   try {
     const rows = await prisma.campaign.findMany({ where: { id: { in: [...campaignIds] }, status: { not: 'ARCHIVED' } }, select: SELECT }), stops = await stopsOf(rows), owned = await brainOwnedCampaignIds(rows.map((c) => c.id))
-    const zero = rows.filter((c) => stops.has(c.id) && c.status === 'ENABLED' && (highest(lanesOf(c.dynamicBidding)) > 0 || (keptOf(c.suppressedFromPlacements).length > 0 && !zeroArrived(c.suppressedFromPlacements)))).sort((a, b) => highest(lanesOf(b.dynamicBidding)) - highest(lanesOf(a.dynamicBidding)))
+    // Also where a way back was tried in between and its answer was lost: Amazon may have the percents again, while Nexus still shows 0.
+    const zero = rows.filter((c) => stops.has(c.id) && c.status === 'ENABLED' && !zeroRests(c.suppressedFromPlacements, new Date()) && (highest(lanesOf(c.dynamicBidding)) > 0 || (keptOf(c.suppressedFromPlacements).length > 0 && (!zeroArrived(c.suppressedFromPlacements) || lanesTried(c.suppressedFromPlacements))))).sort((a, b) => highest(lanesOf(b.dynamicBidding)) - highest(lanesOf(a.dynamicBidding)))
     const back = rows.filter((c) => !stops.has(c.id) && !owned.has(c.id) && c.suppressedFromPlacements != null).sort((a, b) => highest(keptPlaces(b.suppressedFromPlacements) ?? []) - highest(keptPlaces(a.suppressedFromPlacements) ?? []))
     if (!zero.length && !back.length) return out
     const { updatePlacementBidding } = await import('./ads-create.service.js'), { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
@@ -205,7 +237,8 @@ export async function settlePlaces(campaignIds: readonly string[], who?: Readonl
     let busy = 0; const until = Date.now() + LONGEST_MS, enough = () => busy >= 3 || Date.now() > until, said = (r: { mode?: string; ok?: boolean; error?: string }) => { busy = r.mode !== 'blocked' && r.ok === false && !finalNo(r.error) ? busy + 1 : 0 }
     for (const c of zero) if (enough()) out.waiting++; else await one(c.id, async () => {
       const w = who?.get(c.id), r = await updatePlacementBidding({ campaignId: c.id, adjustments: [], placesOf: 'stop', actor: w?.actor ?? stops.get(c.id)!, reason: ZERO_WORDS, changeSetId: w?.changeSetId ?? null, manual: w?.manual })
-      said(r); if (r.ok) out.zeroed++; else { out.waiting++; out.refused.push(r.reason ?? r.error ?? 'refused') }
+      said(r); if (r.mode !== 'blocked' && r.ok === false && finalNo(r.error)) await zeroRefused(c, r.error!)
+      if (r.ok) out.zeroed++; else { out.waiting++; out.refused.push(r.reason ?? r.error ?? 'refused') }
     })
     for (const c of back) if (enough()) out.waiting++; else await one(c.id, async () => {
       const w = who?.get(c.id) ?? WATCH, r = await giveBackStopMemory(c.id, { actor: w.actor, reason: w.reason ?? 'the stop has ended', changeSetId: w.changeSetId ?? null, manual: w.manual })

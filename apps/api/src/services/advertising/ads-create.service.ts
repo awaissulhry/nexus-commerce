@@ -1785,7 +1785,7 @@ export interface PlacementBiddingInput {
   waited?: boolean
   /** The 0 % of a stop (every place that Amazon names; `adjustments` is not read), or the way back after it (stop-places.ts). */
   placesOf?: 'stop' | 'back'
-  /** An Undo: the list is what the places were, also those that did not move since. */
+  /** An Undo, or a list made from what comes back after the stop (setPlaces): under a stop it stands for all the places, also those that did not move. */
   undo?: boolean
 }
 /**
@@ -1968,7 +1968,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
       // Without this the placement pin would be the one pin that never bound anything —
       // and placement bias is the rank engine's primary actuator, running to +900%.
       // BB-6 — and who writes it, so the bid brain's one-writer check can judge a placement change (ads-write-gate.ts).
-      const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: input.campaignId, payloadValueCents: 0, dimension: 'placement', manual: isPersonEdit(input.manual, input.actor), actor: input.actor ?? input.userId ?? null, ...(input.endsFloor ? { endsFloor: true } : {}), ...(input.placesOf === 'stop' ? { isSuppression: true } : {}) })
+      const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: input.campaignId, payloadValueCents: 0, dimension: 'placement', manual: isPersonEdit(input.manual, input.actor), actor: input.actor ?? input.userId ?? null, ...(input.endsFloor ? { endsFloor: true } : {}), ...(input.placesOf === 'stop' ? { isSuppression: true } : input.placesOf === 'back' ? { givesBack: true } : {}) })
       if (!gate.allowed) {
         gateDenial = (gate as { reason?: string }).reason ?? 'write gate denied'
         gateDeniedAt = (gate as { deniedAt?: string }).deniedAt ?? null
@@ -2064,7 +2064,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
     await patchDynamicBidding(input.campaignId, { set: { placementBidding: priorAdjustments } }, syncStamp!)
     // Only busy: what the person asked for stays in the memory, and is sent with the way back.
     if (person && !input.placesOf && !finalNo(refused)) await keepWish(input.campaignId, input.partial ? requested : movedFrom(shown, requested), priorAdjustments)
-    await audit('update_placement_bidding', 'CAMPAIGN', input.campaignId, { adjustments, mode, error: refused }, input.actor ?? input.userId ?? 'system', { adjustments: priorAdjustments }, 'FAILED',
+    await audit('update_placement_bidding', 'CAMPAIGN', input.campaignId, { adjustments, mode, error: refused, ...(input.placesOf ? { placesOf: input.placesOf } : {}) }, input.actor ?? input.userId ?? 'system', { adjustments: priorAdjustments }, 'FAILED',
       { targetKey: input.targetKey, metric: 'placementBidding', note: `refused by Amazon: ${refused.slice(0, 300)}` }, input.changeSetId ?? null).catch(() => { /* an audit row must never fail the write it describes */ })
     return { ok: false, adjustments: priorAdjustments, mode, error: refused }
   }

@@ -198,6 +198,11 @@ export async function later(hours = 7): Promise<void> {
     for (const m of await db().adMutation.findMany({ where: { state: { in: ['FAILED', 'CANCELLED', 'APPLIED'] } }, select: { id: true, createdAt: true } })) {
       await db().adMutation.update({ where: { id: m.id }, data: { createdAt: new Date(m.createdAt.getTime() - hours * 3_600_000) } })
     }
+    // The 0 % of a stop that Amazon refused for good (services/advertising/stop-places.ts).
+    for (const c of await db().campaign.findMany({ select: { id: true, suppressedFromPlacements: true } })) {
+      const lanes = Array.isArray(c.suppressedFromPlacements) ? (c.suppressedFromPlacements as Array<{ no?: string }>) : []
+      if (lanes.some((l) => l?.no)) await db().campaign.update({ where: { id: c.id }, data: { suppressedFromPlacements: lanes.map((l) => (l.no ? { ...l, no: new Date(new Date(l.no).getTime() - hours * 3_600_000).toISOString() } : l)) as never } })
+    }
   })
 }
 

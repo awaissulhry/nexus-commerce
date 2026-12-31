@@ -16,7 +16,7 @@ import { inDatabaseTransaction } from '../../../lib/database-context.js'
 import { logger } from '../../../utils/logger.js'
 import { orNotSent, updateAdGroupWithSync, updateAdTargetWithSync } from '../../advertising/ads-mutation.service.js'
 import { giveBackStopMemory } from '../../advertising/bid-brain/stop-memory.js'
-import { PLACES_AFTER_STOP } from '../../advertising/stop-places.js'
+import { PLACES_AFTER_STOP, keepWish, placeStopOf } from '../../advertising/stop-places.js'
 import { updatePlacementBidding } from '../../advertising/ads-create.service.js'
 import { recordCampaignBidsChoice } from '../../advertising/brain/enrollment.js'
 import {
@@ -130,10 +130,14 @@ export async function putBack(campaignId: string, plan: Awaited<ReturnType<typeo
     else if (refused.length < 3) refused.push(r.error ?? 'refused')
   }
   let placementsRefused: string | null = null, placesAfterTheStop = false
-  if (plan.placements) {
+  if (await placeStopOf(campaignId)) {
+    // A stop is on: the percents of LIVE time are what comes back when it ends, all of them (`undo`), not the ones that the brain had set since.
+    const r = await updatePlacementBidding({ campaignId, adjustments: plan.placesThen, undo: true, actor: run.actor, reason: common.reason, changeSetId: run.changeSetId, manual: run.manual })
+    if (r.mode !== 'after_stop') await keepWish(campaignId, plan.placesThen, [], true)
+    placesAfterTheStop = plan.placesThen.some((p) => p.percentage > 0)
+  } else if (plan.placements) {
     const r = await updatePlacementBidding({ campaignId, adjustments: plan.placements.to, actor: run.actor, reason: common.reason, changeSetId: run.changeSetId, manual: run.manual }) as { mode?: string; reason?: string }
-    if (r.mode === 'after_stop') placesAfterTheStop = true
-    else if (r.mode !== 'blocked') sent++
+    if (r.mode !== 'blocked') sent++
     else {
       placementsRefused = r.reason ?? 'placements refused'
       if (refused.length < 3) refused.push(placementsRefused)
@@ -144,7 +148,7 @@ export async function putBack(campaignId: string, plan: Awaited<ReturnType<typeo
   // (or none had to be). AB-2 follow-up — a refused placement write keeps the saved lanes (owed), so the give-back can run
   // again and the restore path still finds them: the lanes are never left at 0 % with nothing to bring them back.
   const memory = await giveBackStopMemory(campaignId, { actor: run.actor, reason: common.reason, changeSetId: run.changeSetId, manual: run.manual, confirmOwnLimits: run.confirmOwnLimits, lanes: placementsRefused ? 'keep' : false })
-  sent += memory.sent; placesAfterTheStop ||= memory.waits === true
+  sent += memory.sent
   for (const r of memory.refused) if (refused.length < 3) refused.push(r)
   return { sent, refused, ...(afterTheStop ? { afterTheStop } : {}), ...(placesAfterTheStop ? { placesAfterTheStop } : {}), ...(placementsRefused ? { placementsNotRestored: `placements not restored: ${placementsRefused} — the lanes a stop saved are kept; run give-back again` } : {}) }
 }

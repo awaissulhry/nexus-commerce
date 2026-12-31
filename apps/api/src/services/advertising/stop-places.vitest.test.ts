@@ -12,7 +12,7 @@ vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
 vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
 const told = vi.hoisted(() => [] as string[])
 vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async (n: { type: string; title: string }) => { told.push(`${n.type}: ${n.title}`); return 1 }) }))
-vi.mock('./ads-engine-lock.js', async (original) => ({ ...(await original<object>()), engineLockHeld: async () => ({ held: false }), guardLiveRun: async (_e: string, fn: () => Promise<unknown>) => ({ ran: true, value: await fn() }) }))
+vi.mock('./ads-engine-lock.js', async (original) => ({ ...(await original<object>()), engineLockHeld: async () => ({ held: false }), guardLiveRun: async (_e: string, fn: () => Promise<unknown>) => ({ ran: true, value: await fn() }), liveRunRefusal: async () => null }))
 vi.mock('./ads-automation-state.service.js', async (original) => ({ ...(await original<object>()), getAutomationState: async () => ({ autonomy: 'AUTO', halted: false, degraded: false, haltReason: null }) }))
 
 const { runRankDefendCron } = await import('../../jobs/ad-rank-defend.job.js'), { runDaypartingCron } = await import('../../jobs/ad-dayparting.job.js'), { runLowBidWatchOnce } = await import('../../jobs/ads-low-bid-watch.job.js'), { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js')
@@ -68,7 +68,7 @@ describe('a stop, and its end', () => {
 
 describe('what Amazon answers', () => {
   it.each([['busy', BUSY], ['the answer is lost', LOST], ['no', NO]] as const)('🔴 %s at the 0 %%: the bids are low, the memory stands, and the watch asks until it is there', async (_what, answer) => {
-    world.lanesAnswer = answer; await stop(); expect(atAmazon()).toEqual(LOW); for (let i = 0; i < 3; i++) await watch(); if (!answer.takes) expect([amazon(), await shown()]).toEqual([HAD, HAD]); world.lanesAnswer = null; await watch(); expect([amazon(), await shown(), map((await memory())!)]).toEqual([{}, {}, HAD])
+    world.lanesAnswer = answer; await stop(); expect(atAmazon()).toEqual(LOW); for (let i = 0; i < 3; i++) await watch(); if (!answer.takes) expect([amazon(), await shown()]).toEqual([HAD, HAD]); world.lanesAnswer = null; if (answer === NO) await later(7) /* a no for good is asked again hours later */; await watch(); expect([amazon(), await shown(), map((await memory())!)]).toEqual([{}, {}, HAD])
     await end(); expect(amazon()).toEqual(HAD)
   })
   it.each([['busy', BUSY], ['the answer is lost', LOST]] as const)('🔴 %s at the way back: the memory stays until Amazon has said yes, also when the import reads 0 % meanwhile', async (_what, answer) => {
@@ -132,7 +132,7 @@ describe('the hours of a plan', () => {
   })
   it('🔴 the hour changed during the stop: the percent of the hour that is now comes back, not the one from before', async () => { await plan(); await hour('normal'); await stop(); await inside(async () => { const m = (await memory()) as object[]; await db().campaign.update({ where: { id: 'c' }, data: { suppressedFromPlacements: m.map((l) => ({ ...l, since: '2026-12-29T09:30:00.000Z' })) as never } }) }); await inside(() => db().adSchedule.updateMany({ data: { windows: [{ startHour: 9, endHour: 10, targetKey: 'normal', days: [2] }] as never, defaultTargetKey: 'top80' } })); await end(); expect(amazon()).toEqual({ [T]: 80, [P]: 40 }) })
   it('🔴 the hour that is now has a bid of its own (Min bid with +900 %): the normal bids come back first, so no percent is raised; the hour sets its own after its low bid', async () => {
-    await have({ [T]: 20 }); await plan(); await stop(); await inside(async () => { const m = (await memory()) as object[]; await db().campaign.update({ where: { id: 'c' }, data: { suppressedFromPlacements: m.map((l) => ({ ...l, since: '2026-12-29T09:30:00.000Z' })) as never } }) }); await inside(() => db().adSchedule.updateMany({ data: { windows: [{ startHour: 9, endHour: 10, targetKey: 'normal', days: [2] }] as never, defaultTargetKey: 'min900' } }))
+    await target('plus20', { biasPct: 20 }); await have({ [T]: 20 }); await plan(); await stop(); await inside(async () => { const m = (await memory()) as object[]; await db().campaign.update({ where: { id: 'c' }, data: { suppressedFromPlacements: m.map((l) => ({ ...l, since: '2026-12-29T09:30:00.000Z' })) as never } }) }); await inside(() => db().adSchedule.updateMany({ data: { windows: [{ startHour: 9, endHour: 10, targetKey: 'plus20', days: [2] }] as never, defaultTargetKey: 'min900' } }))
     await end(); expect([atAmazon(), amazon()]).toEqual([NORMAL, { [T]: 20 }]); await inside(() => runRankDefendCron()); await drain(); expect([atAmazon(), amazon()]).toEqual([LOW, { [T]: 900 }])
   })
   /** The stop began at 09:30 of the day before, in the hour `first`; every hour since is `then`. */

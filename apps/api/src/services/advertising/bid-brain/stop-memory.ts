@@ -28,13 +28,13 @@ import prisma from '../../../db.js'
 import { BRAIN_ACTOR } from './live.js'
 import { finalNo } from '../low-bid-memory.js'
 import { gateSaysNo } from '../refused-wish.js'
-import { fullLanes, lanesWaited, readSavedLanes, savedLanes, stopMemoryOwed, type Placement, type SavedLane } from './stop-recipe.js'
+import { fullLanes, lanesTried, lanesWaited, readSavedLanes, savedLanes, stopMemoryOwed, type Placement, type SavedLane } from './stop-recipe.js'
 import type { AdsActor } from '../ads-mutation.service.js'
 
 type Lane = Placement & { before?: number }
 const plain = (lanes: readonly Lane[]) => lanes.map((l) => ({ placement: l.placement, percentage: l.percentage, ...(l.before == null ? {} : { before: l.before }) })) as Prisma.InputJsonArray
 /** Every managed lane (one not listed at 0), with what each was before a person set it, and with what it is now (`left`) where the way back waits. */
-const waiting = (saved: readonly Lane[], live: readonly Placement[], more: Pick<SavedLane, 'refused' | 'closed'> & { since?: string; gone?: string } = {}) =>
+const waiting = (saved: readonly Lane[], live: readonly Placement[], more: Pick<SavedLane, 'refused' | 'closed' | 'owed'> & { since?: string; gone?: string } = {}) =>
   fullLanes(saved).map((l) => ({ ...plain([{ ...l, before: saved.find((s) => s.placement === l.placement)?.before }])[0] as object, left: live.find((x) => x.placement === l.placement)?.percentage ?? 0, ...more })) as unknown as Prisma.InputJsonArray
 
 /** Since when the stop held them, and that Amazon has had its 0 % (stop-places.ts): it stays while the way back waits, for the hour that is right then. */
@@ -76,7 +76,7 @@ export async function lanesStillClosed(c: { id: string; name: string; marketplac
   const closed = closedOf(c.suppressedFromPlacements)
   if (!closed) return false
   const { checkAdsWriteGate } = await import('../ads-write-gate.js')
-  const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: c.id, payloadValueCents: 0, dimension: 'placement', manual: false, actor })
+  const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: c.id, payloadValueCents: 0, dimension: 'placement', manual: false, actor, givesBack: true })
   if (gate.allowed !== false || gateSaysNo(gate.deniedAt)) return false
   if (!closed.told && now.getTime() - new Date(closed.since).getTime() >= TELL_CLOSED_MS) {
     await prisma.campaign.updateMany({ where: { id: c.id }, data: { suppressedFromPlacements: (c.suppressedFromPlacements as SavedLane[]).map((l) => ({ ...l, closed: { ...closed, told: true } })) as unknown as Prisma.InputJsonArray } })
@@ -90,11 +90,11 @@ export async function lanesStillClosed(c: { id: string; name: string; marketplac
 export const lanesRestOf = async (campaignId: string): Promise<'later' | 'over' | null> =>
   lanesRest((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements)
 
-/** The way back waits for a person's change of a place: the memory stays, with what each lane is now. */
-export async function lanesWait(campaignId: string, live: readonly Placement[]): Promise<void> {
+/** The way back waits for a person's change of a place: the memory stays, with what each lane is now. `owed`: nobody has asked Amazon for it yet. */
+export async function lanesWait(campaignId: string, live: readonly Placement[], owed = false): Promise<void> {
   const raw = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements
   const saved = savedLanes(raw, live)
-  if (saved) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: waiting(saved, live, sinceOf(raw)) } })
+  if (saved) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: waiting(saved, live, { ...sinceOf(raw), ...(owed ? { owed: true } : {}) }) } })
 }
 
 /**
@@ -123,7 +123,7 @@ export async function lanesRefused(campaignId: string, live: readonly Placement[
   }
   return true
 }
-async function tell(type: string, title: string, body: string, campaignId: string): Promise<void> {
+export async function tell(type: string, title: string, body: string, campaignId: string): Promise<void> {
   const { notifyAutomation } = await import('../ads-automation-notify.service.js')
   await notifyAutomation({ type, severity: 'warn', title, body, href: '/marketing/ads/campaigns', meta: { campaignIds: [campaignId] } }).catch(() => 0)
 }
@@ -208,7 +208,7 @@ export async function giveBackStopMemory(campaignId: string, write: { actor: Ads
   const target = savedPlacements ? allPlaces(await placesRightNow(campaignId, c.suppressedFromPlacements, live)) : []
   // A stop outside of the brain sets every place to 0 that Amazon names, so all of them count; the brain's sets its own three.
   // Whether Amazon took the 0 % is not known where no yes came: Nexus still shows the percents from before, and Amazon may have the 0. Then all are sent.
-  const outside = sinceOf(c.suppressedFromPlacements), unsure = outside.since != null && (outside.gone == null || lanesWaited(c.suppressedFromPlacements))
+  const outside = sinceOf(c.suppressedFromPlacements), unsure = outside.since != null && (outside.gone == null || lanesTried(c.suppressedFromPlacements))
   if (savedPlacements && outside.since) owed.lanes = outside.gone == null || target.some((l) => l.percentage !== (live.find((x) => x.placement === l.placement)?.percentage ?? 0))
   const reason = `${write.reason} — ${outside.since ? 'the percents of the places from before the stop are back' : 'the stop recipe\'s saved settings back'}`.slice(0, 480)
   if (savedPlacements) {
