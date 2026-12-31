@@ -32,6 +32,7 @@ import { problemBasketsOf, qualityOf } from '../../production/flow-now'
 import { useProblemWords } from './FlowProduction'
 import { basketNameOf } from '../../../../../../lib/production/basket-name'
 import { firstNameOf } from '../../../../../../lib/record-thread/helpers/model' // P's `personOf(by).short`: the first name
+import { Place } from '../../../../../../lib/stand-still/Place'
 // ---- end owr-a-f8b
 
 const NCR_NS = 'ncr'
@@ -131,6 +132,13 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
     <Button key="hold" size="sm" variant="secondary" heldReason={holdHeld} onClick={() => (holdMove.hold ? actions?.workOrderActs?.onHoldOrder?.({ number: order.number, plan: holdMove.hold.plan, units: holdMove.hold.units }) : undefined)}>
       <Pause size={14} aria-hidden /> {f('owr.holds.put')}
     </Button>
+  ) : flow && (!state || state.status === 'loading') && model.can.holdWork && !readOnly && !isFinal(order) ? (
+    // What it can hold is not read yet: its place.
+    <Place key="hold">
+      <Button size="sm" variant="secondary" tabIndex={-1}>
+        <Pause size={14} aria-hidden /> {f('owr.holds.put')}
+      </Button>
+    </Place>
   ) : null
   const restrictDoor = model.flow && model.flow.restrict.may && !readOnly && !isFinal(order) ? <RestrictDoor key="restrict" short restricted={model.flow.restrict.now !== null} busy={model.flow.restrict.busy} onRestrict={actions?.flow?.onRestrict} /> : null
   const hasQuality = (finals?.length ?? 0) > 0 || (ncrs?.length ?? 0) > 0 || !!raiseFrom

@@ -232,7 +232,7 @@ function CustomerMoneyBody({ input, readsFirst = false, prefix, asOf, onRetry, o
 
   // ---- the answer line: one sentence per currency; under it, quiet, the company and another company's line ----
   const title = (
-    <span className="fw-cm-ans">
+    <span className={answer.reading ? 'fw-cm-ans is-coming' : 'fw-cm-ans'}>
       {answer.reading ? <span className="fw-cm-al">{sentenceOf([say(word('orders:moneyTab.head.reading'))])}</span> : null}
       {/* owr-s2-32 (C-O10c; prototype rec.js:223): "Orders in work: <b>€ 2,720</b>. Delivered: <b>€ 1,040</b>. <b>1 line not equal</b> to
           the customer’s own price." — one line per currency, each sentence ended by its full stop. */}
@@ -326,6 +326,8 @@ function CustomerMoneyBody({ input, readsFirst = false, prefix, asOf, onRetry, o
           onMove={lazy.onMoveRefund}
         />
       ) : null}
+      {/* What is on account and what goes back stand in that card too, each from its own question. */}
+      {lazy && present.has('received') && [lazy.payments, lazy.credit].some((part) => part && part.value === null && !part.problem) ? <FirstRead /> : null}
       {/* F-CM-301…303: the account — Credit & terms, Statement & reminders, Price check, Margin & cost */}
       {lazy && present.has('credit') ? (
         <CreditSection model={credit} sayIn={sayIn} unit={unit} menu={creditMenu} onRetry={() => onRetry('credit')} {...(lazy.onChangeLimit ? { onChangeLimit: () => lazy.onChangeLimit!(lazy.creditRow?.value ?? null) } : {})} {...(lazy.onPlaceHold ? { onPlaceHold: lazy.onPlaceHold } : {})} {...(lazy.onReleaseHold ? { onReleaseHold: lazy.onReleaseHold } : {})} />

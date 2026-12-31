@@ -21,6 +21,7 @@ import { PaperBeside } from '../../../desk/view/InvoicePanel'
 import { PaperWays } from '../../../desk/view/OtherPanels'
 import type { InvoiceLanguage } from '../api'
 import type { CameIn, CheckRow, HappenedRow, TaxOffice, TheirPrice } from '../model'
+import { FirstRead } from '../../../../../../lib/stand-still/FirstRead'
 import '../front.css'
 
 export type FrontWindow = { readonly kind: 'mail' } | { readonly kind: 'off'; readonly row: CameIn }
@@ -117,7 +118,7 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
             </div>
           )}
         </div>
-        <div className="fw-ivf-cards">
+        <div className="fw-ivf-cards fw-stand-still">
           {draft ? (
             <>
               <BeforeCard model={model} actions={actions} precheck={slots?.precheck} />
@@ -133,6 +134,7 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
           ) : (
             <>
               <Happened model={model} />
+              {model.mail === null ? <FirstRead /> : null}
               {!own && <Money model={model} actions={actions} />}
               {!own && <Wrong model={model} actions={actions} />}
             </>

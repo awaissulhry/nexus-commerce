@@ -368,7 +368,11 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
               ))}
             </Select>
           )}
-          {model.sites.status === 'loading' && <Skeleton width={150} height={14} />}
+          {model.sites.status === 'loading' && (
+            <span className="fw-mrp-site-comes">
+              <Skeleton width={150} height={14} />
+            </span>
+          )}
           {sites.length === 1 && site && <span className="fw-by-hint">{t('plan.siteOne', { site: `${site.code} · ${site.name}` })}</span>}
           <Button size="sm" heldReason={runHeld} onClick={() => actions?.onRun?.()} aria-keyshortcuts="Shift+R">
             {model.running ? <Spinner size={12} /> : <Play size={13} aria-hidden />} {model.running ? t('plan.running') : t('plan.run')}
