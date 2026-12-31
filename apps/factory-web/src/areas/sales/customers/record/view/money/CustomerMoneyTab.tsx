@@ -9,7 +9,6 @@ import { Button } from '@nexus/ui/primitives'
 import { sentenceOf } from '../../../../orders/record/money/view/say'
 import { word } from '../../../../orders/record/money/word'
 import { AnswerLine, Section } from '../../../../../../lib/record-sections/Kit' // owr-s2-10c step 4: + AnswerLine
-import { FirstRead } from '../../../../../../lib/stand-still/FirstRead'
 import { balanceOf } from '../../money/balance'
 import { collectOf, type StopInvoice } from '../../money/collect' // owr-s2-32 step 5c: one row per order
 import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
@@ -54,8 +53,6 @@ import './customer-money.css'
  */
 
 export interface CustomerMoneyTabProps {
-  /** The cards of the tab are read for the first time: the answer and the balance are seen at once, what stands under them comes when each card has its size. */
-  readonly readsFirst?: boolean
   readonly input: MoneyTabInput
   /** `/w/<company>`: every door names this customer. */
   readonly prefix: string
@@ -123,7 +120,7 @@ const READING_PART: Part<never> = { value: null, problem: null }
 
 const stateOf = (part: Part<unknown> | null): string => (!part ? '-' : part.value !== null ? 'v' : part.problem ? 'p' : 'r')
 
-function CustomerMoneyBody({ input, readsFirst = false, prefix, asOf, onRetry, onPick, onStop, pictures, lazy }: CustomerMoneyTabProps) {
+function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onStop, pictures, lazy }: CustomerMoneyTabProps) {
   const sayIn = useSayIn()
   const unit = input.party.currency ?? 'EUR'
   const say = sayIn(unit)
@@ -232,7 +229,7 @@ function CustomerMoneyBody({ input, readsFirst = false, prefix, asOf, onRetry, o
 
   // ---- the answer line: one sentence per currency; under it, quiet, the company and another company's line ----
   const title = (
-    <span className={answer.reading ? 'fw-cm-ans is-coming' : 'fw-cm-ans'}>
+    <span className="fw-cm-ans">
       {answer.reading ? <span className="fw-cm-al">{sentenceOf([say(word('orders:moneyTab.head.reading'))])}</span> : null}
       {/* owr-s2-32 (C-O10c; prototype rec.js:223): "Orders in work: <b>€ 2,720</b>. Delivered: <b>€ 1,040</b>. <b>1 line not equal</b> to
           the customer’s own price." — one line per currency, each sentence ended by its full stop. */}
@@ -301,9 +298,8 @@ function CustomerMoneyBody({ input, readsFirst = false, prefix, asOf, onRetry, o
         </p>
       ) : null}
       {/* owr-s2-10b step 3 (O10; prototype rec.js money secFlow): the sections two-up, each from the top (one column under 860 px of the tab). */}
-      <div className="fw-sec-flow fw-stand-still">
+      <div className="fw-sec-flow">
       <BalanceSection model={balance} present={present} sayIn={sayIn} unit={unit} asOf={asOf} menu={balanceMenu} failed={pageFailed} onRetry={() => onRetry('page')} onRetryTerms={() => onRetry('terms') /* ct-fx3 G-W11 */} onRetryWorth={() => onRetry('worth') /* owr-s2-32 */} recordPaymentHref={can.paymentsRecord && can.price ? recordPaymentForCustomerHref(prefix, partyId) : null /* F-CM-204 */} {...(chase?.statement && onStatement ? { onStatement: () => onStatement(false) } : {}) /* F-CM-302 */} />
-      {readsFirst ? <FirstRead /> : null}
       {collect && present.has('collect') ? (
         <CollectSection model={collect} sayIn={sayIn} unit={unit} companyId={input.company?.id ?? null} menu={receivables} onRetry={() => onRetry('worth') /* owr-s2-32 step 5c: the order-worth read */} {...(onPick ? { onPick } : {})} {...(onStop ? { onStop } : {})} pictures={pictures ?? null} />
       ) : null}
@@ -326,8 +322,6 @@ function CustomerMoneyBody({ input, readsFirst = false, prefix, asOf, onRetry, o
           onMove={lazy.onMoveRefund}
         />
       ) : null}
-      {/* What is on account and what goes back stand in that card too, each from its own question. */}
-      {lazy && present.has('received') && [lazy.payments, lazy.credit].some((part) => part && part.value === null && !part.problem) ? <FirstRead /> : null}
       {/* F-CM-301…303: the account — Credit & terms, Statement & reminders, Price check, Margin & cost */}
       {lazy && present.has('credit') ? (
         <CreditSection model={credit} sayIn={sayIn} unit={unit} menu={creditMenu} onRetry={() => onRetry('credit')} {...(lazy.onChangeLimit ? { onChangeLimit: () => lazy.onChangeLimit!(lazy.creditRow?.value ?? null) } : {})} {...(lazy.onPlaceHold ? { onPlaceHold: lazy.onPlaceHold } : {})} {...(lazy.onReleaseHold ? { onReleaseHold: lazy.onReleaseHold } : {})} />

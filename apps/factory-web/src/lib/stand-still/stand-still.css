@@ -28,7 +28,7 @@
 .fw-still-group.is-first {
   display: block;
   min-height: 320px;
-  animation: fw-page-comes 1.2s step-end !important;
+  animation: fw-page-comes var(--fw-still, 1.2s) step-end !important;
 }
 
 @keyframes fw-stand-still-comes {

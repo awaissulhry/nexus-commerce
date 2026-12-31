@@ -132,8 +132,8 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
     <Button key="hold" size="sm" variant="secondary" heldReason={holdHeld} onClick={() => (holdMove.hold ? actions?.workOrderActs?.onHoldOrder?.({ number: order.number, plan: holdMove.hold.plan, units: holdMove.hold.units }) : undefined)}>
       <Pause size={14} aria-hidden /> {f('owr.holds.put')}
     </Button>
-  ) : flow && (!state || state.status === 'loading') && model.can.holdWork && !readOnly && !isFinal(order) ? (
-    // What it can hold is not read yet: its place.
+  ) : flow && !holdMove && !model.workOrderActs && model.can.holdWork && !readOnly && holdOrderMoveOf(order, undefined, null) ? (
+    // Who may hold what is not here yet: its place.
     <Place key="hold">
       <Button size="sm" variant="secondary" tabIndex={-1}>
         <Pause size={14} aria-hidden /> {f('owr.holds.put')}

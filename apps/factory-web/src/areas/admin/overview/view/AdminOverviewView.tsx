@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Check, CircleDashed, Flag } from 'lucide-react'
 import { Banner, Card } from '@nexus/ui/components'
@@ -72,6 +72,8 @@ export function AdminOverviewView({ model, actions, children }: { model: Overvie
 
 function Overview({ model, actions }: { model: OverviewViewModel; actions?: OverviewActions }) {
   const t = useT('settings-page')
+  // The cards are seen and the points are still read: the long list of them would push the cards away under the finger. It stays folded, one press away.
+  const [late, setLate] = useState(false)
   return (
     <div className="fw-adm fw-set-page">
       <PageBand
@@ -85,9 +87,9 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
         }
       />
       {model.notice && <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} onPackages={actions?.onPackages} />}
-      {model.points && <Points model={model} actions={actions} />}
+      {model.points && <Points model={model} late={late} actions={actions} />}
       {/* The lists of what is missing open over the cards, and each card grows with what is read: all of it comes when it has its size. */}
-      <StandStill reading={model.readsFirst === true}>
+      <StandStill reading={model.readsFirst === true} most={2500} onSeen={() => setLate(true)}>
       {model.cards.length > 0 && (
         <div className="fw-set-cards">
           {model.cards.map((card) => (
@@ -113,7 +115,7 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
 }
 
 /** The points to get ready: their one line, and under it (until all are done, or when asked) the two lists and the departments. */
-function Points({ model, actions }: { model: OverviewViewModel; actions?: OverviewActions }) {
+function Points({ model, late, actions }: { model: OverviewViewModel; late: boolean; actions?: OverviewActions }) {
   const t = useT('settings-page')
   const { done, total } = doneCount(model.lists)
   // The short road stands first and alone: what comes after the first basket waits behind one line.
@@ -123,13 +125,6 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
   const allDone = done === total && !road && later === 0
   const reading = [...model.lists.order, ...model.lists.floor].some((point) => point.state === 'checking')
   const [own, setOwn] = useState<boolean | null>(null)
-  // Still read when the cards under it are seen already: the long list would push them away under the finger. It stays folded, one press away.
-  const [late, setLate] = useState(false)
-  const wasRead = useRef(false)
-  useEffect(() => {
-    if (!reading) wasRead.current = true
-    else if (!wasRead.current && model.readsFirst === false) setLate(true)
-  }, [reading, model.readsFirst])
   const open = model.showPoints ?? own ?? opensByItself({ missing: !allDone && !road && later === 0, reading, late })
   const show = (next: boolean) => {
     setOwn(next)
@@ -152,7 +147,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
               <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : road ? 'ready.then' : later > 0 ? 'ready.later' : 'ready.notYet', { count: later })}</strong> {reading ? null : t('ready.count', { count: done, total })}
             </span>
             {/* The short road may still come over this line, and its words get longer: the button comes where it stays. */}
-            {model.readsFirst && reading ? <Place>{button}</Place> : button}
+            {model.readsFirst && reading && !late ? <Place>{button}</Place> : button}
           </div>
         </Card>
       )}

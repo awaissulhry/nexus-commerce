@@ -22,6 +22,18 @@ describe('a page stands still while it opens', () => {
     expect(card(false)).toBe('<div class="fw-stand-still fw-still-group">card</div>')
   })
 
+  it('what the browser shows counts, not a clock of the program: it is asked when the program wakes up, and at the end of the animation', () => {
+    const code = source('./FirstRead.tsx')
+    expect(code).toMatch(/getComputedStyle\(held\)\.opacity === '1'\) shown\(\)/)
+    expect(code).toContain("event.animationName === 'fw-stand-still-comes'")
+    // The grey rows stand exactly as long as what they stand for is unseen, on a page that asks for more time too.
+    const css = source('./stand-still.css')
+    expect(css).toContain('animation: fw-page-comes var(--fw-still, 1.2s) step-end !important;')
+    // Settings: the program, the view and the style name the same time.
+    expect(source('../../areas/admin/settings/settings.css')).toContain('.fw-set-page { --fw-still: 2.5s; }')
+    expect(source('../../areas/admin/overview/view/AdminOverviewView.tsx')).toContain('most={2500} onSeen={() => setLate(true)}')
+  })
+
   it('a place of what is not read yet has its size, and nobody sees, hears or presses it', () => {
     expect(renderToStaticMarkup(createElement(Place, { children: 'Add people' }))).toBe('<span class="fw-kept-place" aria-hidden="true" inert="">Add people</span>')
     expect(source('./stand-still.css')).toMatch(/\.fw-kept-place \{[^}]*visibility: hidden;/)
