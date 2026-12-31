@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Response } from '@playwright/test'
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Request, type Response } from '@playwright/test'
 import { watchJumps, type Jump } from './jumps'
 import { messageKeys, words } from './words'
 
@@ -141,6 +141,12 @@ const required = (name: string, value: string | undefined): string => {
   return value
 }
 
+interface OpenAsk {
+  readonly context: string
+  readonly line: string
+  readonly since: number
+}
+
 export class Flow {
   readonly web = required('FACTORY_BGF_WEB', process.env.FACTORY_BGF_WEB)
   readonly controlUrl = required('FACTORY_BGF_CONTROL', process.env.FACTORY_BGF_CONTROL)
@@ -162,6 +168,8 @@ export class Flow {
   private readonly closing: (() => Promise<void>)[] = []
   private readonly refused = new Set<string>()
   private readonly jumps = new Set<string>()
+  private readonly open = new Map<Request, OpenAsk>()
+  private readonly failed: (OpenAsk & { readonly why: string })[] = []
 
   private constructor(
     readonly browser: Browser,
@@ -386,6 +394,17 @@ export class Flow {
     await context.addCookies([{ name: 'factory_locale', value: 'en', url: this.web }])
     await context.tracing.start({ screenshots: true, snapshots: true, title: name })
     this.contexts.push({ name, context })
+    // What was asked and has no answer yet, or got none: a press that went out and one that never did look the same without it.
+    context.on('request', (request) => {
+      const url = new URL(request.url())
+      if (url.pathname.startsWith('/api/')) this.open.set(request, { context: name, line: `${request.method()} ${url.pathname.slice(4)}`, since: Date.now() })
+    })
+    context.on('requestfinished', (request) => void this.open.delete(request))
+    context.on('requestfailed', (request) => {
+      const was = this.open.get(request)
+      this.open.delete(request)
+      if (was) this.failed.push({ ...was, why: request.failure()?.errorText ?? '?' })
+    })
     context.on('response', (response) => {
       const url = new URL(response.url())
       if (!url.pathname.startsWith('/api/')) return
@@ -494,11 +513,16 @@ export class Flow {
           .evaluate(() => {
             const words = (one: Element): string => ((one as HTMLElement).innerText ?? '').trim().replace(/\s+/g, ' ').slice(0, 160)
             const seenOf = (css: string, most = 4): string[] => [...document.querySelectorAll(css)].filter((one) => one.checkVisibility()).map(words).slice(0, most)
-            return { address: location.pathname + location.search, age: Math.round(performance.now() / 1000), windows: seenOf('[role="dialog"]'), buttons: seenOf('main button', 40).map((one) => one.slice(0, 40)), said: seenOf('[role="alert"], [role="status"]').filter(Boolean), at: document.activeElement ? `${document.activeElement.tagName} ${words(document.activeElement).slice(0, 60)}` : null }
+            return { address: location.pathname + location.search, age: Math.round(performance.now() / 1000), windows: seenOf('[role="dialog"]'), buttons: seenOf('main button', 40).map((one) => one.slice(0, 40)), bar: [...document.querySelectorAll('.nds-floor-actionbar button')].map((one) => `${words(one)}${one.getAttribute('aria-disabled') === 'true' ? ` HELD: ${one.getAttribute('aria-description') ?? '?'}` : ''}`), said: seenOf('[role="alert"], [role="status"]').filter(Boolean), at: document.activeElement ? `${document.activeElement.tagName} ${words(document.activeElement).slice(0, 60)}` : null }
           })
           .catch((error: Error) => ({ gone: error.message.slice(0, 120) }))
         lines.push(`page   ${name} ${plain(JSON.stringify(now))}`)
       }
+    const now = Date.now()
+    lines.push(
+      ...[...this.open.values()].filter((ask) => now - ask.since > 1_000).slice(-12).map((ask) => `waits  ${ask.context} ${plain(ask.line)} for ${Math.round((now - ask.since) / 1000)} s`),
+      ...this.failed.filter((ask) => now - ask.since < 120_000).slice(-6).map((ask) => `failed ${ask.context} ${plain(ask.line)} ${ask.why}`),
+    )
     const own = [...this.jumps].filter((line) => line.includes(`"stage":"${this.stage}"`))
     lines.push(...own.filter((line) => line.includes('"lost":true')).slice(-6).map((line) => `lost   ${line}`), ...own.slice(-3).map((line) => `moved  ${line}`))
     console.log([`---- ${this.stage}: what its pages did last`, ...lines, '----'].join('\n'))
