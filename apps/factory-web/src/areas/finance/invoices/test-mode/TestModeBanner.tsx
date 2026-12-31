@@ -1,32 +1,38 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { FirstRead } from '../../../../lib/stand-still/FirstRead'
 import { useCoalesced, useLive } from '../../_shared/hooks'
 import { eInvoicingTouched, getEInvoicing, type CompanyEInvoicing } from './api'
 import { bannerOf } from './model'
 import { TestModeBannerView } from './view/TestModeBannerView'
+import { allSaidOnTop, EInvoicingSaidOnTop } from '../../../../shell/office/said-on-top'
 
 /**
  * The test-mode banner's container (B-W2b-417): reads the e-invoicing settings of the companies the person sees (GET
  * /invoicing/e-invoicing/settings, invoices.view) and reads them again when someone goes live or back to test mode. A
  * failed read shows nothing (the banner is a reminder; Finance settings › E-invoicing says the state in full). `companyId`
- * narrows it to the one company a record belongs to.
+ * narrows it to the one company a record belongs to. The strip over every page of the office says the same, with the way to the settings: under it this one
+ * draws nothing and asks nothing (it came a second later and pushed the list down), unless a company is shown that the strip does not speak for.
  */
-export function TestModeBanner({ companyId = null }: { companyId?: string | null }) {
+export function TestModeBanner({ companyId = null, always = false }: { companyId?: string | null; /** Also where the strip over every page says it: Finance settings, which say who answers. */ always?: boolean }) {
   const api = useOfficeApi()
   // owr-gh-s2-held-reads (glitch hunt, BASE sweep P3): the settings ask invoices.view; without it nothing is asked (it was a 403).
-  const may = useOfficeSession().permissions.includes('invoices.view')
+  const session = useOfficeSession()
+  const may = session.permissions.includes('invoices.view')
+  const top = useContext(EInvoicingSaidOnTop)
+  const saidOnTop = !always && allSaidOnTop(top, companyId ? [companyId] : session.companies.map((company) => company.id))
   const [companies, setCompanies] = useState<CompanyEInvoicing[] | null>(null)
   const read = useCallback(async () => {
     if (!may) return
+    if (saidOnTop) return
     try {
       setCompanies(await getEInvoicing(api))
     } catch {
       setCompanies([])
     }
-  }, [api, may])
+  }, [api, may, saidOnTop])
   useEffect(() => {
     void read()
   }, [read])
@@ -37,7 +43,9 @@ export function TestModeBanner({ companyId = null }: { companyId?: string | null
     },
     () => reread(),
   )
+  if (saidOnTop) return null
   // It stands over the whole page.
   if (!companies) return may ? <FirstRead page /> : null
-  return <TestModeBannerView model={bannerOf(companies, companyId)} />
+  // Of several companies, only those that the strip does not speak for.
+  return <TestModeBannerView model={bannerOf(always || !top ? companies : companies.filter((company) => company.companyId !== top.companyId), companyId)} />
 }

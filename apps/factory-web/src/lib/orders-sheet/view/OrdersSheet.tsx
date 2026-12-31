@@ -773,6 +773,14 @@ export function SheetFilterTabs({ filters, filtersEnd }: Pick<OrdersSheetProps, 
           label:
             item.count === undefined ? (
               item.words
+            ) : item.count === null ? (
+              // Not read yet: its place is there, so the tabs beside it stay where they are.
+              <span className="fw-osh-tab">
+                {item.words}
+                <span className="fw-osh-tabn is-coming" aria-hidden>
+                  0
+                </span>
+              </span>
             ) : (
               <span className="fw-osh-tab">
                 {item.words}

@@ -289,7 +289,7 @@ function SettingsContainer() {
       // B-W2b-389: Currencies & rates of the company shown.
       currencies={companyId ? <CurrenciesContainer companyId={companyId} /> : null}
       // B-W2b-417: the in-depth cards of the company shown.
-      depth={companyId ? { banner: <TestModeBanner companyId={companyId} />, tax: <TaxSetUp companyId={companyId} />, eInvoicing: <EInvoicing companyId={companyId} />, depositRules: <DepositRules companyId={companyId} />, calculator: <CostPerMinute companyId={companyId} /> /* B-W2b-430 */, approvals: <MoneyApprovals companyId={companyId} /> /* B-W2b-425 */, reminders: <Reminders companyId={companyId} currency={topics?.currency ?? 'EUR'} prefix={prefix} onChanged={() => void readTopics()} />, differences: <Differences companyId={companyId} currency={topics?.currency ?? 'EUR'} onChanged={() => void readTopics()} /> } : undefined}
+      depth={companyId ? { banner: <TestModeBanner companyId={companyId} always />, tax: <TaxSetUp companyId={companyId} />, eInvoicing: <EInvoicing companyId={companyId} />, depositRules: <DepositRules companyId={companyId} />, calculator: <CostPerMinute companyId={companyId} /> /* B-W2b-430 */, approvals: <MoneyApprovals companyId={companyId} /> /* B-W2b-425 */, reminders: <Reminders companyId={companyId} currency={topics?.currency ?? 'EUR'} prefix={prefix} onChanged={() => void readTopics()} />, differences: <Differences companyId={companyId} currency={topics?.currency ?? 'EUR'} onChanged={() => void readTopics()} /> } : undefined}
       actions={{
         onRetry: () => {
           void load()

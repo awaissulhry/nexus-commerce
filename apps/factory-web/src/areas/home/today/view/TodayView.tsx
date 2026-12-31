@@ -7,6 +7,7 @@ import { Button, FilterChip, InfoTip, SegmentedControl, Skeleton, Tag } from '@n
 import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { FirstRead } from '../../../../lib/stand-still/FirstRead'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../../list-frame/model'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -389,6 +390,9 @@ function Today({ model, actions }: { model: TodayViewModel; actions?: TodayActio
 
       <div ref={listRef}>
         {model.queue.status === 'loading' ? (
+          <>
+          {/* The list may be a long one: what stands under it comes after it. */}
+          <FirstRead />
           <ul className="fw-today-skeleton" aria-busy="true" aria-label={t('today.queue.loading')}>
             {[0, 1, 2, 3, 4].map((index) => (
               <li key={index}>
@@ -396,6 +400,7 @@ function Today({ model, actions }: { model: TodayViewModel; actions?: TodayActio
               </li>
             ))}
           </ul>
+          </>
         ) : model.queue.status === 'error' ? (
           <Banner tone="danger" title={t('today.queue.error')} action={<Button size="sm" onClick={() => actions?.onRetry?.('queue')}>{t('today.retry')}</Button>}>
             {t(model.queue.problem)}
@@ -562,7 +567,7 @@ function Today({ model, actions }: { model: TodayViewModel; actions?: TodayActio
 
       {/* Wide screens: the work (the list, the flow strip) and my lists side by side (design: panels half / two-thirds). */}
       <div className={side ? 'fw-today-columns fw-today-columns--split' : 'fw-today-columns'}>
-        <div className="fw-today-main">{work}</div>
+        <div className="fw-today-main fw-stand-still">{work}</div>
         {side}
       </div>
 

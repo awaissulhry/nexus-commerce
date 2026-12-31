@@ -47,6 +47,7 @@ import { navWithMfaHint } from './mfa-hint'
 import { testModeRights } from './test-mode'
 import { MailNowProvider } from '../../lib/mail-now/context'
 import type { ShellNotices } from './notices'
+import { EInvoicingSaidOnTop } from './said-on-top'
 import { useShellNotices } from './use-test-mode'
 import { OfficeShellView, type OfficeFrame, type SystemBanner } from './view/OfficeShellView'
 // F-PR-02: the Production pages' customer filter, carried from page to page.
@@ -172,7 +173,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, notices
   // B-W2b-F49: for every office person (GET /shell/notices); the rights only hold the links to the settings pages.
   const testModeRightsOf = useMemo(() => testModeRights(permissionCheck(session.permissions)), [session.permissions])
   // B-W2b-F58: the same read says when the local test server hides the bar, and whether it keeps a local mailbox.
-  const { testMode, localMailbox, mail } = useShellNotices(company, session.company?.id ?? null, testModeRightsOf, notices)
+  const { testMode, saidOnTop, localMailbox, mail } = useShellNotices(company, session.company?.id ?? null, testModeRightsOf, notices)
   const banners: SystemBanner[] = testMode ? [testMode] : []
   // Can mail go now, and from which address: every window that sends says it (lib/mail-now).
   const mailNow = useMemo(() => (mail ? { ...mail, href: `${companyPrefix(company)}/admin/connections` } : null), [mail, company])
@@ -227,6 +228,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, notices
       <ReaderProvider reader={sellsAbroad(session.company) ? 'abroad' : 'office'}>
       {moneyEye && <MoneyMask person={personKey} />}
       <DoorMark door="office" person={personToneOf(session.user.displayName)} />
+      <EInvoicingSaidOnTop.Provider value={saidOnTop}>
       <OfficeShellView
         model={{
           nav,
@@ -307,6 +309,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, notices
           </Suspense>
         )}
       </OfficeShellView>
+      </EInvoicingSaidOnTop.Provider>
       </ReaderProvider>
     </OfficeSessionProvider>
   )

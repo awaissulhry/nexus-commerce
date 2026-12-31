@@ -6,6 +6,7 @@ import { Card, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button, Pill, Spinner, Tag, type Tone } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { FirstRead } from '../../../../../../lib/stand-still/FirstRead'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { gateRowsOf, waitingGates, type GateState } from '../model'
 import type { GatesPart } from '../use-gates'
@@ -54,6 +55,7 @@ function Gates({ part, prefix, readiness, materialsHref, onRetry }: { part: Gate
         />
       ) : !rows ? (
         <p className="fw-pr-hint" role="status">
+          <FirstRead />
           <Spinner size={12} /> {t('gates.loading')}
         </p>
       ) : rows.length === 0 ? (

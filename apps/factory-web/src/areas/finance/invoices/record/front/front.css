@@ -13,6 +13,12 @@
   min-width: 0;
 }
 
+/* The sheet of paper that comes: its place, so the cards under it on a phone stay where they are. */
+.fw-ivf-comes {
+  aspect-ratio: 210 / 297;
+  background: var(--nds-surface-sunken);
+}
+
 .fw-ivf-cards {
   display: flex;
   flex-direction: column;

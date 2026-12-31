@@ -18,6 +18,12 @@
   display: contents;
 }
 
+/* The place of what is not read yet (Place.tsx). */
+.fw-place {
+  display: inline-flex;
+  visibility: hidden;
+}
+
 /* Until its parts come: grey rows in their place. */
 .fw-still-group.is-first {
   display: block;

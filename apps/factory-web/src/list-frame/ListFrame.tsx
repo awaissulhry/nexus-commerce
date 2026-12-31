@@ -765,7 +765,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const toolbar = bare && !barSays ? undefined : (
     <GridToolbar
       wrap
-      count={barIsStrip ? stripCount : bare ? null : count}
+      count={barIsStrip ? stripCount : bare ? null : rows === null && count != null ? <span className="fw-list-count-comes">{count}</span> : count}
       right={
         <>
           {saveStatus}
