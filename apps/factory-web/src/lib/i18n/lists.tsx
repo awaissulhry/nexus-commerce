@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useServerInsertedHTML } from 'next/navigation'
-import { askPack, listsComing, listsReady, loadLists, namedByThePage, noteListsInto, onList, programLists, readListsFrom } from '#word-lists'
+import { askPack, listsComing, listsReady, loadLists, namedByThePage, noteListsInto, onList, onLaterPrograms, programLists, readListsFrom } from '#word-lists'
 import { listNames } from './bring'
 import type { FloorLocale, Locale } from './locales'
 import { PACK_MARK } from './pack-mark'
@@ -91,6 +91,13 @@ export function useListsHere(language: Locale | FloorLocale, lists: readonly str
   // The programs that are here when it is drawn first; one that comes later has its own parts, which bring theirs.
   const [programs] = useState(programLists)
   const names = listNames(language, alone ? lists : [...lists, ...programs])
+  // Awake: the lists of programs that came meanwhile, and of each that comes from now on, are asked for; a window that needs them finds them here.
+  useEffect(() => {
+    if (alone) return
+    const bring = (own: readonly string[]) => void loadLists(listNames(language, own))?.catch(() => undefined)
+    onLaterPrograms(bring)
+    bring(programLists())
+  }, [alone, language])
   // The page being made now: what it reads from here on is noted as its own.
   const named = useContext(Named)
   noteListsInto(named?.names ?? null)

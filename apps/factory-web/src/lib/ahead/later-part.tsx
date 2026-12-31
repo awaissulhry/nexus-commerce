@@ -4,6 +4,7 @@ import { createContext, Suspense, useCallback, useContext, useEffect, useState, 
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../i18n/provider'
+import { WordsAround } from '../i18n/words-around'
 import { PART_GONE } from '../new-version/watch'
 
 /**
@@ -53,7 +54,9 @@ export function laterPart<P extends object>(
     if (Come)
       return (
         <Suspense fallback={place(props, waiting(props))}>
-          <Come {...props} />
+          <WordsAround.Provider value={false}>
+            <Come {...props} />
+          </WordsAround.Provider>
         </Suspense>
       )
     return place(props, missed && !quiet && !says ? <DidNotCome onAgain={ask} /> : waiting(props))

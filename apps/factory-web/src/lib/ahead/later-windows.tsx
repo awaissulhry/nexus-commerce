@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactElement } from 'react'
 import { Spinner } from '@nexus/ui/primitives'
+import { WordsAround } from '../i18n/words-around'
 import { DidNotCome } from './later-part'
 import './later.css'
 
@@ -53,7 +54,9 @@ export function laterWindows<P extends object>(load: () => Promise<ComponentType
     if (Come)
       return (
         <Suspense fallback={now === null ? null : <Comes />}>
-          <Come {...props} />
+          <WordsAround.Provider value={false}>
+            <Come {...props} />
+          </WordsAround.Provider>
         </Suspense>
       )
     if (!wanted) return null

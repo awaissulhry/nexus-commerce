@@ -175,6 +175,35 @@ describe.each(Object.keys(RENDERERS))('the word lists under the renderer of the 
     await close()
   })
 
+  it('a part inside the page waits for its own words only: a program that was fetched ahead meanwhile does not take the page away', async () => {
+    const { react, show, seen, later, close } = await page(which)
+    const { WithMessages } = await import('../../record-panels/i18n')
+    const { useT, I18nProvider } = await import('./provider')
+    const { readsLists } = await import('./program-lists')
+    const { catalogueFor, createTranslator } = await import('./messages')
+    const asked: string[] = []
+    let let_go = (): void => undefined
+    const held = new Promise<void>((resolve) => (let_go = resolve))
+    answers = async (address) => (asked.push(address), address.includes('window-shell') ? held.then(() => right(address)) : right(address))
+    const Frame: FunctionComponent = () => react.createElement('p', null, useT('undo')('undo'))
+    const whole = (read: boolean) =>
+      react.createElement(I18nProvider, { locale: 'en', messages: {} }, react.createElement(WithMessages, { namespaces: ['undo'] }, read ? react.createElement(WithMessages, { namespaces: ['undo'] }, react.createElement(Frame)) : react.createElement('p', null, 'Loading')))
+    await show(whole(false))
+    await later(20)
+    expect(seen()).toBe('Loading')
+    // A window's program comes; its words are asked for at once, and nobody waits for them.
+    readsLists('window-shell')
+    await later(20)
+    expect(asked.filter((address) => address.includes('window-shell'))).toHaveLength(1)
+    await show(whole(true))
+    expect(seen()).toBe('Undo')
+    let_go()
+    await later(20)
+    answers = async () => Promise.reject(new TypeError('no network'))
+    expect(createTranslator('en', catalogueFor('en', 'window-shell', 'office'))('close')).toBe('Close')
+    await close()
+  })
+
   it('a part that draws in another language than the page: the page stays, and its words come', async () => {
     const { react, show, seen, later, close } = await page(which)
     const { useWordsIn } = await import('./words-in')

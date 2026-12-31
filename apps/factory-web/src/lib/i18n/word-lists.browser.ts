@@ -234,7 +234,14 @@ export const noteOfList = (_words: WordList, _like?: WordList): (() => void) | n
 
 // ---- the lists that programs read by themselves (program-lists.ts) ----
 const PROGRAMS = new Set<string>()
-export const noteProgramLists = (lists: readonly string[]): void => lists.forEach((list) => PROGRAMS.add(list))
+/** Set once the page is awake: a program that comes later (fetched ahead, a window that opens) has its lists asked for at once, and nobody waits for them. */
+let whenLater: ((lists: readonly string[]) => void) | null = null
+export const onLaterPrograms = (tell: (lists: readonly string[]) => void): void => void (whenLater = tell)
+export const noteProgramLists = (lists: readonly string[]): void => {
+  const fresh = lists.filter((list) => !PROGRAMS.has(list))
+  for (const list of fresh) PROGRAMS.add(list)
+  if (fresh.length > 0) whenLater?.(fresh)
+}
 /** The lists that the programs which are here read by themselves. */
 export const programLists = (): readonly string[] => [...PROGRAMS]
 
