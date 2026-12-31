@@ -48,20 +48,22 @@ const SELECT = { id: true, name: true, status: true, type: true, adProduct: true
 type Row = Prisma.CampaignGetPayload<{ select: typeof SELECT }>
 
 /** Of these campaigns: those whose places a stop holds at 0 % now, and whose stop it is. */
-async function stopsOf(rows: ReadonlyArray<Pick<Row, 'id' | 'type' | 'adProduct' | 'bidsSuppressedAt' | 'bidsSuppressedBy'>>): Promise<Map<string, string>> {
+async function stopsOf(rows: ReadonlyArray<Pick<Row, 'id' | 'type' | 'adProduct' | 'bidsSuppressedAt' | 'bidsSuppressedBy'>>, leaving = false): Promise<Map<string, string>> {
   const out = new Map<string, string>(), marked = rows.filter((c) => c.bidsSuppressedAt && (adProductOf(c) ?? SPONSORED_PRODUCTS) === SPONSORED_PRODUCTS)
   if (!marked.length) return out
-  const owned = await brainOwnedCampaignIds(marked.map((c) => c.id)), hours: string[] = []
+  const owned = leaving ? new Set<string>() : await brainOwnedCampaignIds(marked.map((c) => c.id)), hours: string[] = []
   for (const c of marked) if (!owned.has(c.id)) { if (stopsPlaces(c.bidsSuppressedBy)) out.set(c.id, c.bidsSuppressedBy!); else hours.push(c.id) }
   // A stop that came on top of an hour is kept beside it (keepSecondStop).
   if (hours.length) for (const h of await prisma.bidHold.findMany({ where: { campaignId: { in: hours }, targetId: null, kind: STOP_HOLD_KIND, endedAt: null }, select: { campaignId: true, by: true } })) if (stopsPlaces(h.by) && !out.has(h.campaignId)) out.set(h.campaignId, h.by)
   return out
 }
-/** Whose stop holds the places of this campaign at 0 % now; null: none. */
-export async function placeStopOf(campaignId: string): Promise<string | null> {
+/** Whose stop holds the places of this campaign at 0 % now; null: none. `leaving`: a campaign that the bid brain still runs is read as if it had left it. */
+export async function placeStopOf(campaignId: string, leaving = false): Promise<string | null> {
   const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true, type: true, adProduct: true, bidsSuppressedAt: true, bidsSuppressedBy: true } })
-  return c ? (await stopsOf([c])).get(campaignId) ?? null : null
+  return c ? (await stopsOf([c], leaving)).get(campaignId) ?? null : null
 }
+/** What a person reads where the percents of a campaign wait for the end of a stop. */
+export const PLACES_AFTER_STOP = 'a stop is on, so the percents of its places stay at 0 % and come back when the stop ends'
 /** What the writer of a higher percent hears while a stop is on. */
 export const PLACES_WAIT = 'not sent: a stop is on, and a higher percent for a place goes out only when it has ended'
 

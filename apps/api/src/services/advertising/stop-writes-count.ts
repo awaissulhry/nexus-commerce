@@ -5,7 +5,9 @@
  *
  *   the note      a write that is part of a stop says so in its log row (`payloadAfter.stopBid`), and the write path itself looks whether it is true: 'low', a stop
  *                 lowers this bid; 'back', it goes back, and not above the bid that Nexus remembered for it
- *   not counted   the first of each in each direction for a bid. Nothing like it by the same writer in the 3 hours before
+ *   the places    the percents of the places go to 0 with the bids, and come back with them (stop-places.ts): one write for each campaign, and its row says so
+ *                 too (`payloadAfter.placesOf`)
+ *   not counted   the first of each in each direction for a bid, or for the places of a campaign. Nothing like it by the same writer in the 3 hours before
  *   counted       the second one within these hours (stopped and given back again and again is a runaway), a bid above the remembered one, and every other write
  */
 import prisma from '../../db.js'
@@ -31,8 +33,8 @@ export async function firstStopWrites(since: Date): Promise<Map<string, number>>
     const rows = await prisma.$queryRaw<Array<{ userId: string | null; n: number }>>`
       SELECT f."userId", COUNT(*)::int AS n FROM (
         SELECT "userId" FROM "AdvertisingActionLog"
-         WHERE "createdAt" >= ${new Date(since.getTime() - FIRST_AGAIN_MS)} AND "payloadAfter"->>'stopBid' IN ('low', 'back')
-         GROUP BY "userId", "entityType", "entityId", "payloadAfter"->>'stopBid'
+         WHERE "createdAt" >= ${new Date(since.getTime() - FIRST_AGAIN_MS)} AND ("payloadAfter"->>'stopBid' IN ('low', 'back') OR "payloadAfter"->>'placesOf' IN ('stop', 'back'))
+         GROUP BY "userId", "entityType", "entityId", COALESCE("payloadAfter"->>'stopBid', "payloadAfter"->>'placesOf')
         HAVING COUNT(*) FILTER (WHERE "createdAt" >= ${since}) = COUNT(*)
       ) f GROUP BY f."userId"`
     return new Map(rows.flatMap((r) => (r.userId ? [[r.userId, Number(r.n)] as const] : [])))

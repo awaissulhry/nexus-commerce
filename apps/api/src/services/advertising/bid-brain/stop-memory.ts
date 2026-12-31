@@ -194,7 +194,7 @@ const lanesOf = (dynamicBidding: unknown): Placement[] => {
  * saved lanes are only cleared; 'keep' — that give-back's placement write was refused, so they stay (owed) for the next
  * try. Answers what was sent (`given`, in words) and refused, and whether anything is still owed.
  */
-export async function giveBackStopMemory(campaignId: string, write: { actor: AdsActor; reason: string; changeSetId?: string | null; manual?: boolean; confirmOwnLimits?: boolean; lanes?: boolean | 'keep' }): Promise<{ sent: number; given: string[]; refused: string[]; owed: boolean; /** Amazon was busy, or gave no answer. */ busy?: boolean }> {
+export async function giveBackStopMemory(campaignId: string, write: { actor: AdsActor; reason: string; changeSetId?: string | null; manual?: boolean; confirmOwnLimits?: boolean; lanes?: boolean | 'keep' }): Promise<{ sent: number; given: string[]; refused: string[]; owed: boolean; /** Amazon was busy, or gave no answer. */ busy?: boolean; /** A stop still holds the campaign: its places come back when it ends (stop-places.ts). */ waits?: boolean }> {
   const c = await prisma.campaign.findFirst({ where: { id: campaignId }, select: { dynamicBidding: true, biddingStrategy: true, suppressedFromPlacements: true, suppressedFromBiddingStrategy: true } })
   const out: Awaited<ReturnType<typeof giveBackStopMemory>> = { sent: 0, given: [], refused: [], owed: false }
   if (!c) return out
@@ -212,7 +212,7 @@ export async function giveBackStopMemory(campaignId: string, write: { actor: Ads
   if (savedPlacements && outside.since) owed.lanes = outside.gone == null || target.some((l) => l.percentage !== (live.find((x) => x.placement === l.placement)?.percentage ?? 0))
   const reason = `${write.reason} — ${outside.since ? 'the percents of the places from before the stop are back' : 'the stop recipe\'s saved settings back'}`.slice(0, 480)
   if (savedPlacements) {
-    if (held) out.owed = true
+    if (held) { out.owed = true; out.waits = true }
     else if (write.lanes === 'keep' || (owed.lanes && lanesRest(c.suppressedFromPlacements) === 'later')) out.owed ||= owed.lanes
     else if (!owed.lanes || write.lanes === false) await forgetLanes(campaignId, c.suppressedFromPlacements)
     else {

@@ -16,6 +16,7 @@ import { inDatabaseTransaction } from '../../../lib/database-context.js'
 import { logger } from '../../../utils/logger.js'
 import { orNotSent, updateAdGroupWithSync, updateAdTargetWithSync } from '../../advertising/ads-mutation.service.js'
 import { giveBackStopMemory } from '../../advertising/bid-brain/stop-memory.js'
+import { PLACES_AFTER_STOP } from '../../advertising/stop-places.js'
 import { updatePlacementBidding } from '../../advertising/ads-create.service.js'
 import { recordCampaignBidsChoice } from '../../advertising/brain/enrollment.js'
 import {
@@ -56,19 +57,23 @@ async function preview(args: Record<string, unknown>): Promise<ToolResult> {
   const warnings: string[] = []
   if (f.ceiling !== 'live' && (to === 'LIVE' || to === 'HELD')) warnings.push(`The server switch NEXUS_BID_BRAIN_MODE is ${f.ceiling}: the brain owns ${c.name} only once that switch is live; until then it stays in shadow and today's engines keep writing.`)
   if (c.status !== 'ENABLED' && to === 'LIVE') warnings.push(`${c.name} is ${c.status.toLowerCase()}: the brain writes nothing while it does not run.`)
+  if (op === 'give-back' && f.stopOn) warnings.push(`A stop is on: what this puts back waits, and goes to Amazon when the stop ends.`)
   if (c.pinBids && to === 'LIVE') warnings.push(`${c.name}'s bids are pinned by hand: the brain leaves pinned bids alone until the pin is lifted.`)
   const back = op === 'give-back' && f.enrollment?.snapshot ? await giveBackPlan(c.id, f.enrollment.snapshot) : null
   const holdDays = op === 'hold' ? Math.max(1, Math.min(60, Number(args.holdDays ?? DEFAULT_HOLD_DAYS))) : null
   // AB-2 — what a stop's memory still owes the campaign: op shadow and op live give it back (as the approver) before the
   // campaign changes hands; give-back puts the LIVE-time placements back itself and the saved strategy from the memory.
   const owed = op === 'shadow' || op === 'live' ? f.stopMemory ?? null : null
-  const owedBack = owed ? ` First it puts back what a stop saved, as the person who approves it: ${[owed.lanes ? 'the placements it set to 0 %' : '', owed.strategy ? `the bidding strategy, ${owed.savedStrategy === 'AUTO_FOR_SALES' ? 'up and down' : owed.savedStrategy} (it is down only now)` : ''].filter(Boolean).join(' and ')}.` : ''
+  // While the stop is still on, the places wait for its end (stop-places.ts): only the strategy goes back now.
+  const waits = !!owed?.lanes && f.stopOn === true, backNow = owed ? { lanes: owed.lanes && !waits, strategy: owed.strategy } : null
+  const owedBack = (backNow?.lanes || backNow?.strategy ? ` First it puts back what a stop saved, as the person who approves it: ${[backNow.lanes ? 'the placements it set to 0 %' : '', backNow.strategy ? `the bidding strategy, ${owed!.savedStrategy === 'AUTO_FOR_SALES' ? 'up and down' : owed!.savedStrategy} (it is down only now)` : ''].filter(Boolean).join(' and ')}.` : '')
+    + (waits ? ` ${PLACES_AFTER_STOP[0]!.toUpperCase()}${PLACES_AFTER_STOP.slice(1)}.` : '')
   // AB-2 — up and down given back is a raise of its own (Amazon may then lift a bid up to +100 %), said apart.
   const upAndDown = back?.biddingStrategy?.to === 'AUTO_FOR_SALES' || (owed?.strategy && owed.savedStrategy === 'AUTO_FOR_SALES') ? 1 : 0
   const bidRaises = (back?.raises ?? 0) - (back?.biddingStrategy?.to === 'AUTO_FOR_SALES' ? 1 : 0)
   const raises = [
     ...(bidRaises ? [`${plural(bidRaises, 'bid or placement')} back up to ${bidRaises === 1 ? 'its' : 'their'} value when the campaign went LIVE`] : []),
-    ...(owed?.lanes ? ['the placements a stop set to 0 % back to their value before it'] : []),
+    ...(owed?.lanes ? [`the placements a stop set to 0 % back to their value before it${waits ? ', when the stop ends' : ''}`] : []),
     ...(upAndDown ? ['the bidding strategy back to up and down (Amazon may raise a bid up to +100 %)'] : []),
     ...(op === 'release' ? ['the brain may raise bids again'] : []),
   ]
@@ -97,7 +102,7 @@ async function preview(args: Record<string, unknown>): Promise<ToolResult> {
       ...code,
       ...(code.stepUp ? {} : { noCode: raises.length ? DAY_TO_DAY_NO_CODE : ADDS_NO_SPEND }),
       reachNote: op === 'give-back' ? `It writes bids${back?.biddingStrategy ? ', placements and the bidding strategy' : ' and placements'} at Amazon (the write gate judges each).`
-        : owed ? `It writes ${[owed.lanes ? 'the placements' : '', owed.strategy ? 'the bidding strategy' : ''].filter(Boolean).join(' and ')} a stop saved at Amazon (the write gate judges each); the rest is Nexus only.`
+        : backNow?.lanes || backNow?.strategy ? `It writes ${[backNow.lanes ? 'the placements' : '', backNow.strategy ? 'the bidding strategy' : ''].filter(Boolean).join(' and ')} a stop saved at Amazon (the write gate judges each); the rest is Nexus only.`
           : 'Nexus only: nothing is sent to Amazon by this change; the brain\'s own runs write afterwards.',
       effect: `${effect}${code.stepUp ? ' A new bid writer going live: approving it needs the approver\'s authenticator code.' : ''}`,
     },
@@ -124,10 +129,11 @@ export async function putBack(campaignId: string, plan: Awaited<ReturnType<typeo
     else if (r.ok) sent++
     else if (refused.length < 3) refused.push(r.error ?? 'refused')
   }
-  let placementsRefused: string | null = null
+  let placementsRefused: string | null = null, placesAfterTheStop = false
   if (plan.placements) {
     const r = await updatePlacementBidding({ campaignId, adjustments: plan.placements.to, actor: run.actor, reason: common.reason, changeSetId: run.changeSetId, manual: run.manual }) as { mode?: string; reason?: string }
-    if (r.mode !== 'blocked') sent++
+    if (r.mode === 'after_stop') placesAfterTheStop = true
+    else if (r.mode !== 'blocked') sent++
     else {
       placementsRefused = r.reason ?? 'placements refused'
       if (refused.length < 3) refused.push(placementsRefused)
@@ -138,9 +144,9 @@ export async function putBack(campaignId: string, plan: Awaited<ReturnType<typeo
   // (or none had to be). AB-2 follow-up — a refused placement write keeps the saved lanes (owed), so the give-back can run
   // again and the restore path still finds them: the lanes are never left at 0 % with nothing to bring them back.
   const memory = await giveBackStopMemory(campaignId, { actor: run.actor, reason: common.reason, changeSetId: run.changeSetId, manual: run.manual, confirmOwnLimits: run.confirmOwnLimits, lanes: placementsRefused ? 'keep' : false })
-  sent += memory.sent
+  sent += memory.sent; placesAfterTheStop ||= memory.waits === true
   for (const r of memory.refused) if (refused.length < 3) refused.push(r)
-  return { sent, refused, ...(afterTheStop ? { afterTheStop } : {}), ...(placementsRefused ? { placementsNotRestored: `placements not restored: ${placementsRefused} — the lanes a stop saved are kept; run give-back again` } : {}) }
+  return { sent, refused, ...(afterTheStop ? { afterTheStop } : {}), ...(placesAfterTheStop ? { placesAfterTheStop } : {}), ...(placementsRefused ? { placementsNotRestored: `placements not restored: ${placementsRefused} — the lanes a stop saved are kept; run give-back again` } : {}) }
 }
 
 /** The bids of a give-back that only wait. */
@@ -255,7 +261,8 @@ const setBidBrainEnrollment: AgentTool = {
     }
     if (p.op === 'shadow') {
       gaveMemory = await memoryBack()
-      if (gaveMemory.owed) warnings.push(`${p.campaign.name} is back in shadow, but what a stop saved could not all be put back (${gaveMemory.refused.join('; ')}): the next restore of its stop gives it back (restoreCampaignBids), or op give-back.`)
+      if (gaveMemory.waits) warnings.push(`${p.campaign.name}: ${PLACES_AFTER_STOP}.`)
+      if (gaveMemory.refused.length || (gaveMemory.owed && !gaveMemory.waits)) warnings.push(`${p.campaign.name} is back in shadow, but what a stop saved could not all be put back (${gaveMemory.refused.join('; ')}): the next restore of its stop gives it back (restoreCampaignBids), or op give-back.`)
     }
     let gaveBack: Awaited<ReturnType<typeof putBack>> | null = null
     if (p.op === 'give-back') {
@@ -264,6 +271,7 @@ const setBidBrainEnrollment: AgentTool = {
       if (snapshot) gaveBack = await putBack(p.campaign.id, await giveBackPlan(p.campaign.id, snapshot), run)
       if (gaveBack?.placementsNotRestored) warnings.push(`${p.campaign.name}: ${gaveBack.placementsNotRestored}.`)
       if (gaveBack?.afterTheStop) warnings.push(`${p.campaign.name}: ${afterTheStopWords(gaveBack.afterTheStop)}.`)
+      if (gaveBack?.placesAfterTheStop) warnings.push(`${p.campaign.name}: ${PLACES_AFTER_STOP}.`)
     }
     return {
       ok: true,
