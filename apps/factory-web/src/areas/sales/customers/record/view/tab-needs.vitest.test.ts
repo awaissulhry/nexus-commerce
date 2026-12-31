@@ -33,7 +33,9 @@ describe('owr-s2-29 — the customer tabs: the design\'s names and its toned cou
     expect(view).toContain("? { tone: 'yellow', tip: t('customers.tabNeed.check') }")
     expect(view).toContain("id === 'terms' && onHold === true")
     expect(view).toContain("? { tone: 'red', tip: t('customers.tabNeed.onHold') }")
-    expect(view).toContain('...(need ? { label: <NeedTabLabel label={label} count={count ?? null} tone={need.tone} tip={need.tip} /> } : { label, count }),')
+    expect(view.replace(/\s+/g, ' ')).toContain('...(need ? { label: <NeedTabLabel label={label} count={count ?? null} tone={need.tone} tip={need.tip} /> } : numbersCome && count == null && NUMBERED.has(id) ?')
+    // Until a number is read for the first time its place is there, unseen: the tabs beside it stay where they are.
+    expect(view).toContain('<span className="nds-tab-count" style={{ visibility: \'hidden\' }} aria-hidden>0</span></> }')
     const css = read('./customer-band.css')
     for (const rule of ['.fw-cub-tabn.is-red', '.fw-cub-tabn.is-blue', '.fw-cub-tabn.is-yellow', '.fw-cub-tabdot.is-red']) expect(css, rule).toContain(rule)
     expect(css).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i) // tokens only
