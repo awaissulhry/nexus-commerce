@@ -96,7 +96,7 @@ function FlowOverview({ order, model, actions, customFields, waiting }: { order:
           </div>
           {model.page ? <MessageSection model={model.page.message.model} actions={model.page.message.actions} mayReply={model.page.mayReply} /> : null}
         </div>
-        <div className="fw-flow-col">
+        <div className="fw-flow-col fw-stand-still">
           <RequestsCard order={order} model={model} actions={actions} waiting={waiting} />
           <DatesCard order={order} model={model} actions={actions} waiting={waiting} />
           <FactsCard order={order} model={model} actions={actions} links={<LinkedCard order={order} model={model} actions={actions} bare />} customFields={customFields} />

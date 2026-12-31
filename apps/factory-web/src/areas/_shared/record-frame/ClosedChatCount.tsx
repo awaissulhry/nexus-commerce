@@ -18,7 +18,7 @@ export interface ClosedChatCountProps {
 /**
  * "Chat · 2 new" while the conversation is closed: the reader's own count of the page's record, by ONE small question (POST /threads/unread),
  * again on a live message of that record and after a break. The conversation itself is built when somebody opens it, and then it counts.
- * Draws nothing (while it asks for the first time, the mark that the page waits for it); asks nothing outside the office's chat panel (a design case, a unit render) or for who may not read conversations.
+ * Draws nothing (while it asks for the first time, the mark that the head waits for it); asks nothing outside the office's chat panel (a design case, a unit render) or for who may not read conversations.
  */
 export function ClosedChatCount(props: ClosedChatCountProps) {
   return useOfficeChatApi() ? <Count {...props} /> : null
@@ -36,5 +36,5 @@ function Count({ record, onCount }: ClosedChatCountProps) {
   const count = mine?.newCount ?? 0
   useEffect(() => onCount(count), [onCount, count])
   // The button in the head grows with the number.
-  return useFirstReads(mayRead && !mine) ? <FirstRead page /> : null
+  return useFirstReads(mayRead && !mine) ? <FirstRead head /> : null
 }

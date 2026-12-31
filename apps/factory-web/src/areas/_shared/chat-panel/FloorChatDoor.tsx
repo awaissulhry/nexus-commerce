@@ -37,7 +37,7 @@ export function FloorChatDoor({ order }: { readonly order: FloorChatOrder }): Re
   const here = useListsHere(useLocale(), CHAT_WORDS)
   if (!state?.api.floor || !panel || !host.mayMakeGroups || !order.party) return null
   // Its words come a moment later when the order is the first page that is opened, and the head takes a second line for it.
-  if (!here && !open) return <FirstRead page />
+  if (!here && !open) return <FirstRead head />
   return (
     <WithMessages namespaces={CHAT_WORDS}>
       <DoorButton open={open} onPress={() => setOpen(true)} />

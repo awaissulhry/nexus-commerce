@@ -16,7 +16,7 @@ import { AgreementSection } from './AgreementSection'
  */
 export function ChangesTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   return (
-    <div className="fw-pt fw-oc">
+    <div className="fw-pt fw-oc fw-stand-still">
       <WaitingSection order={order} model={model} actions={actions} />
       {model.flow ? (
         // owb-of-lm8 (LOOK MATCH; prototype rec.js changesTab): on the real page Can it still change? | Customer's agreement side by side.

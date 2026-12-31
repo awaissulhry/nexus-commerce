@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { PAGE_WAITS } from './page-waits'
+import { HEAD_WAITS, PAGE_WAITS } from './page-waits'
 import './stand-still.css'
 
 /** Longer than any page waits (stand-still.css, `--fw-still`). */
@@ -9,10 +9,10 @@ const HOLDS_MS = 3000
 
 /**
  * "I am still read for the first time": in a part of a box `fw-stand-still`, or in its place while there is no part yet. What stands below it comes
- * when it is gone (stand-still.css says why). `page`: what comes changes the head of the page or moves all of it; only for a part that is there from the
- * moment the page opens, never for one that comes with a press.
+ * when it is gone (stand-still.css says why). The smallest that is enough: `head`: what comes changes the head of the page, `page`: it moves all of it; both
+ * only for a part that is there from the moment the page opens, never for one that comes with a press.
  */
-export function FirstRead({ page = false }: { readonly page?: boolean }) {
+export function FirstRead({ page = false, head = false }: { readonly page?: boolean; readonly head?: boolean }) {
   const [over, setOver] = useState(false)
   // A read that never answers holds nothing: what comes to the page after this stands there at once.
   useEffect(() => {
@@ -20,7 +20,7 @@ export function FirstRead({ page = false }: { readonly page?: boolean }) {
     return () => clearTimeout(timer)
   }, [])
   if (over) return null
-  return page ? <style>{PAGE_WAITS}</style> : <span hidden className="fw-first-read" />
+  return page || head ? <style>{page ? PAGE_WAITS : HEAD_WAITS}</style> : <span hidden className="fw-first-read" />
 }
 
 /** True until `reading` is over for the first time, `most` ms at the longest: a page that reads again later keeps what it shows. */

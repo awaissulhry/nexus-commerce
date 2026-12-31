@@ -27,7 +27,7 @@ export interface PeopleFacesModel {
 export function PeopleFacesView({ model, onOpen, controls, className }: { readonly model: PeopleFacesModel; readonly onOpen?: () => void; readonly controls?: string; readonly className?: string }) {
   const t = useT(CHAT_PROFILE_NS)
   // The head of a record takes a second line for them.
-  if (model.state === 'loading') return <FirstRead page />
+  if (model.state === 'loading') return <FirstRead head />
   if (model.state !== 'ready') return null
   const { faces, count } = bandFaces(model.people)
   if (count === 0 && !model.mayAdd) return null

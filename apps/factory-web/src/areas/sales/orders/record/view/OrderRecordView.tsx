@@ -93,7 +93,6 @@ import { useFlowWords } from '../flow-words'
 import { useMessageWords } from '../../../../../lib/order-message/words' // N15 (owner round 2026-12-17, Session 3)
 import { pictureChangeOf } from '../../../../../lib/order-message/model' // N9
 import { WaitsButton } from '../../../../../lib/order-waits/view/WaitsButton' // N14
-import { FirstRead, useFirstReads } from '../../../../../lib/stand-still/FirstRead'
 import { waitCountsOf } from '../../../../../lib/order-waits/model'
 import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
 import { PeopleCard } from './overview/PeopleCard'
@@ -209,8 +208,6 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
   const locale = useLocale()
   const { toast } = useToast() // gh-s1-words (A16): Copy the number says it
   const m = useMessageWords() // N15 (Session 3)
-  // The first tab's column, the chips of the head and what waits are made of the production's read: the page comes with it (a drawn case has none).
-  const firstReads = useFirstReads(model.production !== undefined && (model.production === null || model.production.status === 'loading'))
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
   const [stepOpen, setStepOpen] = useState(false) // N16 (Session 3): Move to a step…
   const [backOpen, setBackOpen] = useState(false) // ⋯ › Take back…
@@ -694,7 +691,6 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
         <WaitActsContext.Provider value={waitActs /* owr-s2-f3 */}>
         {/* F-OP-102: the band's ⋯ reaches the frame's doors through this (the band's items are built outside the frame). */}
         <FrameBridge into={frameRef} />
-        {firstReads ? <FirstRead page /> : null}
         {/* F-OP-210: the factory's TabLink (no prefetch: a pick re-writes every tab's href). */}
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" linkAs={TabLink} />
 

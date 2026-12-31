@@ -3,11 +3,13 @@
  * the part. What stands in them is unseen and not pressable, and grey rows stand in its place, as in the place of a table that comes: never an empty page.
  * The animations, and why they are some: stand-still.css.
  */
-const waits = (most: string) =>
-  `.fw-page-part > * { animation: fw-stand-still-comes ${most} step-end !important; } main.fw-page-part { animation: fw-page-comes ${most} step-end !important; } div.fw-page-part { animation: fw-page-head-comes ${most} step-end !important; }`
+const head = (most: string) => `div.fw-page-part > * { animation: fw-stand-still-comes ${most} step-end !important; } div.fw-page-part { animation: fw-page-head-comes ${most} step-end !important; }`
+const waits = (most: string) => `${head(most)} main.fw-page-part > * { animation: fw-stand-still-comes ${most} step-end !important; } main.fw-page-part { animation: fw-page-comes ${most} step-end !important; }`
 
-/** Until a part that changes the head of the page, or moves all of it, is read: the answers of a page that opens are there by then. */
+/** Until a part that moves all of the page is read: the answers of a page that opens are there by then. */
 export const PAGE_WAITS = waits('0.9s')
+/** Until a part of the head is read (who is in the chat, its number): the page under it is seen meanwhile. */
+export const HEAD_WAITS = head('0.9s')
 
 /**
  * The server does not know how wide the screen is: it draws a list as a desk's table, with the desk's buttons over it, and a phone turned that into cards
