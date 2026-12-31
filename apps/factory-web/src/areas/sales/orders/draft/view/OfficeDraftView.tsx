@@ -56,7 +56,7 @@ import type { CellFile } from '../../../../../lib/files-cell/model'
 import { cellFilesOf, gridFilesOf } from '../../../../../lib/lines-grid/draft/model'
 import { DraftFilesTab } from './DraftFilesTab'
 import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
-import { bandTagsOf } from '../../record/band/model'
+import { bandTagsOf, designIsOn } from '../../record/band/model'
 import { designSendKey, designerSendsOf } from '../../record/band/model' // owr-s1-r5-3: the designer's ONE main act (P office.js:62)
 import type { RequestDesign } from '../use-request-design' // owr-s1-r5-3
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // owr-s1-r5-3: the design ask's link, once (gh-s1-ask-links)
@@ -453,7 +453,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             people={model.band?.people ?? null /* owr-s2-16b (O14): the People card */}
             mayAddPeople={model.mayPeople === true /* owr-s2-38 step 1 (S2-17): "+ Add people" */}
             onPeopleChanged={actions?.onPeopleChanged}
-            {...(model.band?.withDesigner !== undefined ? { withDesigner: model.band.withDesigner } : {}) /* owr-s2-fl2 row 7 */}
+            {...(model.band?.withDesigner !== undefined ? { withDesigner: designIsOn(model.band.withDesigner, model.design?.state) } : {}) /* owr-s2-fl2 row 7 */}
             designerGive={model.designerGive ?? null /* owr-s2-f1 row 3: one press */}
             restrict={model.restrict ?? null /* owr-s2-fl4 row 10 */}
             styles={model.office?.request.styles ?? [] /* owr-s2-27b: the style drafts made from this order, in Linked records */}

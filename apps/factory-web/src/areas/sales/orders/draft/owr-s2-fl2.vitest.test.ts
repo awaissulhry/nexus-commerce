@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { requestBandSchema } from '../record/band/api'
+import { designIsOn } from '../record/band/model'
 
 const SRC = join(__dirname, '..', '..', '..', '..')
 const read = (path: string): string => readFileSync(join(SRC, path), 'utf8')
@@ -18,7 +19,14 @@ describe('owr-s2-fl2 row 7 — "Give the graphics to the designer" on a Draft or
     const card = read('areas/sales/orders/draft/view/DraftOverview.tsx')
     expect(card).toContain('designer={withDesigner === false')
     expect(card).not.toContain('designer={false}')
-    expect(read('areas/sales/orders/draft/view/OfficeDraftView.tsx')).toContain('{ withDesigner: model.band.withDesigner }')
+    expect(read('areas/sales/orders/draft/view/OfficeDraftView.tsx')).toContain('{ withDesigner: designIsOn(model.band.withDesigner, model.design?.state) }')
+  })
+
+  it('nor once the design is with the customer, answered or approved: the confirmed order’s rule', () => {
+    for (const state of ['WAITS', 'APPROVED', 'CHANGE', 'BACK', 'BEFORE', 'HELP'] as const) expect(designIsOn(false, state)).toBe(true)
+    expect(designIsOn(true, null)).toBe(true)
+    expect(designIsOn(false, null)).toBe(false)
+    expect(designIsOn(false, undefined)).toBe(false)
   })
 })
 

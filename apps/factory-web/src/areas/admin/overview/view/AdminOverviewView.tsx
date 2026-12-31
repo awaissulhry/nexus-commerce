@@ -7,6 +7,7 @@ import { Banner, Card } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { FirstRead } from '../../../../lib/stand-still/FirstRead'
+import { Place } from '../../../../lib/stand-still/Place'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { AdminMessages } from '../../shared/view/parts'
 import { PageBand } from '../../../people/structure/parts/PageBand'
@@ -128,6 +129,11 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
     actions?.onPoints?.(next)
   }
   const Icon = allDone ? Check : reading ? CircleDashed : Flag
+  const button = (
+    <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => show(!open)}>
+      {t(open ? 'ready.hide' : 'ready.show')}
+    </Button>
+  )
   return (
     <div id="points" className="fw-adm">
       {road && !reading && <RoadCard road={model.lists.road} needsTwo={model.lists.needsTwo} {...(actions?.onFill ? { onFill: actions.onFill } : {})} {...(actions?.onGo ? { onGo: actions.onGo } : {})} />}
@@ -138,9 +144,8 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
             <span className="fw-set-line-text">
               <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : road ? 'ready.then' : later > 0 ? 'ready.later' : 'ready.notYet', { count: later })}</strong> {reading ? null : t('ready.count', { count: done, total })}
             </span>
-            <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => show(!open)}>
-              {t(open ? 'ready.hide' : 'ready.show')}
-            </Button>
+            {/* The short road may still come over this line, and its words get longer: the button comes where it stays. */}
+            {model.readsFirst && reading ? <Place>{button}</Place> : button}
           </div>
         </Card>
       )}

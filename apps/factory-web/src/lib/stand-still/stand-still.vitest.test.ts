@@ -6,6 +6,7 @@ import { BandSlotContext, IntoBand, type BandSlot } from '../../shell/office/ban
 import { FirstDraw } from './FirstDraw'
 import { FirstRead, StandStill } from './FirstRead'
 import { HEAD_WAITS, PAGE_WAITS, PHONE_WAITS } from './page-waits'
+import { Place } from './Place'
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const slot = (more: Partial<BandSlot>): BandSlot => ({ element: null, claim: () => () => undefined, ...more })
@@ -19,6 +20,11 @@ describe('a page stands still while it opens', () => {
     const card = (reading: boolean) => renderToStaticMarkup(createElement(StandStill, { reading, children: 'card' }))
     expect(card(true)).toBe('<div class="fw-stand-still fw-still-group is-first"><span hidden="" class="fw-first-read"></span>card</div>')
     expect(card(false)).toBe('<div class="fw-stand-still fw-still-group">card</div>')
+  })
+
+  it('a place of what is not read yet has its size, and nobody sees, hears or presses it', () => {
+    expect(renderToStaticMarkup(createElement(Place, { children: 'Add people' }))).toBe('<span class="fw-place" aria-hidden="true" inert="">Add people</span>')
+    expect(source('./stand-still.css')).toMatch(/\.fw-place \{[^}]*visibility: hidden;/)
   })
 
   it("the server's table says that a phone will draw it anew", () => {
