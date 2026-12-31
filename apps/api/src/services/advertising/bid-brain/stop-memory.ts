@@ -203,7 +203,7 @@ export async function giveBackStopMemory(campaignId: string, write: { actor: Ads
   if (!savedPlacements && !savedStrategy) return out
   const owed = stopMemoryOwed({ placements: live, biddingStrategy: String(c.biddingStrategy), savedPlacements, savedStrategy })
   // Outside of the brain: never while another stop still holds the campaign, and the number that is right now (stop-places.ts).
-  const { allPlaces, placeStopOf, placesRightNow } = await import('../stop-places.js')
+  const { allPlaces, placeStopOf, placesRightNow, rememberBeforeZero } = await import('../stop-places.js')
   const held = savedPlacements != null && (await placeStopOf(campaignId)) != null
   const target = savedPlacements ? allPlaces(await placesRightNow(campaignId, c.suppressedFromPlacements, live)) : []
   // A stop outside of the brain sets every place to 0 that Amazon names, so all of them count; the brain's sets its own three.
@@ -212,7 +212,8 @@ export async function giveBackStopMemory(campaignId: string, write: { actor: Ads
   if (savedPlacements && outside.since) owed.lanes = outside.gone == null || target.some((l) => l.percentage !== (live.find((x) => x.placement === l.placement)?.percentage ?? 0))
   const reason = `${write.reason} — ${outside.since ? 'the percents of the places from before the stop are back' : 'the stop recipe\'s saved settings back'}`.slice(0, 480)
   if (savedPlacements) {
-    if (held) { out.owed = true; out.waits = true }
+    // The brain has just left it: from now on this stop holds the places as of any other campaign (stop-places.ts), so what waits is read as such at once, not at the next look.
+    if (held) { out.owed = true; out.waits = true; if (!outside.since) await rememberBeforeZero(campaignId, live) }
     else if (write.lanes === 'keep' || (owed.lanes && lanesRest(c.suppressedFromPlacements) === 'later')) out.owed ||= owed.lanes
     else if (!owed.lanes || write.lanes === false) await forgetLanes(campaignId, c.suppressedFromPlacements)
     else {

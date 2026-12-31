@@ -130,8 +130,8 @@ export const keptPlaces = (raw: unknown): Placement[] | null => savedLanes(raw)?
 
 /** The 0 % of a stop, or its way back, in the changes: the percents go with the bids, so nobody takes one of them back alone. */
 export const isPlacesOfStop = (log: { actionType: string; payloadAfter: unknown }): boolean => log.actionType === 'update_placement_bidding' && (log.payloadAfter as { placesOf?: unknown } | null)?.placesOf != null
-/** The percents that somebody set: those of now; under a stop, and while its way back waits, the ones that come back. */
-export const setPlaces = (dynamicBidding: unknown, raw: unknown): Placement[] => (heldPlaces(raw) ? keptPlaces(raw) : null) ?? lanesOf(dynamicBidding)
+/** The percents that somebody set: those of now; under a stop, and while its way back waits, the ones that come back. `stopOn`: a stop holds the campaign now (placeStopOf), also where the bid brain wrote the memory. */
+export const setPlaces = (dynamicBidding: unknown, raw: unknown, stopOn = false): Placement[] => (stopOn || heldPlaces(raw) ? keptPlaces(raw) : null) ?? lanesOf(dynamicBidding)
 
 // ── the number that is right now ──────────────────────────────────────────────────────
 
@@ -180,6 +180,9 @@ async function planWrites(campaignId: string, scheduleId: string): Promise<boole
     if ((await liveRunRefusal('rank-defend')) || (await readEnginePosture()).posture !== 'auto') return false
     const holds = await readLeverHolds([campaignId], { actor: 'automation:rank-defend' }, 'stop-places')
     if (RANK_BRAIN_LEVERS.some((lever) => holds.skip(campaignId, lever))) return false
+    // A product rank plan goes before an hourly plan: the engine then leaves the hourly one alone. Its last run says which campaigns are its own.
+    const plans = await prisma.productRankPlan.findMany({ where: { enabled: true }, select: { lastSummary: true } })
+    if (plans.some((p) => ((p.lastSummary as { decisions?: Array<{ campaignId?: string }> } | null)?.decisions ?? []).some((d) => d?.campaignId === campaignId))) return false
     const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true } })
     return (await checkAdsWriteGate({ marketplace: c?.marketplace ?? null, campaignId, payloadValueCents: 0, dimension: 'placement', manual: false, actor: `automation:rank-defend-${scheduleId}` })).allowed
   } catch (error) {

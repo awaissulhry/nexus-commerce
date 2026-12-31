@@ -565,7 +565,7 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     expect(await rows('SELECT mode FROM "BidBrainEnrollment" WHERE "campaignId" = \'c-it\'')).toEqual([{ mode: 'SHADOW' }])
     expect(amz.puts).toHaveLength(puts)
     expect(amz.placements.every((l) => l.percentage === 0)).toBe(true)
-    expect(await rows('SELECT "biddingStrategy" b, "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ b: 'AUTO_FOR_SALES', p: LIVE, s: null }])
+    expect(await rows('SELECT "biddingStrategy" b, "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ b: 'AUTO_FOR_SALES', p: LIVE.map((l) => ({ ...l, since: expect.any(String) })), s: null }]) // from now on this stop's own
     // Nobody can bring them back in the middle of the stop, and the refusal says when they come.
     expect(await inside(() => tool.handler({ campaignId: 'c-it', op: 'give-back' }, {} as never))).toMatchObject({ ok: false, error: 'Italy exact is in shadow already: a stop is on, so the percents of its places stay at 0 % and come back when the stop ends.' })
     // The quarter-hourly look in the stop: nothing more goes out, and nothing is forgotten.

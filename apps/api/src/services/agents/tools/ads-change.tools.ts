@@ -954,8 +954,8 @@ type PlacementKey = (typeof PLACEMENTS)[number]['key']
 type Placements = Record<PlacementKey, number | null>
 
 /** The campaign's stored adjustments, by our three names (null = not set). While a stop holds them at 0 %: the ones that come back when it ends (stop-places.ts). */
-function placementsOf(c: { dynamicBidding: unknown; suppressedFromPlacements: unknown }): Placements {
-  const list = setPlaces(c.dynamicBidding, c.suppressedFromPlacements)
+function placementsOf(c: { dynamicBidding: unknown; suppressedFromPlacements: unknown }, stopOn: boolean): Placements {
+  const list = setPlaces(c.dynamicBidding, c.suppressedFromPlacements, stopOn)
   const out = {} as Placements
   for (const p of PLACEMENTS) {
     const hit = list.find((a) => a.placement === p.placement)
@@ -987,7 +987,7 @@ async function placementPreview(args: Record<string, unknown>, ctx?: Pick<ToolCo
   const refused = campaignRefusal(campaign, campaignId, 'placement')
   if (refused) return { ok: false, error: refused }
   const c = campaign!
-  const current = placementsOf(c), stopOn = (await placeStopOf(c.id)) != null
+  const stopOn = (await placeStopOf(c.id)) != null, current = placementsOf(c, stopOn)
   const proposed = { ...current }
   for (const p of asked) proposed[p.key] = Math.round(Number(args[p.key]))
   if (PLACEMENTS.every((p) => (proposed[p.key] ?? 0) === (current[p.key] ?? 0))) {
@@ -1030,7 +1030,7 @@ export const SET_PLACEMENTS_UNDO: ToolUndo = {
   async current(change) {
     const campaignId = String((change.after as { campaignId?: unknown } | null)?.campaignId ?? '')
     const c = await prisma.campaign.findFirst({ where: { id: campaignId }, select: { dynamicBidding: true, suppressedFromPlacements: true } })
-    return { campaignId, placements: c ? placementsOf(c) : null }
+    return { campaignId, placements: c ? placementsOf(c, (await placeStopOf(campaignId)) != null) : null }
   },
   request(change) {
     const before = (change.before ?? {}) as { campaignId?: string; placements?: Placements }
