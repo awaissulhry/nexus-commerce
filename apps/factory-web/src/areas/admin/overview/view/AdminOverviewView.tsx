@@ -15,7 +15,7 @@ import { FindSetting } from '../../settings/view/FindSetting'
 import { NewBrandButton, OtherSettings, SettingsCard, type CardsActions } from '../../settings/view/SettingsCards'
 import type { EmergencySite } from '../../shared/emergency/emergency'
 import { madeCallsWords, type DepartmentTick } from '../fill'
-import { doneCount, roadOpen, type OverviewViewModel, type PackagesOf, type Point, type SetupNotice } from '../model'
+import { doneCount, opensByItself, roadOpen, type OverviewViewModel, type PackagesOf, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
 import { ReadyCard } from './ReadyCard'
 import { RoadCard } from './RoadCard'
@@ -130,8 +130,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
     if (!reading) wasRead.current = true
     else if (!wasRead.current && model.readsFirst === false) setLate(true)
   }, [reading, model.readsFirst])
-  // Folded while the points are read (no list that opens and shuts by itself), open while something is missing.
-  const open = model.showPoints ?? own ?? (!allDone && !reading && !road && later === 0 && !late)
+  const open = model.showPoints ?? own ?? opensByItself({ missing: !allDone && !road && later === 0, reading, late })
   const show = (next: boolean) => {
     setOwn(next)
     actions?.onPoints?.(next)

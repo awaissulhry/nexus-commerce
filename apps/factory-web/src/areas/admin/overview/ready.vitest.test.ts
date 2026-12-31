@@ -14,7 +14,7 @@ import type { SetupAnswer } from './api'
 import { badEnds, badStarts, departmentTicks, emptyBody, endsOf, fillBodyOf, fillPlanOf, firstDraft, firstTicks, madeCallsWords, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf, whichHour, whyNothing } from './fill'
 import { NO_PHONES, departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, NAMED_CALLS, NO_SITES, SHORT_OF_CALLS, SIX } from './fixtures'
 import { ReadyCard } from './view/ReadyCard'
-import { doneCount, ONE_MORE, PAPER_FIELDS, POINT_IDS, readyLists, ROAD_IDS, roadOpen, roadStep, type OverviewFacts, type Point, type PointId, type Read } from './model'
+import { doneCount, ONE_MORE, opensByItself, PAPER_FIELDS, POINT_IDS, readyLists, ROAD_IDS, roadOpen, roadStep, type OverviewFacts, type Point, type PointId, type Read } from './model'
 
 /** "Get the factory ready": every point from a read, the plan of "Fill in", the department ticks, and every word in it and en. */
 
@@ -670,5 +670,24 @@ describe('the words', () => {
         expect(html.match(left)?.[0] ?? null, `${item.id} (${locale})`).toBeNull()
       }
     }
+  })
+})
+
+describe('Settings while it is read', () => {
+  const page = (readsFirst: boolean) => {
+    const of = designScreen.cases.find((item) => item.id === 'checking')!.model
+    return renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(designScreen.view as ComponentType<{ model: unknown }>, { model: { ...(of as object), readsFirst } })))
+  }
+
+  it('grey rows stand in the place of the cards, never an empty page; afterwards nothing is held', () => {
+    expect(page(true)).toContain('<div class="fw-stand-still fw-still-group is-first"><span hidden="" class="fw-first-read"></span><div class="fw-set-cards">')
+    expect(page(false)).not.toContain('fw-first-read')
+  })
+
+  it('the long list of what is missing opens by itself, but never over cards that are seen already', () => {
+    expect(opensByItself({ missing: true, reading: false, late: false })).toBe(true)
+    expect(opensByItself({ missing: true, reading: true, late: false })).toBe(false)
+    expect(opensByItself({ missing: true, reading: false, late: true })).toBe(false)
+    expect(opensByItself({ missing: false, reading: false, late: false })).toBe(false)
   })
 })
