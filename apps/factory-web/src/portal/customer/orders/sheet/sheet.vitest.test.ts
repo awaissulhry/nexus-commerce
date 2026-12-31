@@ -338,7 +338,7 @@ describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export la
     // owr-s2-15 (moved pin; look round 2 C-P2): the List reads the same rows as the Sheet (was "ALL in the Sheet, the group in the List")
     expect(page).toContain("const chipNow = 'ALL'")
     expect(page).toContain('const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))')
-    expect(page).toContain('count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length')
+    expect(page).toContain('count: read ? allSheetOrders.filter((order) => tabHolds(id, order.life)).length : null')
     expect(page).not.toContain('read?.chips.some((chip) => chip.chip === id)')
   })
 
@@ -496,7 +496,7 @@ describe('owb-po-f4b — the Sheet lists the requests written like an e-mail (th
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
     // owr-s2-15 (moved pin; C-P2): the Sheet's rows are the List's too (was: none in the List)
     expect(page).toContain("const allSheetOrders = [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)]")
-    expect(page).toContain('count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length')
+    expect(page).toContain('count: read ? allSheetOrders.filter((order) => tabHolds(id, order.life)).length : null')
   })
 
   it('every door of such a row opens the request\u2019s page; typing refuses; its picture is never read', () => {

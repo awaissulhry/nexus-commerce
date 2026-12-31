@@ -43,6 +43,13 @@ describe('the band faces (pure)', () => {
 
 /** Nothing to see: only the mark that the head waits for them (lib/stand-still). */
 const WAITS = `<style>${HEAD_WAITS}</style>`
+/** While the people are read: the head waits, and the button has its place, unseen, with nobody's name or face in it. */
+const waits = (html: string, before = '', after = ''): void => {
+  expect(html.startsWith(`${WAITS}${before}<span class="fw-place" aria-hidden="true" inert=""><button `)).toBe(true)
+  expect(html.endsWith(`</button></span>${after}`)).toBe(true)
+  expect(html).not.toContain('fw-cpp-face')
+  expect(textOf(html.slice(WAITS.length))).toMatch(/^\s*(Add|Invite)[^\d]*$/)
+}
 
 describe('the band faces, drawn', () => {
   it('"4 people" with four faces 24, overlapping, the design’s title', () => {
@@ -67,8 +74,8 @@ describe('the band faces, drawn', () => {
     expect(textOf(view([], { door: 'portal' }, 'it'))).toBe('Aggiungete persone')
     expect(textOf(view([], { door: 'office' }, 'it'))).toBe('Aggiungi persone')
   })
-  it('nothing to see while the read runs, nothing when it fails, or when nobody is in and the reader may add nobody', () => {
-    expect(view([row(DEMO_PEOPLE.bianca)], { state: 'loading' })).toBe(WAITS)
+  it('while the read runs only its place, nothing when it fails, or when nobody is in and the reader may add nobody', () => {
+    waits(view([row(DEMO_PEOPLE.bianca)], { state: 'loading' }))
     expect(view([row(DEMO_PEOPLE.bianca)], { state: 'error' })).toBe('')
     expect(view([], { mayAdd: false })).toBe('')
   })
@@ -84,7 +91,7 @@ describe('the band faces, drawn', () => {
   })
   it('a wrapper only around drawn faces (the office band’s fw-rcf-people)', () => {
     expect(render(createElement(PeopleFacesView, { model: { door: 'office', state: 'ready', people: [row(DEMO_PEOPLE.bianca)], mayAdd: true }, className: 'fw-rcf-people' }))).toContain('<span class="fw-rcf-people">')
-    expect(render(createElement(PeopleFacesView, { model: { door: 'office', state: 'loading', people: [], mayAdd: true }, className: 'fw-rcf-people' }))).toBe(WAITS)
+    waits(render(createElement(PeopleFacesView, { model: { door: 'office', state: 'loading', people: [], mayAdd: true }, className: 'fw-rcf-people' })), '<span class="fw-rcf-people">', '</span>')
   })
 })
 
@@ -92,8 +99,8 @@ describe('the slots', () => {
   const api = {} as ChatPanelApi
   const panel: ChatPanel = { open: () => {}, offer: () => {}, release: () => {}, toggle: () => {}, showing: null, recordHost: null, isOpen: false, panelId: 'chat-panel' }
 
-  it('PeopleFaces reads first (draws nothing), never on the floor, never without a chat', () => {
-    expect(render(createElement(PeopleFaces, { door: 'portal', api, chat: { recordType: 'SalesOrder', recordId: 'o1' } }))).toBe(WAITS)
+  it('PeopleFaces reads first (only its place), never on the floor, never without a chat', () => {
+    waits(render(createElement(PeopleFaces, { door: 'portal', api, chat: { recordType: 'SalesOrder', recordId: 'o1' } })))
     expect(render(createElement(PeopleFaces, { door: 'floor', api, chat: { recordType: 'SalesOrder', recordId: 'o1' } }))).toBe('')
     expect(render(createElement(PeopleFaces, { door: 'portal', api }))).toBe('')
   })
