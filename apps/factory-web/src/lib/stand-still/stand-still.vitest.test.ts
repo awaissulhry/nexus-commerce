@@ -16,13 +16,14 @@ describe('a page stands still while it opens', () => {
     expect(renderToStaticMarkup(createElement(FirstRead))).toBe('<span hidden="" class="fw-first-read"></span>')
     expect(renderToStaticMarkup(createElement(FirstRead, { page: true }))).toBe(`<style>${PAGE_WAITS}</style>`)
     const card = (reading: boolean) => renderToStaticMarkup(createElement(StandStill, { reading, children: 'card' }))
-    expect(card(true)).toBe('<div class="fw-stand-still fw-still-group"><span hidden="" class="fw-first-read"></span>card</div>')
+    expect(card(true)).toBe('<div class="fw-stand-still fw-still-group is-first"><span hidden="" class="fw-first-read"></span>card</div>')
     expect(card(false)).toBe('<div class="fw-stand-still fw-still-group">card</div>')
   })
 
   it("the server's table says that a phone will draw it anew", () => {
     expect(renderToStaticMarkup(createElement(FirstDraw))).toBe(`<style>${PHONE_WAITS}</style>`)
     expect(source('../table/table.tsx')).toContain('<FirstDraw />')
+    expect(source('../../list-frame/ListFrame.tsx')).toContain('<FirstDraw />')
   })
 
   it('never longer than a moment, never pressable meanwhile, and the same for a person who asked for less motion', () => {
@@ -30,8 +31,12 @@ describe('a page stands still while it opens', () => {
     expect(css).toContain('animation: fw-stand-still-comes var(--fw-still, 1.2s) step-end !important;')
     expect(css).toMatch(/from \{\s+opacity: 0;\s+pointer-events: none;/)
     // The page and its head, in the office and in the portal: only while a part waits, and with the same animation.
-    expect(PAGE_WAITS).toBe('.fw-page-part > * { animation: fw-stand-still-comes var(--fw-still, 1.2s) step-end !important; }')
-    expect(PHONE_WAITS).toMatch(/^@media \(max-width: 719px\) \{ \.fw-page-part > \* \{ animation: fw-stand-still-comes 3s step-end !important; \} \}$/)
+    expect(PAGE_WAITS).toContain('.fw-page-part > * { animation: fw-stand-still-comes 0.9s step-end !important; }')
+    // Never an empty page: grey rows stand there for exactly as long, in the page and in its head.
+    expect(PAGE_WAITS).toContain('main.fw-page-part { animation: fw-page-comes 0.9s step-end !important; }')
+    expect(PAGE_WAITS).toContain('div.fw-page-part { animation: fw-page-head-comes 0.9s step-end !important; }')
+    expect(css).toMatch(/@keyframes fw-page-comes \{\s+from \{\s+background-image:/)
+    expect(PHONE_WAITS).toMatch(/^@media \(max-width: 719px\) \{ \.fw-page-part > \* \{ animation: fw-stand-still-comes 3s step-end !important; \} main/)
     const office = source('../../shell/office/view/OfficeShellView.tsx')
     expect(office).toContain('className="fw-office-main fw-page-part"')
     expect(office.split('className="fw-band-slot fw-page-part"')).toHaveLength(3)

@@ -344,7 +344,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
   const firstReads = useFirstReads(model.sites.status === 'loading' || (model.sites.status === 'ready' && sites.length > 0 && (model.plan.status === 'loading' || model.depth?.messages?.status === 'loading')))
 
   return (
-    <div className="fw-by fw-stand-still">
+    <div className="fw-by fw-mrp-page fw-stand-still">
       <div className="fw-by-head">
         <span className="fw-by-status" role="status">
           {plan?.run ? (

@@ -97,6 +97,7 @@ import { OrderActsMenu, WaitsButton } from './acts/view/RowActs'
 import { LOOK_KEY, lookNamed, lookOf, looksFor, placeQuery, tabNamed, type OrderLook } from './look'
 import { useWork } from './use-work'
 import { LookSwitch } from './view/LookSwitch'
+import { FirstRead, useFirstReads } from '../../../lib/stand-still/FirstRead'
 import './acts/acts.css'
 
 /** What an order's own page draws with besides this one's words: brought early (lib/next-page/BringNext.tsx). */
@@ -917,6 +918,8 @@ function ListContainer() {
   )
   // ---- end owb-po7
 
+  // The tabs come with their numbers, and what we ask of the person stands over the list: all of it at once.
+  const firstReads = useFirstReads(state === 'loading' || requests.state === 'loading' || (look === 'where' && work.state === 'loading'))
   if (state === 'forbidden') return <NotInAccess {...closedHere(frame)} />
 
   // owb-po7b (po7.1): the Sheet — S2's ONE part, kind `portal`, fed by this page's adapter; no price column for anybody. The office-ticked
@@ -1147,6 +1150,7 @@ function ListContainer() {
   // The windows over the page: Review and send, the picture of the order, the acts' own.
   return (
     <>
+      {firstReads ? <FirstRead page /> : null}
       {look === 'where' ? where : look === 'sheet' ? sheet : list}
       <BringNext page="portal.order" href={anOrder ? pageHref(pageOf(anOrder)) : null} lists={ORDER_LISTS} />
       {acts.windows}

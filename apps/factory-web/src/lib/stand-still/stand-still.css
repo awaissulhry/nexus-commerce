@@ -18,6 +18,13 @@
   display: contents;
 }
 
+/* Until its parts come: grey rows in their place. */
+.fw-still-group.is-first {
+  display: block;
+  min-height: 320px;
+  animation: fw-page-comes 1.2s step-end !important;
+}
+
 @keyframes fw-stand-still-comes {
   from {
     opacity: 0;
@@ -27,5 +34,32 @@
   to {
     opacity: 1;
     pointer-events: auto;
+  }
+}
+
+/* The grey rows of a page (or a tab) that comes, and of its head: a background, so nothing has to stand there for them. They keep to the page's own room. */
+@keyframes fw-page-comes {
+  from {
+    background-image:
+      linear-gradient(var(--nds-border-subtle) 0 0),
+      repeating-linear-gradient(transparent 0 28px, var(--nds-border-subtle) 28px 38px, transparent 38px 56px);
+    background-origin: content-box;
+    background-clip: content-box;
+    background-position:
+      0 4px,
+      0 40px;
+    background-repeat: no-repeat;
+    background-size:
+      min(320px, 60%) 16px,
+      100% 280px;
+  }
+}
+
+@keyframes fw-page-head-comes {
+  from {
+    background-image: linear-gradient(var(--nds-border-subtle) 0 0);
+    background-position: 16px 50%;
+    background-repeat: no-repeat;
+    background-size: min(260px, 60%) 14px;
   }
 }

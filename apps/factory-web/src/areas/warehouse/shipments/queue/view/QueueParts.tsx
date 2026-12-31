@@ -19,7 +19,6 @@ import { cardName, RISK_TONE, type QueueDepthActions, type QueueDepthModel } fro
 import { orderWords, rowOrders } from '../../model' // F-OP-130 (order page N6)
 import { dayInstant, DEPTH_NAMESPACES } from '../shared/depth'
 import { PartRead, useDepthWords } from '../shared/DepthDialog'
-import { FirstRead, useFirstReads } from '../../../../../lib/stand-still/FirstRead'
 import '../../shipments.css'
 import '../shared/depth.css'
 
@@ -58,13 +57,10 @@ function CutOffs({ model, actions, cardExtra }: { model: QueueDepthModel; action
         ))}
       </Select>
     ) : null
-  // The whole list stands under it.
-  const firstToday = useFirstReads(model.today.state === 'loading')
   if (model.today.state !== 'ready') {
     return (
-      <section className="fw-shd-today" aria-label={t('today.label')}>
+      <section className={model.today.state === 'loading' ? 'fw-shd-today is-reading' : 'fw-shd-today'} aria-label={t('today.label')}>
         {picker}
-        {firstToday ? <FirstRead page /> : null}
         {model.today.state === 'error' ? <PartRead problem={model.today.problem} onRetry={actions?.onRetry} label={t('today.label')} /> : null}
       </section>
     )

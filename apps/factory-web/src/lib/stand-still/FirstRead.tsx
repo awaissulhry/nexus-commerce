@@ -23,20 +23,22 @@ export function FirstRead({ page = false }: { readonly page?: boolean }) {
   return page ? <style>{PAGE_WAITS}</style> : <span hidden className="fw-first-read" />
 }
 
-/** True until `reading` is over for the first time: a page that reads again later keeps what it shows. */
-export function useFirstReads(reading: boolean): boolean {
+/** True until `reading` is over for the first time, `most` ms at the longest: a page that reads again later keeps what it shows. */
+export function useFirstReads(reading: boolean, most = HOLDS_MS): boolean {
   const [stands, setStands] = useState(false)
   useEffect(() => {
-    if (!reading) setStands(true)
-  }, [reading])
+    if (!reading) return setStands(true)
+    const timer = setTimeout(() => setStands(true), most)
+    return () => clearTimeout(timer)
+  }, [reading, most])
   return reading && !stands
 }
 
-/** Its children come together, the moment the first reading is over. It takes no box of its own. */
+/** Its children come together, the moment the first reading is over; grey rows stand there until then. Afterwards it takes no box of its own. */
 export function StandStill({ reading, children }: { readonly reading: boolean; readonly children: ReactNode }) {
-  const first = useFirstReads(reading)
+  const first = useFirstReads(reading, 1200)
   return (
-    <div className="fw-stand-still fw-still-group">
+    <div className={first ? 'fw-stand-still fw-still-group is-first' : 'fw-stand-still fw-still-group'}>
       {first ? <FirstRead /> : null}
       {children}
     </div>

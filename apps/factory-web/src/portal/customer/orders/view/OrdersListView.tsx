@@ -43,7 +43,6 @@ import { useOrderWords } from '../words'
 import { PricesNote, ReadFailed } from './parts'
 import '../orders.css'
 import '../list.css'
-import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
 
 /**
  * SCR-184 › Orders & requests (B-W2b-191; B-TH-223; pg-w2 — portal grid plan § 3, 10-design § 1): the customer's orders and requests
@@ -341,12 +340,8 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
   const total = countOf(read, model.group, requestsShown)
   const shownCount = total !== null && rows && model.state !== 'error' ? (rows.length < total ? t('list.countOf', { shown: rows.length, count: total }) : t('list.count', { count: total })) : ''
 
-  const firstReads = useFirstReads(model.state === 'loading' || model.requests.state === 'loading' || band.state === 'reading')
-
   return (
-    <div className="fw-pord fw-pgl fw-stand-still">
-      {/* The groups come with their numbers, and lines come between them and the list: all of it at once. */}
-      {firstReads ? <FirstRead /> : null}
+    <div className="fw-pord fw-pgl">
       {/* pg-fx3 (walk W-03): no connection is said ONCE — by the portal shell's own banner; the list keeps its rows and holds Show more. */}
       <GroupsBand
         model={{ face: 'customer', groups: band.groups, total: band.total, needsYou: band.needsYou, shown: band.shown, state: band.state, ...(model.windowOpen ? { windowOpen: true } : {}) }}

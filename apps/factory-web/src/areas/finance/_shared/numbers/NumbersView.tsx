@@ -5,7 +5,14 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { KpiTile, KpiTiles } from '../../../../lib/kpi-tile/KpiTile'
 import { money } from '../model'
 import type { MoneyNumbers, MoneySum } from './api'
-import { FirstRead } from '../../../../lib/stand-still/FirstRead'
+import { useFirstReads } from '../../../../lib/stand-still/FirstRead'
+
+const WAITING = [
+  { tone: 'blue', icon: <FileText size={18} aria-hidden /> },
+  { tone: 'red', icon: <Clock3 size={18} aria-hidden /> },
+  { tone: 'emerald', icon: <Banknote size={18} aria-hidden /> },
+  { tone: 'yellow', icon: <ShoppingCart size={18} aria-hidden /> },
+] as const
 
 /**
  * How the money stands, on top of Invoices and Money: what customers owe, what of it is late, what came in this month, what we must pay
@@ -15,8 +22,16 @@ import { FirstRead } from '../../../../lib/stand-still/FirstRead'
 export function NumbersView({ numbers, prefix }: { readonly numbers: MoneyNumbers | null; readonly prefix: string }) {
   const t = useT('finance-desk')
   const locale = useLocale()
-  // The whole page stands under them.
-  if (!numbers) return <FirstRead page />
+  const first = useFirstReads(!numbers)
+  // The whole page stands under them: while they are read their place is there.
+  if (!numbers)
+    return first ? (
+      <KpiTiles>
+        {WAITING.map(({ tone, icon }) => (
+          <KpiTile key={tone} tone={tone} icon={icon} value="…" label="…" />
+        ))}
+      </KpiTiles>
+    ) : null
   if (!numbers.owed && !numbers.cameIn && !numbers.toPay) return null
   // Sums are never added up across currencies: the biggest is the number, the others stand under it.
   const said = (sums: readonly MoneySum[], label: string): { value: string; label: string } => {
