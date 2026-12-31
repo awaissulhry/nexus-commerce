@@ -19,10 +19,10 @@ import { allSaidOnTop, EInvoicingSaidOnTop } from '../../../../shell/office/said
 export function TestModeBanner({ companyId = null, always = false }: { companyId?: string | null; /** Also where the strip over every page says it: Finance settings, which say who answers. */ always?: boolean }) {
   const api = useOfficeApi()
   // owr-gh-s2-held-reads (glitch hunt, BASE sweep P3): the settings ask invoices.view; without it nothing is asked (it was a 403).
-  const session = useOfficeSession()
-  const may = session.permissions.includes('invoices.view')
+  const may = useOfficeSession().permissions.includes('invoices.view')
+  const mine = useOfficeSession().companies
   const top = useContext(EInvoicingSaidOnTop)
-  const saidOnTop = !always && allSaidOnTop(top, companyId ? [companyId] : session.companies.map((company) => company.id))
+  const saidOnTop = !always && allSaidOnTop(top, companyId ? [companyId] : mine.map((company) => company.id))
   const [companies, setCompanies] = useState<CompanyEInvoicing[] | null>(null)
   const read = useCallback(async () => {
     if (!may) return

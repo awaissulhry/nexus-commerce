@@ -227,8 +227,8 @@ function OfficeShellInside({ session, company, site: initialSite = null, notices
       {/* A company outside Italy reads its own words where the shared ones name an Italian thing. */}
       <ReaderProvider reader={sellsAbroad(session.company) ? 'abroad' : 'office'}>
       {moneyEye && <MoneyMask person={personKey} />}
-      <DoorMark door="office" person={personToneOf(session.user.displayName)} />
       <EInvoicingSaidOnTop.Provider value={saidOnTop}>
+      <DoorMark door="office" person={personToneOf(session.user.displayName)} />
       <OfficeShellView
         model={{
           nav,
