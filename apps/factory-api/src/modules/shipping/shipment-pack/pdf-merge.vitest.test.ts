@@ -106,15 +106,21 @@ describe('merging PDFs page by page (one PDF per shipment, LOG-031)', () => {
   describe('a file costs in proportion to its size, whatever it says of itself', () => {
     /** The time a file may take here: far more than an honest one of this size needs, far less than a long list. */
     const QUICK_MS = 1_500
-    const quick = <Result>(run: () => Result): Result => {
+    const quick = <Result>(run: () => Result, most = QUICK_MS): Result => {
       const from = performance.now()
       try {
         return run()
       } finally {
-        expect(performance.now() - from).toBeLessThan(QUICK_MS)
+        expect(performance.now() - from).toBeLessThan(most)
       }
     }
-    const refused = (file: Buffer) => quick(() => expect(() => mergePdfs([file], { title: 't' })).toThrow(PdfMergeError))
+    const refused = (file: Buffer, most = QUICK_MS) => quick(() => expect(() => mergePdfs([file], { title: 't' })).toThrow(PdfMergeError), most)
+    /** How long it takes to say no. */
+    const took = (run: () => unknown): number => {
+      const from = performance.now()
+      expect(run).toThrow(PdfMergeError)
+      return performance.now() - from
+    }
     /** Objects 1 to n as they are given, then the trailer; without a list of objects the file is read by its objects. */
     const byObjects = (objects: readonly string[], trailer = '<< /Root 1 0 R >>') => Buffer.from(`%PDF-1.5\n${objects.map((object, index) => `${index + 1} 0 obj\n${object}\nendobj\n`).join('')}trailer\n${trailer}\n`, 'latin1')
     const PAGE = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>'
@@ -149,11 +155,16 @@ describe('merging PDFs page by page (one PDF per shipment, LOG-031)', () => {
     })
 
     it('many page trees that share one long list of pages', () => {
+      // Read until the file has had all its steps: 0.6 s here, 0.7 to 0.9 s on GitHub, 1.6 s on a slow machine of theirs; 2.7 s here when no step is counted.
+      // A clock alone cannot tell the last two apart. So it is held against itself: with an eighth of the steps it says no in far less than half the time, on
+      // any machine; when no step is counted both take the same.
       const trees = 3_000
       const shared = trees + 3
       const kids = (from: number, count: number) => Array.from({ length: count }, (_, index) => `${from + index} 0 R`).join(' ')
-      refused(byObjects(['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${kids(3, trees)}] >>`, ...Array.from({ length: trees }, () => `<< /Type /Pages /Kids ${shared} 0 R >>`), `[${'2 0 R '.repeat(100_000)}]`]))
-    })
+      const file = byObjects(['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${kids(3, trees)}] >>`, ...Array.from({ length: trees }, () => `<< /Type /Pages /Kids ${shared} 0 R >>`), `[${'2 0 R '.repeat(100_000)}]`])
+      refused(file, 5_000)
+      expect(took(() => pdfPages(file, 8_000_000))).toBeLessThan(took(() => pdfPages(file)) / 2)
+    }, SLOW_TEST_TIMEOUT_MS)
 
     it('many pages that take over one long description', () => {
       const pages = 4_000
@@ -161,11 +172,6 @@ describe('merging PDFs page by page (one PDF per shipment, LOG-031)', () => {
     })
 
     it('whoever waits says how many steps they wait for: one long list or name is not read to its end', () => {
-      const took = (run: () => unknown): number => {
-        const from = performance.now()
-        expect(run).toThrow(PdfMergeError)
-        return performance.now() - from
-      }
       for (const long of [`[${'1 '.repeat(4_000_000)}]`, `/${'#41'.repeat(2_500_000)}`]) {
         // The file says that its list of objects stands there, so this is the first thing that is read.
         const file = Buffer.from(`%PDF-1.4\n1 0 obj ${long}\nendobj\nstartxref\n9\n%%EOF`, 'latin1')
