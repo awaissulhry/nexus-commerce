@@ -20,7 +20,7 @@ export function TestModeBanner({ companyId = null }: { companyId?: string | null
   const may = useOfficeSession().permissions.includes('invoices.view')
   const [companies, setCompanies] = useState<CompanyEInvoicing[] | null>(null)
   const read = useCallback(async () => {
-    if (!may) return setCompanies([])
+    if (!may) return
     try {
       setCompanies(await getEInvoicing(api))
     } catch {
