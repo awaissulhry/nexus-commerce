@@ -3,12 +3,23 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import './stand-still.css'
 
+/** Longer than any page waits (stand-still.css, `--fw-still`). */
+const HOLDS_MS = 3000
+
 /**
  * "I am still read for the first time": in a part of a box `fw-stand-still`, or in its place while there is no part yet. What stands below it comes
  * when it is gone (stand-still.css says why). `page`: what comes changes the head of the page or moves all of it; only for a part that is there from the
  * moment the page opens, never for one that comes with a press.
  */
-export const FirstRead = ({ page = false }: { readonly page?: boolean }) => <span hidden className={page ? 'fw-first-page' : 'fw-first-read'} />
+export function FirstRead({ page = false }: { readonly page?: boolean }) {
+  const [over, setOver] = useState(false)
+  // A read that never answers holds nothing: what comes to the page after this stands there at once.
+  useEffect(() => {
+    const timer = setTimeout(() => setOver(true), HOLDS_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return over ? null : <span hidden className={page ? 'fw-first-page' : 'fw-first-read'} />
+}
 
 /** True until `reading` is over for the first time: a page that reads again later keeps what it shows. */
 export function useFirstReads(reading: boolean): boolean {

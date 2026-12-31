@@ -68,7 +68,7 @@ import { useCustomerTerms } from '../depth/CustomerDepth'
 import { useCustomerHold } from '../depth/CustomerDepth' // owr-s2-20: the ONE hold window, mounted once per record
 import { mayKeepPeopleByCustomer, mayReadFactoryPeople, useFactoryPeople } from './people/factory-people' // owb-of7 step 3: the card "Factory people"
 import { FactoryPeopleCard } from './view/people/FactoryPeopleCard'
-import { FirstRead } from '../../../../lib/stand-still/FirstRead'
+import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
 import { useDesignersHere } from './people/use-designers-here' // the designer's wall: each designer's contact with this customer
 import { mayOpenContacts } from '../../../../lib/designer-contact/use-party-contacts'
 // F-CT-405: end
@@ -324,8 +324,11 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   const countOf = (tile: ReturnType<typeof tileOf>): number | null => (tile.status === 'ready' ? tile.count : null)
   // owr-s4-f3 (row 13): + the open agreed-price asks — the same count read's `priceAsks` (null without the price grain: no chip).
   const needs: CustomerNeeds = { toConfirm: pageCounts.counts?.byKind.portalOrders?.TO_ANSWER ?? null, asks: countOf(tileOf('requests', work.reads)), priceAsks: pageCounts.counts?.priceAsks ?? null, late: countOf(tileOf('late', work.reads)) }
+  // The numbers on the tabs make them wider: they come with the tabs.
+  const firstNumbers = useFirstReads(!!record.party && ((!pageCounts.counts && !pageCounts.failed) || peopleCount === undefined))
   return (
     <>
+      {firstNumbers && record.party ? <FirstRead page /> : null}
       {windows /* F-SA-278 */}
       {/* F-OF-301 (T): the docked order's Versions… — the page's ONE depth window (as on the order page). */}
       <DepthDialogs depth={customerDock.fileDepth.model} actions={customerDock.fileDepth.actions} />

@@ -63,6 +63,7 @@ import {
 } from '../model'
 import { NewInspectionModal, ReverseModal, RulesModal, ShortcutsModal } from './dialogs'
 import { ReleaseDetailModal } from './ReleaseDetailModal'
+import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
 import '../inspections.css'
 
 export interface InspectionsListActions {
@@ -646,6 +647,8 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
   }
 
   const ruleValue = model.rule.value
+  // It stands over the list.
+  const firstRule = useFirstReads(!model.rule.value && !model.rule.problem)
   const openRelease = model.open ?? null
   const reverseOpen = dialog?.kind === 'reverse'
   const releaseIds = (model.releases.value ?? []).map((release) => release.id)
@@ -685,6 +688,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
           )}
         </Banner>
       )}
+      {firstRule ? <FirstRead page /> : null}
       {ruleValue ? (
         <Banner tone="info" title={t('list.ruleTitle', { rule: t(`rules.rule.${ruleValue.inForce.rule}`) })}>
           {ruleValue.customers.length > 0 ? t('list.ruleCustomers', { count: ruleValue.customers.length }) : t('list.ruleNoCustomers')}

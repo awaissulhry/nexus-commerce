@@ -5,6 +5,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { KpiTile, KpiTiles } from '../../../../lib/kpi-tile/KpiTile'
 import { money } from '../model'
 import type { MoneyNumbers, MoneySum } from './api'
+import { FirstRead } from '../../../../lib/stand-still/FirstRead'
 
 /**
  * How the money stands, on top of Invoices and Money: what customers owe, what of it is late, what came in this month, what we must pay
@@ -14,7 +15,9 @@ import type { MoneyNumbers, MoneySum } from './api'
 export function NumbersView({ numbers, prefix }: { readonly numbers: MoneyNumbers | null; readonly prefix: string }) {
   const t = useT('finance-desk')
   const locale = useLocale()
-  if (!numbers || (!numbers.owed && !numbers.cameIn && !numbers.toPay)) return null
+  // The whole page stands under them.
+  if (!numbers) return <FirstRead page />
+  if (!numbers.owed && !numbers.cameIn && !numbers.toPay) return null
   // Sums are never added up across currencies: the biggest is the number, the others stand under it.
   const said = (sums: readonly MoneySum[], label: string): { value: string; label: string } => {
     const [first, ...rest] = sums
