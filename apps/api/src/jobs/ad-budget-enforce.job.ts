@@ -19,7 +19,9 @@ let running = false
 export async function runBudgetEnforceOnce(): Promise<string> {
   // 1e — one run per business at a time: the tick and a Run now share the engine lock (ads-engine-lock.ts).
   const { withEngineLock, currentWorkspaceId } = await import('../services/advertising/ads-engine-lock.js')
-  const run = await withEngineLock(currentWorkspaceId(), 'budget-enforce', budgetEnforceTick)
+  // All bids first, then the percents of the places of the same campaigns (stop-places.ts).
+  const { placesAfter } = await import('../services/advertising/stop-places.js')
+  const run = await withEngineLock(currentWorkspaceId(), 'budget-enforce', () => placesAfter(budgetEnforceTick))
   return run.ran ? run.value : `skipped: ${run.reason}`
 }
 

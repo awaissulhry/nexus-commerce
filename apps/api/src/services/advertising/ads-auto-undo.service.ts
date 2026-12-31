@@ -63,6 +63,7 @@ import type { WatchOutcome, WatchWindow } from '../agents/ads-watch-week.service
 import { autoUndoThresholds, AUTO_UNDO_BY_MARKET, AUTO_UNDO_DEFAULTS, type AutoUndoThresholds } from './ads-auto-undo-thresholds.js'
 import { classifyActor, engineLabel, NON_CHANGE_ACTION_TYPES, type EngineKey } from './ads-engine-actors.js'
 import type { BrainUndoRun } from './brain/undo-run.js'
+import { isPlacesOfStop } from './stop-places.js'
 
 // The watch-week measurement and the approval gate load where used: their module graphs are wide (load order).
 const watchWeek = () => import('../agents/ads-watch-week.service.js')
@@ -197,6 +198,7 @@ export function leverChangeOf(row: { entityType: string; actionType: string; pay
   if ('suppressedFromBidCents' in before || 'suppressedFromBidCents' in after) {
     return { excluded: 'stop', why: "the no-pause floor's memory moved: a stop or its restore" }
   }
+  if (isPlacesOfStop(row)) return { excluded: 'stop', why: 'a stop set the percents of the places to 0, or gave them back' }
   if (row.actionType === 'update_placement_bidding') {
     const b = placementsOf(before.adjustments)
     const a = placementsOf(after.adjustments)

@@ -30,7 +30,10 @@ export async function runLowBidWatchOnce(): Promise<string> {
   const paused = 'held' in guard && guard.held ? '' : await lookAtLimitPauses().then(limitPauseLine, (e: unknown) => { logger.warn('[ads-low-bid-watch] what is paused at a month limit could not be looked at — the next run looks again', { error: e instanceof Error ? e.message : String(e) }); return '' })
   if ('held' in plans && plans.held) return ['skipped: a run of the hourly bid plans is in progress', wrong, paused].filter(Boolean).join('; ')
   const finished = await finishGiveBacks()
-  return [lowBidWatchLine(await runLowBidWatch(), finished), wrong, paused].filter(Boolean).join('; ')
+  // The percents of the places after a stop began or ended (stop-places.ts): what was refused, or was stopped before this version.
+  const { finishPlaces, placesLine } = await import('../services/advertising/stop-places.js')
+  const places = await finishPlaces().then(placesLine, (e: unknown) => { logger.warn('[ads-low-bid-watch] the percents of the places could not be looked at — the next run looks again', { error: e instanceof Error ? e.message : String(e) }); return '' })
+  return [lowBidWatchLine(await runLowBidWatch(), finished), wrong, paused, places].filter(Boolean).join('; ')
 }
 
 let task: ReturnType<typeof cron.schedule> | null = null

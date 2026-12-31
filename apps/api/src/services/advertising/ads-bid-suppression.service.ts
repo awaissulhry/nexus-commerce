@@ -49,6 +49,7 @@ import { lastWishes, NO_MARK, STILL_THERE, bidFieldOf, closeGiveBack, giveBackSt
 import { gateSaysNo, wishesRefused, wishesRefusedBefore } from './refused-wish.js'
 import { isHeldLow, isLifting, isStopped } from './normal-bid.js'
 import { STOP_SOURCE_SELECT, noLowBidsWhy } from './stop-truth.js'
+import { placesFollow } from './stop-places.js'
 import { NO_LIMITS, bidSideWords, clampBid, clampToStrategy, limitWords, strategyBidReader, strategyWords, type BidHoldLog, type StrategyBidLimits } from './ads-strategy/bids.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
 // BID BRAIN pre-go-live — STOP_HOLD_KIND: a stop declared while another owner's stop holds the campaign's mark is kept as
@@ -492,7 +493,7 @@ export function refloorBidCents(floorCents: number, remembered: number | null): 
  * (dayparting, retail-readiness, budget-enforce, blueprint-apply) is unchanged. The floor
  * only ever moves a bid DOWN: selection is `> floorCents`, so a bid already at or below it
  * is left alone rather than raised to meet it. */
-export async function suppressCampaignBids(
+async function stopBids(
   campaignId: string,
   // MCP full control A8 — `changeSetId` (optional) tags every write with an approved request's id; absent for every
   // existing caller, which behaves exactly as before. ADS AUTONOMY W3-1 — `evidence` (optional) goes on every write's
@@ -550,6 +551,22 @@ export async function suppressCampaignBids(
   return moved + more
 }
 
+/**
+ * A stop of the whole campaign: every bid low (stopBids), and then every percent of a place to 0, or 2 cents could still cost 20 at the top of the search
+ * (stop-places.ts). An hour of an hourly plan changes no percent here. Returns how many bids moved.
+ */
+export async function suppressCampaignBids(campaignId: string, opts: Parameters<typeof stopBids>[1]): Promise<number> {
+  const moved = await stopBids(campaignId, opts)
+  await placesFollow(campaignId, { actor: opts.actor, changeSetId: opts.changeSetId, manual: opts.manual })
+  return moved
+}
+/** The end of a stop: the bids come back (giveBidsBack), and then the percents of the places, unless another stop still holds them. Returns how many bids came back. */
+export async function restoreCampaignBids(campaignId: string, opts: Parameters<typeof giveBidsBack>[1]): Promise<number> {
+  const back = await giveBidsBack(campaignId, opts)
+  if (!opts.dryRun) await placesFollow(campaignId, { actor: opts.actor, reason: opts.reason, changeSetId: opts.changeSetId, manual: opts.manual })
+  return back
+}
+
 /** No bid can go low there: nothing is marked and nothing is sent. The writer of the stop hears why. */
 function notStopped(at: { campaignId: string } | { adGroupId: string }, why: string, opts: { actor: AdsActor; said?: { notStopped?: string } }): 0 {
   if (opts.said) opts.said.notStopped = why
@@ -584,7 +601,7 @@ async function keepSecondStop(camp: { id: string; bidsSuppressedBy: string | nul
   if (still && !isStopped(still)) {
     // The first stop was lifted at this very moment, before it could see this one: this stop takes the campaign itself.
     await endStopHolds(camp.id, { actor: opts.actor })
-    return suppressCampaignBids(camp.id, opts)
+    return stopBids(camp.id, opts)
   }
   logger.info('[no-pause] a second stop kept beside the one in force', { campaignId: camp.id, floor, by: opts.actor, heldBy: camp.bidsSuppressedBy })
   if (floor >= normaliseFloorCents(camp.bidsSuppressedFloorCents)) return 0
@@ -726,7 +743,7 @@ export async function restoreBidsFor(
  * not suppressed). Returns how many entities were restored.
  * 1e (CM-9) — "remembered" includes a bid a person set while the floor held: his edit replaces the
  * memory (ads-mutation.service.ts, keepPersonBidThroughRestore), so this puts back HIS bid. */
-export async function restoreCampaignBids(
+async function giveBidsBack(
   campaignId: string,
   // MCP full control A8 — `changeSetId` as in suppressCampaignBids: optional, additive.
   // 1e — `manual`: a person clicked Restore (the Budget Manager control plane): it passes the halt and autonomy OFF
@@ -761,7 +778,7 @@ export async function restoreCampaignBids(
   const stopMemory = camp.suppressedFromPlacements != null || camp.suppressedFromBiddingStrategy != null
   const giveBackRecipe = async () => {
     const { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
-    await giveBackStopMemory(campaignId, { actor: opts.actor, reason: opts.reason ?? 'no-pause: restored prior bids on resume', changeSetId: opts.changeSetId ?? null, manual: opts.manual })
+    await giveBackStopMemory(campaignId, { actor: opts.actor, reason: opts.reason ?? 'no-pause: restored prior bids on resume', changeSetId: opts.changeSetId ?? null, manual: opts.manual, lanes: 'keep' }) // the places follow the bids (restoreCampaignBids)
       .catch((e) => logger.warn('[no-pause] could not give back the stop recipe\'s saved settings — the next restore tries again', { campaignId, error: (e as Error).message }))
   }
   // BB-8 — the bid brain owns it: the stop is lifted by clearing its marks; the brain gives the bids back. A memory left

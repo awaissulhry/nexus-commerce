@@ -336,7 +336,12 @@ export async function multiplierWaitWhy(s: { campaignId: string; originalBids: u
 // default bids, per lever; `leverHoldsUnread`: who holds them could not be read (the write gate decided).
 export interface DaypartingSummary { evaluated: number; changed: number; bidsAdjusted: number; /** Closed windows of campaigns that very low bids do not stop (stop-truth.ts). */ notStopped?: number; guard?: EngineGuardReport; brainOwned?: number; leverHeld?: LeverHeld; leverHoldsUnread?: boolean }
 
+/** All bids first, then the percents of the places of the same campaigns (stop-places.ts). */
 export async function runDaypartingOnce(): Promise<DaypartingSummary> {
+  const { placesAfter } = await import('../services/advertising/stop-places.js')
+  return placesAfter(daypartingRun)
+}
+async function daypartingRun(): Promise<DaypartingSummary> {
   // Goal-mode schedules (a baseline/window rank target) are owned by the
   // rank-defend loop — it sets placement bias + keeps the campaign serving.
   // Dayparting must skip them or the two crons fight (one pauses, one pushes).

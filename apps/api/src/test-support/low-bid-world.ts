@@ -39,6 +39,10 @@ export const world = {
   /** The percents of places Amazon has for a campaign, and every set of them that was sent. */
   lanes: new Map<string, Array<{ placement: string; percentage: number }>>(),
   sentLanes: [] as Array<{ id: string; lanes: Array<{ placement: string; percentage: number }> }>,
+  /** What Amazon does with percents of places instead: whether it takes them, and the error that Nexus hears (a lost answer: taken, and an error); `of`: for this campaign only (external id). */
+  lanesAnswer: null as { takes: boolean; error: string; of?: string } | null,
+  /** Percents are on their way to Amazon: this runs before they arrive, once. */
+  beforeLanes: null as (() => Promise<unknown>) | null,
   /** The jobs asked for, with their delay. They never run by themselves: the drain sends what is due. */
   jobs: [] as Array<{ queueId: string; delay: number }>,
   /** The `after` next transactions work, then `times` fail: they never begin, or (`atEnd`) run out of time after their last statement. */
@@ -116,7 +120,11 @@ export const amazonMock = async (original: () => Promise<object>) => {
     const eur = patch.bid ?? patch.defaultBid
     if (eur != null) world.calls.push(id)
     if (world.fail) return { ok: false, mode: 'live', rawResponse: null, error: world.fail }
-    if (patch.placementBidding) { world.lanes.set(id, patch.placementBidding); world.sentLanes.push({ id, lanes: patch.placementBidding }) }
+    if (patch.placementBidding) {
+      const first = world.beforeLanes; world.beforeLanes = null; if (first) await first()
+      const no = world.lanesAnswer?.of && world.lanesAnswer.of !== id ? null : world.lanesAnswer; if (!no || no.takes) world.lanes.set(id, patch.placementBidding); world.sentLanes.push({ id, lanes: patch.placementBidding })
+      if (no) return { ok: false, mode: 'live', rawResponse: null, error: no.error }
+    }
     const no = eur == null ? undefined : world.refuses.get(id), why = typeof no === 'function' ? no(Math.round(eur! * 100)) : no
     if (why) return { ok: false, rawResponse: null, error: why }
     if (eur != null) { const cents = Math.round(eur * 100); world.amazon.set(id, cents); world.sent.push({ id, cents }) }
@@ -152,7 +160,7 @@ export async function closeWorld(): Promise<void> { await world.database?.close(
 
 /** One live campaign: ad group default 40¢, keyword one 35¢, keyword two 60¢ — the same at Amazon. */
 export async function resetWorld(): Promise<void> {
-  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.jobs = []; world.lanes.clear(); world.sentLanes = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
+  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.jobs = []; world.lanes.clear(); world.sentLanes = []; world.lanesAnswer = null; world.beforeLanes = null; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
   await inside(async () => {
     const d = db()
     for (const table of [d.adPress, d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})

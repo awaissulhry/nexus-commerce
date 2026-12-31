@@ -26,6 +26,7 @@
  */
 import { logger } from '../../utils/logger.js'
 import { isContradictoryOrphan } from '../ads-core/amazon-entity-gone.js'
+import { heldPlaces } from './stop-places.js'
 import type { AdsActor } from './ads-mutation.service.js'
 
 const ACTOR: AdsActor = 'automation:reconcile'
@@ -172,13 +173,15 @@ export async function reconcileFailedAmazonWrites(
       externalCampaignId: { not: null },
       lastSyncedAt: { gte: since },
     },
-    select: { id: true, dynamicBidding: true, lastSyncError: true },
+    select: { id: true, dynamicBidding: true, lastSyncError: true, suppressedFromPlacements: true },
     take: limit,
     orderBy: { lastSyncedAt: 'asc' },
   })
   if (camps.length) {
     const { updatePlacementBidding } = await import('./ads-create.service.js')
     for (const c of camps) {
+      // A stop's 0 %, or its way back, that Amazon did not take: it is asked for by its own watch, with the number that is right then (stop-places.ts).
+      if (heldPlaces(c.suppressedFromPlacements)) continue
       if (!isRetryableSyncError(c.lastSyncError)) {
         skippedPermanent++
         continue
