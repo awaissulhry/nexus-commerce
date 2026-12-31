@@ -178,7 +178,9 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     // FR-10 (pin moved, R2 #10): FlowNow also gets the actions — the baskets' own Try again when their first read failed.
     expect(now).toContain('else if (model.flow) body = <FlowNow order={order} model={model} actions={actions} />')
     // owr-a-f8a (pin moved; row 27, prototype rec.js:423 prodAsk): the head's Ask asks in ONE press; an open ask is its flag instead.
-    expect(now).toContain("const askButton = model.flow && mayAsk && !openAsk && !asksReading ? (\n    <Button key=\"ask\" size=\"sm\" variant=\"secondary\" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.people?.onAskNow?.(f('owr.now.askText'))}>")
+    expect(now).toContain("  ) : model.flow && mayAsk && !openAsk ? (\n    <Button key=\"ask\" size=\"sm\" variant=\"secondary\" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.people?.onAskNow?.(f('owr.now.askText'))}>")
+    // While the asks are read no door, only its place: never a second ask over one not read yet.
+    expect(now).toMatch(/const askButton = model\.flow && mayAsk && asksReading \? \(\s+\/\/[^\n]*\s+<Place key="ask">\s+<Button size="sm" variant="secondary" tabIndex=\{-1\}>/)
     const flowNow = read('../production/FlowNow.tsx')
     // owr-s2-tiles (pin moved; P rec.js:438 deptStrip `basketPic(b, 30)`): each tile with its baskets' pictures, as Overview's
     expect(flowNow).toContain('<DeptStrip tiles={model.flow.departments.map((tile) => ({ ...tile, pictures: basketPicturesOf(baskets, tile.dept.no) }))} kind="baskets" />')
