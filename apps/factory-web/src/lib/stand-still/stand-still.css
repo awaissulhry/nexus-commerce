@@ -1,0 +1,21 @@
+/*
+ * What a person sees stays where it is. A page asks many small questions when it opens; a card that gets its answer grows, or comes new, and everything
+ * under it moves, just when a finger comes down. So in a box with `data-stand-still` what stands below a part that is still read for the first time
+ * (`FirstRead`) is not shown yet: it has its place, it cannot be pressed, and it comes the moment the part has its size.
+ *
+ * Never longer than a moment: after that it is shown all the same, and may move once.
+ * Only the first reading: a card that asks again keeps its words meanwhile, and carries no `FirstRead`.
+ */
+[data-stand-still] > :is([data-first-read], :has([data-first-read])) ~ * {
+  animation: fw-stand-still 1.2s step-end;
+}
+
+@keyframes fw-stand-still {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
+}

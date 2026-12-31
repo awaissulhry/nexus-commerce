@@ -45,15 +45,17 @@ export function factoryPeopleOf(read: FactoryPeopleRead, door: boolean): Factory
   return { people: [...once.values()].sort((a, b) => a.name.localeCompare(b.name)), door }
 }
 
-/** The card's read, only while the People tab shows; null: not read, refused, or failed (no card). */
-export function useFactoryPeople(api: ApiClient, partyId: string, enabled: boolean, door: boolean): FactoryPeopleCard | null {
-  const [card, setCard] = useState<FactoryPeopleCard | null>(null)
+/** The card's read; null: not for this reader, refused, or failed (no card); undefined: still read for the first time, so its place is kept (lib/stand-still). */
+export function useFactoryPeople(api: ApiClient, partyId: string, enabled: boolean, door: boolean): FactoryPeopleCard | null | undefined {
+  const [card, setCard] = useState<FactoryPeopleCard | null | undefined>(enabled ? undefined : null)
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) return setCard(null)
     const abort = new AbortController()
     readFactoryPeople(api, partyId, abort.signal)
       .then((read) => setCard(factoryPeopleOf(read, door)))
-      .catch(() => setCard(null))
+      .catch(() => {
+        if (!abort.signal.aborted) setCard(null)
+      })
     return () => abort.abort()
   }, [api, partyId, enabled, door])
   return card

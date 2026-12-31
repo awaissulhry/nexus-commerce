@@ -68,6 +68,7 @@ import { useCustomerTerms } from '../depth/CustomerDepth'
 import { useCustomerHold } from '../depth/CustomerDepth' // owr-s2-20: the ONE hold window, mounted once per record
 import { mayKeepPeopleByCustomer, mayReadFactoryPeople, useFactoryPeople } from './people/factory-people' // owb-of7 step 3: the card "Factory people"
 import { FactoryPeopleCard } from './view/people/FactoryPeopleCard'
+import { FirstRead } from '../../../../lib/stand-still/FirstRead'
 import { useDesignersHere } from './people/use-designers-here' // the designer's wall: each designer's contact with this customer
 import { mayOpenContacts } from '../../../../lib/designer-contact/use-party-contacts'
 // F-CT-405: end
@@ -253,7 +254,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
     named && record.party && tab === 'people' ? (
       <PeopleTab
         logins={peopleCan(session.permissions).portal ? <LoginsCard partyId={partyId} /> : null}
-        factory={factoryPeople ? <FactoryPeopleCard card={factoryPeople} prefix={prefix} designers={designersHere} /> : null}
+        factory={factoryPeople === undefined || (factoryPeople && designersHere === undefined) ? <FirstRead /> : factoryPeople ? <FactoryPeopleCard card={factoryPeople} prefix={prefix} designers={designersHere ?? null} /> : null}
         factoryPeople={factoryPeople ? factoryPeople.people : null}
         byCustomerHref={factoryPeople?.door ? `${prefix}/people/by-customer` : null /* owr-s2-18 (S2-23): the answer line's door, for who keeps the page */}
         model={people.model}
