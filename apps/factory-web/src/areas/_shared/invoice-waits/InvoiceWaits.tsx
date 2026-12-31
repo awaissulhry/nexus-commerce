@@ -93,7 +93,7 @@ function OfOrder({ orderId, version, onDone }: { readonly orderId: string; reado
   }, [read, version])
   useLiveBus({
     onChange: (change) => {
-      if (change.type === 'payment.allocated' || change.type === 'invoice.issued' || change.type.startsWith('party.')) void read()
+      if (change.type.startsWith('payment.') /* taken back, too */ || change.type === 'invoice.issued' || change.type.startsWith('party.')) void read()
     },
     onReconnect: () => void read(),
   })

@@ -74,8 +74,8 @@ export function PackagesOnTop(props: PackagesOnTopProps) {
 }
 
 /** The same on an order's page; drawn without the office's session (the render tests): nothing is read. */
-export function OrderPackages({ order, onHold }: { readonly order: { readonly id: string; readonly companyId: string } } & Pick<PackagesOnTopProps, 'onHold'>) {
-  return useOfficeSessionIfAny() ? <PackagesOnTop customers={NO_CUSTOMERS} order={order} {...(onHold ? { onHold } : {})} /> : null
+export function OrderPackages({ order, onHold, onMoved }: { readonly order: { readonly id: string; readonly companyId: string } } & Pick<PackagesOnTopProps, 'onHold' | 'onMoved'>) {
+  return useOfficeSessionIfAny() ? <PackagesOnTop customers={NO_CUSTOMERS} order={order} {...(onHold ? { onHold } : {})} {...(onMoved ? { onMoved } : {})} /> : null
 }
 const NO_CUSTOMERS: readonly Customer[] = []
 

@@ -867,7 +867,7 @@ export function writeProblem(error: unknown): WriteProblem {
 // ---- live -----------------------------------------------------------------------------------------------------------------------
 
 /** Every id a live event's fields name (a string, or a list of strings). */
-function idsOf(fields: Readonly<Record<string, unknown>>): string[] {
+export function idsOf(fields: Readonly<Record<string, unknown>>): string[] {
   return Object.values(fields).flatMap((value) => (typeof value === 'string' ? [value] : Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []))
 }
 

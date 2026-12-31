@@ -179,7 +179,7 @@ export function RulesListPage() {
           monthStart: businessDayRange(`${businessDate(new Date()).slice(0, 7)}-01`).start.toISOString(),
           back,
           opens: (rule) => windowOpens(rule, can),
-          mayAudit: session.permissions.includes('audit.view'),
+          mayAudit: session.permissions.includes('audit.read'),
           maySettings,
         }}
         actions={{

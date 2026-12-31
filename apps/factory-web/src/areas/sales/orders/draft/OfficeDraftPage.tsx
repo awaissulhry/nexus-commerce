@@ -257,8 +257,11 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
   // ── reads ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
   /** The newest read wins: the answer to an older one, late on a slow line, never puts back what an act just changed. */
   const officeReads = useRef(0)
+  /** Moves with each read: a price, or who has the design, is no new version of the order, and "Before the work starts" reads itself again with this. */
+  const [officeRead, setOfficeRead] = useState(0)
   const readOffice = useCallback((id: string) => {
     const mine = ++officeReads.current
+    setOfficeRead(mine)
     const newest = () => mine === officeReads.current
     // owb-of5: the band's own read beside the office read (its number, subject, picture, life, open details, what this reader may do).
     readRequestBand(api, id)
@@ -1067,7 +1070,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
       <BeforeWorkCard
         requestId={record.request.id}
         customer={office?.request.party.name ?? band?.party.name ?? ''}
-        version={`${record.request.version}:${band?.version ?? 0}:${design.model?.state ?? ''}`}
+        version={`${record.request.version}:${band?.version ?? 0}:${design.model?.state ?? ''}:${design.model?.withOffice === true}:${officeRead}`}
         pieces={piecesNow}
         linesHref={`${officeDraftHref(prefix, record.request.id)}&tab=lines`}
         holdHref={band?.customerOnHold && office ? `${prefix}/sales/customers/${encodeURIComponent(office.request.party.id)}?tab=terms` : null}

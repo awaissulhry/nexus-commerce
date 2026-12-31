@@ -138,6 +138,9 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
   )
 }
 
+/** It goes in some seconds, as it is: a change now would stop it. Undo stands above, for who wants to change something first. */
+const onItsWay = (press: Press | null): boolean => press !== null && press.status !== 'REFUSED'
+
 function OnItsWay({ press, busy, onUndo }: { readonly press: Press; readonly busy: boolean; readonly onUndo?: () => void }) {
   const t = useT('finance-desk')
   const f = useT('finance')
@@ -236,12 +239,12 @@ function DraftMoney({ model, actions }: { readonly model: FrontModel; readonly a
       <div className="fw-fin-two">
         {!credit && (
           <Field label={t('front.payBy')}>
-            <DateField whenLeft value={dueDateOf(invoice) ?? ''} disabled={!can.manageInvoices || model.busy !== null} onChange={(next) => actions?.onDue?.(next)} />
+            <DateField whenLeft value={dueDateOf(invoice) ?? ''} disabled={!can.manageInvoices || model.busy !== null || onItsWay(model.waiting)} onChange={(next) => actions?.onDue?.(next)} />
           </Field>
         )}
         {language && (
           <Field label={t('front.language')}>
-            <Select value={language.code} disabled={!can.manageInvoices || model.busy !== null} onChange={(event) => actions?.onLanguage?.(event.target.value)}>
+            <Select value={language.code} disabled={!can.manageInvoices || model.busy !== null || onItsWay(model.waiting)} onChange={(event) => actions?.onLanguage?.(event.target.value)}>
               {[...new Set([language.code, ...LANGUAGES])].map((code) => (
                 <option key={code} value={code}>
                   {(LANGUAGES as readonly string[]).includes(code) ? t(`front.languages.${code}`) : code}
