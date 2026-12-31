@@ -255,17 +255,22 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
   )
 
   // ── reads ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  /** The newest read wins: the answer to an older one, late on a slow line, never puts back what an act just changed. */
+  const officeReads = useRef(0)
   const readOffice = useCallback((id: string) => {
+    const mine = ++officeReads.current
+    const newest = () => mine === officeReads.current
     // owb-of5: the band's own read beside the office read (its number, subject, picture, life, open details, what this reader may do).
     readRequestBand(api, id)
-      .then(setBand)
-      .catch(() => setBand(null))
+      .then((read) => void (newest() && setBand(read)))
+      .catch(() => void (newest() && setBand(null)))
     readOfficeRequest(api, id)
       .then((read) => {
+        if (!newest()) return
         setOffice(read)
         setPartyId(read.request.party.id)
       })
-      .catch(() => setOffice(null))
+      .catch(() => void (newest() && setOffice(null)))
   }, [api])
   const read = useCallback(async () => {
     if (!draftId) return

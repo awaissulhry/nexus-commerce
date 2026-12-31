@@ -1503,6 +1503,18 @@
     "notice": {
       "reversed": "Reversed {number}: the stock left the dock, its lots are rejected.",
       "reversedWaits": "{number} is taken back. Its goods still lie here: they wait aside again, as {again}."
+    },
+    "ownLots": {
+      "title_one": "{count} lot waits for a release: you took it in",
+      "title_other": "{count} lots wait for a release: you took them in",
+      "may_one": "You are alone here, so you may release it yourself. Open it:",
+      "may_other": "You are alone here, so you may release them yourself. Open them:",
+      "switch_one": "A second person releases it, or you do once you switch that on below.",
+      "switch_other": "A second person releases them, or you do once you switch that on below.",
+      "second_one": "A second person releases it. Nobody else here may do that yet.",
+      "second_other": "A second person releases them. Nobody else here may do that yet.",
+      "protects_one": "{codes} is for something that may protect the rider: a second person always releases it.",
+      "protects_other": "{codes} are for something that may protect the rider: a second person always releases them."
     }
   }
 }

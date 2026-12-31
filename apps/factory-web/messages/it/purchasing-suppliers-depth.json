@@ -636,6 +636,8 @@
     "notCalled": "Non ancora",
     "waitingYes": "Una seconda approvazione attende in Oggi › Approvazioni (entro il {date}).",
     "nextCall": "Poi: qualcuno diverso da chi l’ha proposto chiama il fornitore su un numero che avevamo prima del cambio.",
+    "nextCallYou": "Poi: chiama il fornitore su un numero che avevamo prima del cambio.",
+    "nextCheckYou": "Poi: controllalo ancora una volta; solo allora i pagamenti lo usano.",
     "nextCheck": "Poi: una seconda persona lo controlla; solo allora i pagamenti lo usano.",
     "pill": {
       "WAITING_CALL_BACK": "In attesa di richiamata",
@@ -654,7 +656,8 @@
       "noNumber": "Nessun numero registrato prima del cambio: aggiungilo nei contatti del fornitore.",
       "notYou": "Non tocca a te su questo cambio.",
       "callBackFirst": "Registra prima la richiamata.",
-      "waitingYes": "Una seconda approvazione attende in Oggi › Approvazioni."
+      "waitingYes": "Una seconda approvazione attende in Oggi › Approvazioni.",
+      "newNumber": "Ogni numero è stato aggiunto o cambiato meno di 7 giorni prima che proponessi questo conto. Nessun altro lo controlla, quindi chiama un numero che c’era già. Oppure rifiuta questo conto e proponilo di nuovo dal {date}."
     },
     "propose": {
       "title": "Nuovo IBAN",
@@ -667,6 +670,7 @@
       "new": "Nuovo conto",
       "noOld": "Nessuno in questa valuta",
       "waits": "I pagamenti usano il conto in uso finché il fornitore non viene richiamato su un numero che avevamo e una seconda persona non lo controlla.",
+      "alone": "Qui ci sei solo tu: puoi confermarlo tu, dopo una chiamata a un numero che è qui da 7 giorni.",
       "fix_one": "Correggi prima {count} campo",
       "fix_other": "Correggi prima {count} campi",
       "letter": "Allega la lettera della banca ai file del conto una volta proposto."
@@ -679,7 +683,8 @@
       "holder": "Scrivi l’intestatario.",
       "bic": "Un BIC ha 8 o 11 lettere e cifre.",
       "currency": "Tre lettere, es. EUR.",
-      "own": "Hai proposto tu questo cambio: questo passo spetta a qualcun altro."
+      "own": "Hai proposto tu questo cambio: questo passo spetta a qualcun altro.",
+      "newNumber": "Questo numero è stato aggiunto o cambiato meno di 7 giorni prima che proponessi il conto. Chiama un numero che c’era già."
     },
     "callBackDialog": {
       "title": "Richiamata per {iban}",
@@ -700,7 +705,8 @@
       "NO_PHONE": "Nessun numero di telefono registrato.",
       "ADDED_AFTER": "Aggiunto dopo la proposta del cambio: può essere arrivato con il cambio.",
       "CHANGED_AFTER": "Cambiato dopo la proposta del cambio: può essere arrivato con il cambio.",
-      "NOT_ACTIVE": "Non più attivo."
+      "NOT_ACTIVE": "Non più attivo.",
+      "NEW_NUMBER": "Aggiunto o cambiato meno di 7 giorni prima che proponessi il conto."
     },
     "verifyDialog": {
       "title": "Secondo controllo di {iban}",
@@ -731,7 +737,8 @@
       "confirm": "Conferma",
       "propose": "Il codice ti permette di proporre nuove coordinate bancarie per 5 minuti.",
       "verify": "Il codice ti permette di controllare le coordinate bancarie per 5 minuti.",
-      "reveal": "Il codice ti permette di vedere l’IBAN intero per 5 minuti."
+      "reveal": "Il codice ti permette di vedere l’IBAN intero per 5 minuti.",
+      "callBack": "Il codice ti permette di registrare la tua chiamata per 5 minuti."
     },
     "done": {
       "proposed": "Proposto: attende la richiamata.",

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import { isNaturaCode, NATURA_DESCRIPTIONS, type NaturaCode } from '../../tax/natura'
@@ -83,25 +83,25 @@ const words = (value: string, longest: number): boolean => value.trim() !== '' &
 export function taxCodeProblems(input: TaxCodeInput, at = 'body'): Issue[] {
   const issues: Issue[] = []
   const add = (field: string, message: string) => issues.push({ path: `${at}/${field}`, message })
-  if (!COUNTRY_PATTERN.test(input.country)) add('country', 'The country is two capitals (ISO 3166-1): IT for Italian VAT.')
-  if (!CODE_PATTERN.test(input.code)) add('code', 'A code is 1 to 20 capitals, digits, dot, underscore or hyphen: "22", "N3.2", "N3.5-DI".')
-  if (!words(input.label, MAX_LABEL)) add('label', `Say what the code is for in one line, 1 to ${MAX_LABEL} characters.`)
+  if (!COUNTRY_PATTERN.test(input.country)) add('country', said('The country is two capitals (ISO 3166-1): IT for Italian VAT.', 'Il paese è due lettere maiuscole: IT per l’IVA italiana.'))
+  if (!CODE_PATTERN.test(input.code)) add('code', said('A code is 1 to 20 capitals, digits, dot, underscore or hyphen: "22", "N3.2", "N3.5-DI".', 'Un codice ha da 1 a 20 caratteri: maiuscole, numeri, punto, trattino: “22”, “N3.2”, “N3.5-DI”.'))
+  if (!words(input.label, MAX_LABEL)) add('label', said(`Say what the code is for in one line, 1 to ${MAX_LABEL} characters.`, `Scrivi a che cosa serve il codice, in una riga: da 1 a ${MAX_LABEL} caratteri.`))
   const rate = parseDecimal(input.ratePct)
-  if (rate === null || rate.lt(0) || rate.gt(100) || rate.decimalPlaces() > 2) add('ratePct', 'A rate from 0 to 100 percent with at most 2 decimals.')
+  if (rate === null || rate.lt(0) || rate.gt(100) || rate.decimalPlaces() > 2) add('ratePct', said('A rate from 0 to 100 percent with at most 2 decimals.', 'L’aliquota va da 0 a 100, con al massimo 2 decimali.'))
   else if (input.country === DOCUMENT_COUNTRY && !rate.isZero() && !ITALIAN_VAT_RATES.some((one) => new Dec(one).eq(rate))) {
-    add('ratePct', `An Italian VAT rate is ${ITALIAN_VAT_RATES.join(', ')} percent, or 0 with its Natura.`)
+    add('ratePct', said(`An Italian VAT rate is ${ITALIAN_VAT_RATES.join(', ')} percent, or 0 with its Natura.`, `In Italia l’IVA è ${ITALIAN_VAT_RATES.join(', ')} per cento, oppure 0 con la sua natura.`))
   }
   const zero = rate !== null && rate.isZero()
-  if (zero && input.natura === null) add('natura', 'A rate of 0 needs its Natura (N1, N2.1 … N7: why no VAT is charged) and its law.')
-  if (!zero && input.natura !== null) add('natura', 'A code with a rate carries no Natura; a Natura goes with a rate of 0.')
-  if (input.natura !== null && !isNaturaCode(input.natura)) add('natura', 'A detailed Natura code SDI accepts: N1, N2.1, N2.2, N3.1 … N3.6, N4, N5, N6.1 … N6.9, N7.')
+  if (zero && input.natura === null) add('natura', said('A rate of 0 needs its Natura (N1, N2.1 … N7: why no VAT is charged) and its law.', 'Un’IVA a 0 vuole la sua natura (N1, N2.1 … N7: perché non c’è IVA) e la sua legge.'))
+  if (!zero && input.natura !== null) add('natura', said('A code with a rate carries no Natura; a Natura goes with a rate of 0.', 'Un codice con un’aliquota non ha una natura: la natura va con lo 0.'))
+  if (input.natura !== null && !isNaturaCode(input.natura)) add('natura', said('A detailed Natura code SDI accepts: N1, N2.1, N2.2, N3.1 … N3.6, N4, N5, N6.1 … N6.9, N7.', 'Serve una natura che l’Agenzia delle Entrate accetta: N1, N2.1, N2.2, N3.1 … N3.6, N4, N5, N6.1 … N6.9, N7.'))
   if (input.natura !== null && (input.legalRef === null || !words(input.legalRef, MAX_LEGAL_REF))) {
-    add('legalRef', `A code with a Natura cites its law in one line, 1 to ${MAX_LEGAL_REF} characters (it is printed on the invoice: RiferimentoNormativo).`)
+    add('legalRef', said(`A code with a Natura cites its law in one line, 1 to ${MAX_LEGAL_REF} characters (it is printed on the invoice: RiferimentoNormativo).`, `Un codice con la natura dice la sua legge, in una riga: da 1 a ${MAX_LEGAL_REF} caratteri (va sulla fattura).`))
   }
-  if (input.natura === null && input.legalRef !== null) add('legalRef', 'Only a code with a Natura cites a law.')
-  if (input.accountCodeKey !== null && !ACCOUNT_KEY_PATTERN.test(input.accountCodeKey)) add('accountCodeKey', 'An account key is 1 to 60 letters, digits, dot, underscore, colon, slash or hyphen.')
-  if (input.ruleId !== null && !isRuleId(input.ruleId)) add('ruleId', `Not a tax rule of the catalogue: ${Object.keys(TAX_RULES).join(', ')}.`)
-  if (input.validTo !== null && input.validTo < input.validFrom) add('validTo', 'A code ends on or after the day it starts.')
+  if (input.natura === null && input.legalRef !== null) add('legalRef', said('Only a code with a Natura cites a law.', 'Solo un codice con la natura dice una legge.'))
+  if (input.accountCodeKey !== null && !ACCOUNT_KEY_PATTERN.test(input.accountCodeKey)) add('accountCodeKey', said('An account key is 1 to 60 letters, digits, dot, underscore, colon, slash or hyphen.', 'La chiave del conto ha da 1 a 60 caratteri: lettere, numeri, punto, trattino, due punti o barra.'))
+  if (input.ruleId !== null && !isRuleId(input.ruleId)) add('ruleId', said(`Not a tax rule of the catalogue: ${Object.keys(TAX_RULES).join(', ')}.`, `Questa regola IVA non esiste. Ci sono: ${Object.keys(TAX_RULES).join(', ')}.`))
+  if (input.validTo !== null && input.validTo < input.validFrom) add('validTo', said('A code ends on or after the day it starts.', 'Un codice finisce il giorno in cui comincia, o dopo.'))
   return issues
 }
 
@@ -164,10 +164,10 @@ export function overlappingVersion(candidate: Pick<TaxCodeFacts, 'country' | 'co
  * problem in words.
  */
 export function nextVersionProblem(current: TaxCodeFacts, from: BusinessDate, today: BusinessDate): string | null {
-  if (current.status !== 'ACTIVE') return 'An archived version has no next version: make a new code version from the list.'
-  if (from <= current.validFrom) return `The next version starts after this one (from ${current.validFrom}).`
-  if (codeStateOf(current, today) === 'IN_FORCE' && from < today) return 'A code in force changes from today at the earliest: what applied to past documents stays.'
-  if (current.validTo !== null && current.validTo < today) return 'This version has ended: make a new version from the list.'
+  if (current.status !== 'ACTIVE') return said('An archived version has no next version: make a new code version from the list.', 'Una versione archiviata non ne ha una dopo: fanne una nuova dalla lista.')
+  if (from <= current.validFrom) return said(`The next version starts after this one (from ${current.validFrom}).`, `La versione dopo comincia più tardi di questa (dal ${current.validFrom}).`)
+  if (codeStateOf(current, today) === 'IN_FORCE' && from < today) return said('A code in force changes from today at the earliest: what applied to past documents stays.', 'Un codice in uso cambia da oggi in poi: i documenti già fatti restano come sono.')
+  if (current.validTo !== null && current.validTo < today) return said('This version has ended: make a new version from the list.', 'Questa versione è finita: fanne una nuova dalla lista.')
   return null
 }
 

@@ -62,6 +62,7 @@ import {
   type ProposalRecord,
 } from './store'
 import { companyZone } from '../../../core/zones'
+import { isAloneFor, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * The re-promise workflow (B-W2b-317; PLN-175; design planning.promise › repromise; factory-domain planning/promise-keep/
@@ -139,12 +140,13 @@ const toCustomer = (line: KeepLine, message: ProposalRecord['message']): Proposa
   body: forCustomer(message.body, line.order.number, line.order),
 })
 
-function proposalView(proposal: ProposalRecord, context: OfficeContext, line: KeepLine, today: BusinessDate, names: ReadonlyMap<string, string>, /* B-PR-28 */ customer: CustomerAnswerView | null = null, /* gh-s4 PL-6 */ mailReady = true) {
+function proposalView(proposal: ProposalRecord, context: OfficeContext, line: KeepLine, today: BusinessDate, names: ReadonlyMap<string, string>, /* B-PR-28 */ customer: CustomerAnswerView | null = null, /* gh-s4 PL-6 */ mailReady = true, /** Their own, and nobody else could decide it (decidesAlone). */ alone = false) {
   const person = (id: string | null | undefined) => (id && names.has(id) ? { id, name: names.get(id)! } : null)
   const actor = actorOf(context)
   const scope = { companyId: line.companyId, partyId: line.partyId }
   const waiting = proposal.state === 'WAITING'
-  const own = proposal.proposedById === context.actorId
+  const mine = proposal.proposedById === context.actorId
+  const own = mine && !alone
   return {
     id: proposal.id,
     state: proposal.state,
@@ -170,7 +172,7 @@ function proposalView(proposal: ProposalRecord, context: OfficeContext, line: Ke
       accept: waiting && !own && can(actor, ORDERS_MANAGE, scope),
       tell: waiting && !own && can(actor, ORDERS_MANAGE, scope) && can(actor, EMAIL_SEND, { companyId: line.companyId }) && mailReady,
       decline: waiting && !own && can(actor, ORDERS_MANAGE, scope),
-      withdraw: waiting && own,
+      withdraw: waiting && mine,
     },
     mailReady,
   }
@@ -212,7 +214,7 @@ export async function repromiseDraft(caller: CommandCaller, orderLineId: string)
       language,
       message: sizes.length > 0 ? { language, ...wordsFor(line, language, sizes, reasonCode) } : null,
       recipients: recipients.to,
-      waiting: waiting ? proposalView(waiting, context, line, today, names, null, await companyMailReady(db, line.companyId)) : null,
+      waiting: waiting ? proposalView(waiting, context, line, today, names, null, await companyMailReady(db, line.companyId), waiting.proposedById === context.actorId && (await decidesAlone(db, line.companyId, context.actorId))) : null,
       may: { propose: mayPromiseAt(context, PLANNING_PROMISE_MANAGE, site) && waiting === null && (KEEP_ORDER_STATUSES as readonly string[]).includes(line.order.status) },
       words:
         sizes.length === 0
@@ -460,7 +462,7 @@ async function proposalAfter(caller: CommandCaller, proposalId: string) {
     const { context, line, site, proposal } = await proposalFor(caller, db, proposalId)
     // B-PR-28
     const customer = (await customerAnswersOf(db, [proposal])).get(proposal.id) ?? null
-    return proposalView(proposal, context, line, businessDate(serverClock.now(), site.timezone), await namesOf(db, [proposal]), customer, await companyMailReady(db, line.companyId))
+    return proposalView(proposal, context, line, businessDate(serverClock.now(), site.timezone), await namesOf(db, [proposal]), customer, await companyMailReady(db, line.companyId), proposal.proposedById === context.actorId && (await decidesAlone(db, line.companyId, context.actorId)))
   })
 }
 
@@ -487,13 +489,16 @@ export async function listRepromises(caller: CommandCaller, query: { readonly si
     for (const proposal of proposals) {
       const line = await readKeepLine(db, proposal.orderLineId)
       if (!line || !can(actorOf(context), ORDERS_VIEW, { companyId: line.companyId, partyId: line.partyId })) continue
-      views.push(proposalView(proposal, context, line, today, names, answers.get(proposal.id) ?? null, await mailReadyOf(line.companyId)))
+      views.push(proposalView(proposal, context, line, today, names, answers.get(proposal.id) ?? null, await mailReadyOf(line.companyId), proposal.state === 'WAITING' && proposal.proposedById === context.actorId && (await decidesAlone(db, line.companyId, context.actorId))))
     }
     return { site: { id: site.id, code: site.code, name: site.name }, today, asOf: toUtcIso(now), proposals: views }
   })
 }
 
 // ---- decide ------------------------------------------------------------------------------------------------------------------
+
+/** They proposed it, and nobody else of sales could give the word (platform/approvals/alone, door PROMISES). */
+const decidesAlone = (db: Reader, companyId: string, personId: string): Promise<boolean> => isAloneFor(db, { companyId, personId, permission: ORDERS_MANAGE, door: 'PROMISES' })
 
 /** The decision's checks before its command: seen, waiting, not one's own (accept, decline), sales over the order. */
 async function decisionChecks(caller: CommandCaller, proposalId: string, who: 'SALES' | 'PROPOSER') {
@@ -503,9 +508,10 @@ async function decisionChecks(caller: CommandCaller, proposalId: string, who: 'S
     if (who === 'SALES' && !can(actor, ORDERS_MANAGE, { companyId: line.companyId, partyId: line.partyId })) throw new ForbiddenError()
     if (who === 'PROPOSER' && !mayPromiseAt(context, PLANNING_PROMISE_MANAGE, site)) throw new ForbiddenError()
     if (proposal.state !== 'WAITING') throw new DomainError('conflict', `${REPROMISE_REFUSALS.NOT_WAITING} It is ${proposal.state.toLowerCase()}.`, [{ path: 'refusal/NOT_WAITING', message: REPROMISE_REFUSALS.NOT_WAITING }], { en: `${REPROMISE_REFUSALS.NOT_WAITING} It is ${proposal.state.toLowerCase()}.`, it: 'Questa nuova data non aspetta più le vendite.' })
-    if (who === 'SALES' && proposal.proposedById === context.actorId) throw new DomainError('conflict', REPROMISE_REFUSALS.OWN_PROPOSAL, [{ path: 'refusal/OWN_PROPOSAL', message: REPROMISE_REFUSALS.OWN_PROPOSAL }])
+    const alone = who === 'SALES' && proposal.proposedById === context.actorId && (await decidesAlone(db, line.companyId, context.actorId))
+    if (who === 'SALES' && proposal.proposedById === context.actorId && !alone) throw new DomainError('conflict', REPROMISE_REFUSALS.OWN_PROPOSAL, [{ path: 'refusal/OWN_PROPOSAL', message: REPROMISE_REFUSALS.OWN_PROPOSAL }])
     if (who === 'PROPOSER' && proposal.proposedById !== context.actorId) throw new DomainError('conflict', REPROMISE_REFUSALS.NOT_PROPOSER, [{ path: 'refusal/NOT_PROPOSER', message: REPROMISE_REFUSALS.NOT_PROPOSER }])
-    return { context, line, site, proposal }
+    return { context, line, site, proposal, said: (alone ? { alone: true } : {}) as { readonly alone?: true } }
   })
 }
 
@@ -549,6 +555,7 @@ export interface LinkBuilder {
 /** POST /planning/promises/re-promises/:proposalId/accept — sales gives the word. */
 export async function acceptRepromise(caller: CommandCaller, proposalId: string, body: AcceptBody, idempotencyKey?: string, /* B-PR-28 */ links?: LinkBuilder) {
   const checked = await decisionChecks(caller, proposalId, 'SALES')
+  const { said } = checked
   const { context, line, site, proposal } = checked
   if (body.tell && !can(actorOf(context), EMAIL_SEND, { companyId: line.companyId })) throw new ForbiddenError()
   const now = serverClock.now()
@@ -662,6 +669,7 @@ export async function acceptRepromise(caller: CommandCaller, proposalId: string,
           askedBy: sender ? { id: sender.id, name: sender.displayName } : null,
         })
       : null
+    if (said.alone) await markSaidAlone(tools.tx, line.companyId, context.actorId)
     tools.audit({
       action: DECISION_ACTIONS.ACCEPTED,
       recordType: 'SalesOrder',
@@ -669,7 +677,7 @@ export async function acceptRepromise(caller: CommandCaller, proposalId: string,
       companyId: line.companyId,
       siteId: site.id,
       before: { sizes: fresh.sizes.map((entry) => ({ size: entry.size, current: entry.from })) },
-      after: { proposalId: fresh.id, decision: 'ACCEPTED', told: body.tell, outboundId, rows: written.length, lineDate: followed, /* B-PR-28 */ askedCustomer: asked?.requestId ?? null },
+      after: { proposalId: fresh.id, decision: 'ACCEPTED', ...said, told: body.tell, outboundId, rows: written.length, lineDate: followed, /* B-PR-28 */ askedCustomer: asked?.requestId ?? null },
     })
     tools.emit({ type: 'order_promise.decided', subject: line.orderId, companyId: line.companyId, siteId: site.id, payload: { orderId: line.orderId, orderLineId: line.id, proposalId: fresh.id, decision: 'ACCEPTED', told: body.tell, partyId: line.partyId /* B-SA-004 */ } })
     return { written, told: body.tell, outboundId, lineDate: followed, brandRequestId: asked?.requestId ?? null }
@@ -682,13 +690,14 @@ export async function acceptRepromise(caller: CommandCaller, proposalId: string,
 
 /** POST /planning/promises/re-promises/:proposalId/decline — sales says no, with its words. */
 export async function declineRepromise(caller: CommandCaller, proposalId: string, body: { readonly reason: string }, idempotencyKey?: string) {
-  const { context, line, site, proposal } = await decisionChecks(caller, proposalId, 'SALES')
+  const { said, context, line, site, proposal } = await decisionChecks(caller, proposalId, 'SALES')
   const reason = body.reason.trim()
   if (reason.length === 0) throw new ValidationError('Say why the new date is declined.', [{ path: 'body/reason', ...inWords('Say why (the planner reads it).', 'Scrivi perché (lo legge chi pianifica).') }], 'Scrivi perché la nuova data non va bene.')
   const outcome = await command(caller, { name: DECISION_ACTIONS.DECLINED, idempotencyKey, input: { proposalId, ...body } }, async (tools) => {
     const fresh = await stillWaiting(tools, context, proposal)
     await closeTask(tools, context, fresh, 'CANCELLED')
-    tools.audit({ action: DECISION_ACTIONS.DECLINED, recordType: 'SalesOrder', recordId: line.orderId, companyId: line.companyId, siteId: site.id, after: { proposalId: fresh.id, decision: 'DECLINED' }, reason })
+    tools.audit({ action: DECISION_ACTIONS.DECLINED, recordType: 'SalesOrder', recordId: line.orderId, companyId: line.companyId, siteId: site.id, after: { proposalId: fresh.id, decision: 'DECLINED', ...said }, reason })
+    if (said.alone) await markSaidAlone(tools.tx, line.companyId, context.actorId)
     tools.emit({ type: 'order_promise.decided', subject: line.orderId, companyId: line.companyId, siteId: site.id, payload: { orderId: line.orderId, orderLineId: line.id, proposalId: fresh.id, decision: 'DECLINED', told: false, partyId: line.partyId /* B-SA-004 */ } })
     return { proposalId: fresh.id }
   })

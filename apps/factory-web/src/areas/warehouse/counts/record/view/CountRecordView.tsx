@@ -40,10 +40,10 @@ export type { CountRecordActions, CountRecordModel } from '../../view-model'
  * this one record.
  */
 // B-TH-264: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's).
-export function CountRecordView({ model, actions, thread }: { model: CountRecordModel; actions?: CountRecordActions; thread?: ReactNode }) {
+export function CountRecordView({ model, actions, thread, alone }: { model: CountRecordModel; actions?: CountRecordActions; thread?: ReactNode; alone?: ReactNode }) {
   return (
     <CountsMessages>
-      <CountRecordBody model={model} actions={actions} thread={thread} />
+      <CountRecordBody model={model} actions={actions} thread={thread} alone={alone} />
     </CountsMessages>
   )
 }
@@ -56,7 +56,7 @@ const STEP_ICON: Record<string, ReactNode> = {
   signOff: <Stamp size={14} aria-hidden />,
 }
 
-function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; actions?: CountRecordActions; thread?: ReactNode }) {
+function CountRecordBody({ model, actions, thread, alone }: { model: CountRecordModel; actions?: CountRecordActions; thread?: ReactNode; alone?: ReactNode }) {
   const t = useWords()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -295,7 +295,7 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
 
         {model.tab === 'lines' && <LinesTab value={value} model={model} actions={actions} />}
         {model.tab === 'differences' && <DifferencesTab value={value} model={model} actions={actions} />}
-        {model.tab === 'approval' && <ApprovalTab value={value} model={model} actions={actions} />}
+        {model.tab === 'approval' && <ApprovalTab value={value} model={model} actions={actions} alone={alone} />}
         {model.dialog && <RecordDialogs value={value} model={model} actions={actions} />}
       </div>
     </RecordFrame>

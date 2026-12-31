@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, said, saidInOne, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { ownDesignPlan, reorderPlan, type ReorderPlan } from '@nexus/factory-domain/sales/portal-ordering/reorder'
@@ -193,7 +193,7 @@ export async function reorderInto(app: FastifyInstance, request: FastifyRequest,
     }
     const plan = planOf(line, revisions, catalogue, reader.seesPrices, colour)
     if (!plan.addable) {
-      if (body.lines) issues.push({ path: `body/lines/${index}`, message: plan.notices.map((notice) => notice.words.en).join(' ') })
+      if (body.lines) issues.push({ path: `body/lines/${index}`, message: saidInOne(plan.notices.map((notice) => said(notice.words.en, notice.words.it))) })
       else skipped.push({ orderLineId: line.id, seq: line.seq, notices: plan.notices })
       continue
     }

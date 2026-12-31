@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { carriesProof, readProof, setTokenProofKey, withProof, type TokenKind } from '@nexus/factory-domain/auth/token-proof'
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import { clientAddressOf } from '../../core/client-address'
 import { ApiError } from '../../core/errors'
 import { networkOf } from '../abuse/guard'
@@ -126,6 +127,9 @@ export function cookieToken(request: FastifyRequest, name: string, kind: TokenKi
 
 const isProven = (request: FastifyRequest, kind: TokenKind, value: string): boolean => attached.get(request)?.has(`${kind} ${value}`) === true || carriesProof(kind, value)
 
+/** The office reads it, and so do a portal and whoever holds a link (they with "voi": factory-domain core/said-to-outside). */
+export const TOO_MANY_LOOKS = saidAlways('Too many people are being checked at the moment. Try again in a minute; you stay signed in.', 'Adesso controlliamo troppe persone insieme. Riprova tra un minuto: resti nell’app.')
+
 /**
  * The parsed token, when the database may be asked in the scope it names; null stays null. Throws 429 for one token too many
  * from before, except for a device and with `'always'` (signing out). Put it around every parse…Token(…), before any scope is opened.
@@ -136,7 +140,7 @@ export function admitted<T extends { readonly value: string }>(request: FastifyR
   const waitMs = gateOf(request)?.look(clientAddressOf(request), tokenHash(token.value)) ?? 0
   if (waitMs > 0) {
     waits.set(request, waitMs)
-    throw new ApiError('rate_limited', 'Too many people are being checked at the moment. Try again in a minute; you stay signed in.')
+    throw new ApiError('rate_limited', TOO_MANY_LOOKS)
   }
   return token
 }

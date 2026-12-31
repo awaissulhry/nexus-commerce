@@ -125,6 +125,7 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
     const site = siteColumn<TrackedBundle>(scope, (row) => row.siteId, t('col.site'))
     return [
       { colId: 'code', headerName: t('col.bundle'), field: 'code', minWidth: 140, flex: 1, cellRenderer: CodeCell },
+      { colId: 'place', headerName: t('col.place'), minWidth: 190, flex: 1.5, cellRenderer: WhereCell },
       { colId: 'workOrder', headerName: t('col.workOrder'), minWidth: 168, flex: 0.9, cellRenderer: OrderCell },
       { colId: 'customer', headerName: words.t('customer.column'), minWidth: 120, flex: 0.6, valueGetter: (params) => (params.data ? (params.data.customerCode ?? '—') : '') },
       { colId: 'style', headerName: t('col.style'), minWidth: 150, flex: 1.2, cellRenderer: StyleCell },
@@ -132,7 +133,6 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
       { colId: 'size', headerName: t('col.size'), field: 'size', valueFormatter: ({ value }) => sized(value as string | null) ?? '', minWidth: 96, flex: 0.4 },
       { colId: 'part', headerName: t('col.part'), minWidth: 130, flex: 0.7, valueGetter: (params) => params.data?.part ?? t('col.whole') },
       { colId: 'pieces', headerName: t('col.pieces'), field: 'quantity', minWidth: 96, flex: 0.4, type: 'rightAligned' },
-      { colId: 'place', headerName: t('col.place'), minWidth: 190, flex: 1.5, cellRenderer: WhereCell },
       { colId: 'lastScan', headerName: t('col.lastScan'), minWidth: 170, flex: 1.1, cellRenderer: LastCell },
       { colId: 'status', headerName: t('col.status'), minWidth: 104, flex: 0.5, cellRenderer: StatusCell },
       { colId: 'replaced', headerName: t('col.replaced'), minWidth: 120, flex: 0.7, valueGetter: (params) => params.data?.replacedCodes.join(', ') || '—' },

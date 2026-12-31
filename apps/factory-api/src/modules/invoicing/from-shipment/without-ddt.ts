@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { fromMinorUnits, toMinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -285,7 +285,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
 /** invoices.manage: a TD01 draft of what is left of a shipment that leaves without a DDT (its immediate invoice). */
 export async function createFromShipment(caller: CommandCaller, body: FromShipmentInput, idempotencyKey?: string): Promise<FromShipmentAnswer> {
   const context = officeContextOf(caller)
-  if (!isUuid(body.shipmentId)) throw new ValidationError('Choose the shipment to invoice.', [{ path: 'body/shipmentId', message: 'Expected a shipment id.' }])
+  if (!isUuid(body.shipmentId)) throw new ValidationError('Choose the shipment to invoice.', [{ path: 'body/shipmentId', ...inWords('Expected a shipment id.', 'Scegli una spedizione.') }], 'Scegli la spedizione da fatturare.')
   const first = await caller.withClient((client) => client.shipment.findUnique({ where: { id: body.shipmentId }, select: { companyId: true, partyId: true } }))
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, first ? { companyId: first.companyId, partyId: first.partyId } : null, 'Shipment')
   const scope = { companyId: first!.companyId, partyId: first!.partyId }
@@ -300,13 +300,13 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
   const head = await tx.shipment.findUnique({ where: { id: body.shipmentId }, select: { id: true, number: true, status: true, ddtRequired: true, salesOrderId: true, /* B-OP-033 */ origin: true } })
   if (!head) throw new NotFoundError('Shipment not found.')
   // B-OP-033: a shipment made elsewhere is invoiced here too, citing its paper DDT.
-  if (head.ddtRequired && head.origin !== 'ELSEWHERE') throw new ConflictError(`Shipment ${head.number} travels with a DDT: invoice its DDT (Invoice shipped goods).`)
-  if (head.status === 'CANCELLED' || head.status === 'RETURNED') throw new ConflictError(`Shipment ${head.number} is ${head.status === 'CANCELLED' ? 'cancelled' : 'returned'}: there is nothing to invoice.`)
+  if (head.ddtRequired && head.origin !== 'ELSEWHERE') throw new ConflictError(`Shipment ${head.number} travels with a DDT: invoice its DDT (Invoice shipped goods).`, `La spedizione ${head.number} viaggia con un DDT: fai la fattura dal suo DDT.`)
+  if (head.status === 'CANCELLED' || head.status === 'RETURNED') throw new ConflictError(`Shipment ${head.number} is ${head.status === 'CANCELLED' ? 'cancelled' : 'returned'}: there is nothing to invoice.`, head.status === 'CANCELLED' ? `La spedizione ${head.number} è annullata: non c’è niente da fatturare.` : `La spedizione ${head.number} è tornata indietro: non c’è niente da fatturare.`)
   // B-OP-045 (order page N6; P9: one invoice per order): the order this draft bills — the one asked (it must be on the
   // shipment: else as an unknown order), else its one order; several orders and none asked: 400 in words.
   const carried = await ordersOfShipment(tx, head)
   if (body.salesOrderId !== undefined && !carried.includes(body.salesOrderId)) throw new NotFoundError('Sales order not found.')
-  if (body.salesOrderId === undefined && carried.length > 1) throw new ValidationError(`Shipment ${head.number} carries several orders: choose the order this invoice bills (one invoice per order).`, [{ path: 'body/salesOrderId', message: 'Required: the shipment carries several orders.' }])
+  if (body.salesOrderId === undefined && carried.length > 1) throw new ValidationError(`Shipment ${head.number} carries several orders: choose the order this invoice bills (one invoice per order).`, [{ path: 'body/salesOrderId', ...inWords('Required: the shipment carries several orders.', 'Scegli l’ordine: nella spedizione ce n’è più di uno.') }], `Nella spedizione ${head.number} ci sono più ordini: scegli per quale fai la fattura (una fattura per ordine).`)
   const billed = body.salesOrderId ?? carried[0]!
   // The goods of an order shipped without a DDT are placed in the order they left: one command at a time per order (every
   // order the shipment carries, B-OP-045).
@@ -325,6 +325,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
         : issued.length > 0
           ? `Shipment ${shipment!.number} is invoiced already (${issued.join(', ')}): goods are invoiced once; a correction is a credit note.`
           : `Shipment ${shipment!.number} carries nothing to invoice yet: pack its garments first.`,
+      holders.some((invoice) => invoice.draft) ? `La merce della spedizione ${shipment!.number} è già in una bozza: falla partire o cancellala.` : issued.length > 0 ? `La spedizione ${shipment!.number} ha già la fattura (${issued.join(', ')}): la merce si fattura una volta sola, e si corregge con una nota di credito.` : `Nella spedizione ${shipment!.number} non c’è ancora niente da fatturare: prima metti i capi nelle scatole.`,
     )
   }
   // B-OP-045: another invoice of the billed order's goods (the freight goes once, with the first order's goods).
@@ -340,7 +341,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
   let docType: ShipInvoiceType = 'TD01'
   let dueBy: BusinessDate | null = null
   if (paper) {
-    if (!citableOnInvoice(paper.number)) throw new ConflictError(`Paper DDT ${paper.number} of shipment ${shipment!.number} has more than 20 characters, or characters the e-invoice does not take: the invoice cannot cite it. Invoice it by hand and tell the accountant.`)
+    if (!citableOnInvoice(paper.number)) throw new ConflictError(`Paper DDT ${paper.number} of shipment ${shipment!.number} has more than 20 characters, or characters the e-invoice does not take: the invoice cannot cite it. Invoice it by hand and tell the accountant.`, `Il DDT di carta ${paper.number} della spedizione ${shipment!.number} ha più di 20 caratteri, o caratteri che la fattura elettronica non accetta. Scrivi la fattura a mano, e dillo al commercialista.`)
     const preset = (await presetsOf(tx, [scope.partyId])).get(scope.partyId)?.preset
     const choice = abroad ? chooseAbroad([paper]) : chooseInvoiceType([paper], today, undefined, 'body/shipmentId', preset)
     if (!choice.docType) throw new ConflictError(choice.words)
@@ -400,7 +401,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
     ...changeFees.lines,
     ...deductions.lines.map((line) => ({ core: line.core, salesOrderLineId: null, size: null, ddtId: null, depositInvoiceId: line.depositInvoiceId })),
   ]
-  if (lines.length > MAX_INVOICE_LINES) throw new ConflictError(`This shipment makes ${lines.length} invoice lines; one invoice holds at most ${MAX_INVOICE_LINES}. Type the invoice in parts.`)
+  if (lines.length > MAX_INVOICE_LINES) throw new ConflictError(`This shipment makes ${lines.length} invoice lines; one invoice holds at most ${MAX_INVOICE_LINES}. Type the invoice in parts.`, `Questa spedizione fa ${lines.length} righe, e una fattura ne tiene al massimo ${MAX_INVOICE_LINES}: scrivi più fatture.`)
   const refs = [...new Set([...prices.values()].flatMap((price) => (price.customerRef ? [price.customerRef.trim().slice(0, 20)] : [])))].slice(0, 20)
   const id = newId()
   const salesOrderId = orderIds.length === 1 ? orderIds[0]! : null

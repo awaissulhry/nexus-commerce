@@ -910,6 +910,15 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
   They redefine the guards of ApprovalTask, SupplierInvoice, PaymentProposal, CostSheet,
    Inspection, QualityRelease, QualityHold, InProcessCheck and the cut's rules: the flag is looked at when the yes is given, and stands later.
    Protective clothing keeps its four eyes with the switch on; so does a second person promised to a customer,
+   `…_alone_more_guards` (more doors for one person alone, 2026-12-29, after its generated `…_alone_more_schema`: Company.aloneYesList, the number
+   of the list of doors the Owner said yes to, factory-domain approvals/alone ALONE_DOORS: a door of a later list stays shut until they say yes to
+   it; ApprovalRequest.heardFrom/On/How, all or none). NEW: `factory_alone_door(tenant, company, list, right, person)` asks, `factory_alone_says`
+   asks and marks the second person's line in one (for guards), both with `_all` for a record of every company; `factory_material_protects` and
+   `factory_checked_protects` (what a check or a non-conformity is about; unknown: it protects). It redefines the guards of QuoteApproval,
+   StockCount and its scans, ScanCorrectionRequest, ScrapApproval, ReplacementRequest, ApprovalTask, SupplierBankAccount, MaterialSubstitution,
+   OperationTimeVersion, MeasurementProfile, OffStandardEntry, InspectionAmendment,
+   NcrDispositionLine and ApprovalRequest (an answer of a customer written down by who asked: with who gave it, when and how). No column says
+   "alone" on these rows: the same person on both sides is possible in no other way, and the history says it,
    `…_document_looks_guards` (how the papers look, 2026-12-22, after its generated `…_designer_packages_looks_help_schema`: DocumentLook — a version
    names its papers, when it was put into use and by whom, all or none (a draft); once used its design, papers, people and number
    never change, it is stopped and the stop taken back, a draft again only while no invoice names it; only a draft is removed; its

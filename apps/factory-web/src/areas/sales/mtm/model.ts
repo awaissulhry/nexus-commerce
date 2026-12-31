@@ -528,7 +528,8 @@ export function reviewHeld(record: ProfileRecord, decision: ReviewDecision, me: 
   const latest = record.revisions[0]
   if (!latest) return phrase('held.review.none')
   if (latest.review.status === 'CONFIRMED') return phrase('held.review.confirmed', { revision: latest.revision })
-  if (decision === 'CONFIRM' && latest.measuredBy?.id === me) return phrase('held.review.ownMeasures')
+  // Their own measures only while nobody else could confirm them: the server says so (lib/alone).
+  if (decision === 'CONFIRM' && latest.measuredBy?.id === me && !record.review.may.confirm) return phrase('held.review.ownMeasures')
   if (offline) return phrase('held.offline')
   const may = decision === 'CONFIRM' ? record.review.may.confirm : record.review.may.askMore
   return may ? null : phrase('held.review.notNow')

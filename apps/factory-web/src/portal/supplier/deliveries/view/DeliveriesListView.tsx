@@ -114,12 +114,12 @@ export function DeliveriesListView({ model, actions }: { model: DeliveriesListVi
     return [
       // The phone card's title is the column's text: their reference first, our number.
       { ...column('notice', t('col.notice'), NoticeCell, { flex: 1.2, minWidth: 200 }), valueGetter: ({ data }) => (data ? [data.supplierRef, data.number ?? t('row.draft')].filter(Boolean).join(' · ') : '') },
+      column('status', t('col.status'), StatusCell, { flex: 1.1, minWidth: 170 }),
       column('order', t('col.order'), OrderCell, { flex: 0.8, minWidth: 110 }),
       column('ship', t('col.shipDate'), ShipCell, { flex: 0.9, minWidth: 130 }),
       column('carrier', t('col.carrier'), CarrierCell, { flex: 1, minWidth: 140 }),
       { ...column('ddt', t('col.ddt'), undefined, { flex: 0.8, minWidth: 110 }), valueGetter: ({ data }) => data?.ddtNumber ?? '—' },
       column('lines', t('col.lines'), LinesCell, { flex: 1, minWidth: 150 }),
-      column('status', t('col.status'), StatusCell, { flex: 1.1, minWidth: 170 }),
       actionsColumn<NoticeRow>({
         items: (data) => {
           const now = latest.current.model

@@ -40,15 +40,15 @@ export type { NcrRecordActions, NcrRecordModel } from '../view-model'
  * office's fresh code). Every banner is in the ONE notice of the body column.
  */
 // B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
-export function NcrRecordView({ model, actions, thread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode }) {
+export function NcrRecordView({ model, actions, thread, alone }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode; /** Their own decision that nobody else could approve: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <NcrRecordMessages>
-      <Body model={model} actions={actions} thread={thread} />
+      <Body model={model} actions={actions} thread={thread} alone={alone} />
     </NcrRecordMessages>
   )
 }
 
-function Body({ model, actions, thread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode }) {
+function Body({ model, actions, thread, alone }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode; alone?: ReactNode }) {
   const words = useRecordWords(model.people, model.timeZone)
   const { t, r, say } = words
   const listHref = `${model.prefix}/quality/ncr`
@@ -183,6 +183,7 @@ function Body({ model, actions, thread }: { model: NcrRecordModel; actions?: Ncr
           {ncr.stage === 'CLOSED' && <Banner tone="success" title={r('band.closedBanner', { when: words.when(ncr.closedAt), who: words.person(ncr.closedById) })} />}
           {ncr.stage === 'CANCELLED' && <Banner tone="info" title={r('band.cancelledBanner', { reason: ncr.cancelReason ?? '—' })} />}
         </RecordNotices>
+        {alone}
         {model.tab === 'problem' && <ProblemTab model={model} record={record} words={words} actions={actions} />}
         {model.tab === 'containment' && <ContainmentTab model={model} record={record} words={words} actions={actions} />}
         {model.tab === 'disposition' && <DispositionTab model={model} record={record} words={words} actions={actions} />}

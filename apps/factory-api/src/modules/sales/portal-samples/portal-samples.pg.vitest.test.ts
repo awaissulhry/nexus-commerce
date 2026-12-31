@@ -297,6 +297,15 @@ describe('a style draft made on a draft order (od-ts)', () => {
     const after = await as(manager, 'GET', `/sales/order-requests/${draftId}`)
     expect(after.request.styles).toEqual([{ id: made.styleId, code, name: subject, status: 'DRAFT' }])
     expect(after.may.styleDraft).toBe(true)
+    // Fifty are the most: refused in both languages.
+    const styles = (ids: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "PortalOrderRequest" SET "styleIds" = ${ids} WHERE id = '${draftId}'; END $$`)
+    await styles('ARRAY(SELECT gen_random_uuid() FROM generate_series(1, 50))')
+    try {
+      const full = await as(manager, 'POST', `/sales/order-requests/${draftId}/style-draft`, { version: made.version, code: 'OD3-ONE-MORE', productType: 'OTHER', sizeScaleId, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'CATEGORY_II' }, 409)
+      expect(full.error).toMatchObject({ message: 'This request already names 50 style drafts, the most one request names.', words: { it: 'Questa richiesta indica già 50 bozze di modello, il massimo per una richiesta.' }, issues: [{ path: 'refusal/STYLE_DRAFTS_FULL' }] })
+    } finally {
+      await styles(`ARRAY['${made.styleId}']::uuid[]`)
+    }
     // Brand A's (P1's) Samples page lists it among its own styles in development; brand B's (Brand Alpha's) never.
     const mine = await as(buyer, 'GET', '/portal/samples')
     expect((mine.styles as Json[]).find((row) => row.id === made.styleId)).toMatchObject({ code, openRounds: 0, waiting: 0, latestRound: null, techPack: null, techPacks: [] })

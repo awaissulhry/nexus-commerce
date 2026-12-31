@@ -20,6 +20,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import type { CommandTools, CommandTx } from '../../core/command'
+import { markSaidAlone } from './alone'
 import { kindOf } from './kinds'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kinds/kind'
 import { TASK_COLUMNS, type TaskRow } from './store'
@@ -283,6 +284,7 @@ export async function markWithdrawn(tools: CommandTools, task: TaskRow, byId: st
 export async function markApproved(tools: CommandTools, task: TaskRow, input: { readonly deciderId: string; readonly comment: string | null; readonly stepUpAt: Date | null; /** Their own ask, and nobody else in the company could say it (./alone.ts). */ readonly alone?: boolean }): Promise<void> {
   const meaning = task.signatureMeaning as ApprovalMeaning | null
   await tools.tx.approvalTask.update({ where: { id: task.id }, data: { status: 'APPROVED', decidedAt: tools.now, decidedById: input.deciderId, decidedAlone: input.alone === true, comment: input.comment, stepUpAt: task.requireStepUp ? input.stepUpAt : null } })
+  if (input.alone) await markSaidAlone(tools.tx, task.companyId, input.deciderId)
   // The history says it in words: one person asked and said yes, and why that was right.
   await line(tools, task, { action: 'APPROVED', byId: input.deciderId, words: input.alone ? [ALONE_WORDS.record.it, ALONE_WORDS.record.en, input.comment].filter(Boolean).join(' · ') : input.comment, meaning })
   if (meaning) await line(tools, task, { action: 'SIGNED', byId: input.deciderId, meaning })

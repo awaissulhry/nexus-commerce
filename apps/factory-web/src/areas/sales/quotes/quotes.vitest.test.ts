@@ -104,6 +104,10 @@ describe('the next step of a quote, held with its reason (design "Next step by s
   it('four eyes: never the requester; a margin request needs the margin grain', () => {
     const grains = grainsOf(['money.price', 'money.margin'])
     expect(decideHeld(pending(PEOPLE.owner), PEOPLE.owner, CAN.owner, grains)).toBe('decide.held.OWN_REQUEST')
+    // Alone in a company that switched it on, their own ask is theirs to decide; offered the switch only, it is not.
+    const said = (alone: 'MAY' | 'SWITCH') => ({ approval: { ...pending(PEOPLE.owner).approval, alone } })
+    expect(decideHeld(said('MAY'), PEOPLE.owner, CAN.owner, grains)).toBeNull()
+    expect(decideHeld(said('SWITCH'), PEOPLE.owner, CAN.owner, grains)).toBe('decide.held.OWN_REQUEST')
     expect(decideHeld(pending(), PEOPLE.finance, CAN.finance, grains)).toBeNull()
     expect(decideHeld(pending(), PEOPLE.finance, CAN.finance, grainsOf(['money.price']))).toBe('decide.held.NEEDS_MARGIN')
     expect(decideHeld(pending(), PEOPLE.finance, CAN.sales, grains)).toBe('decide.held.NO_RIGHT')

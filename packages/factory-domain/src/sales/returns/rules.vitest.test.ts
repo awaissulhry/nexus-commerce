@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bothOf } from '../../core/errors'
 import {
   aboveSoldWords,
   AGREED_ABOVE_VALUE_WORDS,
@@ -105,6 +106,13 @@ describe('never above what was sold (SAL-335)', () => {
     expect(aboveSoldWords(1, { sold: 2, taken: 0, here: 1 })).toBeNull()
     expect(aboveSoldWords(2, { sold: 2, taken: 0, here: 1 })).toBe('At most 1 can come back: 2 sold, 1 on other rows of this return.')
     expect(aboveSoldWords(1, { sold: 5, taken: 0, shippedLeft: 1, here: 1 })).toBe('Nothing of it can come back: 5 sold, 1 on other rows of this return.')
+  })
+
+  it('says it in Italian too, the same to the office and to the customer', () => {
+    const italian = (wanted: number, line: Parameters<typeof aboveSoldWords>[1]) => bothOf(aboveSoldWords(wanted, line)!)?.it
+    expect(italian(4, { sold: 4, taken: 1 })).toBe('Ne possono tornare al massimo 3: venduti 4, già su altri resi 1.')
+    expect(italian(2, { sold: 3, taken: 1, here: 1 })).toBe('Ne può tornare al massimo 1: venduti 3, già su altri resi 1, in altre righe di questo reso 1.')
+    expect(italian(1, { sold: 1, taken: 1 })).toBe('Non può tornare niente: venduti 1, già su altri resi 1.')
   })
 })
 

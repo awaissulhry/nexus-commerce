@@ -65,12 +65,12 @@ export function DaysList({ model, actions }: { model: LabourModel; actions?: Lab
     const site = siteColumn<LineDay>(model.scope, (row) => row.siteId, t('col.site'))
     return [
       { colId: 'line', headerName: t('col.line'), minWidth: 130, flex: 0.8, cellRenderer: Line, valueGetter: (params) => params.data?.line.code ?? '' },
+      { colId: 'status', headerName: t('col.status'), minWidth: 170, flex: 0.8, cellRenderer: Status, valueGetter: (params) => (params.data ? t(`dayState.${params.data.state}`) : '') },
+      { colId: 'anomalies', headerName: t('col.anomalies'), minWidth: 170, flex: 0.9, cellRenderer: Anomalies, valueGetter: (params) => params.data?.anomalies ?? 0 },
       ...(site ? [site] : []),
       { colId: 'date', headerName: t('col.date'), minWidth: 110, flex: 0.6, cellRenderer: Day, valueGetter: (params) => params.data?.workDate ?? '' },
       { colId: 'coded', headerName: t('col.coded'), minWidth: 170, flex: 0.9, cellRenderer: Coded, valueGetter: (params) => params.data?.offStandard.left ?? 0 },
-      { colId: 'anomalies', headerName: t('col.anomalies'), minWidth: 170, flex: 0.9, cellRenderer: Anomalies, valueGetter: (params) => params.data?.anomalies ?? 0 },
       { colId: 'records', headerName: t('col.records'), minWidth: 136, flex: 0.5, type: 'rightAligned', valueGetter: (params) => params.data?.records ?? 0 },
-      { colId: 'status', headerName: t('col.status'), minWidth: 170, flex: 0.8, cellRenderer: Status, valueGetter: (params) => (params.data ? t(`dayState.${params.data.state}`) : '') },
       actionsColumn<LineDay>({
         primary: (row) => [
           row.state === 'CLOSED'

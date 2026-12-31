@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { PAYMENTS_BANK_MATCH } from '@nexus/factory-domain/payments/bank/permissions'
@@ -40,7 +40,7 @@ export async function putAway(caller: CommandCaller, body: { readonly companyId:
 }
 
 const WHY = {
-  NOT_AWAY: 'This bank line is not put away: it is to match already.',
-  MATCHED: 'This bank line is matched already: take that back first.',
-  MONEY_IN: 'This money came in: it is no cost of the bank.',
+  NOT_AWAY: saidAlways('This bank line is not put away: it is to match already.', 'Questo movimento non è messo da parte: aspetta già il suo posto.'),
+  MATCHED: saidAlways('This bank line is matched already: take that back first.', 'Questo movimento ha già il suo posto: prima toglilo da lì.'),
+  MONEY_IN: saidAlways('This money came in: it is no cost of the bank.', 'Questi soldi sono entrati: non sono una spesa della banca.'),
 } as const

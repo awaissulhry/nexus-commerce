@@ -42,7 +42,7 @@ export function Road({ road, needsTwo, onFill, onGo }: Parameters<typeof RoadCar
         <p className="fw-road-two">
           <Users size={14} aria-hidden />
           <span>
-            {t('road.two')} {needsTwo.href && <Link href={needsTwo.href}>{t('road.twoAdd')}</Link>}
+            {t(needsTwo.alone ? 'road.twoAlone' : 'road.two')} {needsTwo.href && <Link href={needsTwo.href}>{t('road.twoAdd')}</Link>}
           </span>
         </p>
       )}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { BarChart3, Check, Download, MoreHorizontal, Search, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip, PerformanceGraph } from '@nexus/ui/components'
@@ -146,15 +146,15 @@ export interface ScrapActions {
  * with a reason instead of scrap (a SECOND row; ESPR); a rework row's detail says its repair at the repair station. Never a
  * person: work orders, bundles, operations and stations.
  */
-export function ScrapView({ model, actions }: { model: ScrapModel; actions?: ScrapActions }) {
+export function ScrapView({ model, actions, alone }: { model: ScrapModel; actions?: ScrapActions; /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <WithMessages namespaces={[SCRAP_NAMESPACE, 'lists']}>
-      <Page model={model} actions={actions} />
+      <Page model={model} actions={actions} alone={alone} />
     </WithMessages>
   )
 }
 
-function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions }) {
+function Page({ model, actions, alone }: { model: ScrapModel; actions?: ScrapActions; alone?: ReactNode }) {
   const t = useT(SCRAP_NAMESPACE)
   const lists = useT('lists')
   const locale = useLocale()
@@ -219,6 +219,8 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
           }
         />
       )}
+
+      {alone}
 
       {model.reductionsUnread && <Unread title={t('list.reductionsUnread')} onRetry={actions?.onRetry} />}
 

@@ -193,6 +193,8 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
       { colId: 'item', headerName: t('col.item'), minWidth: 200, flex: 1.6, cellRenderer: ItemCell },
       // owr-gh-s2-nl-finance (V03-P18): 110 cut "SEED-LOT-LEA-01" and "-09" to the same "SEED-LOT-LEA…" (a lot code is ~120 px + 28 padding).
       { colId: 'lot', headerName: t('col.lot'), minWidth: 160, flex: 0.8, cellRenderer: LotCell },
+      // owr-gh-s2-nl-finance (V03-P18): 240 so the chip and its words share one line (the columns' least widths: 1,196 of 1,267 px).
+      { colId: 'basis', headerName: t('col.basis'), minWidth: 240, flex: 1.4, cellRenderer: BasisCell },
       { colId: 'site', headerName: t('col.site'), minWidth: 80, flex: 0.5, cellRenderer: SiteCell },
       { colId: 'quantity', headerName: t('col.quantity'), minWidth: 130, flex: 0.9, type: 'rightAligned', cellRenderer: QuantityCell },
       ...(model.can.cost
@@ -202,8 +204,6 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
             { colId: 'unitCost', headerName: t('col.unitCost'), minWidth: 136, flex: 0.7, type: 'rightAligned', cellRenderer: UnitCostCell } satisfies ColDef<ValuationRow>,
           ]
         : []),
-      // owr-gh-s2-nl-finance (V03-P18): 240 so the chip and its words share one line (the columns' least widths: 1,196 of 1,267 px).
-      { colId: 'basis', headerName: t('col.basis'), minWidth: 240, flex: 1.4, cellRenderer: BasisCell },
     ]
   }, [t, locale, model.prefix, model.can, model.address.group])
 

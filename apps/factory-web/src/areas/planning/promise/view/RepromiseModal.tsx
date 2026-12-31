@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Check, Copy, Send, Undo2, X } from 'lucide-react'
 import { Banner, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill, Skeleton, Spinner, Toggle } from '@nexus/ui/primitives'
@@ -27,7 +28,7 @@ import { Listbox } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS par
  * either way; a refusal puts a follow-up task on the order for us); after it, the customer's link is shown once (for a customer
  * who answers without the portal) and the proposal shows the customer's answer — also when its task opens a decided proposal.
  */
-export function RepromiseModal({ model, actions, words }: { model: PromiseModel; actions?: PromiseActions; words: Words }) {
+export function RepromiseModal({ model, actions, words, alone }: { model: PromiseModel; actions?: PromiseActions; words: Words; /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   const { t } = words
   const dialog = model.repromise!
   const draft = dialog.draft.status === 'ready' ? dialog.draft.value : null
@@ -66,7 +67,12 @@ export function RepromiseModal({ model, actions, words }: { model: PromiseModel;
     )
   } else if (draft?.waiting) {
     const decided = <DecisionView model={model} dialog={dialog} draft={draft} proposal={draft.waiting} actions={actions} words={words} />
-    body = decided
+    body = (
+      <>
+        {alone}
+        {decided}
+      </>
+    )
     footer = <DecisionFooter model={model} dialog={dialog} proposal={draft.waiting} actions={actions} words={words} />
   } else if (draft && dialog.form) {
     body = <ProposeView model={model} dialog={dialog} draft={draft} form={dialog.form} actions={actions} words={words} />

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { isCurrencyCode, minorPlaces, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { formatDate, formatDecimal, formatMoney } from '../../documents/format'
@@ -69,14 +69,14 @@ export const printLanguageOf = (language: string): DocumentLanguage => (language
 export function invoiceCurrencyOf(orderCurrencies: readonly string[], companyCurrency: string): { readonly currency: string } | { readonly problem: string } {
   const currencies = [...new Set(orderCurrencies)].sort()
   if (currencies.length === 0) return { currency: companyCurrency }
-  if (currencies.length > 1) return { problem: `One invoice bills one currency: these orders are in ${currencies.join(' and ')}. Invoice each currency on its own.` }
+  if (currencies.length > 1) return { problem: said(`One invoice bills one currency: these orders are in ${currencies.join(' and ')}. Invoice each currency on its own.`, `Una fattura è in una sola valuta: questi ordini sono in ${currencies.join(' e ')}. Fai una fattura per ogni valuta.`) }
   return { currency: currencies[0]! }
 }
 
 /** Why an invoice cannot be in this currency, or null: ISO 4217 with at most two decimals (FatturaPA prints two). */
 export function documentCurrencyProblem(currency: string): string | null {
-  if (!isCurrencyCode(currency)) return `${currency} is not an ISO 4217 currency.`
-  if (minorPlaces(currency) > 2) return `${currency} has ${minorPlaces(currency)} decimals: an e-invoice prints amounts with two, so it cannot be invoiced in ${currency}.`
+  if (!isCurrencyCode(currency)) return said(`${currency} is not an ISO 4217 currency.`, `${currency} non è una valuta.`)
+  if (minorPlaces(currency) > 2) return said(`${currency} has ${minorPlaces(currency)} decimals: an e-invoice prints amounts with two, so it cannot be invoiced in ${currency}.`, `${currency} non ha due decimali come una fattura elettronica: una fattura in ${currency} non si può fare.`)
   return null
 }
 

@@ -1,4 +1,4 @@
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError } from '@nexus/factory-domain/core/errors'
 import type { IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import { debitProblem } from '@nexus/factory-domain/invoicing/debit-notes/debit-notes'
 import { isSelfInvoiceDocType, waitsWords } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
@@ -29,7 +29,7 @@ export async function depthIssueProblems(db: Reader, invoice: Pick<InvoiceRow, '
     if (waits) problems.push({ code: 'DEBIT_NOTE_OFF', path: SWITCH_PATH, message: waits })
     const row = await db.invoice.findUnique({ where: { id: invoice.id }, select: { debitOf: { select: { docType: true, status: true, number: true, companyId: true, buyerPartyId: true } } } })
     const debited = row?.debitOf ?? null
-    const problem = debited ? debitProblem(debited) : { code: 'NOT_DEBITABLE', message: 'A debit note names the invoice it adds to.' }
+    const problem = debited ? debitProblem(debited) : { code: 'NOT_DEBITABLE', ...inWords('A debit note names the invoice it adds to.', 'Una nota di debito dice a quale fattura si aggiunge.') }
     if (problem) problems.push({ code: 'DEBIT_NOTE_TARGET', path: 'debitOf', message: problem.message })
     return problems
   }
@@ -37,7 +37,7 @@ export async function depthIssueProblems(db: Reader, invoice: Pick<InvoiceRow, '
   if (waits) problems.push({ code: 'SELF_INVOICE_OFF', path: SWITCH_PATH, message: waits })
   // B-W2b-GB02 (G150): a TD16 (the internal reverse charge) is issued from its supplier invoice too, as TD17-TD19 are.
   if (!(await db.selfInvoice.findFirst({ where: { invoiceId: invoice.id, status: 'PENDING' }, select: { id: true } }))) {
-    problems.push({ code: 'SELF_INVOICE_MISSING', path: 'selfInvoice', message: 'A self-invoice is issued from its supplier invoice (Finance › Payables › Self-invoices), which names this draft.' })
+    problems.push({ code: 'SELF_INVOICE_MISSING', path: 'selfInvoice', ...inWords('A self-invoice is issued from its supplier invoice (Finance › Payables › Self-invoices), which names this draft.', 'Un’autofattura parte dalla fattura del suo fornitore (Amministrazione › Dobbiamo pagare › Autofatture).') })
   }
   return problems
 }
@@ -81,5 +81,5 @@ export async function depthRelatedOf(db: Reader, invoice: Pick<InvoiceRow, 'id' 
 /** A draft a pending self-invoice names is let go only by cancelling the self-invoice (409 in words, never the database's 500). */
 export async function refuseSelfInvoiceDraft(tx: CommandTx, invoiceId: string): Promise<void> {
   const self = await tx.selfInvoice.findFirst({ where: { invoiceId }, select: { kind: true, supplierInvoice: { select: { number: true } } } })
-  if (self) throw new ConflictError(`This draft is the ${self.kind} self-invoice of supplier invoice ${self.supplierInvoice.number}: cancel the self-invoice instead (Finance › Payables › Self-invoices).`)
+  if (self) throw new ConflictError(`This draft is the ${self.kind} self-invoice of supplier invoice ${self.supplierInvoice.number}: cancel the self-invoice instead (Finance › Payables › Self-invoices).`, `Questa bozza è l’autofattura della fattura del fornitore ${self.supplierInvoice.number}: annulla quella (Amministrazione › Dobbiamo pagare › Autofatture).`)
 }

@@ -13,6 +13,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { fieldsOfModel, fieldsSeen, referenceWords, valuesOfRecords, type FieldRow } from '../../../platform/fields/registry'
 import { dayOrNull, may, officeOf, scopeOf, type Placed } from '../employees/access'
+import { WORKERS_VIEW } from '../everybody/access'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { orderLatesOf } from '../../production/order-teams/late'
 import { teamFactsOf } from '../../production/order-teams/read'
@@ -103,6 +104,8 @@ export interface PersonView {
   readonly unitId: string | null
   readonly isLeader: boolean
   readonly role: string | null
+  /** What they do on the floor (the names of their floor roles), for who may read the workers there: said where nobody wrote a role of theirs. */
+  readonly floorRoles: string[]
   readonly picture: Picture
 }
 
@@ -150,9 +153,24 @@ export async function unitViews(client: Client, units: readonly UnitRow[]): Prom
   })
 }
 
-const personOf = (row: { readonly employeeId: string; readonly isLead: boolean; readonly teamId: string | null; readonly employee: { readonly firstName: string; readonly lastName: string; readonly jobRole: string | null } }): PersonView => {
+const personOf = (row: { readonly employeeId: string; readonly isLead: boolean; readonly teamId: string | null; readonly employee: { readonly firstName: string; readonly lastName: string; readonly jobRole: string | null } }, floor: ReadonlyMap<string, readonly string[]>): PersonView => {
   const name = nameOf(row.employee)
-  return { employeeId: row.employeeId, name, unitId: row.teamId, isLeader: row.isLead, role: row.employee.jobRole, picture: personPicture(name) }
+  return { employeeId: row.employeeId, name, unitId: row.teamId, isLeader: row.isLead, role: row.employee.jobRole, floorRoles: [...(floor.get(row.employeeId) ?? [])], picture: personPicture(name) }
+}
+
+/** The floor roles of these people today, by the staff record; of the workers this reader may read. */
+async function floorRolesOf(client: Client, context: OfficeContext, employeeIds: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>> {
+  if (employeeIds.length === 0 || !holds(actorOf(context), WORKERS_VIEW)) return new Map()
+  const workers = await client.worker.findMany({
+    where: { employeeId: { in: [...employeeIds] }, status: 'ACTIVE' },
+    select: { employeeId: true, companyId: true, siteId: true, roles: { where: { endedAt: null }, select: { role: { select: { name: true } } }, orderBy: { role: { name: 'asc' } } } },
+  })
+  const names = new Map<string, string[]>()
+  for (const worker of workers) {
+    if (!worker.employeeId || !can(actorOf(context), WORKERS_VIEW, worker)) continue
+    names.set(worker.employeeId, [...new Set([...(names.get(worker.employeeId) ?? []), ...worker.roles.map((row) => row.role.name)])])
+  }
+  return names
 }
 
 /** GET /people/structure. */
@@ -174,11 +192,12 @@ export async function structure(caller: CommandCaller, query: { readonly siteId?
     })
     const memberships = employees.length === 0 ? [] : await client.teamMember.findMany({ where: { employeeId: { in: employees.map((row) => row.id) }, until: null }, select: { employeeId: true, teamId: true, isLead: true } })
     const homeOf = new Map(memberships.map((row) => [row.employeeId, row]))
+    const floor = await floorRolesOf(client, context, employees.map((row) => row.id))
     return {
       units: await unitViews(client, units),
       people: employees.map((employee) => {
         const home = homeOf.get(employee.id)
-        return personOf({ employeeId: employee.id, isLead: home?.isLead ?? false, teamId: home?.teamId ?? null, employee })
+        return personOf({ employeeId: employee.id, isLead: home?.isLead ?? false, teamId: home?.teamId ?? null, employee }, floor)
       }),
       may: { manage: holds(actorOf(context), PEOPLE_STRUCTURE_MANAGE) },
     }
@@ -225,6 +244,7 @@ export async function unitRecordView(client: Client, context: OfficeContext, uni
   const actor = actorOf(context)
   const [view] = await unitViews(client, [unit])
   const members = await membersOf(client, [unit.id])
+  const floor = await floorRolesOf(client, context, members.map((member) => member.employeeId))
   const standIn = unit.standInEmployeeId ? await client.employee.findUnique({ where: { id: unit.standInEmployeeId }, select: { id: true, firstName: true, lastName: true } }) : null
   const parties = unit.worksForPartyIds.length === 0 ? [] : await client.party.findMany({ where: { id: { in: unit.worksForPartyIds } }, select: { id: true, companyId: true, legalName: true, tradeName: true } })
   const partyOf = new Map(parties.map((party) => [party.id, party]))
@@ -290,7 +310,7 @@ export async function unitRecordView(client: Client, context: OfficeContext, uni
     takesNewOrders: unit.takesNewOrders,
     ownFacts: await ownFactsOf(client, context, 'Team', unit),
     work,
-    members: members.map((member) => personOf(member)),
+    members: members.map((member) => personOf(member, floor)),
     version: unit.version,
   }
 }

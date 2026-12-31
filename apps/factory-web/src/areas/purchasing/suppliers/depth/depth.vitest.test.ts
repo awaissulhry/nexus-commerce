@@ -16,10 +16,12 @@ import { designScreen as recordScreen } from '../record/fixtures'
 import { expiringTerm, onlyExpiring, SUPPLIERS_BAR, withExpiring } from '../list/bar'
 import { importHeldOf } from '../list/SupplierImport'
 import { acceptUpload, askForDocuments, callBack, CATEGORIES, KINDS, PILLS, readBank, readProfile, RECEIVES, saveProfile, setReceives, STANDING_CODES, STATUSES, TANNAGE_CODES, verifyBank } from './api'
-import { ACTIVE_ACCOUNT, ALL_CAN, CHANGES, ME, profileOf, READ_CAN, vaultOf, WAITING_CALL, WAITING_CHECK } from './demo'
+import { ACTIVE_ACCOUNT, ALL_CAN, CHANGES, ME, profileOf, READ_CAN, vaultOf, WAITING_CALL, WAITING_CHECK, WAITING_NEW_NUMBER } from './demo'
 import {
   acceptProblem,
   callBackHeld,
+  newNumberDay,
+  nextStep,
   changeLines,
   clearsTanneryFacts,
   closureDays,
@@ -187,14 +189,26 @@ describe('the vault and the office review (SCM-020, B-W2b-189)', () => {
 
 describe('bank details (SCM-007)', () => {
   it('never lets the proposer call back or check; the check waits for the call-back', () => {
-    const mine = { ...WAITING_CALL, proposedBy: { id: ME, name: 'Me' } }
-    expect(callBackHeld(ALL_CAN, mine, ME)).toEqual({ key: 'bank.held.ownCallBack' })
+    const own = <Account extends typeof WAITING_CALL>(account: Account, may: boolean) => ({ ...account, proposedBy: { id: ME, name: 'Me' }, may: { ...account.may, callBack: may, verify: may } })
+    expect(callBackHeld(ALL_CAN, own(WAITING_CALL, false), ME)).toEqual({ key: 'bank.held.ownCallBack' })
+    // Alone in a company that switched it on, the server lets them do both.
+    expect(callBackHeld(ALL_CAN, own(WAITING_CALL, true), ME)).toBeNull()
+    // What comes next says who: another person, or they themselves.
+    expect([nextStep(own(WAITING_CALL, false), ME), nextStep(own(WAITING_CALL, true), ME), nextStep(WAITING_CALL, ME)]).toEqual(['bank.nextCall', 'bank.nextCallYou', 'bank.nextCall'])
+    expect(verifyHeld(ALL_CAN, own(WAITING_CHECK, true), ME)).toBeNull()
     expect(callBackHeld(ALL_CAN, WAITING_CALL, ME)).toBeNull()
     expect(callBackHeld(READ_CAN, WAITING_CALL, ME)).toEqual({ key: 'held.bankCallBack' })
     expect(verifyHeld(ALL_CAN, WAITING_CALL, ME)).toEqual({ key: 'bank.held.callBackFirst' })
     expect(verifyHeld(ALL_CAN, WAITING_CHECK, ME)).toBeNull()
-    expect(verifyHeld(ALL_CAN, { ...WAITING_CHECK, proposedBy: { id: ME, name: 'Me' } }, ME)).toEqual({ key: 'bank.held.ownCheck' })
+    expect(verifyHeld(ALL_CAN, own(WAITING_CHECK, false), ME)).toEqual({ key: 'bank.held.ownCheck' })
     expect(verifyHeld(ALL_CAN, ACTIVE_ACCOUNT, ME)).toEqual({ key: 'bank.held.notWaiting' })
+  })
+
+  it('names the day from which a new number works, only where no other number can be called', () => {
+    expect([newNumberDay(WAITING_NEW_NUMBER), newNumberDay(WAITING_CALL), newNumberDay(WAITING_CHECK)]).toEqual(['2026-11-15', null, null])
+    const later = { ...WAITING_NEW_NUMBER.callBackCandidates!.held[0]!, id: 'other', from: '2026-11-18' }
+    expect(newNumberDay({ callBackCandidates: { usable: [], held: [later, ...WAITING_NEW_NUMBER.callBackCandidates!.held] } })).toBe('2026-11-15')
+    expect(newNumberDay({ callBackCandidates: { usable: [], held: [{ ...later, hold: 'ADDED_AFTER', from: null }] } })).toBeNull()
   })
 
   it('checks a typed IBAN as typed (shape, the country’s length, the check digits)', () => {

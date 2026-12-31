@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { isEuMemberState } from '../../tax/eu'
 import { formatDateIt } from '../fatturapa/format'
@@ -141,14 +142,14 @@ export const SELF_INVOICE_REFUSALS = ['VOIDED', 'CREDIT_NOTE', 'ITALIAN_SUPPLIER
 export type SelfInvoiceRefusal = (typeof SELF_INVOICE_REFUSALS)[number]
 
 const REFUSAL_WORDS: Readonly<Record<SelfInvoiceRefusal, string>> = Object.freeze({
-  VOIDED: 'The supplier invoice is voided: no self-invoice.',
-  CREDIT_NOTE: "The supplier's document is a credit note: its self-invoice correction stays with the accountant (not built).",
-  ITALIAN_SUPPLIER: 'The supplier is Italian: no TD17, TD18 or TD19 (an Italian invoice under the reverse charge is integrated with a TD16).',
-  TD16_FOREIGN: 'TD16 integrates an Italian supplier invoiced under the reverse charge: this supplier is abroad (TD17, TD18 or TD19).',
-  TD16_NO_REVERSE_CHARGE: 'TD16 integrates an invoice under the reverse charge (Natura N6): this supplier invoice has no such line.',
-  TD18_NOT_EU: 'TD18 is for goods from another EU state: this supplier is outside the EU (TD17 for services, TD19 for goods already in Italy).',
-  ALREADY: 'This supplier invoice has its self-invoice already.',
-  NO_AMOUNT: 'The supplier invoice has no taxable amount to integrate.',
+  VOIDED: saidAlways('The supplier invoice is voided: no self-invoice.', 'La fattura del fornitore è annullata: non serve un’autofattura.'),
+  CREDIT_NOTE: saidAlways("The supplier's document is a credit note: its self-invoice correction stays with the accountant (not built).", 'Il documento del fornitore è una nota di credito: la sua autofattura la corregge il commercialista.'),
+  ITALIAN_SUPPLIER: saidAlways('The supplier is Italian: no TD17, TD18 or TD19 (an Italian invoice under the reverse charge is integrated with a TD16).', 'Il fornitore è italiano: TD17, TD18 e TD19 non servono. Per una fattura italiana con inversione contabile si fa un TD16.'),
+  TD16_FOREIGN: saidAlways('TD16 integrates an Italian supplier invoiced under the reverse charge: this supplier is abroad (TD17, TD18 or TD19).', 'Il TD16 è per un fornitore italiano: questo è all’estero (TD17, TD18 o TD19).'),
+  TD16_NO_REVERSE_CHARGE: saidAlways('TD16 integrates an invoice under the reverse charge (Natura N6): this supplier invoice has no such line.', 'Il TD16 è per una fattura con inversione contabile (natura N6): questa non ha righe così.'),
+  TD18_NOT_EU: saidAlways('TD18 is for goods from another EU state: this supplier is outside the EU (TD17 for services, TD19 for goods already in Italy).', 'Il TD18 è per merce da un altro paese dell’Unione europea: questo fornitore è fuori (TD17 per i servizi, TD19 per merce già in Italia).'),
+  ALREADY: saidAlways('This supplier invoice has its self-invoice already.', 'Questa fattura del fornitore ha già la sua autofattura.'),
+  NO_AMOUNT: saidAlways('The supplier invoice has no taxable amount to integrate.', 'Questa fattura del fornitore non ha un imponibile da integrare.'),
 })
 
 export const refusalWords = (code: SelfInvoiceRefusal): string => REFUSAL_WORDS[code]

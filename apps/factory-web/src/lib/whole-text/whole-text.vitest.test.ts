@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ANSWERS, isTap, placeOf } from './tap'
+import { ANSWERS, heldReasonOf, isTap, placeOf } from './tap'
 import { BOXES_UP, MOST_LETTERS, wholeText, type Piece } from './whole-text'
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -61,6 +61,13 @@ describe('on a touch screen a tap shows it', () => {
   it('never beside something the tap does: links, buttons, fields, what is chosen from a list', () => {
     for (const one of ['a', 'button', 'label', 'summary', 'input', '[role="tab"]', '[role^="menuitem"]', '[role="option"]', '[contenteditable="true"]']) expect(ANSWERS.split(', '), one).toContain(one)
     expect(read('./WholeText.tsx')).toContain("getComputedStyle(from).cursor === 'pointer'")
+  })
+
+  it('a button that is held says why, as it is written on it; without words the page says it beside it', () => {
+    const button = (attributes: Record<string, string>) => ({ getAttribute: (name: string) => attributes[name] ?? null })
+    expect(heldReasonOf(button({ 'aria-description': 'Write how many first.', title: 'Send' }))).toBe('Write how many first.')
+    expect(heldReasonOf(button({ title: ' Nobody is chosen yet. ' }))).toBe('Nobody is chosen yet.')
+    expect(heldReasonOf(button({ 'aria-label': 'Send' }))).toBeNull()
   })
 
   it('stands above the text, below it at the top of the screen, and never over the side', () => {

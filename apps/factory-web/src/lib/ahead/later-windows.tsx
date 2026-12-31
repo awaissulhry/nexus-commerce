@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactElement } from 'react'
+import { Suspense, useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactElement } from 'react'
 import { Spinner } from '@nexus/ui/primitives'
 import { DidNotCome } from './later-part'
 import './later.css'
@@ -9,7 +9,7 @@ import './later.css'
  * The windows of a page, all closed when it opens: their program comes when the page stands (`bring`, use-later.ts), not with it. They draw nothing until
  * then. A press that asks for one earlier is never lost: the page holds what it asked for (`asked` reads it from the props), a small sign says that it
  * comes, and the window opens when it is here. One that did not come says so, asks again, and may be sent away (`close`: the page's own): it does not open
- * later by itself, only at the next press.
+ * later by itself, only at the next press. What it waits for once it is here (its words) holds up the window only, never the page (later-part.tsx).
  */
 export function laterWindows<P extends object>(load: () => Promise<ComponentType<P>>, asked: (props: P) => unknown, close?: (props: P) => void): { readonly Part: ComponentType<P>; readonly bring: () => Promise<unknown> } {
   let here: ComponentType<P> | null = null
@@ -50,13 +50,33 @@ export function laterWindows<P extends object>(load: () => Promise<ComponentType
       return () => window.removeEventListener('online', ask)
     }, [wanted, ask])
     if (sentAway) return null
-    if (Come) return <Come {...props} />
+    if (Come)
+      return (
+        <Suspense fallback={now === null ? null : <Comes />}>
+          <Come {...props} />
+        </Suspense>
+      )
     if (!wanted) return null
     const onAway = () => {
       setAway(now)
       close?.(props)
     }
-    return <div className="fw-window-comes">{missed ? <DidNotCome onAgain={ask} onAway={onAway} /> : <span className="fw-window-comes-sign" aria-busy="true"><Spinner size={24} /></span>}</div>
+    return missed ? (
+      <div className="fw-window-comes">
+        <DidNotCome onAgain={ask} onAway={onAway} />
+      </div>
+    ) : (
+      <Comes />
+    )
   }
   return { Part, bring }
 }
+
+/** The small sign that a window comes. */
+const Comes = () => (
+  <div className="fw-window-comes">
+    <span className="fw-window-comes-sign" aria-busy="true">
+      <Spinner size={24} />
+    </span>
+  </div>
+)

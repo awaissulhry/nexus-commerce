@@ -114,6 +114,12 @@ export const MATERIAL_SUBSTITUTION_KIND: ApprovalKindDefinition = Object.freeze(
     const rows = await client.materialSubstitution.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit, select: { id: true } })
     return rows.map((row) => row.id)
   },
+  // The materials of what protects its rider are never changed by one person alone.
+  neverAlone: async (client: Reader, recordId: string) => {
+    const [row] = await client.$queryRaw<{ protects: boolean }[]>`
+      SELECT "factory_order_protects"("tenantId", "workOrderId") AS "protects" FROM "MaterialSubstitution" WHERE "id" = ${recordId}::uuid`
+    return row?.protects !== false
+  },
   onApproved: (tools: CommandTools, task: TaskRef) => approvedByEngine(tools, task.recordId, task.decidedById),
   onRejected: async (tools: CommandTools, task: TaskRef) => refusedByEngine(tools, task.recordId, task.decidedById!, await rejectWords(tools, task.id)),
   onWithdrawn: (tools: CommandTools, task: TaskRef) => withdrawnByEngine(tools, task.recordId, said('Its request for a yes was taken back: ask again if it is still needed.', 'La sua richiesta di un sì è stata ritirata: chiedi di nuovo, se serve ancora.')),

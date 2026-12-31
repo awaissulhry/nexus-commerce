@@ -184,7 +184,7 @@ export async function guestPeriod(app: FastifyInstance, request: FastifyRequest,
   }
 }
 
-const previewRefusal = () => new ForbiddenError('A preview reads the accountant’s room; it never downloads for them.')
+const previewRefusal = () => new ForbiddenError('A preview reads the accountant’s room; it never downloads for them.', 'Questa è l’anteprima della stanza del commercialista: da qui non si scarica niente.')
 
 /** POST /portal/accounting/files/:fileId/download {period}. */
 export async function guestDownload(app: FastifyInstance, request: FastifyRequest, fileId: string, body: { readonly period: string }, idempotencyKey?: string) {

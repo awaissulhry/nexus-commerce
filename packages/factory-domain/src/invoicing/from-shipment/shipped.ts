@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { Dec, parseDecimal, ZERO, type Decimal } from '../../tax/decimal'
 import type { VatTreatment } from '../../tax/vat-treatment'
@@ -245,10 +245,10 @@ export function ddtInvoiceProblems(lines: readonly BilledLine[], ddts: ReadonlyM
     if (!ddt || reported.has(line.ddtId)) return
     if (ddt.cancelled) {
       reported.add(line.ddtId)
-      add('DDT_CANCELLED', `lines/${index}/ddtId`, `DDT ${ddt.number} was cancelled: bill the goods with the DDT that replaced it (make the draft again from its DDTs).`)
+      add('DDT_CANCELLED', `lines/${index}/ddtId`, said(`DDT ${ddt.number} was cancelled: bill the goods with the DDT that replaced it (make the draft again from its DDTs).`, `Il DDT ${ddt.number} è annullato: rifai la bozza dai DDT, con quello che lo sostituisce.`))
     } else if (!isShippedState(ddt.shipmentStatus)) {
       reported.add(line.ddtId)
-      add('DDT_NOT_SHIPPED', `lines/${index}/ddtId`, `The goods of DDT ${ddt.number} have not left yet (the shipment is ${ddt.shipmentStatus}): invoice them once they are shipped.`)
+      add('DDT_NOT_SHIPPED', `lines/${index}/ddtId`, said(`The goods of DDT ${ddt.number} have not left yet (the shipment is ${ddt.shipmentStatus}): invoice them once they are shipped.`, `La merce del DDT ${ddt.number} non è ancora partita: fai la fattura quando parte.`))
     }
   })
   const rows = new Map(notInvoiced(shipped, others).map((row) => [shippedKey(row.ddtId, row.salesOrderLineId, row.size), row]))
@@ -264,9 +264,10 @@ export function ddtInvoiceProblems(lines: readonly BilledLine[], ddts: ReadonlyM
     const [ddtId, , size] = key.split('|') as [string, string, string]
     const ddt = ddts.get(ddtId)
     const label = ddt ? `DDT ${ddt.number}` : 'its DDT'
+    const etichetta = ddt ? `DDT ${ddt.number}` : 'il suo DDT'
     const row = rows.get(key)
     if (!row) {
-      add('DDT_NOT_CARRIED', `lines/${entry.index}/quantity`, `Line ${entry.index + 1} bills size ${sizeShown(size)} of an order line that ${label} did not carry.`)
+      add('DDT_NOT_CARRIED', `lines/${entry.index}/quantity`, said(`Line ${entry.index + 1} bills size ${sizeShown(size)} of an order line that ${label} did not carry.`, `Nella riga ${entry.index + 1} c’è la taglia ${sizeShown(size)}, che ${etichetta} non ha portato per quell’ordine.`))
       continue
     }
     if (entry.quantity.gt(row.notInvoiced)) {

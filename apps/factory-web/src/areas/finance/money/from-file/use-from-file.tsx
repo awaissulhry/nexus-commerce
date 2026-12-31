@@ -7,7 +7,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { lookAtFiles, takeBackFiles, takeFiles, type FileRow, type FileSent, type Given } from './api'
-import { answered, cameNow, comesIn, countOf, inBooks, joined, LARGEST, newOnes, oursSaid, oursWaits, partsOfFiles, TAKES } from './model'
+import { answered, cameNow, comesIn, countOf, inBooks, joined, LARGEST, newOnes, oursSaid, oursWaits, partsOfFiles, TAKES, wentBack } from './model'
 import { FilesWindow, type FilesState } from './view/FilesWindow'
 
 const base64Of = (file: File): Promise<string> =>
@@ -136,11 +136,13 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
       const wasIn = new Set(inBooks(asked.rows))
       const nowIn = inBooks(rows)
       onTaken(nowIn)
+      let gone: string[] = []
       doneWithUndo({
         message: [t('file.done', { count: came.length }), ...(suppliers > 0 ? [t('file.doneNew', { count: suppliers })] : [])].join(' '),
         undo: async (undoKey) => {
           const { back, stay, numbersStay } = await takeBackFiles(api, companyId, came, given, t('back.undone'), undoKey)
           if (back === 0) throw new Error('refused')
+          gone = wentBack(rows, wasIn, stay)
           if (stay.length > 0 || numbersStay.length > 0) {
             toast([...(stay.length > 0 ? [t('file.partBack', { numbers: stay.join(', ') })] : [t('file.undone')]), ...(numbersStay.length > 0 ? [t('file.numbersStay', { names: numbersStay.join(', ') })] : [])].join(' '), 'danger')
             return 'said'
@@ -148,7 +150,8 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
         },
         undone: [t(suppliers > 0 ? 'file.undoneNew' : 'file.undone'), ...(given.length > 0 ? [t('file.undoneOurs', { count: given.length })] : [])].join(' '),
         refusal: () => t('file.noBack'),
-        onAnswer: () => onTaken(nowIn.filter((name) => !wasIn.has(name) && rows.some((row) => row.name === name && row.state === 'IN')), true),
+        // A refused Undo, or an invoice that stays: its file lies in the books as before.
+        onAnswer: () => (gone.length > 0 ? onTaken(gone, true) : onTaken(nowIn)),
       })
     }
     // All that was to come in is in: the list behind the window says the rest. What stays out was read before the press.

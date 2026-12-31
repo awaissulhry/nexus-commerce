@@ -251,6 +251,8 @@ export const quoteView = output({
     rules: z.array(ruleView),
     /** The requests of the current version, newest first. */
     requests: z.array(approvalView),
+    /** The reader asked it (or would): MAY, they are alone and decide it; SWITCH, the Owner may switch that on (platform/approvals/alone). */
+    alone: z.enum(['MAY', 'SWITCH']).nullable(),
   }),
   /** What stops or concerns the quote, in words: BLOCKS stops the approval request and the send. */
   issues: z.array(issueView),

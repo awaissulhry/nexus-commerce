@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { DomainError, inWords } from '@nexus/factory-domain/core/errors'
 import { taxRefusal } from '../tax-codes/store'
 
 /**
@@ -23,7 +23,8 @@ export const DEPTH_REFUSALS = [
 export type DepthRefusal = (typeof DEPTH_REFUSALS)[number]
 
 /** A 409 with its code and words. */
-export const refusedDepth = (code: DepthRefusal | string, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+export const refusedDepth = (code: DepthRefusal | string, message: string, it?: string): DomainError =>
+  it === undefined ? new DomainError('conflict', message, [{ path: `refusal/${code}`, message }]) : new DomainError('conflict', message, [{ path: `refusal/${code}`, ...inWords(message, it) }], { en: message, it })
 
 const causeOf = (error: unknown) => (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
 

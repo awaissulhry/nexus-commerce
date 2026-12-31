@@ -126,7 +126,9 @@ import { depthSlots } from './overview/slots'
 import { NEW_NS } from '../new/model'
 import { useStillOpen } from '../new/use-still-open'
 import { useProductPrice } from '../../../sales/pricelists/first/use-first-price'
-import { ProtectionAct } from '../../../../record-panels/protection/Protection'
+import { ProtectionAct, ProtectionAgain } from '../../../../record-panels/protection/Protection'
+import { alsoCalled } from '@nexus/factory-domain/product/styles/protects-by-name'
+import { askedOf } from '../list/list-model'
 // B-W2b-283 (FU1:01): the markets the style is sold in, on the Overview.
 import { useStyleMarkets } from './overview/markets/use-style-markets'
 import { MarketsCard } from './overview/markets/view/MarketsCard'
@@ -973,7 +975,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         fields={fields /* B-TH-280 */}
         depth={
           depth.model && tab === 'overview'
-            ? { ...depthSlots(depth.model, depth.actions, value?.skus ?? []), markets: markets.model ? <MarketsCard model={markets.model} actions={markets.actions} /> : null /* B-W2b-283 */ }
+            ? { ...depthSlots(depth.model, depth.actions, value?.skus ?? []), lookAgain: value?.unsureNo ? <ProtectionAgain product={askedOf({ ...value, ...alsoCalled(value) })} onSaid={reloadAll} /> : null, markets: markets.model ? <MarketsCard model={markets.model} actions={markets.actions} /> : null /* B-W2b-283 */ }
             : undefined /* B-W2b-237 */
         }
         techPack={value && tab === 'techpack' ? <TechPackTab style={value} revisionId={revisionId} prefix={prefix} gallery={gallery.model} galleryActions={gallery.actions /* owr-s4-7: the Pins window is the gallery's ONE editor */} /> : null}

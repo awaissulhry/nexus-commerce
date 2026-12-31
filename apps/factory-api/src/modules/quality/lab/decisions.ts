@@ -7,8 +7,10 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { siteDay } from '../../../core/zones'
 import { checklistFactsOf, checklistOf, lotView } from './read'
+import { releasesOwnAlone } from './own'
 import { factsOf, lockLotStock, lotFor, officeOf, readLot, type LotRow } from './store'
 import { traceShownTo, workOrdersOf } from './trace'
+import { markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * The quality decisions on a lot (B-W1-34; SCM-117, QHS-030, QHS-073; A1 §2.5 "Lot"; design answer W3 (A); design
@@ -58,6 +60,13 @@ async function checkedRelease(tools: CommandTools, context: OfficeContext, lot: 
 /** owr-ov-f2 (BLOCKS F25): the lot's quality note of a release under concession (at most 500 characters, as every note). */
 const concessionNote = (reason: string): string => `Released under concession before its incoming inspection was decided: ${reason}`.slice(0, 500)
 
+/** Released by who received it, for they are alone: the history says so, and a second person who comes is told once. */
+async function saidAlone(tools: CommandTools, lot: LotRow, personId: string): Promise<{ readonly alone?: true }> {
+  if (!(await releasesOwnAlone(tools.tx, lot, personId))) return {}
+  await markSaidAlone(tools.tx, lot.companyId, personId)
+  return { alone: true }
+}
+
 /** POST /quality/lots/:lotId/release {version, confirmCode, note?}. */
 export async function releaseLot(caller: CommandCaller, lotId: string, body: { readonly version: number; readonly confirmCode: string; readonly note?: string | null | undefined; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
@@ -68,6 +77,7 @@ export async function releaseLot(caller: CommandCaller, lotId: string, body: { r
   const { result } = await command(caller, { name: 'quality.lots.release', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const { list, concession } = await checkedRelease(tools, context, current, 'RELEASE', body.override)
+    const said = await saidAlone(tools, current, context.actorId)
     const qualityNote = note ?? (concession ? concessionNote(body.override!.reason.trim()) : 'Released by the quality role: every check of the release checklist passed.')
     await tools.tx.lot.update({ where: { id: current.id }, data: { qualityStatus: 'RELEASED', qualityNote, qualityDecidedAt: tools.now, qualityDecidedById: context.actorId }, select: { id: true } })
     tools.audit({
@@ -76,7 +86,7 @@ export async function releaseLot(caller: CommandCaller, lotId: string, body: { r
       companyId: current.companyId,
       siteId: current.siteId,
       before: { qualityStatus: current.qualityStatus, qualityNote: current.qualityNote },
-      after: { qualityStatus: 'RELEASED', qualityNote, checks: list.checks.map((check) => ({ code: check.code, state: check.state, words: check.words })) },
+      after: { qualityStatus: 'RELEASED', ...said, qualityNote, checks: list.checks.map((check) => ({ code: check.code, state: check.state, words: check.words })) },
     })
     tools.emit({ type: 'lot.released', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { lotId: current.id, code: current.code, itemId: current.itemId, from: 'QUARANTINE' } })
     return afterDecision(tools, context, current.id)
@@ -94,6 +104,7 @@ export async function unblockLot(caller: CommandCaller, lotId: string, body: { r
   const { result } = await command(caller, { name: 'quality.lots.unblock', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const { list } = await checkedRelease(tools, context, current, 'UNBLOCK', body.override)
+    const said = await saidAlone(tools, current, context.actorId)
     await tools.tx.lot.update({ where: { id: current.id }, data: { qualityStatus: 'RELEASED', qualityNote: reason, qualityDecidedAt: tools.now, qualityDecidedById: context.actorId }, select: { id: true } })
     tools.audit({
       recordType: 'Lot',
@@ -102,7 +113,7 @@ export async function unblockLot(caller: CommandCaller, lotId: string, body: { r
       siteId: current.siteId,
       reason,
       before: { qualityStatus: current.qualityStatus, qualityNote: current.qualityNote },
-      after: { qualityStatus: 'RELEASED', qualityNote: reason, checks: list.checks.map((check) => ({ code: check.code, state: check.state, words: check.words })) },
+      after: { qualityStatus: 'RELEASED', ...said, qualityNote: reason, checks: list.checks.map((check) => ({ code: check.code, state: check.state, words: check.words })) },
     })
     tools.emit({ type: 'lot.released', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { lotId: current.id, code: current.code, itemId: current.itemId, from: 'BLOCKED' } })
     return afterDecision(tools, context, current.id)
@@ -172,10 +183,11 @@ export async function clearHold(caller: CommandCaller, lotId: string, body: { re
   const { result } = await command(caller, { name: 'quality.lots.clearHold', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const facts = factsOf(current)
-    const refusal = clearHoldProblem(facts, context.actorId)
+    const refusal = clearHoldProblem(facts, context.actorId, await releasesOwnAlone(tools.tx, current, context.actorId))
     if (refusal) throw new InvalidStateError(refusal, facts.qualityStatus !== 'QUARANTINE' || facts.holdNote === null ? `Il lotto ${current.code} non ha un fermo messo all’arrivo.` : 'Hai ricevuto e fermato tu questo lotto: lo controlla e lo libera un’altra persona della qualità.')
+    const said = await saidAlone(tools, current, context.actorId)
     await tools.tx.lot.update({ where: { id: current.id }, data: { qualityNote: null }, select: { id: true } })
-    tools.audit({ recordType: 'Lot', recordId: current.id, companyId: current.companyId, siteId: current.siteId, reason, before: { hold: facts.holdNote }, after: { hold: null } })
+    tools.audit({ recordType: 'Lot', recordId: current.id, companyId: current.companyId, siteId: current.siteId, reason, before: { hold: facts.holdNote }, after: { hold: null, ...said } })
     tools.emit({ type: 'lot.hold_cleared', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { lotId: current.id, code: current.code } })
     return afterDecision(tools, context, current.id)
   })

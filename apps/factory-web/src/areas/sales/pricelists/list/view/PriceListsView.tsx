@@ -105,6 +105,7 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
       ) : null
     return [
       { colId: 'name', headerName: t('list.col.name'), field: 'name', minWidth: 220, flex: 2, cellRenderer: NameCell },
+      { colId: 'state', headerName: t('list.col.state'), field: 'state', minWidth: 130, flex: 1, cellRenderer: StateCell },
       // gh-s1-rest (glitch hunt V03-P25#1): "Customers" with its ⋮ was cut ("Custom…") at 110: 130, the room from Kind (its tags fit
       // 110, en + it) and Version (140: "Version 1" over its "Draft waiting" tag) — the sum of the floors stays the same.
       { colId: 'kind', headerName: t('list.col.kind'), field: 'kind', minWidth: 110, flex: 1, cellRenderer: KindCell },
@@ -119,7 +120,6 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
       },
       { colId: 'styles', headerName: t('list.col.styles'), field: 'stylesPriced', minWidth: 150, flex: 1, type: 'rightAligned' },
       { colId: 'version', headerName: t('list.col.version'), minWidth: 140, flex: 1, cellRenderer: VersionCell },
-      { colId: 'state', headerName: t('list.col.state'), field: 'state', minWidth: 130, flex: 1, cellRenderer: StateCell },
       actionsColumn<PriceListRow>({
         items: (data) => [
           { id: 'open', label: t('list.open'), href: recordHref(data) },

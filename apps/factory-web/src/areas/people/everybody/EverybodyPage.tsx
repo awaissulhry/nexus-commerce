@@ -97,7 +97,7 @@ function Container() {
   const show = showOf(params?.get('show'))
   const openKey = params?.get('who') ?? null
   const address = useCallback(
-    (patch: { readonly show?: string | null; readonly who?: string | null; readonly print?: null; readonly add?: null }) => {
+    (patch: { readonly show?: string | null; readonly who?: string | null; readonly print?: null; readonly add?: null; readonly team?: null }) => {
       const next = new URLSearchParams(params?.toString() ?? '')
       for (const [name, value] of Object.entries(patch)) {
         if (value === null || value === 'all') next.delete(name)
@@ -221,14 +221,14 @@ function Container() {
     const [firstName = '', ...rest] = person.name.split(' ')
     setDialog({ kind: 'record', person, firstName, lastName: rest.join(' '), firstDay: today, match })
   }
-  const start = async (what: 'add' | 'badges') => {
+  const start = async (what: 'add' | 'badges', teamId: string | null = null) => {
     if (!all) return
     if (what === 'badges') return setDialog({ kind: 'badges', chosen: badgeless(all.people).map((person) => person.floor!.workerId).slice(0, 100) })
     const offered = all.mayAdd.records || all.mayAdd.floor ? await readOptions() : { sites: [], departments: [], floorRoles: [] }
     if (!offered) return toast(t('problem.read'), 'danger')
     if (!options) setOptions(offered)
     if (all.mayAdd.office) readRoles()
-    const draft = newDraft(offered, siteId, all.mayAdd.office)
+    const draft = newDraft(offered, siteId, all.mayAdd.office, teamId)
     setDialog({ kind: 'add', draft, read: readNames('', all.people, true) })
   }
 
@@ -241,12 +241,13 @@ function Container() {
     address({ print: null })
   }, [asked, all, address, setDialog])
 
-  // From another page's "Add somebody new…" (`?add=1`): the window is open.
+  // From another page's "Add somebody new…" (`?add=1`, `&team=`): the window is open, with that team.
   const wantsAdd = params?.get('add') === '1'
+  const forTeam = params?.get('team') ?? null
   useEffect(() => {
     if (!wantsAdd || !all) return
-    address({ add: null })
-    void start('add')
+    address({ add: null, team: null })
+    void start('add', forTeam)
     // Once, when the people are read.
   }, [wantsAdd, all !== null])
 

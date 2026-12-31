@@ -50,11 +50,12 @@ export default defineStage({
     const makeNew = async (win: Locator, box: string, name: string) => {
       // The box that is typed in; "What is it?" is also the name of the list of kinds beside it.
       const field = win.locator(`input[aria-label="${box}"]`)
-      await field.click()
+      // Pressed as a person does: the window grows with its answers, and then the new line can lie where the box was pressed. A press there counts only after the
+      // time it takes to read it (src/lib/second-tap).
+      await press(field)
       await field.fill(name)
       const fresh = page.getByRole('option').filter({ hasText: S('loose.makeNew', { name }) }).first()
-      await seen(fresh, 30_000)
-      await fresh.click()
+      await press(fresh)
     }
 
     const truck = await flow.step('the paper in the hand: who brought it, what it is, how much; "It is ours", one press, and it is in stock', async () => {

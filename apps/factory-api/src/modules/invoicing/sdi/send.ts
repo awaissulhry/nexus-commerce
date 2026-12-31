@@ -1,5 +1,5 @@
 import { isAbroadSeller } from '@nexus/factory-domain/invoicing/document'
-import { ConflictError, DomainError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import { failureOf, failureReasonOf, maySend, sendFileName, sendProgressive } from '@nexus/factory-domain/invoicing/sdi/states'
@@ -52,11 +52,11 @@ async function checkUnanswered(sdi: SdiRuntime, caller: CommandCaller, invoice: 
   try {
     answer = await sdi.status(caller, latest.integrationAccountId, { providerRef: latest.providerRef, fileName: latest.fileName, idempotencyKey: latest.id })
   } catch {
-    throw new ConflictError('The last send got no answer and the SDI intermediary cannot be asked now; try again in a few minutes (sending again before it answers could make SDI reject the second file as a duplicate).')
+    throw new ConflictError('The last send got no answer and the SDI intermediary cannot be asked now; try again in a few minutes (sending again before it answers could make SDI reject the second file as a duplicate).', 'L’ultimo invio non ha avuto risposta, e il collegamento ora non risponde: riprova tra qualche minuto. Un secondo file, mandato adesso, potrebbe essere scartato come doppio.')
   }
   if (!answer.known) return
   await command(caller, { name: 'invoices.sdiPollResult', input: { submissionId: latest.id } }, (tools) => recordPoll(tools, latest.id, answer, { staleSending: false }))
-  throw new ConflictError('The SDI intermediary has the last file: it was not sent twice. SDI’s answer is recorded when it comes.')
+  throw new ConflictError('The SDI intermediary has the last file: it was not sent twice. SDI’s answer is recorded when it comes.', 'L’ultimo file è già arrivato: non è partito due volte. La risposta dell’Agenzia delle Entrate arriva da sola.')
 }
 
 const depositRefusal = (code: 'DEPOSIT_REFUSED' | 'DEPOSIT_NOT_SENT', message: string): DomainError => new DomainError('conflict', message, [{ path: `sdi/${code}`, message }])
@@ -75,15 +75,15 @@ async function freeName(db: Reader, invoice: InvoiceRow, attempt: number, xmlNam
   for (let salt = 0; salt < 20; salt++) {
     const progressive = sendProgressive(invoice.id, attempt, salt)
     const fileName = sendFileName(xmlName, progressive)
-    if (fileName === null) throw new ConflictError(`The invoice's XML is not named as SDI asks (${xmlName}); make its files again.`)
+    if (fileName === null) throw new ConflictError(`The invoice's XML is not named as SDI asks (${xmlName}); make its files again.`, `Il nome del file (${xmlName}) non è come lo vuole l’Agenzia delle Entrate: fai di nuovo i file della fattura.`)
     if (!(await db.sdiSubmission.findFirst({ where: { fileName }, select: { id: true } }))) return { progressive, fileName }
   }
-  throw new ConflictError('No free file name was found for this send; try again.')
+  throw new ConflictError('No free file name was found for this send; try again.', 'Per questo invio non c’era un nome di file libero: riprova.')
 }
 
 async function xmlNameOf(db: Reader, xmlFileId: string | null): Promise<string> {
   const file = xmlFileId ? await db.storedFile.findUnique({ where: { id: xmlFileId }, select: { originalName: true } }) : null
-  if (!file) throw new ConflictError('The invoice’s XML is not stored yet: make its files first.')
+  if (!file) throw new ConflictError('The invoice’s XML is not stored yet: make its files first.', 'Il file della fattura non c’è ancora: prima fai i suoi file.')
   return file.originalName
 }
 
@@ -102,22 +102,22 @@ async function startInCommand(tools: CommandTools, invoiceId: string, expected: 
   const current = (await readInvoice(tx, invoiceId))!
   const previousVersion = tools.record!.previousVersion
   if (expected.version !== undefined && expected.version !== previousVersion && expected.builtFrom === undefined) {
-    throw new ConflictError(`This Invoice changed since it was read (version ${expected.version}); it is now at version ${previousVersion}. Reload it and send again.`)
+    throw new ConflictError(`This Invoice changed since it was read (version ${expected.version}); it is now at version ${previousVersion}. Reload it and send again.`, `Questa fattura è cambiata proprio ora (versione ${expected.version}, adesso ${previousVersion}): apri di nuovo la pagina e mandala.`)
   }
-  if (!maySend(current.status)) throw new InvalidStateError(`The invoice is ${current.status}: it is sent to SDI when ISSUED, REJECTED (corrected) or in ERROR.`)
+  if (!maySend(current.status)) throw new InvalidStateError(`The invoice is ${current.status}: it is sent to SDI when ISSUED, REJECTED (corrected) or in ERROR.`, 'Questa fattura ora non si manda all’Agenzia delle Entrate: si manda una fattura fatta, una corretta dopo lo scarto, o una con un errore.')
   const sends = await readSends(tx, invoiceId)
-  if (sends.at(-1)?.status === 'SENDING') throw new ConflictError('A send of this invoice to SDI is on its way already.')
+  if (sends.at(-1)?.status === 'SENDING') throw new ConflictError('A send of this invoice to SDI is on its way already.', 'Questa fattura sta già andando all’Agenzia delle Entrate.')
   const account = await sdiAccountOf(tx, current.companyId)
   const attempt = (sends.at(-1)?.attempt ?? 0) + 1
 
   let fileName: string
   let xmlFileId: string
   if (current.status === 'REJECTED') {
-    if (!prepared || expected.builtFrom === undefined) throw new ConflictError('The corrected file of this invoice is not made yet; send again.')
-    if (expected.builtFrom !== previousVersion) throw new ConflictError('The invoice changed while its corrected file was made; send it again.')
+    if (!prepared || expected.builtFrom === undefined) throw new ConflictError('The corrected file of this invoice is not made yet; send again.', 'Il file corretto di questa fattura non è ancora pronto: mandala di nuovo.')
+    if (expected.builtFrom !== previousVersion) throw new ConflictError('The invoice changed while its corrected file was made; send it again.', 'La fattura è cambiata mentre nasceva il file corretto: mandala di nuovo.')
     const problems = resendProblems((await reviewIssue(tx, current, await readLines(tx, invoiceId), current.issueDate!.toISOString().slice(0, 10), tools.now)).problems)
     if (problems.length > 0) throw refusal(problems)
-    if (await tx.sdiSubmission.findFirst({ where: { fileName: prepared.fileName }, select: { id: true } })) throw new ConflictError('The new file name was taken meanwhile; send again.')
+    if (await tx.sdiSubmission.findFirst({ where: { fileName: prepared.fileName }, select: { id: true } })) throw new ConflictError('The new file name was taken meanwhile; send again.', 'Il nuovo nome del file è stato preso proprio ora: mandala di nuovo.')
     const details = { documentType: current.docType, number: current.number, correctedFor: `attempt ${attempt}` }
     const xml = await recordGeneratedFile(tools, prepared.xml, { details: { ...details, file: 'FatturaPA XML (corrected)' } })
     const pdf = await recordGeneratedFile(tools, prepared.pdf, { details: { ...details, file: 'courtesy copy (corrected)' } })
@@ -126,7 +126,7 @@ async function startInCommand(tools: CommandTools, invoiceId: string, expected: 
     fileName = prepared.fileName
     xmlFileId = xml.id
   } else {
-    if (!current.xmlFileId) throw new ConflictError('The invoice’s XML is not stored yet: make its files first.')
+    if (!current.xmlFileId) throw new ConflictError('The invoice’s XML is not stored yet: make its files first.', 'Il file della fattura non c’è ancora: prima fai i suoi file.')
     const xmlName = await xmlNameOf(tx, current.xmlFileId)
     fileName = attempt === 1 && !(await tx.sdiSubmission.findFirst({ where: { fileName: xmlName }, select: { id: true } })) ? xmlName : (await freeName(tx, current, attempt, xmlName)).fileName
     xmlFileId = current.xmlFileId
@@ -194,10 +194,10 @@ export async function sendToSdi(
 ): Promise<{ sdi: SdiView }> {
   let invoice = await officeInvoice(caller, invoiceId, INVOICES_ISSUE)
   stepUp()
-  if (isAbroadSeller(invoice.seller)) throw new ConflictError('This invoice is of a company outside Italy: it is never sent to the Italian tax office. Its PDF is the invoice.')
+  if (isAbroadSeller(invoice.seller)) throw new ConflictError('This invoice is of a company outside Italy: it is never sent to the Italian tax office. Its PDF is the invoice.', 'Questa fattura è di una società fuori dall’Italia: non va mai all’Agenzia delle Entrate. La fattura è il suo PDF.')
   // It would be there twice: the accountant gave it in, or a person said that it went another way.
   if (body.again !== true && !(await startedBefore(caller, idempotencyKey)) && (await caller.withClient((client) => sentElsewhere(client, [invoice.id]))).has(invoice.id)) {
-    throw new DomainError('conflict', 'This invoice went to the tax office another way: say that it goes there all the same.', [{ path: 'sdi/WENT_ANOTHER_WAY', message: 'Send it all the same?' }])
+    throw new DomainError('conflict', 'This invoice went to the tax office another way: say that it goes there all the same.', [{ path: 'sdi/WENT_ANOTHER_WAY', ...inWords('Send it all the same?', 'La mandi lo stesso?') }], { en: 'This invoice went to the tax office another way: say that it goes there all the same.', it: 'Questa fattura è già andata all’Agenzia delle Entrate per un’altra strada: di’ che la mandi lo stesso.' })
   }
   let prepared: PreparedSendFiles | null = null
   let builtFrom: number | undefined
@@ -205,10 +205,11 @@ export async function sendToSdi(
     if (!maySend(invoice.status)) {
       throw new InvalidStateError(
         invoice.status === 'DRAFT' ? 'The invoice is a draft: issue it first.' : invoice.status === 'SENT' ? 'The invoice is at SDI: its answer comes by itself.' : `The invoice is ${invoice.status}: SDI's answer is final.`,
+        invoice.status === 'DRAFT' ? 'La fattura è una bozza: prima falla partire.' : invoice.status === 'SENT' ? 'La fattura è all’Agenzia delle Entrate: la risposta arriva da sola.' : 'La risposta dell’Agenzia delle Entrate c’è già, e non cambia più.',
       )
     }
     await caller.withClient((client) => sdiAccountOf(client, invoice.companyId))
-    if ((await caller.withClient((client) => readSends(client, invoice.id))).at(-1)?.status === 'SENDING') throw new ConflictError('A send of this invoice to SDI is on its way already.')
+    if ((await caller.withClient((client) => readSends(client, invoice.id))).at(-1)?.status === 'SENDING') throw new ConflictError('A send of this invoice to SDI is on its way already.', 'Questa fattura sta già andando all’Agenzia delle Entrate.')
     await sendDepositsFirst(files, sdi, caller, invoice, idempotencyKey)
     await checkUnanswered(sdi, caller, invoice)
     if (invoice.status === 'REJECTED') {

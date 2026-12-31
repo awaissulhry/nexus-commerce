@@ -232,19 +232,19 @@ export const isApprover = (task: Pick<TaskRow, 'approverUserId' | 'approverRoleI
 
 export type DecideCheck = { readonly allowed: true; /** It is their own ask, and nobody else in the company could say the yes (./alone.ts). */ readonly alone?: true } | { readonly allowed: false; readonly code: 'NOT_PENDING' | 'OWN_REQUEST' | 'NOT_APPROVER' }
 
-const NOWHERE: ReadonlySet<string> = new Set()
+const NOWHERE: ReadonlyMap<string, number> = new Map()
 /** Whether the reader may decide the request now (the database holds the same rule for every login). */
 export function decideCheck(
   context: OfficeContext,
   task: Pick<TaskRow, 'status' | 'approverUserId' | 'approverRoleId' | 'companyId' | 'siteId'> & Partial<Pick<TaskRow, 'kind'>>,
   askers: readonly string[],
   roles: readonly HeldApproverRole[],
-  /** The companies in which this person may say yes to their own ask. */
-  aloneIn: ReadonlySet<string> = NOWHERE,
+  /** The companies in which this person may say yes to their own ask, each with the list of doors it said yes to. */
+  aloneIn: ReadonlyMap<string, number> = NOWHERE,
 ): DecideCheck {
   if (task.status !== 'PENDING') return { allowed: false, code: 'NOT_PENDING' }
   const own = isOwnRequest(askers, context.actorId)
-  if (own && !(aloneIn.has(task.companyId) && task.kind !== undefined && mayBeAlone(task.kind))) return { allowed: false, code: 'OWN_REQUEST' }
+  if (own && !(task.kind !== undefined && mayBeAlone(task.kind, aloneIn.get(task.companyId) ?? 0))) return { allowed: false, code: 'OWN_REQUEST' }
   // Alone, their request waits for nobody, whatever role it names: no other person of the company could say the yes.
   const addressed = isApprover(task, context.actorId, roles) || (own && task.approverUserId === null)
   if (!addressed || !can(actorOf(context), APPROVALS_DECIDE, { companyId: task.companyId, siteId: task.siteId })) return { allowed: false, code: 'NOT_APPROVER' }

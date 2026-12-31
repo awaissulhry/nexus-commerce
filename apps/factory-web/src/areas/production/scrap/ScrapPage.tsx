@@ -25,6 +25,8 @@ import { getRecutOptions, makeRecutTicket } from './api'
 import { recutAnywayWords, recutBody, recutChoices, recutFirstSource, recutHeld, recutOpenHeld, recutRefusalWords, recutRequestOf, type RecutDraft } from './model'
 import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
 import { useUpdates } from '../../../shell/live/use-updates'
+import { useAlone } from '../../../lib/alone/use-alone'
+import { AloneBeside } from '../../../lib/alone/AloneBeside'
 
 const PAGE = 50
 
@@ -52,7 +54,7 @@ function Container() {
   const pathname = usePathname()
   const params = useSearchParams()
   const prefix = pathname.replace(/\/production\/scrap\/?$/, '')
-  const can = useMemo(() => scrapCanOf(session.permissions), [session.permissions])
+  const held = useMemo(() => scrapCanOf(session.permissions), [session.permissions])
   const address = addressOf(params)
   const customers = useProductionParty()
   // N33: what the address asks the API, in one text (the reads follow it; `now` only moves the period's start).
@@ -64,6 +66,11 @@ function Container() {
   const [tiles, setTiles] = useState<ScrapTiles | null>(null)
   const [reductions, setReductions] = useState<readonly Replacement[]>([])
   const [reductionsUnread, setReductionsUnread] = useState(false)
+  const [switched, setSwitched] = useState(0)
+  const ownWaits = held.approve && reductions.some((reduction) => reduction.createdBy?.id === session.user.id)
+  const alone = useAlone(session.company?.id, ownWaits, switched)
+  const approveOwn = alone('production.scrap.approve')
+  const can = useMemo(() => ({ ...held, approveOwn }), [held, approveOwn])
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates, news] = useUpdates()
   const [slow, setSlow] = useState(false)
@@ -404,6 +411,7 @@ function Container() {
   return (
     <ScrapView
       model={model}
+      alone={<AloneBeside right="production.scrap.approve" of={ownWaits ? session.company?.id : null} onSwitched={() => setSwitched((count) => count + 1)} />}
       actions={{
         onAddress: (next) => {
           setProblem(null)

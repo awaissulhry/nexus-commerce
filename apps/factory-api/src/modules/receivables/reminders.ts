@@ -4,7 +4,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { REMINDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, said, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -329,19 +329,19 @@ export async function prepareReminder(caller: CommandCaller, body: PrepareBody, 
     const settings = await settingsFor(tx, scope.companyId)
     const open = await openInvoices(tx, { companyId: scope.companyId, partyId: scope.partyId, invoiceIds: body.invoiceIds ?? null, salesOrderId: body.salesOrderId ?? null, asOf: day })
     if (body.invoiceIds) {
-      const problems: Issue[] = body.invoiceIds.flatMap((id, index) => (open.some((invoice) => invoice.id === id) ? [] : [{ path: `body/invoiceIds/${index}`, message: 'Not an open invoice (TD01, TD24 or TD05) of this customer in this company.' }]))
-      if (problems.length > 0) throw new ValidationError('These invoices cannot be reminded.', problems)
+      const problems: Issue[] = body.invoiceIds.flatMap((id, index) => (open.some((invoice) => invoice.id === id) ? [] : [{ path: `body/invoiceIds/${index}`, ...inWords('Not an open invoice (TD01, TD24 or TD05) of this customer in this company.', 'Questa non è una fattura aperta di questo cliente in questa società.') }]))
+      if (problems.length > 0) throw new ValidationError('These invoices cannot be reminded.', problems, 'Per queste fatture non si può fare un sollecito.')
     }
     if (open.length === 0) throw refused('NOTHING_OPEN')
     const currencies = [...new Set(open.map((invoice) => invoice.currency))]
-    if (currencies.length > 1) throw new ValidationError('One reminder asks for one currency.', [{ path: 'body/invoiceIds', message: `Choose the invoices of one currency (${currencies.join(', ')}).` }])
+    if (currencies.length > 1) throw new ValidationError('One reminder asks for one currency.', [{ path: 'body/invoiceIds', ...inWords(`Choose the invoices of one currency (${currencies.join(', ')}).`, `Scegli le fatture di una sola valuta (${currencies.join(', ')}).`) }], 'Un sollecito è in una sola valuta.')
     const rows = await remindersOf(tx, scope, open.map((invoice) => invoice.id))
     const mails = await reminderMailsOf(tx, rows)
     const reminders = rows.map((row) => knownReminderOf(row, mails.get(row.id)))
     const planned = reminderByHand(settings.ladder, open, reminders, day, await interestRuleFor(tx, settings))
     if (!planned) throw refused('NOTHING_LATE')
     const blocking = reminders.find((reminder) => (reminder.status === 'PREPARED' || reminder.status === 'APPROVED') && reminder.level === planned.level && reminder.currency === planned.currency)
-    if (blocking) throw refused('OPEN_AT_LEVEL', 'reminder/OPEN_AT_LEVEL', `A reminder of this level (${planned.level}) is already waiting for this customer (${blocking.id}): approve, skip or cancel it first.`)
+    if (blocking) throw refused('OPEN_AT_LEVEL', 'reminder/OPEN_AT_LEVEL', said(`A reminder of this level (${planned.level}) is already waiting for this customer (${blocking.id}): approve, skip or cancel it first.`, `Per questo cliente aspetta già un sollecito di questo livello (${planned.level}): prima approvalo, saltalo o annullalo.`))
     const id = await insertReminder(tools, scope, planned, settings, open.find((invoice) => invoice.iban)?.iban ?? null, context.actorId)
     // Its timers follow the new coverage.
     await ladderPassInCommand(tools, scope, { prepare: false, day })
@@ -513,7 +513,7 @@ export async function approveMany(caller: CommandCaller, body: BulkApproveBody, 
   const context = officeContextOf(caller)
   const rows: ReminderRow[] = []
   for (const item of body.items) rows.push(await officeReminder(caller, item.id, RECEIVABLES_VIEW, RECEIVABLES_REMINDERS_APPROVE))
-  if (new Set(rows.map((row) => row.id)).size !== rows.length) throw new ValidationError('Each reminder once.', [{ path: 'body/items', message: 'A reminder is named twice.' }])
+  if (new Set(rows.map((row) => row.id)).size !== rows.length) throw new ValidationError('Each reminder once.', [{ path: 'body/items', ...inWords('A reminder is named twice.', 'Un sollecito c’è due volte.') }], 'Ogni sollecito una volta sola.')
   const letters = new Map<string, PreparedGeneratedFile | null>()
   if (body.send) for (const row of rows) if (row.status === 'PREPARED') letters.set(row.id, await letterFor(caller, row, row))
   const { result } = await receivablesCommand(caller, { name: 'receivables.approveMany', idempotencyKey, input: body }, async (tools) => {
@@ -533,7 +533,7 @@ export async function approveMany(caller: CommandCaller, body: BulkApproveBody, 
         problems.push(...issues.map((issue) => ({ path: issue.path.startsWith(path) ? issue.path : `${path}/${issue.path.split('/').at(-1)}`, message: issue.message })))
       }
     }
-    if (problems.length > 0) throw new ValidationError('None of the reminders was approved: some cannot be.', problems)
+    if (problems.length > 0) throw new ValidationError('None of the reminders was approved: some cannot be.', problems, 'Nessun sollecito è stato approvato: alcuni non si può.')
     const after = await tools.tx.paymentReminder.findMany({ where: { id: { in: rows.map((row) => row.id) } }, select: REMINDER_COLUMNS })
     const order = new Map(body.items.map((item, index) => [item.id, index]))
     return { reminders: await reminderViews(tools.tx, tools.context, after.sort((a, b) => order.get(a.id)! - order.get(b.id)!)) }

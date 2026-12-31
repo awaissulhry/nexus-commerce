@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { fromMinorUnits, isMinorUnits, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { Dec, parseDecimal, ZERO } from '../../tax/decimal'
@@ -114,9 +114,9 @@ export function creditCausale(reason: CreditReason, text: string | null | undefi
 
 /** Whether this invoice may be credited at all (else the problem, in words). */
 export function creditStateProblem(invoice: Pick<CreditedInvoice, 'docType' | 'status' | 'number'>): string | null {
-  if (invoice.docType === 'TD04') return 'A credit note is not credited: a debit note corrects it (TD05, not built in W1).'
-  if (invoice.status === 'DRAFT') return 'The invoice is a draft: change or delete it instead of crediting it.'
-  if (invoice.status === 'REJECTED') return `Invoice ${invoice.number} was rejected by SDI and counts as never issued: correct it and send it again (same number and date) instead of crediting it.`
+  if (invoice.docType === 'TD04') return said('A credit note is not credited: a debit note corrects it (TD05, not built in W1).', 'Una nota di credito non si storna con un’altra nota di credito: la corregge una nota di debito.')
+  if (invoice.status === 'DRAFT') return said('The invoice is a draft: change or delete it instead of crediting it.', 'La fattura è una bozza: cambiala o cancellala, senza nota di credito.')
+  if (invoice.status === 'REJECTED') return said(`Invoice ${invoice.number} was rejected by SDI and counts as never issued: correct it and send it again (same number and date) instead of crediting it.`, `L’Agenzia delle Entrate ha scartato la fattura ${invoice.number}, e vale come mai fatta: correggila e mandala di nuovo, con lo stesso numero e lo stesso giorno, senza nota di credito.`)
   return null
 }
 

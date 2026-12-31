@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { doorsAfter } from '@nexus/factory-domain/approvals/alone'
 import { formatDate } from '../i18n/format'
 import { useLocale } from '../i18n/provider'
 import { WithMessages } from '../../record-panels/i18n'
@@ -43,7 +44,7 @@ export function AloneSetting({ companyId, mayChange }: { readonly companyId: str
         model={{ on: state.on ? { since: day(state.on.at), by: state.on.by } : null, offSince: state.offAt ? day(state.offAt) : null, others: state.others, busy, problem }}
         onOff={mayChange ? () => void off() : undefined}
         // Offered only where it would do something, and to the Owner alone: to switch it on, or to say which worker they are.
-        offer={state.maySwitchOn && !state.others && (!state.on || state.workers.length > 0) ? <Alone key={`${state.on !== null}:${state.workers.length}`} says="SWITCH" companyId={companyId} onSwitched={() => void read()} /> : null}
+        offer={state.maySwitchOn && !state.others && (!state.on || state.workers.length > 0 || doorsAfter(state.list ?? 1).length > 0) ? <Alone key={`${state.on !== null}:${state.workers.length}:${state.list}`} says="SWITCH" companyId={companyId} onSwitched={() => void read()} /> : null}
       />
     </WithMessages>
   )

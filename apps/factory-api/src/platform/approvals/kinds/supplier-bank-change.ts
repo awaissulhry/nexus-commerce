@@ -1,11 +1,12 @@
 import type { ApprovalField } from '@nexus/factory-domain/approvals/rules'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { BANK_REFUSALS, maskedIban } from '@nexus/factory-domain/purchasing/bank/rules'
-import { PURCHASING_BANK_VIEW } from '@nexus/factory-domain/purchasing/bank/permissions'
+import { askersOfAccount, BANK_REFUSALS, maskedIban } from '@nexus/factory-domain/purchasing/bank/rules'
+import { PURCHASING_BANK_VERIFY, PURCHASING_BANK_VIEW } from '@nexus/factory-domain/purchasing/bank/permissions'
 import { SUPPLIER_STATUSES } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { activateInCommand, readAccount, refuseInCommand, sourceOf } from '../../../modules/purchasing/bank/store'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
+import { isAloneForParty } from '../alone'
 
 /**
  * SUPPLIER_BANK_CHANGE (SCM-007; B-W2b-315): a supplier's new bank account (B-W2b-287's SupplierBankAccount) after its
@@ -148,13 +149,18 @@ export const SUPPLIER_BANK_CHANGE_KIND: ApprovalKindDefinition = Object.freeze({
     const account = await client.supplierBankAccount.findUnique({ where: { id: recordId }, select: { partyId: true } })
     return account ? { type: 'SupplierBank', id: account.partyId } : null
   },
+  // The yes activates the account: who proposed it needs to be alone for that right too, not only for the request's.
+  async neverAlone(client: Reader, recordId: string, personId: string) {
+    const account = await client.supplierBankAccount.findUnique({ where: { id: recordId }, select: { proposedById: true, createdById: true, party: { select: { companyId: true } } } })
+    return !account || (askersOfAccount(account).includes(personId) && !(await isAloneForParty(client, { companyId: account.party.companyId, personId, permission: PURCHASING_BANK_VERIFY, door: 'BANK_ACCOUNTS' })))
+  },
   async onApproved(tools: CommandTools, task: TaskRef) {
     const found = await waiting(tools, task)
     if (!found) return
     const decided = await tools.tx.approvalTask.findUnique({ where: { id: task.id }, select: { decidedById: true } })
     const by = decided?.decidedById ?? task.decidedById
     if (!by) return
-    await activateInCommand(tools, found.account, found.companyId, by, task.id)
+    await activateInCommand(tools, found.account, found.companyId, by, task.id, askersOfAccount(found.account).includes(by))
   },
   async onRejected(tools: CommandTools, task: TaskRef) {
     const found = await waiting(tools, task)

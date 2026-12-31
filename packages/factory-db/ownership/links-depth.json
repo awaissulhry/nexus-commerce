@@ -41,7 +41,7 @@
         "factory_partner_runtime": {
           "privileges": ["select", "update"],
           "scopedBy": ["party"],
-          "hiddenColumns": ["createdById", "withdrawnById", "decidedForPartyById", "reversedById", "evidenceFileId"],
+          "hiddenColumns": ["createdById", "withdrawnById", "decidedForPartyById", "reversedById", "evidenceFileId", "heardFrom", "heardOn", "heardHow"],
           "writeOnlyColumns": ["answerIpHash", "answerUserAgent"]
         }
       },

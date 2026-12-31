@@ -192,6 +192,8 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
     }
     const list: ColDef<Employee>[] = [
       { colId: 'name', headerName: t('col.name'), minWidth: 200, flex: 1.3, cellRenderer: NameCell },
+      { colId: 'status', headerName: t('col.status'), minWidth: 160, flex: 0.7, cellRenderer: StatusCell },
+      { colId: 'notice', headerName: t('col.notice'), minWidth: 150, flex: 0.6, cellRenderer: NoticeCell },
       { colId: 'code', headerName: t('col.code'), minWidth: 150 /* owr-gh-s2-nl-people V05-P08: "Employee code" and a code such as PROTO-A1-CARLA whole */, flex: 0.5, valueGetter: (params) => params.data?.employeeCode ?? '—', cellClass: 'fw-pp-code' },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 130, flex: 0.6, cellRenderer: KindCell },
       { colId: 'company', headerName: t('col.company'), minWidth: 120 /* owr-gh-s2-nl-people V05-P08: "Company" whole */, flex: 0.4, valueGetter: (params) => params.data?.companyCode ?? '' },
@@ -205,8 +207,6 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
       { colId: 'end', headerName: t('col.end'), minWidth: 110, flex: 0.5, valueGetter: (params) => day(params.data?.endDate ?? null) },
       { colId: 'language', headerName: t('col.language'), minWidth: 100, flex: 0.4, valueGetter: (params) => (params.data ? languageText(t, params.data.locale) : '') },
       { colId: 'badge', headerName: t('col.badge'), minWidth: 110, flex: 0.5, cellRenderer: BadgeCell },
-      { colId: 'notice', headerName: t('col.notice'), minWidth: 150, flex: 0.6, cellRenderer: NoticeCell },
-      { colId: 'status', headerName: t('col.status'), minWidth: 160, flex: 0.7, cellRenderer: StatusCell },
       actionsColumn<Employee>({ items: rowItems, menuLabel: (data) => t('list.rowMenu', { name: data.name }) }),
     ]
     const site = siteColumn<Employee>(scope, (row) => row.site.id, t('col.site'))

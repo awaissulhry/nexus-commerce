@@ -292,6 +292,7 @@
     "takeOut": "Togli la persona…",
     "canWorkIn": "Può lavorare in",
     "canWorkInNone": "Ancora nessun reparto scelto.",
+    "giveBadge": "Fai il badge…",
     "notOnFloor": "Questa persona non lavora in reparto.",
     "canWorkInInfo": "I reparti in cui questa persona può lavorare. Mostra chi può sostituire una persona assente. Non è un voto di velocità o di qualità.",
     "whereInfo": "L'unità di casa e la linea fino in cima. Una persona ha UNA sola unità di casa.",
@@ -418,7 +419,9 @@
       "name": "Scrivi il nome e il cognome.",
       "unit": "Scegli l'unità."
     },
-    "ownRole": "O il tuo ruolo (non serve)"
+    "ownRole": "O il ruolo con parole tue (non serve)",
+    "floor": "Lavora in reparto?",
+    "floorGo": "Aggiungila con il badge…"
   },
   "held": {
     "long": "Al massimo {count} caratteri."

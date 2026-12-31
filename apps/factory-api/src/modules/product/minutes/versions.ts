@@ -14,6 +14,8 @@ import { dayToSay, type GroupToday, groupToday, ownDay, testOnItsDay, zoneToSay 
 import { asksOf } from '../../../platform/list-filters/where'
 import { changeAsks, smvBar } from '../changes/bar' // N33
 import { actorIdOf, contextOf, dateOf, dayOf, lockOperation, mayDecide, mayPropose, operationMinutesInTx, operationMinutesViewOf, readOperationFor, readVersions, readVersionsOf, settleOperation, smvOperations, timeVersionViewOf, userNames, type MinutesOperationRow, type VersionRecord } from './store'
+import { PRODUCT_SMV_APPROVE } from '@nexus/factory-domain/product/minutes/permissions'
+import { isAloneForParty, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * SMV governance (B-W2b-215; PRD-111, PRD-113; design products.operations › Minutes, pop-up "Propose SMV change", tile "SMV
@@ -99,10 +101,12 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery): P
       ],
     }
     const decides = (await client.operation.findMany({ where: { AND: [operationWhere, { timeVersions: { some: { status: 'PROPOSED' } } }] }, distinct: ['companyId'], select: { companyId: true } })).map((row) => row.companyId).filter((companyId) => mayDecide(context, companyId))
-    const mine: Prisma.OperationTimeVersionWhereInput = {
-      proposedById: { not: actorIdOf(context) ?? undefined },
-      operation: { OR: [{ companyId: { in: decides.filter((id): id is string => id !== null) } }, ...(decides.includes(null) ? [{ companyId: null }] : [])] },
-    }
+    // Of their own proposals they decide those of the companies in which nobody else may.
+    const me = actorIdOf(context)
+    const aloneIn: (string | null)[] = []
+    for (const id of decides) if (me && (await aloneForMinutes(client, id, me))) aloneIn.push(id)
+    const inCompanies = (ids: readonly (string | null)[]): Prisma.OperationWhereInput => ({ OR: [{ companyId: { in: ids.filter((id): id is string => id !== null) } }, ...(ids.includes(null) ? [{ companyId: null }] : [])] })
+    const mine: Prisma.OperationTimeVersionWhereInput = { OR: [{ proposedById: { not: me ?? undefined }, operation: inCompanies(decides) }, { operation: inCompanies(aloneIn) }] }
     const actor = actorOf(context)
     const own = await waitingBar(client, asksOf(actor, SMV_WAITING_FILTERS, query.f2), waiting, today) // N33: the Operations page's own list
     const mineCount = await client.operationTimeVersion.count({ where: { AND: [waiting, mine, own, smvBar(changeAsks(actor, query.f, false), today)] } })
@@ -127,7 +131,7 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery): P
       versions: proposals.map(({ version, operation, all }) => ({
         operation: { id: operation.id, code: operation.code, name: operation.name, companyId: operation.companyId, standardMinutes: decimalText(operation.standardMinutes.toString()) },
         proposal: timeVersionViewOf(version, names, inForceOn(all, dayToSay(today, operation.companyId))?.id ?? null, new Set(waitingToTakeEffect(all, dayToSay(today, operation.companyId)).map((entry) => entry.id))),
-        mayDecide: mayDecide(context, operation.companyId) && version.proposedById !== actorIdOf(context),
+        mayDecide: mayDecide(context, operation.companyId) && (version.proposedById !== me || aloneIn.includes(operation.companyId)),
       })),
       count,
       mine: mineCount,
@@ -250,15 +254,20 @@ function assertMayDecide(caller: CommandCaller, operation: MinutesOperationRow) 
  * The version as it is decided (the operation locked first, so no record guard on the version: a proposal that replaces it
  * locks the operation too): at the version the caller read, still waiting, not the decider's own, in the order of first days.
  */
-async function decidable(tools: CommandTools, operationId: string, versionId: string, deciderId: string, decision: 'APPROVE' | 'REJECT', sentVersion: number) {
+/** Alone for the right to decide minutes (platform/approvals/alone, door VERSIONS): in the operation's company, or in all of them. */
+const aloneForMinutes = (db: FactoryClient | CommandTools['tx'], companyId: string | null, personId: string): Promise<boolean> => isAloneForParty(db, { companyId, personId, permission: PRODUCT_SMV_APPROVE, door: 'VERSIONS' })
+
+async function decidable(tools: CommandTools, companyId: string | null, operationId: string, versionId: string, deciderId: string, decision: 'APPROVE' | 'REJECT', sentVersion: number) {
   const versions = await readVersions(tools.tx, operationId)
   const version = versions.find((entry) => entry.id === versionId)
   if (!version) throw new NotFoundError('SMV version not found.', 'Questa versione dei minuti non si trova.')
   if (version.row.version !== sentVersion) throw new StaleVersionError('OperationTimeVersion', versionId, version.row.version, sentVersion)
-  const refusal = decisionRefusal(version, deciderId, decision, versions)
+  const alone = version.proposedById === deciderId && (await aloneForMinutes(tools.tx, companyId, deciderId))
+  const refusal = decisionRefusal(version, deciderId, decision, versions, alone)
   if (refusal?.code === 'OWN_PROPOSAL') throw new ForbiddenError(refusal.message, saidOf(refusal).words?.it)
   if (refusal) throw new InvalidStateError(refusal.message, saidOf(refusal).words?.it)
-  return version
+  if (alone) await markSaidAlone(tools.tx, companyId, deciderId)
+  return { version, said: alone ? { alone: true } : {} }
 }
 
 /** POST …/minutes/versions/:versionId/approve */
@@ -272,10 +281,10 @@ export async function approveVersion(caller: CommandCaller, operationId: string,
     async (tools) => {
       const { tx, now } = tools
       const operation = await lockOperation(tx, operationId)
-      const version = await decidable(tools, operationId, versionId, deciderId, 'APPROVE', body.version)
+      const { version, said } = await decidable(tools, operation.companyId, operationId, versionId, deciderId, 'APPROVE', body.version)
       const note = body.note?.trim() || null
       await tx.operationTimeVersion.update({ where: { id: versionId }, data: { status: 'APPROVED', decidedById: deciderId, decidedAt: now, decisionNote: note, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-      tools.audit({ action: 'product.smv.approve', recordType: 'OperationTimeVersion', recordId: versionId, companyId: operation.companyId, before: { status: 'PROPOSED' }, after: { status: 'APPROVED', note } })
+      tools.audit({ action: 'product.smv.approve', recordType: 'OperationTimeVersion', recordId: versionId, companyId: operation.companyId, before: { status: 'PROPOSED' }, after: { status: 'APPROVED', note, ...said } })
       emitVersion(tools, operation, version, 'APPROVED', 'APPROVED')
       const settled = await settleOperation(tools, operation, 'APPROVAL')
       return { minutes: await operationMinutesInTx(tx, context, operationId, await ownDay(tx, operation.companyId, now)), tookEffect: settled.tookEffect === versionId }
@@ -297,10 +306,10 @@ export async function rejectVersion(caller: CommandCaller, operationId: string, 
     async (tools) => {
       const { tx, now } = tools
       const operation = await lockOperation(tx, operationId)
-      const version = await decidable(tools, operationId, versionId, deciderId, 'REJECT', body.version)
+      const { version, said } = await decidable(tools, operation.companyId, operationId, versionId, deciderId, 'REJECT', body.version)
       const note = body.note.trim()
       await tx.operationTimeVersion.update({ where: { id: versionId }, data: { status: 'REJECTED', decidedById: deciderId, decidedAt: now, decisionNote: note, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-      tools.audit({ action: 'product.smv.reject', recordType: 'OperationTimeVersion', recordId: versionId, companyId: operation.companyId, before: { status: 'PROPOSED' }, after: { status: 'REJECTED' }, reason: note })
+      tools.audit({ action: 'product.smv.reject', recordType: 'OperationTimeVersion', recordId: versionId, companyId: operation.companyId, before: { status: 'PROPOSED' }, after: { status: 'REJECTED', ...said }, reason: note })
       emitVersion(tools, operation, version, 'REJECTED', 'REJECTED')
       return { minutes: await operationMinutesInTx(tx, context, operationId, await ownDay(tx, operation.companyId, now)) }
     },

@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { finalAtOf, undoSecondsOf } from '@nexus/factory-domain/approvals-out/hold'
 import { PORTAL_COLLEAGUES_MANAGE } from '@nexus/factory-domain/auth/partners/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -89,7 +89,7 @@ function assertMayAct(scope: PortalScope): void {
 }
 
 function assertYear(year: number): void {
-  if (!isAgreedYear(year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
+  if (!isAgreedYear(year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', ...inWords('A year from 2000 to 2999.', 'Un anno da 2000 a 2999.') }])
 }
 
 const sheetOf = (scope: PortalScope, year: number): Promise<AgreedSheetView> =>
@@ -118,7 +118,7 @@ export const portalAgreedAsks = (actor: Actor, term: string | undefined): Readon
 /** GET /portal/pricing/agreed (see the module's head). */
 export async function readPortalAgreed(app: FastifyInstance, request: FastifyRequest, query: PortalAgreedQuery): Promise<PortalAgreedView> {
   const scope = await portalScope(app, request)
-  if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', message: 'A year from 2000 to 2999.' }])
+  if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', ...inWords('A year from 2000 to 2999.', 'Un anno da 2000 a 2999.') }])
   const asks = portalAgreedAsks(scope.reader.actor, query.f) // N33 F1: 400 / 403 in words before anything is read
   const { year, years: all } = await yearsOf(scope, query.year)
   const may = mayAct(scope)

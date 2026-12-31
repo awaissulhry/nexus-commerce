@@ -7,7 +7,44 @@
   "switch": {
     "title": "Qui nessun altro può dire sì",
     "always": "Per l’abbigliamento protettivo serve sempre una seconda persona.",
-    "on": "Attiva"
+    "on": "Attiva",
+    "opens": "Che cosa apre:"
+  },
+  "more": {
+    "title": "Ora apre anche altro",
+    "why": "L’hai attivato prima che ci fossero queste. Restano chiuse finché non dici sì anche a loro.",
+    "opens": "Di nuovo c’è:",
+    "yes": "Sì, anche queste"
+  },
+  "group": {
+    "money": "Soldi",
+    "quality": "Qualità",
+    "floor": "Reparto e magazzino",
+    "product": "Prodotti e clienti",
+    "self": "Tu"
+  },
+  "door": {
+    "REQUESTS": "richieste che chiedono un sì",
+    "QUOTES": "offerte che chiedono un sì",
+    "SUPPLIER_INVOICES": "fatture dei fornitori che hai inserito tu",
+    "PAYMENT_LISTS": "liste di pagamento che hai fatto tu",
+    "LAST_CHECK": "l’ultimo controllo e il rilascio di quello che hai fatto tu",
+    "HOLDS": "blocchi messi da te",
+    "FIRST_PIECE": "il primo pezzo che hai fatto tu",
+    "CUT_ANYWAY": "«Taglia comunque»",
+    "OWN_WORKER": "il tuo badge, il tuo PIN e i tuoi ruoli",
+    "BANK_ACCOUNTS": "il nuovo conto bancario di un fornitore, dopo la tua chiamata a un numero che avevi già",
+    "LOTS": "merce in arrivo che hai ricevuto tu",
+    "NONCONFORMITIES": "decisioni su quello che non va bene",
+    "AMENDMENTS": "correzioni di un controllo firmato",
+    "CORRECTIONS": "conteggi corretti, scarti e pezzi nuovi",
+    "SUBSTITUTIONS": "un altro materiale al suo posto",
+    "COUNTS": "inventari con differenze",
+    "LOST_TIME": "tempo perso",
+    "VERSIONS": "i nuovi minuti di un’operazione",
+    "MEASURES": "le misure di un cliente prese da te",
+    "PROMISES": "una nuova promessa di consegna",
+    "CUSTOMERS_YES": "la risposta di un cliente data a te: al telefono, per e-mail o di persona"
   },
   "me": {
     "title": "Questo operatore sei tu?",
@@ -18,7 +55,7 @@
   },
   "protects": {
     "title": "Qui serve una seconda persona, anche se ci sei solo tu",
-    "line": "Protegge chi la indossa, tra i suoi materiali c’è una protezione, o nessuno ha ancora detto che non protegge. Chi ci ha lavorato non può dire che va bene."
+    "line": "Protegge chi la indossa o va in qualcosa che protegge, tra i suoi materiali c’è una protezione, o nessuno ha ancora detto che non protegge. Chi ci ha lavorato non può dire che va bene."
   },
   "code": {
     "title": "Il tuo codice",
@@ -26,7 +63,8 @@
     "wrong": "Il codice è sbagliato o già usato. Scrivi quello nuovo.",
     "locked": "Troppi tentativi. Aspetta qualche minuto.",
     "lost": "Non è arrivata risposta. Premi di nuovo.",
-    "joins": "Da ora il programma sa che tu e questo operatore siete la stessa persona."
+    "joins": "Da ora il programma sa che tu e questo operatore siete la stessa persona.",
+    "more": "Da ora puoi dire sì anche alle cose nuove, finché sei da solo."
   },
   "problem": {
     "forbidden": "Lo attiva solo il titolare.",

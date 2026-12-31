@@ -505,7 +505,7 @@ const nextDay = (date: BusinessDate): BusinessDate => {
 }
 
 /** POST /people/employees/:employeeId/workers: link a floor sign-in of the same company (one per site). */
-export async function linkWorker(caller: CommandCaller, employeeId: string, body: { readonly version: number; readonly workerId: string }, idempotencyKey?: string) {
+export async function linkWorker(caller: CommandCaller, employeeId: string, body: { readonly version: number; readonly workerId: string }, idempotencyKey: string | undefined, /** A fresh code, where they join themselves. */ stepUp: () => void) {
   const context = officeOf(caller)
   await writableEmployee(caller, context, employeeId)
   const known = await caller.withClient((client) => client.worker.findUnique({ where: { id: body.workerId }, select: { id: true, companyId: true, siteId: true } }))
@@ -537,7 +537,7 @@ export async function linkWorker(caller: CommandCaller, employeeId: string, body
     if (userId !== row.userId) await tx.employee.update({ where: { id: row.id }, data: { userId }, select: { id: true } })
     await tx.employee.update({ where: { id: row.id }, data: { version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     await linkWorkerRow(tools, worker, row.id, null)
-    await joinRecordInCommand(tools, context, { id: row.id, companyId: row.companyId, userId })
+    await joinRecordInCommand(tools, context, { id: row.id, companyId: row.companyId, userId }, stepUp)
     tools.audit({ action: 'people.linkWorker', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { userId: row.userId }, after: { workerId: worker.id, userId } })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { employeeId: row.id, change: 'WORKER_LINKED', fields: userId !== row.userId ? ['userId'] : [], workerId: worker.id, by: 'OFFICE' } })
     return { employee: await employeeView(tx, (await readEmployee(tx, row.id))!, now) }
@@ -564,7 +564,7 @@ export async function unlinkWorker(caller: CommandCaller, employeeId: string, wo
 }
 
 /** PUT /people/employees/:employeeId/user: the office account (one per person), or none. */
-export async function setAccount(caller: CommandCaller, employeeId: string, body: { readonly version: number; readonly userId: string | null }, idempotencyKey?: string) {
+export async function setAccount(caller: CommandCaller, employeeId: string, body: { readonly version: number; readonly userId: string | null }, idempotencyKey: string | undefined, /** A fresh code, where it is their own record. */ stepUp: () => void) {
   const context = officeOf(caller)
   const known = await writableEmployee(caller, context, employeeId)
   if (body.userId === null && known.userId === context.actorId) throw new ForbiddenError('This record is yours: ask another administrator to change its office account.', 'Questa scheda è la tua: chiedi a un altro amministratore di cambiare il suo account.')
@@ -581,9 +581,10 @@ export async function setAccount(caller: CommandCaller, employeeId: string, body
       return { employee: await employeeView(tx, row, now) }
     }
     await tx.employee.update({ where: { id: row.id }, data: { userId: body.userId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    await joinRecordInCommand(tools, context, { id: row.id, companyId: row.companyId, userId: body.userId })
-    // Their own login, given while they are alone: said, and told to a second person who comes.
+    // Their own login, given while they are alone: with a fresh code, said, and told to a second person who comes.
     const alone = body.userId !== null && body.userId === context.actorId
+    if (alone) stepUp()
+    await joinRecordInCommand(tools, context, { id: row.id, companyId: row.companyId, userId: body.userId }, stepUp)
     if (alone) await markSaidAlone(tx, row.companyId, context.actorId)
     tools.audit({ action: 'people.setAccount', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { userId: row.userId }, after: { userId: body.userId, ...(alone ? { alone: true } : {}) } })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { employeeId: row.id, change: body.userId === null ? 'ACCOUNT_UNLINKED' : 'ACCOUNT_LINKED', fields: ['userId'], workerId: null, by: 'OFFICE' } })

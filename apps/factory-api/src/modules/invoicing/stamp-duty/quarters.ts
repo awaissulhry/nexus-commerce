@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 // B-W2b-GB02 (G146): the reminder before a quarter's due day (the exception rules' STAMP_DUTY_DUE).
 import { thresholdOf } from '@nexus/factory-domain/alerts/kinds'
 import { daysBetween, type Finding, type RulePlace } from '@nexus/factory-domain/alerts/rules'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { amountText } from '@nexus/factory-domain/invoicing/invoices'
@@ -160,14 +160,14 @@ export async function recountQuarter(caller: CommandCaller, body: { companyId: s
   const context = officeContextOf(caller)
   assertCompany(context, INVOICES_VIEW, INVOICES_TAX_MANAGE, { companyId: body.companyId }, 'Company')
   const start = quarterStartOf(body.quarterStart)
-  if (start !== body.quarterStart) throw new ValidationError(`A quarter starts on 1 January, April, July or October: ${body.quarterStart} is in the quarter from ${start}.`, [{ path: 'body/quarterStart', message: `The quarter from ${start}.` }])
+  if (start !== body.quarterStart) throw new ValidationError(`A quarter starts on 1 January, April, July or October: ${body.quarterStart} is in the quarter from ${start}.`, [{ path: 'body/quarterStart', ...inWords(`The quarter from ${start}.`, `Il trimestre che comincia il ${start}.`) }], `Un trimestre comincia il 1º gennaio, aprile, luglio o ottobre: ${body.quarterStart} è nel trimestre che comincia il ${start}.`)
   return refusingInWords(async () => {
     const { result } = await command(caller, { name: 'invoices.recountStampDuty', idempotencyKey, input: body }, async (tools) => {
       if (!(await tools.tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
       const switches = await lockSwitches(tools.tx, body.companyId)
-      if (!switches.stampDutyOn) throw refused('SWITCH_OFF', `${SWITCH_WORDS.stampDutyOn.off} Switch it on in the company's tax set-up when the accountant confirms.`)
+      if (!switches.stampDutyOn) throw refused('SWITCH_OFF', `${SWITCH_WORDS.stampDutyOn.off} Switch it on in the company's tax set-up when the accountant confirms.`, 'L’imposta di bollo è spenta. Accendila in Amministrazione › Impostazioni, quando il commercialista dice di sì.')
       const kept = await tools.tx.stampDutyQuarter.findFirst({ where: { companyId: body.companyId, quarterStart: dayValue(start) }, select: { paidAt: true } })
-      if (kept?.paidAt) throw refused('QUARTER_PAID', `${quarterLabel(start)} was paid on ${dayOf(kept.paidAt)}: it is counted no more.`)
+      if (kept?.paidAt) throw refused('QUARTER_PAID', `${quarterLabel(start)} was paid on ${dayOf(kept.paidAt)}: it is counted no more.`, `Il trimestre è pagato il ${dayOf(kept.paidAt)}: non si conta più.`)
       // A command records at least one audit row: a count that was already right says so.
       if (!(await recountInCommand(tools, body.companyId, start))) tools.audit({ action: 'invoices.recountStampDuty', recordType: 'Company', recordId: body.companyId, companyId: body.companyId, after: { stampDutyQuarter: start, unchanged: true } })
       return { quarter: await viewOf(tools.tx, body.companyId, start, await companyDay(tools.tx, body.companyId, tools.now)) }
@@ -190,11 +190,11 @@ export async function payQuarter(caller: CommandCaller, quarterId: string, body:
       const today = businessDate(tools.now, zone)
       const start = dayOf(row!.quarterStart)
       const switches = await lockSwitches(tools.tx, row!.companyId)
-      if (!switches.stampDutyOn) throw refused('SWITCH_OFF', `${SWITCH_WORDS.stampDutyOn.off} Switch it on in the company's tax set-up when the accountant confirms.`)
+      if (!switches.stampDutyOn) throw refused('SWITCH_OFF', `${SWITCH_WORDS.stampDutyOn.off} Switch it on in the company's tax set-up when the accountant confirms.`, 'L’imposta di bollo è spenta. Accendila in Amministrazione › Impostazioni, quando il commercialista dice di sì.')
       const current = (await tools.tx.stampDutyQuarter.findUnique({ where: { id: row!.id }, select: QUARTER_COLUMNS }))!
-      if (current.paidAt) throw refused('QUARTER_PAID', `${quarterLabel(start)} was paid on ${dayOf(current.paidAt)}.`)
+      if (current.paidAt) throw refused('QUARTER_PAID', `${quarterLabel(start)} was paid on ${dayOf(current.paidAt)}.`, `Il trimestre è già pagato il ${dayOf(current.paidAt)}.`)
       const paidOn = body.paidOn ?? today
-      if (!quarterEnded(start, paidOn) || paidOn > today) throw refused('QUARTER_OPEN', `${quarterLabel(start)} ends on ${quarterEndOf(start)}: it is paid after it ended, on a day not in the future.`)
+      if (!quarterEnded(start, paidOn) || paidOn > today) throw refused('QUARTER_OPEN', `${quarterLabel(start)} ends on ${quarterEndOf(start)}: it is paid after it ended, on a day not in the future.`, `Il trimestre finisce il ${quarterEndOf(start)}: si paga dopo, in un giorno già passato.`)
       const live = await liveCount(tools.tx, row!.companyId, start)
       const paidAt = paidOn === today ? tools.now : businessDayStart(paidOn, zone)
       await tools.tx.stampDutyQuarter.update({ where: { id: current.id }, data: { invoiceCount: live.count, total: live.total, paidAt, paidById: tools.context.audience === 'office' ? tools.context.actorId : null }, select: { id: true } })

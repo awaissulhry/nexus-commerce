@@ -183,6 +183,8 @@ async function decidable(tools: CommandTools, context: OfficeContext, taskId: st
   const roles = await approverRolesOf(tools.tx, context.actorId, tools.now)
   const check = decideCheck(context, task, await askersOfTask(tools.tx, task), roles, decision === 'YES' ? await aloneIn(tools.tx, context) : undefined)
   if (!check.allowed) return refuse(tools.tx, context, task, check.code, tools.now)
+  // What protects its rider asks a second person, also of who is alone.
+  if (check.alone && (await kindOf(task.kind)?.neverAlone?.(tools.tx, task.recordId, context.actorId))) return refuse(tools.tx, context, task, 'OWN_REQUEST', tools.now)
   return { task, alone: check.alone === true }
 }
 

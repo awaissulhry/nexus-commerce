@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CurrencyCode } from '@nexus/factory-domain/core/money'
@@ -181,7 +181,7 @@ export async function invoiceSubcontractMatch(caller: CommandCaller, invoiceId: 
             suggestions: match.suggestions.map((suggestion) => ({ subcontractOperationId: suggestion.subcontractOperationId, seq: suggestion.seq, quantity: suggestion.quantity, unitPrice: asMoney('cost', suggestion.unitPrice) })),
           },
           words: subcontractMatchWords(match, { prices }),
-          book: { held: match.suggestions.length === 0 ? (match.verdict === 'BOOK_FEE' ? 'No piece can be booked at the invoiced price any more.' : 'Nothing to book: the cost entries carry the line.') : (bookHeld(context, facts, invoice)?.words ?? null) },
+          book: { held: match.suggestions.length === 0 ? (match.verdict === 'BOOK_FEE' ? said('No piece can be booked at the invoiced price any more.', 'Nessun pezzo si può più registrare al prezzo della fattura.') : said('Nothing to book: the cost entries carry the line.', 'Non c’è niente da registrare: i costi hanno già questa riga.')) : (bookHeld(context, facts, invoice)?.words ?? null) },
         }
       }),
     }
@@ -203,9 +203,9 @@ export async function bookInvoiceFee(caller: CommandCaller, invoiceId: string, l
   const held = bookHeld(context, found.facts, invoice)
   if (held?.forbidden) throw new ForbiddenError(held.words)
   if (held) throw new RefusedError([{ code: 'NOT_BOOKABLE', message: held.words }])
-  if (found.match.invoicedUnitPrice === null) throw new RefusedError([{ code: 'NO_QUANTITY', message: 'The line names no pieces: its price per piece is not known.' }])
+  if (found.match.invoicedUnitPrice === null) throw new RefusedError([{ code: 'NO_QUANTITY', ...inWords('The line names no pieces: its price per piece is not known.', 'La riga non dice quanti pezzi sono: il prezzo di un pezzo non si sa.') }])
   const operation = found.facts.operations.find((row) => row.id === input.subcontractOperationId)
-  if (!operation) throw new RefusedError([{ code: 'OPERATION', message: `Not an operation of subcontract order ${found.facts.order.number}.` }])
+  if (!operation) throw new RefusedError([{ code: 'OPERATION', ...inWords(`Not an operation of subcontract order ${found.facts.order.number}.`, `Questa lavorazione non è dell’ordine ${found.facts.order.number}.`) }])
   const reason = `Supplier invoice ${invoice.number} line ${found.line.seq}: ${input.quantity} pieces at the invoiced price.`
   const booked = await bookCost(caller, found.facts.order.id, { version: input.orderVersion, kind: 'FEE', subcontractOperationId: operation.id, quantity: String(input.quantity), unitPrice: found.match.invoicedUnitPrice, reason }, idempotencyKey)
   return { entryId: booked.entryId, ledger: booked.ledger, match: await invoiceSubcontractMatch(caller, invoiceId) }

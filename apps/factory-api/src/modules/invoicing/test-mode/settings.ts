@@ -121,7 +121,7 @@ async function accountantTakesOver(tools: CommandTools, companyId: string, word:
   if (!word || word.count !== waiting.length) {
     const { numbers } = unsentView({ waiting, onTheWay: [] }, reads)
     const named = numbers.length === 0 ? '' : ` (${numbers.join(', ')}${waiting.length > numbers.length ? ', …' : ''})`
-    throw refusedDepth('NOT_SENT', `${waiting.length} ${waiting.length === 1 ? 'invoice is' : 'invoices are'} not at the tax office yet${named}: say who gives ${waiting.length === 1 ? 'it' : 'these'} in.`)
+    throw refusedDepth('NOT_SENT', `${waiting.length} ${waiting.length === 1 ? 'invoice is' : 'invoices are'} not at the tax office yet${named}: say who gives ${waiting.length === 1 ? 'it' : 'these'} in.`, `${waiting.length === 1 ? 'Una fattura non è' : `${waiting.length} fatture non sono`} ancora all’Agenzia delle Entrate${named}: di’ chi ${waiting.length === 1 ? 'la' : 'le'} invia.`)
   }
   if (word.who === 'ACCOUNTANT') for (const row of waiting) writeSentElsewhere(tools, { ...row, companyId }, true, 'ACCOUNTANT')
 }

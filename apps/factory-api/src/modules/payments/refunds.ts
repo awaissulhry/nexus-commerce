@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { formatDateIt } from '@nexus/factory-domain/invoicing/fatturapa/format'
+import { inWords, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -354,14 +355,14 @@ function checkPaid(paid: { paidOn: string; externalRef: string }, today: Busines
 /** A bank reference already on a refund of the company: 409 saying when. */
 async function refuseCountedRefund(db: Reader, companyId: string, externalRef: string, path: string): Promise<void> {
   const existing = await db.refund.findFirst({ where: { companyId, externalRef }, select: { id: true, paidOn: true } })
-  if (existing) throw new DomainError('conflict', `This bank reference is recorded already on the refund paid on ${existing.paidOn ? dayWords(existing.paidOn.toISOString().slice(0, 10)) : '?'} (refund ${existing.id}): a refund is counted once.`, [{ path, message: 'Recorded already.' }])
+  if (existing) throw new DomainError('conflict', `This bank reference is recorded already on the refund paid on ${existing.paidOn ? dayWords(existing.paidOn.toISOString().slice(0, 10)) : '?'} (refund ${existing.id}): a refund is counted once.`, [{ path, ...inWords('Recorded already.', 'C’è già.') }], { en: `This bank reference is recorded already on the refund paid on ${existing.paidOn ? dayWords(existing.paidOn.toISOString().slice(0, 10)) : '?'} (refund ${existing.id}): a refund is counted once.`, it: `Queste parole della banca sono già sul rimborso pagato il ${existing.paidOn ? formatDateIt(existing.paidOn.toISOString().slice(0, 10)) : '?'} (rimborso ${existing.id}): un rimborso si conta una volta sola.` })
 }
 
 async function counted<Result>(work: () => Promise<Result>): Promise<Result> {
   try {
     return await work()
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError('This bank reference was just recorded on another refund: a refund is counted once.')
+    if (isUniqueViolation(error)) throw new ConflictError('This bank reference was just recorded on another refund: a refund is counted once.', 'Queste parole della banca sono appena state scritte su un altro rimborso: un rimborso si conta una volta sola.')
     throw error
   }
 }
@@ -375,7 +376,7 @@ async function refuseLockedRefund(tools: CommandTools, companyId: string, paidOn
 export async function recordRefund(caller: CommandCaller, body: RecordRefundInput, idempotencyKey?: string): Promise<{ refund: RefundDetail }> {
   const context = officeContextOf(caller)
   if ((body.creditNoteId === undefined) === (body.paymentId === undefined)) {
-    throw new ValidationError('A refund pays back one thing: a credit note (creditNoteId) or the money of a payment not placed (paymentId).', [{ path: 'body', message: 'One of creditNoteId or paymentId.' }])
+    throw new ValidationError('A refund pays back one thing: a credit note (creditNoteId) or the money of a payment not placed (paymentId).', [{ path: 'body', ...inWords('One of creditNoteId or paymentId.', 'Scegli una nota di credito, o un pagamento.') }], 'Un rimborso è per una cosa sola: una nota di credito, o soldi arrivati che non hanno ancora un posto.')
   }
   const scope = await caller.withClient(async (client) => {
     if (body.creditNoteId !== undefined) {
@@ -398,9 +399,9 @@ export async function recordRefund(caller: CommandCaller, body: RecordRefundInpu
         if (!head) throw new NotFoundError('Credit note not found.')
         await lockAll(tx, tools.context, 'invoice', [head.id, ...(head.creditOfId ? [head.creditOfId] : [])])
         const facts = await creditNoteRefundable(tx, head.id)
-        if (!facts) throw new InvalidStateError('This credit note names no invoice it credits: nothing to refund.')
-        if (facts.note.status === 'DRAFT') throw new InvalidStateError('The credit note is a draft: issue it first, then refund what it credits.')
-        if (facts.note.status === 'REJECTED') throw new InvalidStateError(`Credit note ${facts.note.number} was rejected by SDI and counts as never issued: correct it and send it again before refunding it.`)
+        if (!facts) throw new InvalidStateError('This credit note names no invoice it credits: nothing to refund.', 'Questa nota di credito non dice per quale fattura è: non c’è niente da rimborsare.')
+        if (facts.note.status === 'DRAFT') throw new InvalidStateError('The credit note is a draft: issue it first, then refund what it credits.', 'La nota di credito è una bozza: prima falla, poi rimborsa.')
+        if (facts.note.status === 'REJECTED') throw new InvalidStateError(`Credit note ${facts.note.number} was rejected by SDI and counts as never issued: correct it and send it again before refunding it.`, `L’Agenzia delle Entrate ha scartato la nota di credito ${facts.note.number}, e vale come mai fatta: correggila e mandala di nuovo, poi rimborsa.`)
         // B-W2b-21: the reason its credit note says (a return's lines, the reason its causale names, a credited TD02).
         const said = await tx.invoice.findUnique({ where: { id: head.id }, select: { causale: true, creditOf: { select: { docType: true } }, lines: { where: { returnLineId: { not: null } }, select: { id: true }, take: 1 } } })
         const reason = defaultRefundReason({ source: 'CREDIT_NOTE', creditReason: creditReasonOfCausale(said?.causale), fromReturn: (said?.lines.length ?? 0) > 0, creditsDeposit: said?.creditOf?.docType === 'TD02' })
@@ -408,7 +409,7 @@ export async function recordRefund(caller: CommandCaller, body: RecordRefundInpu
       } else {
         await lockMoney(tx, tools.context, 'payment', body.paymentId!)
         const facts = (await paymentRefundable(tx, body.paymentId!))!
-        if (facts.payment.status !== 'RECEIVED') throw new InvalidStateError(`The payment is ${facts.payment.status}: it has nothing to refund.`)
+        if (facts.payment.status !== 'RECEIVED') throw new InvalidStateError(`The payment is ${facts.payment.status}: it has nothing to refund.`, 'Questo pagamento è annullato: non c’è niente da rimborsare.')
         source = { companyId: facts.payment.companyId, partyId: facts.payment.partyId, currency: facts.payment.currency, refundable: facts.refundable, words: paymentWords(facts.payment), creditNoteId: null, paymentId: facts.payment.id, reason: defaultRefundReason({ source: 'PAYMENT' }) }
       }
       const amount = body.amount ?? source.refundable
@@ -482,7 +483,7 @@ export async function changeRefund(caller: CommandCaller, refundId: string, body
   const refund = await officeRefund(caller, refundId, PAYMENTS_REFUND)
   refuseMove(refund, 'CHANGED')
   const fields = (['amount', 'dueDate', 'internalNote', 'reasonCode'] as const).filter((field) => body[field] !== undefined)
-  if (fields.length === 0) throw new ValidationError('Send what changes: the amount, the due date, the note or the reason.', [{ path: 'body', message: 'Nothing to change.' }])
+  if (fields.length === 0) throw new ValidationError('Send what changes: the amount, the due date, the note or the reason.', [{ path: 'body', ...inWords('Nothing to change.', 'Non cambia niente.') }], 'Scrivi che cosa cambia: la somma, la scadenza, la nota o il motivo.')
   const { result } = await command(caller, { name: 'payments.changeRefund', idempotencyKey, input: { refundId, ...body }, record: { type: 'Refund', id: refund.id, expectedVersion: body.version } }, async (tools) => {
     await lockRefund(tools, refund)
     const current = (await readRefund(tools.tx, refund.id))!
@@ -492,7 +493,7 @@ export async function changeRefund(caller: CommandCaller, refundId: string, body
       const problem = refundAmountProblem(body.amount, refundable, current.currency, 'source of this refund')
       if (problem) throw new DomainError('conflict', problem, [{ path: 'body/amount', message: problem }])
     } else if (body.amount !== undefined && (!Number.isSafeInteger(body.amount) || body.amount <= 0)) {
-      throw new ValidationError('A refund of more than 0, in minor units (cents).', [{ path: 'body/amount', message: 'Above 0.' }])
+      throw new ValidationError('A refund of more than 0, in minor units (cents).', [{ path: 'body/amount', ...inWords('Above 0.', 'Sopra lo zero.') }], 'Un rimborso è sopra lo zero.')
     }
     await tools.tx.refund.update({
       where: { id: current.id },
@@ -545,7 +546,7 @@ export async function cancelRefund(caller: CommandCaller, refundId: string, body
   const refund = await officeRefund(caller, refundId, PAYMENTS_REFUND)
   refuseMove(refund, 'CANCELLED')
   const reason = blankToNull(body.reason)
-  if (!reason) throw new ValidationError('Say why the refund is not paid.', [{ path: 'body/reason', message: 'Required.' }])
+  if (!reason) throw new ValidationError('Say why the refund is not paid.', [{ path: 'body/reason', message: 'Required.' }], 'Scrivi perché il rimborso non si paga.')
   const { result } = await command(caller, { name: 'payments.cancelRefund', idempotencyKey, input: { refundId, ...body }, record: { type: 'Refund', id: refund.id, expectedVersion: body.version } }, async (tools) => {
     await lockRefund(tools, refund)
     const current = (await readRefund(tools.tx, refund.id))!
@@ -563,7 +564,7 @@ export async function voidRefund(caller: CommandCaller, refundId: string, body: 
   const refund = await officeRefund(caller, refundId, PAYMENTS_VOID)
   refuseMove(refund, 'VOIDED')
   const reason = blankToNull(body.reason)
-  if (!reason) throw new ValidationError('Say why the refund is voided.', [{ path: 'body/reason', message: 'Required.' }])
+  if (!reason) throw new ValidationError('Say why the refund is voided.', [{ path: 'body/reason', message: 'Required.' }], 'Scrivi perché annulli il rimborso.')
   const { result } = await command(caller, { name: 'payments.voidRefund', idempotencyKey, input: { refundId, ...body }, record: { type: 'Refund', id: refund.id, expectedVersion: body.version } }, async (tools) => {
     await lockRefund(tools, refund)
     const current = (await readRefund(tools.tx, refund.id))!

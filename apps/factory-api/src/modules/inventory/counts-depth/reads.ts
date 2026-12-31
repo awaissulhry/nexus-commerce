@@ -1,6 +1,8 @@
 import { ownVarianceProblems } from '@nexus/factory-domain/inventory/counts-depth/separation'
 import type { CountRow, LineRow } from '../counts/store'
 import { scannerUsersByLine, scansOf, separationFor, type Db } from './store'
+import { INVENTORY_COUNTS_APPROVE } from '@nexus/factory-domain/inventory/counts/permissions'
+import { isAloneFor } from '../../../platform/approvals/alone'
 
 /**
  * What the counts' own record and commands read of counts in depth (B-W2b-299), with no import of the approval engine (the
@@ -59,6 +61,16 @@ export async function ownVarianceRefusals(db: Db, tenantId: string, count: Pick<
     approverId,
     lines: lines.map((line) => ({ ...facts(line), seq: line.seq, countedById: line.countedById, recountedById: line.recountedById, scannedByUserIds: scanners.get(line.id) ?? [] })),
   })
+}
+
+/**
+ * The same, with the one way through: who is alone in a company that switched that on approves their own count (platform/approvals/alone, door
+ * COUNTS). `alone`: that is so, and nothing stands in the way; the history says it.
+ */
+export async function ownVarianceNow(db: Db, tenantId: string, count: Pick<CountRow, 'id' | 'companyId'>, lines: readonly LineRow[], approverId: string, approvalRequired: boolean) {
+  const own = await ownVarianceRefusals(db, tenantId, count, lines, approverId, approvalRequired)
+  const alone = own.length > 0 && (await isAloneFor(db, { companyId: count.companyId, personId: approverId, permission: INVENTORY_COUNTS_APPROVE, door: 'COUNTS' }))
+  return { refusals: alone ? [] : own, own: own.length > 0, alone }
 }
 
 /** A frozen line holds its moves now: its count COUNTING, frozen, not counted or its asked recount not done. */

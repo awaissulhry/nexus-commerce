@@ -155,6 +155,7 @@ describe('amendments (pop:ins-amend, B-W2b-123)', () => {
     expect(amendHeld({ ...AMENDMENTS, fields: AMENDMENTS.fields.map((entry) => ({ ...entry, waiting: 'w' })) }, { amendRequest: true })).toBe('amend.held.allWaiting')
     const waiting = AMENDMENTS.corrections[1]!
     expect(answerHeld({ ...waiting, mine: true }, { sign: true })).toBe('amend.held.mine')
+    expect(answerHeld({ ...waiting, mine: true }, { sign: true }, true)).toBeNull()
     expect(answerHeld(waiting, { sign: false })).toBe('amend.held.noSign')
     expect(answerHeld(waiting, { sign: true })).toBeNull()
     expect(answerHeld(AMENDMENTS.corrections[0]!, { sign: true })).toBe('amend.held.answered')

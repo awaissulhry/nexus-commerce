@@ -337,6 +337,12 @@ describe('order upload (SAL-073)', () => {
     expect(verdicts[5]!.reasons[0]!.en).toBe('Repeats row 2 (same style, colour and size).')
     expect(verdicts[6]!.reasons[0]!.en).toMatch(/^quantity: /)
     expect(linesOfReady(verdicts)).toEqual([{ styleId: 's1', colourwayId: 'c1', sizes: [{ size: '50', quantity: 4 }, { size: '52', quantity: 6 }], note: 'R-1' }])
+    // The refused rows, corrected, go up again: the names of their columns are ones the upload knows, in both languages.
+    for (const language of ['it', 'en'] as const) {
+      const names = refusedRowsCsv(verdicts, language).split('\r\n')[0]!.split(';')
+      const again = mapHeaders(portalOrderLinesImporter.columns, names, {})
+      expect([again.columns.map((column) => column.column), again.issues], `${language}: ${names.join(' ')}`).toEqual([['style', 'colour', 'size', 'quantity', 'yourCode'], []])
+    }
     const csv = refusedRowsCsv(verdicts, 'en')
     expect(csv.split('\r\n')[0]).toBe('Row;Style;Colour;Size;Quantity;Your code;Reason')
     expect(csv.split('\r\n').filter((line) => line !== '')).toHaveLength(6)

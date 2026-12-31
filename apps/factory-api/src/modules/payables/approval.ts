@@ -2,7 +2,8 @@ import { claimsLeftOff } from '@nexus/factory-domain/payables/to-pay/claims'
 import { needsSecondApproval } from '@nexus/factory-domain/payables/proposal/approvals'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { formatDateIt } from '@nexus/factory-domain/invoicing/fatturapa/format'
+import { inWords, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PAYABLES_APPROVE, PAYABLES_DIFFERENCES_ACCEPT, PAYABLES_MANAGE, PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import { actionProblems, approvalProblems, isOwnWork, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
@@ -89,7 +90,7 @@ export async function approveMany(caller: CommandCaller, input: { readonly items
     try {
       const { invoice, dualApproval } = await approveInvoice(caller, item.id, { version: item.version, note: input.note }, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
       // B-W2b-403: a first yes of two is not approved yet: it says so, the row keeps its new version.
-      if (dualApproval.step === 'FIRST') results.push({ id: item.id, approved: false, status: invoice.status, version: invoice.version, refusals: [{ code: 'SECOND_APPROVAL', message: 'Approved once: a second person approves totals above the amount.' }] })
+      if (dualApproval.step === 'FIRST') results.push({ id: item.id, approved: false, status: invoice.status, version: invoice.version, refusals: [{ code: 'SECOND_APPROVAL', ...inWords('Approved once: a second person approves totals above the amount.', 'Un sì c’è già: sopra questa somma ne serve un altro, di un’altra persona.') }] })
       else results.push({ id: item.id, approved: true, status: invoice.status, version: invoice.version, refusals: [] })
     } catch (error) {
       if (!isDomainError(error)) throw error
@@ -110,7 +111,7 @@ export async function withdrawApproval(caller: CommandCaller, invoiceId: string,
   if (held) throw new RefusedError([{ code: 'NOT_APPROVED', message: held }])
   const { result } = await command(caller, { name: 'payables.withdrawApproval', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
-    if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: 'Only an approved invoice not paid yet has its approval withdrawn.' }])
+    if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', ...inWords('Only an approved invoice not paid yet has its approval withdrawn.', 'Si riprende il sì solo di una fattura che ne ha uno e non è ancora pagata.') }])
     await keptByApprovedList(tools.tx, invoice)
     await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'RECEIVED', approvedAt: null, approvedById: null, approvedAlone: false, approvalNote: null }, select: { id: true } })
     if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
@@ -136,12 +137,12 @@ interface PayFacts {
 
 /** Inside the command: an approved invoice is paid. */
 export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, input: PayFacts, bankLineId?: string): Promise<void> {
-  if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: `Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: an invoice is paid once approved.` }])
+  if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', ...inWords(`Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: an invoice is paid once approved.`, `La fattura ${invoice.number} non ha ancora il sì, o è già chiusa: si paga solo dopo il sì.`) }])
   // A movement of the bank is a fact, and is written; everything a person says stops while the tax office contradicts the file it came from.
   if (bankLineId === undefined && (await isContradicted(tools.tx, invoice))) throw new RefusedError([{ code: 'TAX_OFFICE_OTHER', message: TAX_OFFICE_OTHER }])
   // Every door that says "paid" comes through here. A credit note is no debt: said paid, it would come off nothing any more, and we would pay too much.
-  if (invoice.kind === 'CREDIT_NOTE' && input.moneyBack !== true) throw new RefusedError([{ code: 'CREDIT_NOTE_NOT_PAID', message: `${invoice.number} is a credit note. A credit note is not paid: it comes off what we pay.` }])
-  if (invoice.kind !== 'CREDIT_NOTE' && input.moneyBack === true) throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', message: `${invoice.number} is an invoice: a supplier sends money back for a credit note.` }])
+  if (invoice.kind === 'CREDIT_NOTE' && input.moneyBack !== true) throw new RefusedError([{ code: 'CREDIT_NOTE_NOT_PAID', ...inWords(`${invoice.number} is a credit note. A credit note is not paid: it comes off what we pay.`, `${invoice.number} è una nota di credito: non si paga, si detrae da quello che paghiamo.`) }])
+  if (invoice.kind !== 'CREDIT_NOTE' && input.moneyBack === true) throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', ...inWords(`${invoice.number} is an invoice: a supplier sends money back for a credit note.`, `${invoice.number} è una fattura: il fornitore restituisce soldi solo per una nota di credito.`) }])
   // Its credit notes, then the claims, then the lists: nobody settles, ties or takes back one of them until this press is through.
   if (invoice.kind === 'INVOICE') await lockCredits(tools, invoice.id)
   await lockClaims(tools, (input.lessClaims ?? []).filter(isUuid))
@@ -155,7 +156,7 @@ export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, in
   if (typeof input.bankMoved === 'number') {
     const off = creditNotes.length === 0 ? [] : await tools.tx.supplierInvoice.findMany({ where: { id: { in: creditNotes } }, select: { grossTotal: true, withholdingAmount: true } })
     const out = payableOf(invoice) - off.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) - claims.reduce((sum, claim) => sum + claim.amount, 0)
-    if (out !== input.bankMoved) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', message: `What is taken off invoice ${invoice.number} changed meanwhile: look again.` }])
+    if (out !== input.bankMoved) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', ...inWords(`What is taken off invoice ${invoice.number} changed meanwhile: look again.`, `Quello che si detrae dalla fattura ${invoice.number} è cambiato proprio ora: guarda di nuovo.`) }])
   }
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidOn: new Date(`${input.paidOn}T00:00:00.000Z`), paymentRef: input.paymentRef }, select: { id: true } })
   // A credit note settled alone (the money came back) comes off no payment any more.
@@ -169,12 +170,12 @@ export async function payInvoice(caller: CommandCaller, invoiceId: string, input
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_PAY)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).pay
   if (held && !(await answeredBefore(caller, 'payables.pay', idempotencyKey))) throw new RefusedError([{ code: 'NOT_APPROVED', message: held }])
-  if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record a payment once the transfer left the bank.' }])
+  if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', ...inWords('Record a payment once the transfer left the bank.', 'Scrivi il pagamento quando il bonifico è partito.') }], 'Il giorno del pagamento deve ancora venire.')
   // Without the bank's words the payment gets a reference of its own, as money that comes in does.
   const paymentRef = input.paymentRef?.trim() || ownReference(invoiceId)
   const { result } = await command(caller, { name: 'payables.pay', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
-    if (input.paidOn < invoice.issueDate.toISOString().slice(0, 10)) throw new ValidationError('The payment is dated before the invoice.', [{ path: 'body/paidOn', message: 'Paid before it was issued.' }])
+    if (input.paidOn < invoice.issueDate.toISOString().slice(0, 10)) throw new ValidationError('The payment is dated before the invoice.', [{ path: 'body/paidOn', ...inWords('Paid before it was issued.', 'È prima del giorno della fattura.') }], 'Il pagamento ha un giorno prima della fattura.')
     if (invoice.status === 'APPROVED' && input.bankOther !== true) await notPaidByBank(tools, invoice, input.paidOn)
     await paidInCommand(tools, invoice, { paidOn: input.paidOn, paymentRef, whole: input.whole === true, lessClaims: input.lessClaims, moneyBack: input.moneyBack, periodLockOverride: input.periodLockOverride })
     return { invoice: await detailInCommand(tools, invoiceId) }
@@ -185,7 +186,7 @@ export async function payInvoice(caller: CommandCaller, invoiceId: string, input
 /** The bank has a payment for it already: it is not paid a second time without a word. The day of a movement a person accepted is that payment. */
 async function notPaidByBank(tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRow, paidOn: string): Promise<void> {
   const says = (await bankSaysOf(tools.tx, [invoice])).get(invoice.id)
-  if (says && !(says.accepted && says.day === paidOn)) throw new RefusedError([{ code: 'BANK_SAYS_PAID', message: `The bank has a payment for invoice ${invoice.number} already, of ${dayWords(says.day)}: say that it is this one, or that you paid another one.` }])
+  if (says && !(says.accepted && says.day === paidOn)) throw new RefusedError([{ code: 'BANK_SAYS_PAID', ...inWords(`The bank has a payment for invoice ${invoice.number} already, of ${dayWords(says.day)}: say that it is this one, or that you paid another one.`, `La banca ha già un pagamento per la fattura ${invoice.number}, del ${formatDateIt(says.day)}: di’ che è questo, o che ne hai fatto un altro.`) }])
 }
 
 /** The claims that make the bank's amount right: what goes out for the invoice less exactly their sum. */
@@ -205,7 +206,7 @@ export async function payFromBank(caller: CommandCaller, invoiceId: string, inpu
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     const read = async () => {
       const says = (await bankSaysOf(tools.tx, [invoice])).get(invoice.id)
-      if (!says || says.matchId !== input.matchId) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', message: `What the bank says of invoice ${invoice.number} changed meanwhile: look again.` }])
+      if (!says || says.matchId !== input.matchId) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', ...inWords(`What the bank says of invoice ${invoice.number} changed meanwhile: look again.`, `Quello che la banca dice della fattura ${invoice.number} è cambiato proprio ora: guarda di nuovo.`) }])
       return says
     }
     // The other invoices of the transfer, then the credit notes of all of them; read again once they are held: a yes may have come meanwhile.
@@ -217,7 +218,7 @@ export async function payFromBank(caller: CommandCaller, invoiceId: string, inpu
     const lessClaims = [...new Set(input.lessClaims ?? [])].sort()
     await lockClaims(tools, lessClaims)
     const left = says.fits === null && says.together.length === 0 && lessClaims.length > 0 ? await leftOffBy(tools, invoice, says.amount) : []
-    if (says.fits === null ? left.length === 0 || left.join() !== lessClaims.join() : lessClaims.length > 0) throw new RefusedError([{ code: 'BANK_AMOUNT', message: `The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.` }])
+    if (says.fits === null ? left.length === 0 || left.join() !== lessClaims.join() : lessClaims.length > 0) throw new RefusedError([{ code: 'BANK_AMOUNT', ...inWords(`The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.`, `La banca ha pagato una somma diversa da quella della fattura ${invoice.number}: guarda le due in Banca.`) }])
     const line = await acceptMoneyOut(tools, context, says.matchId)
     await paidInCommand(tools, invoice, { ...paidWithLine(invoice, says), whole: says.whole, lessClaims, bankMoved: says.together.length === 0 ? says.amount : null, periodLockOverride: input.periodLockOverride }, says.lineId)
     // One transfer for several: the others are paid with it, those that can be.
@@ -236,8 +237,8 @@ export async function acceptDifference(caller: CommandCaller, invoiceId: string,
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     const match = isUuid(matchId) ? await tools.tx.supplierInvoiceMatch.findUnique({ where: { id: matchId }, select: { id: true, invoiceId: true, withinTolerance: true, acceptedAt: true, invoiceLineId: true } }) : null
     if (!match || match.invoiceId !== invoiceId) throw new NotFoundError('Match not found.')
-    if (match.withinTolerance) throw new RefusedError([{ code: 'WITHIN_TOLERANCE', message: 'This line matches within the tolerance: there is nothing to accept.' }])
-    if (match.acceptedAt !== null) throw new RefusedError([{ code: 'ACCEPTED', message: 'This difference was accepted already.' }])
+    if (match.withinTolerance) throw new RefusedError([{ code: 'WITHIN_TOLERANCE', ...inWords('This line matches within the tolerance: there is nothing to accept.', 'Questa riga è entro la tolleranza: non c’è niente da accettare.') }])
+    if (match.acceptedAt !== null) throw new RefusedError([{ code: 'ACCEPTED', ...inWords('This difference was accepted already.', 'Questa differenza è già accettata.') }])
     // B-W2b-299 (SCM-293)
     const received = await receiverRefusals(tools.tx, invoice, context.actorId, 'ACCEPT')
     if (received.length > 0) throw new RefusedError(received)
@@ -264,7 +265,7 @@ export async function sendToBuyer(caller: CommandCaller, invoiceId: string, inpu
     const invoice = await invoiceInCommand(tx, invoiceId)
     const lines = await readLines(tx, invoiceId)
     const outside = (await readMatches(tx, invoiceId)).filter((row) => !row.withinTolerance)
-    if (outside.length === 0) throw new RefusedError([{ code: 'NO_DIFFERENCES', message: 'Every matched line is within the tolerance: there is nothing to send to the buyer.' }])
+    if (outside.length === 0) throw new RefusedError([{ code: 'NO_DIFFERENCES', ...inWords('Every matched line is within the tolerance: there is nothing to send to the buyer.', 'Tutte le righe sono entro la tolleranza: non c’è niente da mandare a chi ha comprato.') }])
     const orderLines = await tx.purchaseOrderLine.findMany({ where: { id: { in: outside.map((row) => row.purchaseOrderLineId).filter((value): value is string => value !== null) } }, select: { id: true, seq: true, uom: true, purchaseOrder: { select: { id: true, number: true, sentById: true, createdById: true } } } })
     const subcontracts = await tx.subcontractOrder.findMany({ where: { id: { in: outside.map((row) => row.subcontractOrderId).filter((value): value is string => value !== null) } }, select: { id: true, number: true, issuedById: true, createdById: true } })
     const said = outside.map((row) => {
@@ -278,7 +279,7 @@ export async function sendToBuyer(caller: CommandCaller, invoiceId: string, inpu
     })
     const candidates = [...new Set([...orderLines.map((entry) => entry.purchaseOrder.sentById ?? entry.purchaseOrder.createdById), ...subcontracts.map((entry) => entry.issuedById ?? entry.createdById)].filter((value): value is string => value !== null && value !== context.actorId))]
     const { thread } = await ensureThread(tools, { type: RECORD, id: invoiceId }, context.actorId)
-    if (thread.status !== 'OPEN') throw new RefusedError([{ code: 'THREAD_CLOSED', message: "The invoice's thread is closed; reopen it to send the differences." }])
+    if (thread.status !== 'OPEN') throw new RefusedError([{ code: 'THREAD_CLOSED', ...inWords("The invoice's thread is closed; reopen it to send the differences.", 'La conversazione della fattura è chiusa: riaprila per mandare le differenze.') }])
     const problems = await mentionProblems(tx, context, thread, candidates, tools.now)
     const unreachable = new Set(problems.map((issue) => candidates[Number.parseInt(issue.path.split('/').pop()!, 10)]!))
     const mentions = candidates.filter((id) => !unreachable.has(id))

@@ -52,7 +52,7 @@ const accountView = output({
   /** The request for a second approval a SUPPLIER_BANK_CHANGE rule asked, the newest. */
   approval: approvalView,
   /** While it waits for its call-back: the numbers on file before the proposal it may dial, and the ones left out with why. */
-  callBackCandidates: output({ usable: z.array(onFileView), held: z.array(onFileView.extend({ hold: z.string(), words: z.string() })) }).nullable(),
+  callBackCandidates: output({ usable: z.array(onFileView), held: z.array(onFileView.extend({ hold: z.string(), words: z.string(), /** NEW_NUMBER: the day from which a new proposal may be called back on it by who makes it. */ from: z.string().nullable() })) }).nullable(),
   may: output({ callBack: z.boolean(), verify: z.boolean(), refuse: z.boolean(), retire: z.boolean(), reveal: z.boolean() }),
   /** Why the step is held for this person, in words (null: it may). */
   heldWhy: output({ callBack: z.string().nullable(), verify: z.string().nullable() }),
@@ -66,7 +66,8 @@ const bankView = output({
   payable: z.array(output({ currency: z.string(), accountId: id() })),
   /** "No bank account — payments to this supplier are held" when none is active; null otherwise. */
   emptyWords: z.string().nullable(),
-  may: output({ propose: z.boolean() }),
+  /** `alone`: who proposes one here calls back and checks it too, for nobody else could (platform/approvals/alone, door BANK_ACCOUNTS). */
+  may: output({ propose: z.boolean(), alone: z.boolean() }),
 })
 
 export const getBankContract = defineContract({ params: partyParams, response: { 200: bankView } })

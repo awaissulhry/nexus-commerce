@@ -44,6 +44,7 @@ import {
   type Reader,
 } from './store'
 import { dayToSay, groupToday, testOnItsDay, zoneToSay } from '../../../core/today'
+import { isAloneForParty } from '../../../platform/approvals/alone'
 
 /**
  * Rider profiles (B-W2b-358; B-W1-18 deferred on 10-28 comes back here; SAL-285, SAL-291; design sales.mtm "Rider profiles",
@@ -208,11 +209,15 @@ export async function mailTargetOf(db: Reader, row: Pick<ProfileRow, 'partyId' |
   return orders?.email ? { email: orders.email.trim().toLowerCase(), language: orders.language } : null
 }
 
+/** They took these measures, and nobody else could confirm them (platform/approvals/alone, door MEASURES). */
+export const confirmsOwnAlone = async (db: Parameters<typeof isAloneForParty>[0], profile: Pick<ProfileRow, 'measuredByUserId' | 'party'>, personId: string): Promise<boolean> =>
+  profile.measuredByUserId === personId && (await isAloneForParty(db, { companyId: profile.party.companyId, personId, permission: SALES_MTM_REVIEW, door: 'MEASURES' }))
+
 /** The newest revision's review as the caller may make it (see the record's head). */
-function reviewMay(context: OfficeContext, latest: ProfileRow, latestRevision: number, now: Date) {
+function reviewMay(context: OfficeContext, latest: ProfileRow, latestRevision: number, now: Date, alone: boolean) {
   const holds = can(actorOf(context), SALES_MTM_REVIEW, { partyId: latest.partyId })
   const facts = { status: latest.reviewStatus as ReviewStatus, revision: latest.revision, latestRevision, measuredByUserId: latest.measuredByUserId, takenAt: latest.takenAt, submittedAt: latest.submittedAt, reviewedAt: latest.reviewedAt }
-  const confirm = reviewRefusal(facts, 'CONFIRM', context.actorId, now)
+  const confirm = reviewRefusal(facts, 'CONFIRM', context.actorId, now, alone)
   const askMore = reviewRefusal(facts, 'NEED_MORE', context.actorId, now)
   return { may: { confirm: holds && confirm === null, askMore: holds && askMore === null }, why: holds ? (confirm ?? askMore) : 'Your roles do not review measurements.' }
 }
@@ -247,9 +252,10 @@ export async function getProfile(caller: CommandCaller, profileId: string) {
       riderName: row.riderName,
       garmentType: row.garmentType,
       latestId: latest.id,
+      companyId: row.party.companyId,
       revisions: [...chain].reverse().map((revision) => revisionViewOf(revision, names, zone, now)),
       template: template ? { id: template.id, code: template.code, name: template.name, rulesOn: template.rulesOn, points: pointViewsOf(template) } : null,
-      review: { ...reviewMay(context, latest, latest.revision, now), checks: { on: checks.on, warnings: checks.warnings, blocks: checks.blocks.map((issue) => ({ path: issue.path.replace('body/values/', 'measurements/'), message: issue.message })) }, outside: template ? outsidePoints(latestValues, measuredPointsOf(template)) : [], mailTo: target !== null },
+      review: { ...reviewMay(context, latest, latest.revision, now, await confirmsOwnAlone(db, latest, context.actorId)), checks: { on: checks.on, warnings: checks.warnings, blocks: checks.blocks.map((issue) => ({ path: issue.path.replace('body/values/', 'measurements/'), message: issue.message })) }, outside: template ? outsidePoints(latestValues, measuredPointsOf(template)) : [], mailTo: target !== null },
       units,
       worksheets: worksheets.map((sheet) => ({ id: sheet.id, profileId: sheet.recordId, revision: chain.find((revision) => revision.id === sheet.recordId)?.revision ?? 0, version: sheet.version, companyId: sheet.companyId, language: sheet.language, number: sheet.number, fileId: sheet.fileId, createdAt: toUtcIso(sheet.createdAt), createdBy: sheet.createdById ? (names.get(sheet.createdById) ?? null) : null })),
       nextFittingAt: nextFitting ? toUtcIso(nextFitting) : null,

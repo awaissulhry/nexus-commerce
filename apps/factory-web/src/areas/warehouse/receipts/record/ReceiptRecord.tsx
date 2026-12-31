@@ -64,6 +64,7 @@ import { CancelHeldDialog, HeldBanner } from '../held/view/HeldBanner'
 // ---- B-TH-264: the receipt on RecordFrame (the docked thread beside every tab; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { Alone } from '../../../../lib/alone/Alone'
 
 
 /**
@@ -467,6 +468,7 @@ function RecordContainer({ receiptId }: { receiptId: string }) {
   return (
     <ReceiptRecordView
       model={model}
+      alone={value?.ownLots?.alone === 'SWITCH' ? <Alone says="SWITCH" companyId={value.companyId} onSwitched={() => void load()} /> : undefined}
       depth={
         held.model
           ? {

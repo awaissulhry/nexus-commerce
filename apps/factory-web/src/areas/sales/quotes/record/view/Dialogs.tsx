@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
@@ -41,7 +42,7 @@ interface DialogSpec {
 export type QuoteDialogsModel = Pick<QuoteRecordViewModel, 'dialog' | 'me' | 'can' | 'grains' | 'busy' | 'notice'>
 export type QuoteDialogsActions = Pick<QuoteRecordActions, 'onDialog' | 'onAsk' | 'onWithdraw' | 'onApprove' | 'onReject' | 'onCancelQuote' | 'onRevise' | 'onNewLink' | 'onCostWindow'>
 
-export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: QuoteDetail; model: QuoteDialogsModel; actions?: QuoteDialogsActions; /** Where the lines and their prices are typed. */ linesHref: string }) {
+export function QuoteDialogs({ quote, model, actions, linesHref, alone }: { quote: QuoteDetail; model: QuoteDialogsModel; actions?: QuoteDialogsActions; /** Beside the reader's own ask, in the windows that ask and decide it (lib/alone). */ alone?: ReactNode; /** Where the lines and their prices are typed. */ linesHref: string }) {
   const t = useT('sales')
   const [text, setText] = useStateOf([model.dialog], '')
   // The act was refused while this window is open: why stands here, not behind it.
@@ -156,6 +157,7 @@ export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: Quot
             {spec.first.body}
           </Banner>
         )}
+        {model.dialog === 'ask' || model.dialog === 'approve' ? alone : null}
         {spec.field && (
           <Field label={spec.field.label} hint={spec.field.hint} required={spec.field.required}>
             <Textarea value={text} onChange={(event) => setText(event.target.value)} rows={3} maxLength={MAX} />

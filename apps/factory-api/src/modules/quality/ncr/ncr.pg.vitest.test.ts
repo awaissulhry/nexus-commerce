@@ -13,6 +13,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { companyOfOne, howItOpens, inNoProduct, OPENS_ONLY_ALONE, saidToProtect, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Nonconformances (B-W2a-47; QHS-080 from anywhere, QHS-081 content, QHS-082 containment, QHS-083 disposition by
@@ -223,6 +224,26 @@ describe('containment, decisions by quantity, carrying out and closing (QHS-082,
     expect((await refused('qa2', 'POST', `${url()}/decisions/${ncr.decisions[1].id}/approve`, { version: ncr.decisions[1].version }, 409)).message).toBe('This decision needs no approval.')
     const own = await refused('qa', 'POST', `${url()}/decisions/${ncr.decisions[0].id}/approve`, { version: ncr.decisions[0].version }, 409)
     expect(own.message).toBe('You decided this: another person approves it (four eyes).')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways; never for what protects its rider.
+    const qa = (SESSIONS.qa as { actorId: string }).actorId
+    const decided = ncr.decisions[0].id as string
+    const [about] = await admin<{ itemId: string | null; styleId: string | null; workOrderId: string | null; companyId: string; tenantId: string }>(`SELECT coalesce(n."itemId", l."itemId") AS "itemId", n."styleId", n."workOrderId", n."companyId", n."tenantId" FROM "Nonconformance" n LEFT JOIN "Lot" l ON l.id = n."lotId" WHERE n.id = $1`, [ncr.ncr.id])
+    // The material goes into nothing for the case: what is said of the record itself decides.
+    const material = await inNoProduct(admin, about!.itemId!)
+    const protects = async (yes: boolean) => {
+      if (about!.workOrderId || about!.styleId) await saidToProtect(admin, about!.styleId ?? (await admin<{ id: string }>('SELECT "styleId" AS id FROM "WorkOrder" WHERE id = $1', [about!.workOrderId]))[0]!.id, yes)
+      else await admin('UPDATE "Item" SET "isPpeComponent" = $2 WHERE id = $1', [about!.itemId, yes])
+    }
+    const world = () => companyOfOne(admin, { tenantId: about!.tenantId, companyId: about!.companyId, personId: qa })
+    const mine = async () => (await ok('qa', 'GET', url())).record.decisions[0].mayApprove
+    const written = () => tried(admin, /never by who decided it/, `UPDATE "NcrDispositionLine" SET "approvedAt" = now(), "approvedById" = $2, version = version + 1 WHERE id = $1`, [decided, qa])
+    await protects(true)
+    expect(await howItOpens(await world(), mine)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    expect(await howItOpens(await world(), written)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    await protects(false)
+    expect(await howItOpens(await world(), mine)).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), written)).toEqual(OPENS_ONLY_ALONE)
+    await material.back()
     const waiting = await refused('qa', 'POST', `${url()}/decisions/${ncr.decisions[0].id}/carry-out`, { version: ncr.decisions[0].version }, 409)
     expect(waiting.message).toBe("This decision waits for another person's approval.")
     ;({ record: ncr } = await ok('qa2', 'POST', `${url()}/decisions/${ncr.decisions[0].id}/approve`, { version: ncr.decisions[0].version }))
@@ -380,6 +401,27 @@ describe('nobody approves a decision they changed (B-W2b-F24)', () => {
     expect((await refused('qa', 'POST', `${url}/approve`, { version: record.decisions[0].version }, 409)).message).toBe('You decided this: another person approves it (four eyes).')
     ;({ record } = await ok('buyer', 'POST', `${url}/approve`, { version: record.decisions[0].version }))
     expect(record.decisions[0]).toMatchObject({ state: 'TO_CARRY_OUT', approvedById: (SESSIONS.buyer as { actorId: string }).actorId })
+  })
+
+  it('who changed it and is alone approves it, and a second person who comes is told', async () => {
+    let { record } = await ok('qa', 'POST', '/quality/ncr', { from: { recordType: 'Lot', recordId: lining.id }, title: 'Lining stained (made-up)', quantityAffected: '1', severity: 'CRITICAL' }, 201)
+    ;({ record } = await ok('qa', 'POST', `/quality/ncr/${record.ncr.id}/decisions`, { version: record.ncr.version, dispositionCodeId: codes.SCRAP, quantity: '1' }, 201))
+    const url = `/quality/ncr/${record.ncr.id}/decisions/${record.decisions[0].id}`
+    ;({ record } = await ok('qa2', 'PATCH', url, { version: record.decisions[0].version, note: 'The whole metre (made-up).' }))
+    const editor = (SESSIONS.qa2 as { actorId: string }).actorId
+    const [company] = await admin<{ tenantId: string; companyId: string }>('SELECT "tenantId", "companyId" FROM "Nonconformance" WHERE id = $1', [record.ncr.id])
+    const material = await inNoProduct(admin, lining.itemId)
+    const world = await companyOfOne(admin, { ...company!, personId: editor })
+    try {
+      expect(paths(await refused('qa2', 'POST', `${url}/approve`, { version: record.decisions[0].version }, 409))).toEqual(['refusal/EDITED_DECISION'])
+      await world.switched(true)
+      ;({ record } = await ok('qa2', 'POST', `${url}/approve`, { version: record.decisions[0].version }))
+      expect(record.decisions[0]).toMatchObject({ state: 'TO_CARRY_OUT', approvedById: editor })
+      expect(await world.lastSaidBy()).toBe(editor)
+    } finally {
+      await world.back()
+      await material.back()
+    }
   })
 })
 

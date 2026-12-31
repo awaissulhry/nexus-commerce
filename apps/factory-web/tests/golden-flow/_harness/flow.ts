@@ -472,9 +472,36 @@ export class Flow {
             await page.screenshot({ path: `${this.out}/shots/${this.stage}-FAILED-${name}-${index}.png`, fullPage: true }).catch(() => {})
           }
         }
+        await this.sayLast()
         throw error
       }
     })
+  }
+
+  /**
+   * What the pages did last, in the log of the run: its files can lie where the reader cannot open them. `age`: seconds since this document was built; when it is
+   * younger than the step's own opening, the page was built anew after it. A press that was lost names the part that went from under the finger (./jumps.ts).
+   */
+  private async sayLast(): Promise<void> {
+    const plain = (text: string): string => text.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'ID')
+    // Everything that was written in this stage, and the last answers of each desk: a busy desk beside it must not push them out.
+    const mine = this.captures.filter((one) => one.stage === this.stage && !one.path.startsWith('/local-files'))
+    const latest = new Set(this.contexts.flatMap(({ name }) => mine.filter((one) => one.context === name).slice(-14)))
+    const lines = mine.filter((one) => one.method !== 'GET' || latest.has(one)).slice(-90).map((one) => `asked  ${one.context} ${one.method} ${plain(one.path)} ${one.status}`)
+    for (const { name, context } of this.contexts)
+      for (const page of context.pages()) {
+        const now = await page
+          .evaluate(() => {
+            const words = (one: Element): string => ((one as HTMLElement).innerText ?? '').trim().replace(/\s+/g, ' ').slice(0, 160)
+            const seenOf = (css: string, most = 4): string[] => [...document.querySelectorAll(css)].filter((one) => one.checkVisibility()).map(words).slice(0, most)
+            return { address: location.pathname + location.search, age: Math.round(performance.now() / 1000), windows: seenOf('[role="dialog"]'), buttons: seenOf('main button', 40).map((one) => one.slice(0, 40)), said: seenOf('[role="alert"], [role="status"]').filter(Boolean), at: document.activeElement ? `${document.activeElement.tagName} ${words(document.activeElement).slice(0, 60)}` : null }
+          })
+          .catch((error: Error) => ({ gone: error.message.slice(0, 120) }))
+        lines.push(`page   ${name} ${plain(JSON.stringify(now))}`)
+      }
+    const own = [...this.jumps].filter((line) => line.includes(`"stage":"${this.stage}"`))
+    lines.push(...own.filter((line) => line.includes('"lost":true')).slice(-6).map((line) => `lost   ${line}`), ...own.slice(-3).map((line) => `moved  ${line}`))
+    console.log([`---- ${this.stage}: what its pages did last`, ...lines, '----'].join('\n'))
   }
 
   save(): void {

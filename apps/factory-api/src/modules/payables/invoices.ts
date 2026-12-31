@@ -2,7 +2,7 @@ import { untieInCommand } from './to-pay/claim-tie'
 import { heldByKept } from './to-pay/claims'
 import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf, saidTogether } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf, saidTogether } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -46,7 +46,7 @@ import { dayToSay, groupToday, onItsDay, type GroupToday } from '../../core/toda
 
 const now = (): Date => serverClock.now()
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The supplier invoice is not valid as it stands.', problems)
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The supplier invoice is not valid as it stands.', problems, problems.length === 1 ? undefined : 'Così la fattura non va bene: correggi i punti segnati.')
 
 /** A 409 in words with the refusal's code at `refusal/<CODE>`. */
 export class RefusedError extends ConflictError {
@@ -222,24 +222,24 @@ export async function mappingOf(
 ): Promise<Mapping> {
   const purchaseOrderLineId = input.purchaseOrderLineId !== undefined ? input.purchaseOrderLineId : input.subcontractOrderId ? null : current.purchaseOrderLineId
   const subcontractOrderId = input.subcontractOrderId !== undefined ? input.subcontractOrderId : input.purchaseOrderLineId ? null : current.subcontractOrderId
-  if (purchaseOrderLineId && subcontractOrderId) throw refuse([{ path, message: 'A line bills one order: a purchase order line or a subcontract order, not both.' }])
+  if (purchaseOrderLineId && subcontractOrderId) throw refuse([{ path, ...inWords('A line bills one order: a purchase order line or a subcontract order, not both.', 'Una riga è per un ordine solo: di acquisto o di lavorazione, non tutti e due.') }])
   if (purchaseOrderLineId) {
     const line = isUuid(purchaseOrderLineId)
       ? await db.purchaseOrderLine.findUnique({ where: { id: purchaseOrderLineId }, select: { id: true, siteId: true, partyId: true, cancelledAt: true, purchaseOrder: { select: { number: true, companyId: true, status: true, currency: true } } } })
       : null
-    if (!line || line.partyId !== invoice.partyId || line.purchaseOrder.companyId !== invoice.companyId) throw refuse([{ path: `${path}/purchaseOrderLineId`, message: "Not a purchase order line of the invoice's supplier and company." }])
-    if (!ORDER_OPEN_TO_BILL.includes(line.purchaseOrder.status)) throw refuse([{ path: `${path}/purchaseOrderLineId`, message: `Purchase order ${line.purchaseOrder.number} is ${line.purchaseOrder.status.toLowerCase()}: an invoice bills an order that was sent.` }])
-    if (line.purchaseOrder.currency !== invoice.currency) throw refuse([{ path: `${path}/purchaseOrderLineId`, message: `Purchase order ${line.purchaseOrder.number} is in ${line.purchaseOrder.currency}, the invoice in ${invoice.currency}: they cannot be matched.` }])
+    if (!line || line.partyId !== invoice.partyId || line.purchaseOrder.companyId !== invoice.companyId) throw refuse([{ path: `${path}/purchaseOrderLineId`, ...inWords("Not a purchase order line of the invoice's supplier and company.", 'Questa riga non è di un ordine di questo fornitore e di questa società.') }])
+    if (!ORDER_OPEN_TO_BILL.includes(line.purchaseOrder.status)) throw refuse([{ path: `${path}/purchaseOrderLineId`, ...inWords(`Purchase order ${line.purchaseOrder.number} is ${line.purchaseOrder.status.toLowerCase()}: an invoice bills an order that was sent.`, `L’ordine ${line.purchaseOrder.number} non è stato mandato, o è chiuso: una fattura è per un ordine mandato.`) }])
+    if (line.purchaseOrder.currency !== invoice.currency) throw refuse([{ path: `${path}/purchaseOrderLineId`, ...inWords(`Purchase order ${line.purchaseOrder.number} is in ${line.purchaseOrder.currency}, the invoice in ${invoice.currency}: they cannot be matched.`, `L’ordine ${line.purchaseOrder.number} è in ${line.purchaseOrder.currency} e la fattura in ${invoice.currency}: non si possono mettere insieme.`) }])
     const kind = input.kind ?? (current.kind === 'CHARGE' ? 'CHARGE' : 'GOODS')
-    if (kind !== 'GOODS' && kind !== 'CHARGE') throw refuse([{ path: `${path}/kind`, message: 'A line on a purchase order line is goods (or a charge that bills it).' }])
+    if (kind !== 'GOODS' && kind !== 'CHARGE') throw refuse([{ path: `${path}/kind`, ...inWords('A line on a purchase order line is goods (or a charge that bills it).', 'Una riga di un ordine di acquisto è merce, o una sua spesa.') }])
     return { kind, siteId: line.siteId, purchaseOrderLineId: line.id, subcontractOrderId: null }
   }
   if (subcontractOrderId) {
     const order = isUuid(subcontractOrderId) ? await db.subcontractOrder.findUnique({ where: { id: subcontractOrderId }, select: { id: true, siteId: true, partyId: true, companyId: true, number: true, status: true, currency: true } }) : null
-    if (!order || order.partyId !== invoice.partyId || order.companyId !== invoice.companyId) throw refuse([{ path: `${path}/subcontractOrderId`, message: "Not a subcontract order of the invoice's workshop and company." }])
-    if (!SUBCONTRACT_OPEN_TO_BILL.includes(order.status)) throw refuse([{ path: `${path}/subcontractOrderId`, message: `Subcontract order ${order.number} is ${order.status.toLowerCase()}: an invoice bills an order that was issued.` }])
-    if (order.currency !== invoice.currency) throw refuse([{ path: `${path}/subcontractOrderId`, message: `Subcontract order ${order.number} is in ${order.currency}, the invoice in ${invoice.currency}: they cannot be matched.` }])
-    if (input.kind !== undefined && input.kind !== 'SUBCONTRACT') throw refuse([{ path: `${path}/kind`, message: 'A line on a subcontract order is the workshop’s work (SUBCONTRACT).' }])
+    if (!order || order.partyId !== invoice.partyId || order.companyId !== invoice.companyId) throw refuse([{ path: `${path}/subcontractOrderId`, ...inWords("Not a subcontract order of the invoice's workshop and company.", 'Questo ordine di lavorazione non è di questo laboratorio e di questa società.') }])
+    if (!SUBCONTRACT_OPEN_TO_BILL.includes(order.status)) throw refuse([{ path: `${path}/subcontractOrderId`, ...inWords(`Subcontract order ${order.number} is ${order.status.toLowerCase()}: an invoice bills an order that was issued.`, `L’ordine di lavorazione ${order.number} non è stato mandato, o è chiuso: una fattura è per un ordine mandato.`) }])
+    if (order.currency !== invoice.currency) throw refuse([{ path: `${path}/subcontractOrderId`, ...inWords(`Subcontract order ${order.number} is in ${order.currency}, the invoice in ${invoice.currency}: they cannot be matched.`, `L’ordine di lavorazione ${order.number} è in ${order.currency} e la fattura in ${invoice.currency}: non si possono mettere insieme.`) }])
+    if (input.kind !== undefined && input.kind !== 'SUBCONTRACT') throw refuse([{ path: `${path}/kind`, ...inWords('A line on a subcontract order is the workshop’s work (SUBCONTRACT).', 'Una riga di un ordine di lavorazione è il lavoro del laboratorio.') }])
     return { kind: 'SUBCONTRACT', siteId: order.siteId, purchaseOrderLineId: null, subcontractOrderId: order.id }
   }
   const kind = input.kind ?? current.kind
@@ -296,8 +296,8 @@ const SUPPLYING_ROLES = ['SUPPLIER', 'SUBCONTRACTOR']
 /** The supplier: a supplier or subcontractor of the company (or of every company), not an Italian one (it comes by SDI). */
 async function supplierOf(db: Reader, partyId: string, companyId: string): Promise<{ id: string; country: string; currency: string; code: string }> {
   const party = isUuid(partyId) ? await db.party.findUnique({ where: { id: partyId }, select: { id: true, code: true, companyId: true, roles: true, country: true, currency: true } }) : null
-  if (!party || (party.companyId !== null && party.companyId !== companyId)) throw refuse([{ path: 'body/partyId', message: 'Not a supplier of this company you can see.' }])
-  if (!party.roles.some((role) => SUPPLYING_ROLES.includes(role))) throw refuse([{ path: 'body/partyId', message: 'The party supplies nothing to us: give it the SUPPLIER or SUBCONTRACTOR role first.' }])
+  if (!party || (party.companyId !== null && party.companyId !== companyId)) throw refuse([{ path: 'body/partyId', ...inWords('Not a supplier of this company you can see.', 'Questo fornitore non è di questa società, o non lo puoi vedere.') }])
+  if (!party.roles.some((role) => SUPPLYING_ROLES.includes(role))) throw refuse([{ path: 'body/partyId', ...inWords('The party supplies nothing to us: give it the SUPPLIER or SUBCONTRACTOR role first.', 'Da loro non compriamo niente: prima apri la loro scheda e scrivi che sono un fornitore o un laboratorio.') }])
   return party
 }
 
@@ -311,22 +311,22 @@ async function duplicateProblem(db: Reader, input: { companyId: string; partyId:
   // B-W2b-21 (Z8:04): a VOIDED typed invoice frees its number and date (the database's live key, SupplierInvoice_one_live_per_number,
   // leaves VOIDED rows out): only a live one of the same year refuses it.
   const live = rows.find((row) => row.status !== 'VOIDED')
-  return live ? `Invoice ${input.number} of this supplier is already registered for ${year} (${dayOf(live.issueDate)}, ${live.source === 'SDI' ? 'from SDI' : 'typed'}, ${live.status.toLowerCase()}).` : null
+  return live ? said(`Invoice ${input.number} of this supplier is already registered for ${year} (${dayOf(live.issueDate)}, ${live.source === 'SDI' ? 'from SDI' : 'typed'}, ${live.status.toLowerCase()}).`, `La fattura ${input.number} di questo fornitore c’è già, del ${dayOf(live.issueDate)}.`) : null
 }
 
 /** The invoice a credit note names, when it may: of the same supplier, company and currency. */
 export async function creditedOf(db: Reader, creditOfId: string, invoice: { companyId: string; partyId: string; currency: string }): Promise<string> {
   const credited = isUuid(creditOfId) ? await db.supplierInvoice.findUnique({ where: { id: creditOfId }, select: { id: true, companyId: true, partyId: true, kind: true, currency: true, number: true } }) : null
-  if (!credited || credited.companyId !== invoice.companyId || credited.partyId !== invoice.partyId || credited.kind !== 'INVOICE') throw refuse([{ path: 'body/creditOfId', message: "Not an invoice of this supplier and company (a credit note credits an invoice)." }])
-  if (credited.currency !== invoice.currency) throw refuse([{ path: 'body/creditOfId', message: `Invoice ${credited.number} is in ${credited.currency} and this credit note in ${invoice.currency}: a credit note comes off an invoice of its own currency.` }])
+  if (!credited || credited.companyId !== invoice.companyId || credited.partyId !== invoice.partyId || credited.kind !== 'INVOICE') throw refuse([{ path: 'body/creditOfId', ...inWords("Not an invoice of this supplier and company (a credit note credits an invoice).", 'Questa non è una fattura di questo fornitore e di questa società.') }])
+  if (credited.currency !== invoice.currency) throw refuse([{ path: 'body/creditOfId', ...inWords(`Invoice ${credited.number} is in ${credited.currency} and this credit note in ${invoice.currency}: a credit note comes off an invoice of its own currency.`, `La fattura ${credited.number} è in ${credited.currency} e questa nota di credito in ${invoice.currency}: si detrae solo da una fattura nella stessa valuta.`) }])
   return credited.id
 }
 
 /** The PDF copied onto the invoice, outside any transaction (platform/files prepareFileCopy). */
 async function preparePdf(caller: CommandCaller, fileId: string, target: { companyId: string; invoiceId: string }): Promise<PreparedGeneratedFile & { sourceFileId: string }> {
   const source = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { id: true, contentType: true, status: true } }))
-  if (!source) throw refuse([{ path: 'body/fileId', message: 'Not a file you can read.' }])
-  if (source.contentType !== 'application/pdf') throw refuse([{ path: 'body/fileId', message: "The supplier invoice's copy is a PDF." }])
+  if (!source) throw refuse([{ path: 'body/fileId', ...inWords('Not a file you can read.', 'Questo file non lo puoi leggere: portane un altro.') }])
+  if (source.contentType !== 'application/pdf') throw refuse([{ path: 'body/fileId', ...inWords("The supplier invoice's copy is a PDF.", 'Qui serve il PDF della fattura.') }])
   return prepareFileCopy(processFiles(), caller, fileId, { companyId: target.companyId, recordType: RECORD, recordId: target.invoiceId, kind: 'FISCAL_ARCHIVE' })
 }
 
@@ -356,12 +356,12 @@ export async function createInvoice(caller: CommandCaller, input: CreateInput, i
   const today = await caller.withClient((client) => companyDay(client, input.companyId, now()))
   const receivedOn = input.receivedOn ?? today
   const problems: Issue[] = []
-  if (input.issueDate > today) problems.push({ path: 'body/issueDate', message: 'The invoice is dated in the future.' })
-  if (receivedOn > today) problems.push({ path: 'body/receivedOn', message: 'The day it was received is in the future.' })
-  if (receivedOn < input.issueDate) problems.push({ path: 'body/receivedOn', message: 'It was received before it was issued.' })
-  if (input.kind !== 'CREDIT_NOTE' && input.creditOfId) problems.push({ path: 'body/creditOfId', message: 'Only a credit note names the invoice it credits.' })
-  if (input.source === 'MANUAL' && input.inboundEmailId) problems.push({ path: 'body/inboundEmailId', message: 'A mail is named for an invoice that came by e-mail (source EMAIL).' })
-  for (const [index, line] of input.lines.entries()) if (line.netAmount === undefined) problems.push({ path: `body/lines/${index}/netAmount`, message: "The line's net amount, as printed." })
+  if (input.issueDate > today) problems.push({ path: 'body/issueDate', ...inWords('The invoice is dated in the future.', 'Il giorno della fattura deve ancora venire.') })
+  if (receivedOn > today) problems.push({ path: 'body/receivedOn', ...inWords('The day it was received is in the future.', 'Il giorno in cui è arrivata deve ancora venire.') })
+  if (receivedOn < input.issueDate) problems.push({ path: 'body/receivedOn', ...inWords('It was received before it was issued.', 'È arrivata prima del giorno della fattura: controlla i due giorni.') })
+  if (input.kind !== 'CREDIT_NOTE' && input.creditOfId) problems.push({ path: 'body/creditOfId', ...inWords('Only a credit note names the invoice it credits.', 'Solo una nota di credito dice per quale fattura è.') })
+  if (input.source === 'MANUAL' && input.inboundEmailId) problems.push({ path: 'body/inboundEmailId', ...inWords('A mail is named for an invoice that came by e-mail (source EMAIL).', 'La mail si scrive solo per una fattura arrivata per e-mail.') })
+  for (const [index, line] of input.lines.entries()) if (line.netAmount === undefined) problems.push({ path: `body/lines/${index}/netAmount`, ...inWords("The line's net amount, as printed.", 'Scrivi l’importo della riga senza IVA, come è stampato.') })
   if (problems.length > 0) throw refuse(problems)
   const party = await caller.withClient((client) => supplierOf(client, input.partyId, input.companyId))
   const italian = typedSupplierProblem(party.country)
@@ -388,7 +388,7 @@ export async function createInvoice(caller: CommandCaller, input: CreateInput, i
     const netTotal = input.netTotal ?? lines.reduce((total, line) => total + line.data.netAmount, 0)
     const vatTotal = input.vatTotal ?? vatSummary.reduce((total, row) => total + row.vat, 0)
     const grossTotal = input.grossTotal ?? netTotal + vatTotal
-    if (netTotal < 0 || vatTotal < 0 || grossTotal < 0) throw refuse([{ path: 'body/netTotal', message: 'A supplier invoice adds up to 0 or more (a credit note is registered as one, with positive amounts).' }])
+    if (netTotal < 0 || vatTotal < 0 || grossTotal < 0) throw refuse([{ path: 'body/netTotal', ...inWords('A supplier invoice adds up to 0 or more (a credit note is registered as one, with positive amounts).', 'Il totale di una fattura è zero o di più. È una nota di credito? Scrivila come nota di credito, con importi senza il meno.') }])
     await tx.supplierInvoice.create({
       data: {
         id: invoiceId,
@@ -484,10 +484,10 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
       const receivedOn = input.receivedOn ?? dayOf(before.receivedOn)!
       const today = await companyDay(tx, before.companyId, tools.now)
       const problems: Issue[] = []
-      if (issueDate > today) problems.push({ path: 'body/issueDate', message: 'The invoice is dated in the future.' })
-      if (receivedOn > today) problems.push({ path: 'body/receivedOn', message: 'The day it was received is in the future.' })
-      if (receivedOn < issueDate) problems.push({ path: 'body/receivedOn', message: 'It was received before it was issued.' })
-      if (input.creditOfId && before.kind !== 'CREDIT_NOTE') problems.push({ path: 'body/creditOfId', message: 'Only a credit note names the invoice it credits.' })
+      if (issueDate > today) problems.push({ path: 'body/issueDate', ...inWords('The invoice is dated in the future.', 'Il giorno della fattura deve ancora venire.') })
+      if (receivedOn > today) problems.push({ path: 'body/receivedOn', ...inWords('The day it was received is in the future.', 'Il giorno in cui è arrivata deve ancora venire.') })
+      if (receivedOn < issueDate) problems.push({ path: 'body/receivedOn', ...inWords('It was received before it was issued.', 'È arrivata prima del giorno della fattura: controlla i due giorni.') })
+      if (input.creditOfId && before.kind !== 'CREDIT_NOTE') problems.push({ path: 'body/creditOfId', ...inWords('Only a credit note names the invoice it credits.', 'Solo una nota di credito dice per quale fattura è.') })
       if (problems.length > 0) throw refuse(problems)
       const number = input.number?.trim() ?? before.number
       if (input.number !== undefined || input.issueDate !== undefined) {
@@ -591,17 +591,17 @@ async function lineCommand(
 }
 
 const typedOnly = (invoice: InvoiceRow) => {
-  if (!isTyped(invoice.source as InvoiceSource)) throw new RefusedError([{ code: 'FROM_SDI', message: `Invoice ${invoice.number} came through SDI: its lines are what SDI delivered (only their kind and mapping change).` }])
-  if (saysItself(invoice)) throw new RefusedError([{ code: 'FROM_FILE', message: `Invoice ${invoice.number} came from the supplier's own file: its lines are what the file says (only their kind and mapping change).` }])
+  if (!isTyped(invoice.source as InvoiceSource)) throw new RefusedError([{ code: 'FROM_SDI', ...inWords(`Invoice ${invoice.number} came through SDI: its lines are what SDI delivered (only their kind and mapping change).`, `La fattura ${invoice.number} viene dall’Agenzia delle Entrate: le righe restano come sono. Puoi solo dire per quale ordine sono.`) }])
+  if (saysItself(invoice)) throw new RefusedError([{ code: 'FROM_FILE', ...inWords(`Invoice ${invoice.number} came from the supplier's own file: its lines are what the file says (only their kind and mapping change).`, `La fattura ${invoice.number} viene dal file del fornitore: le righe restano come sono. Puoi solo dire per quale ordine sono.`) }])
 }
 
 /** payables.manage: a line added to a typed invoice. */
 export function addLine(caller: CommandCaller, invoiceId: string, input: LineInput & { readonly version: number }, idempotencyKey?: string) {
   return lineCommand(caller, invoiceId, 'payables.addLine', input as unknown as { version: number } & Record<string, unknown>, idempotencyKey, async (tools, invoice) => {
     typedOnly(invoice)
-    if (input.netAmount === undefined) throw refuse([{ path: 'body/netAmount', message: "The line's net amount, as printed." }])
+    if (input.netAmount === undefined) throw refuse([{ path: 'body/netAmount', ...inWords("The line's net amount, as printed.", 'Scrivi l’importo della riga senza IVA, come è stampato.') }])
     const lines = await readLines(tools.tx, invoiceId)
-    if (lines.length >= PAYABLES_LIMITS.lines) throw refuse([{ path: 'body', message: `A supplier invoice has at most ${PAYABLES_LIMITS.lines} lines.` }])
+    if (lines.length >= PAYABLES_LIMITS.lines) throw refuse([{ path: 'body', ...inWords(`A supplier invoice has at most ${PAYABLES_LIMITS.lines} lines.`, `Una fattura di un fornitore ha al massimo ${PAYABLES_LIMITS.lines} righe.`) }])
     const mapping = await mappingOf(tools.tx, invoice, input, { kind: input.kind ?? 'GOODS', siteId: null, purchaseOrderLineId: null, subcontractOrderId: null }, 'body')
     const seq = lines.reduce((max, line) => Math.max(max, line.seq), 0) + 1
     const id = newId()
@@ -666,7 +666,7 @@ export function removeLine(caller: CommandCaller, invoiceId: string, lineId: str
 export function markWithoutOrder(caller: CommandCaller, invoiceId: string, input: { readonly version: number }, idempotencyKey?: string) {
   return lineCommand(caller, invoiceId, 'payables.changeLine', { ...input, withoutOrder: true }, idempotencyKey, async (tools, invoice) => {
     const lines = (await readLines(tools.tx, invoiceId)).filter((line: LineRow) => (line.kind === 'GOODS' || line.kind === 'SUBCONTRACT') && line.purchaseOrderLineId === null && line.subcontractOrderId === null)
-    if (lines.length === 0) throw new RefusedError([{ code: 'NOTHING_UNMAPPED', message: 'Every goods line is on an order already.' }])
+    if (lines.length === 0) throw new RefusedError([{ code: 'NOTHING_UNMAPPED', ...inWords('Every goods line is on an order already.', 'Ogni riga di merce ha già il suo ordine.') }])
     await tools.tx.supplierInvoiceLine.updateMany({ where: { id: { in: lines.map((line) => line.id) } }, data: { kind: 'SERVICE', version: { increment: 1 } } })
     tools.audit({ action: 'payables.withoutOrder', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, after: { lines: lines.map((line) => line.seq), kind: 'SERVICE' } })
     return { fields: ['mapping'], journal: false }

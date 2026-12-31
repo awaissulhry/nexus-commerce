@@ -18,6 +18,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { seedHappenedDay } from '@nexus/factory-db/testing' // owr-b-89: the floor days happened (as written)
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Off-standard and indirect time (B-W2b-29; MES-155 codes with pay rules, MES-156 time with no bundle, MES-157 the lead's
@@ -380,6 +381,11 @@ describe("the lead's approval in the office (MES-157)", () => {
     const mine = (await ok('operatorUser', 'GET', `/production/offstandard/blocks/${waiting.id}`)).block
     expect(mine).toMatchObject({ own: true, canDecide: false })
     expect(refusalOf(await no('operatorUser', 'POST', `/production/offstandard/blocks/${waiting.id}/approve`, { version: waiting.version }, 409))).toBe('refusal/OWN_TIME')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    const world = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: actors.operatorUser })
+    expect(await howItOpens(world, async () => (await ok('operatorUser', 'GET', `/production/offstandard/blocks/${waiting.id}`)).block.canDecide)).toEqual(OPENS_ONLY_ALONE)
+    const worker = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: operator })
+    expect(await howItOpens(worker, () => tried(admin, /someone else than the worker approves it/, `UPDATE "OffStandardEntry" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2, version = version + 1 WHERE id = $1`, [waiting.id, operator]))).toEqual(OPENS_ONLY_ALONE)
   })
 
   it('approves with the version read, once; the decision is on record and on the live inbox', async () => {
@@ -566,6 +572,21 @@ describe("the team leader's approval on the tablet, with the PIN (MES-157)", () 
     expect(late.status).toBe(403)
     expect((late.body as Json).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect((await block(target.id)).status).toBe('PENDING')
+  })
+})
+
+describe('one person alone (platform/approvals/alone, door LOST_TIME)', () => {
+  it('decides the time of the worker they are by their login, and a second person who comes is told', async () => {
+    const typed = (await ok('manager', 'POST', '/production/offstandard/blocks', { siteId: siteA1, codeId: codes.TRAINING, workerId: operator, stationId: sew1, startedAt: minutesAgo(320), endedAt: minutesAgo(310) }, 201)).block
+    const world = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: actors.operatorUser })
+    try {
+      expect(refusalOf(await no('operatorUser', 'POST', `/production/offstandard/blocks/${typed.id}/approve`, { version: typed.version }, 409))).toBe('refusal/OWN_TIME')
+      await world.switched(true)
+      expect((await ok('operatorUser', 'POST', `/production/offstandard/blocks/${typed.id}/approve`, { version: typed.version })).block.status).toBe('APPROVED')
+      expect(await world.lastSaidBy()).toBe(actors.operatorUser)
+    } finally {
+      await world.back()
+    }
   })
 })
 

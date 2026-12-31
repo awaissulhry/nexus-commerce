@@ -462,7 +462,8 @@ export function useSupplierDepth(partyId: string) {
         setBankNotice({ tone: 'success', words: say('bank.done.proposed') })
       } else if (dialog.kind === 'callBack') {
         const picked = dialog.account.callBackCandidates?.usable.find((entry) => entry.id === dialog.pick)!
-        setBank(ready(await callBack(api, partyId, dialog.account.id, { version: dialog.account.version, ...(picked.kind === 'CONTACT' ? { contactId: picked.id } : { addressId: picked.id }), phone: dialog.phone.trim() }, key)))
+        // A fresh code is asked only of who calls on their own proposal.
+        setBank(ready(await guard('bank.stepUp.callBack', () => callBack(api, partyId, dialog.account.id, { version: dialog.account.version, ...(picked.kind === 'CONTACT' ? { contactId: picked.id } : { addressId: picked.id }), phone: dialog.phone.trim() }, key))))
         setBankNotice({ tone: 'success', words: say('bank.done.calledBack') })
       } else if (dialog.kind === 'verify') {
         const answer = await guard('bank.stepUp.verify', () => verifyBank(api, partyId, dialog.account.id, dialog.account.version, key))
@@ -489,7 +490,8 @@ export function useSupplierDepth(partyId: string) {
       }
       bankKey.current = null
       const problem = problemOf(error)
-      const refusal = isApiError(error) && error.kind === 'forbidden' && error.issues.some((issue) => String((issue as { path?: unknown }).path ?? '').includes('OWN')) ? 'bank.problem.own' : problem
+      const refusedFor = (code: string) => isApiError(error) && error.issues.some((issue) => String((issue as { path?: unknown }).path ?? '').includes(code))
+      const refusal = problem === 'problem.forbidden' && refusedFor('OWN') ? 'bank.problem.own' : refusedFor('NEW_NUMBER') ? 'bank.problem.newNumber' : problem
       setBankDialog((current) => (current ? ({ ...current, busy: false, failed: refusal, ...(current.kind === 'propose' ? { review: refusal === 'problem.invalid' ? false : current.review } : {}) } as BankDialog) : current))
       if (isApiError(error) && error.kind === 'conflict') void loadBank()
     }

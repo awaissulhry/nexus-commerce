@@ -415,15 +415,15 @@ function CutsList({
     // so for the owner (the pinned More and the scroll hint are the shared table's, BASE gh-b-19).
     return [
       { colId: 'cut', headerName: t('col.cut'), minWidth: 135, flex: 1.1, autoHeight: true, cellRenderer: CutCell, valueGetter: (params) => (params.data ? (params.data.order?.number ?? params.data.cut?.workOrder.number ?? '') : '') },
+      { colId: 'state', headerName: t('col.state'), minWidth: 120, flex: 0.9, autoHeight: true, cellRenderer: StateCell },
+      { colId: 'yield', headerName: t('col.yield'), minWidth: 100, flex: 0.7, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: YieldCell },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 80, flex: 0.45, valueGetter: (params) => (params.data ? t(`kind.${params.data.order?.kind ?? 'LEATHER'}`) : '') },
       // F-PR-02: the Customer column (production plan §5; a mixed cut order says how many, the names on hover).
       { colId: 'customer', headerName: words.t('customer.column'), minWidth: 110, flex: 0.8, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? customerOf(params.data).text : ''), tooltipValueGetter: (params) => (params.data ? customerOf(params.data).all : null) },
       { colId: 'material', headerName: t('col.material'), minWidth: 150, flex: 1.1, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: MaterialCell },
       { colId: 'lot', headerName: t('col.lot'), minWidth: 110, flex: 0.8, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data?.cut ? lotLine(params.data.cut) : '—') },
-      { colId: 'state', headerName: t('col.state'), minWidth: 120, flex: 0.9, autoHeight: true, cellRenderer: StateCell },
       { colId: 'pieces', headerName: t('col.pieces'), minWidth: 110, flex: 0.7, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: PiecesCell },
       { colId: 'hides', headerName: o('col.hidesOrPlies'), minWidth: 120, flex: 0.8, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: HidesCell },
-      { colId: 'yield', headerName: t('col.yield'), minWidth: 100, flex: 0.7, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: YieldCell },
       { colId: 'table', headerName: t('col.table'), minWidth: 90, flex: 0.5, valueGetter: (params) => (params.data ? (params.data.order ? (params.data.order.station?.code ?? '—') : params.data.cut!.stations.map((station) => station.code).join(', ') || '—') : '') },
       { colId: 'date', headerName: o('col.date'), minWidth: 100, flex: 0.7, cellRenderer: WhenCell },
       actionsColumn<ListRow>({ items: menu, menuLabel: (data) => t('list.rowMenu', { number: data.order ? data.order.number : data.cut.workOrder.number }) }),

@@ -60,6 +60,8 @@ const grant = (permissions: readonly Permission[]): Grant => ({ permissions: [..
 const SALES: Permission[] = [...templateOf('sales')!.permissions]
 const SESSIONS: Record<string, SessionContext> = {
   keeper: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(KEEPER)] },
+  /** The same, and reads the workers of the floor. */
+  floorReader: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant([...KEEPER, 'workers.view'])] },
   viewer: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['people.view'])] },
   // owr-s3-fin2: a reader of the Teams board too (workorders.view): a team's load
   board: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['people.view', 'orders.view', 'workorders.view'])] },
@@ -125,6 +127,27 @@ describe('the factory structure (design § 5zb)', () => {
     expect((await ok('viewer', 'GET', '/people/structure')).may).toEqual({ manage: false })
   })
 
+  it('what a person does on the floor is told to who may read the workers there, and to nobody else', async () => {
+    const [worker] = await admin<{ id: string; employeeId: string | null; roles: string[] }>(
+      `SELECT w.id, w."employeeId", array_agg(DISTINCT r.name ORDER BY r.name) AS roles FROM "Worker" w JOIN "WorkerRole" wr ON wr."workerId" = w.id AND wr."endedAt" IS NULL JOIN "Role" r ON r.id = wr."roleId"
+        WHERE w."tenantId" = $1 AND w."siteId" = $2 AND w.status = 'ACTIVE' GROUP BY w.id ORDER BY w.id LIMIT 1`, [T.tenant, T.siteA1])
+    const link = (employeeId: string | null) => admin(`UPDATE "Worker" SET "employeeId" = $2 WHERE id = $1`, [worker!.id, employeeId])
+    await link(people.employeeIds.e1)
+    const told = async (session: string) => {
+      const inTree = (await ok(session, 'GET', '/people/structure')).people.find((person: Json) => person.employeeId === people.employeeIds.e1).floorRoles
+      const inTeam = (await ok(session, 'GET', `/people/units/${people.teamIds.a}`)).members.find((person: Json) => person.employeeId === people.employeeIds.e1).floorRoles
+      expect(inTeam).toEqual(inTree)
+      return inTree
+    }
+    try {
+      expect(await told('floorReader')).toEqual(worker!.roles)
+      expect(await told('keeper')).toEqual([])
+      expect(await told('sales')).toEqual([])
+    } finally {
+      await link(worker!.employeeId)
+    }
+  })
+
   it('makes units (a code from the name), moves one, refuses a cycle in words, changes a profile and shows its own facts', async () => {
     floor = (await ok('keeper', 'POST', '/people/units', { siteId: T.siteA1, name: 'Floor A', kindWord: 'Group', takesOrders: false, pictureKind: 'ICON', pictureIcon: 'layers', pictureColour: 'blue' }, 201)).unit
     expect(floor).toMatchObject({ name: 'Floor A', kindWord: 'Group', takesOrders: false, parentId: null, people: 0, picture: { kind: 'ICON', icon: 'layers', colour: 'blue', letters: 'FA' }, members: [], work: [], version: 1 })
@@ -154,7 +177,8 @@ describe('the factory structure (design § 5zb)', () => {
 
     const history = (await ok('viewer', 'GET', `/people/units/${people.teamIds.a}/history`)).rows as Json[]
     expect(history.map((row) => row.words)).toEqual(expect.arrayContaining(['Moved under Floor A (was at the top)', 'Profile changed: the kind, what it does, who stands in (Seed Employee One), baskets at one time, takes new orders']))
-    expect(history[0]).toMatchObject({ icon: expect.any(String), who: expect.any(String), at: expect.any(String) })
+    expect(history[0]).toMatchObject({ icon: expect.any(String), who: expect.any(String), whoIt: expect.any(String), at: expect.any(String) })
+    expect(history.map((row) => row.wordsIt)).toEqual(expect.arrayContaining(['Spostata sotto Floor A (prima in cima)']))
   })
 
   it('a sales user reads the structure and a unit but changes nothing (403); the designer and the floor have no route', async () => {
@@ -272,8 +296,8 @@ describe('the factory structure (design § 5zb)', () => {
     const site = (await admin<{ name: string }>('SELECT name FROM "Site" WHERE id = $1', [T.siteA1]))[0]!
     const preview = await ok('keeper', 'POST', '/people/units/ready-made/preview', { kind: 'OWNER_TEAMS', siteId: T.siteA1 })
     expect(Object.keys(preview)).toEqual(['rows'])
-    expect(preview.rows[0]).toEqual({ name: site.name, words: 'Is made, at the top' })
-    expect(preview.rows).toEqual(expect.arrayContaining([{ name: 'Floor A', words: `Moves under ${site.name} (was at the top)` }, { name: 'Night crew', words: `Moves under ${site.name} (was at the top)` }]))
+    expect(preview.rows[0]).toEqual({ name: site.name, words: 'Is made, at the top', wordsIt: 'viene creata, in cima' })
+    expect(preview.rows.map(({ name, words }: Json) => ({ name, words }))).toEqual(expect.arrayContaining([{ name: 'Floor A', words: `Moves under ${site.name} (was at the top)` }, { name: 'Night crew', words: `Moves under ${site.name} (was at the top)` }]))
     expect(preview.rows.map((row: Json) => row.name)).not.toContain('Line 1 team (made up)')
     expect(await admin('SELECT count(*)::int AS n FROM "Team" WHERE "siteId" = $1', [T.siteA1])).toEqual(before)
 

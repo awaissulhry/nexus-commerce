@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, createElement, Fragment, useEffect, type ComponentType } from 'react'
+import { act, createElement, Fragment, Suspense, useEffect, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -72,6 +72,23 @@ describe('a part whose program comes later', () => {
     await ahead.bring()
     await show(ahead.Part, 'two')
     expect(shown).toEqual(['table two'])
+  })
+  it('one that waits for its words once it is here holds up itself only: the page around it stays', async () => {
+    let words: string | null = null
+    let came = () => {}
+    const wait = new Promise<void>((done) => (came = done))
+    const Reads: typeof Table = (props) => {
+      if (words === null) throw wait
+      return createElement(Table, props)
+    }
+    const PageAway = () => (useEffect(() => void shown.push('the page went away'), []), null)
+    const { Part } = laterPart(async () => Reads, () => createElement(Grey))
+    await act(async () => root!.render(createElement(Suspense, { fallback: createElement(PageAway) }, createElement(Page, { part: Part, name: 'one' }))))
+    expect(shown).toEqual(['grey', 'grey'])
+    words = 'here'
+    await act(async () => came())
+    expect(shown).toEqual(['grey', 'grey', 'table one'])
+    expect(pages).toBe(1)
   })
   it('one that did not come says so and comes at a press; the page around it never goes away', async () => {
     network = false

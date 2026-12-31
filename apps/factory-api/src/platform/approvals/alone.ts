@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { mayAlone, type AloneFacts } from '@nexus/factory-domain/approvals/alone'
+import { ALONE_DOORS, type AloneDoor, type AloneFacts } from '@nexus/factory-domain/approvals/alone'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
@@ -13,9 +13,11 @@ import { holdsOwnerRole } from '../auth/roles/assignments'
  */
 type Db = FactoryClient | CommandTx
 
-export async function aloneFacts(db: Db, who: { readonly companyId: string; readonly personId: string; readonly permission: Permission }): Promise<AloneFacts> {
+/** `door`: what they would open; left out: one of the first list. */
+export async function aloneFacts(db: Db, who: { readonly companyId: string; readonly personId: string; readonly permission: Permission; readonly door?: AloneDoor }): Promise<AloneFacts> {
+  const list = who.door ? ALONE_DOORS[who.door] : 1
   const [row] = await db.$queryRaw<{ on: boolean; others: boolean }[]>`
-    SELECT ("aloneYesAt" IS NOT NULL) AS "on", "factory_others_may"("tenantId", "id", ${who.permission}, ${who.personId}::uuid) AS "others"
+    SELECT ("aloneYesAt" IS NOT NULL AND coalesce("aloneYesList", 1) >= ${list}::int) AS "on", "factory_others_may"("tenantId", "id", ${who.permission}, ${who.personId}::uuid) AS "others"
       FROM "Company" WHERE "id" = ${who.companyId}::uuid`
   return row ?? { on: false, others: true }
 }
@@ -30,18 +32,59 @@ export async function othersIfJoined(db: Db, who: Parameters<typeof aloneFacts>[
   return row?.others ?? true
 }
 
-/** A yes was said alone, now, where no row of its own says it (the guards mark the others): a second person's Today says it once. */
-export async function markSaidAlone(tx: CommandTx, companyId: string, personId: string): Promise<void> {
-  await tx.$queryRaw`SELECT "factory_alone_said"("tenantId", "id", ${personId}::uuid)::text FROM "Company" WHERE "id" = ${companyId}::uuid`
+/**
+ * A yes was said alone, now: a second person's Today says it once. Every act that opens for who is alone calls it, in its own transaction. A guard
+ * marks it too where the row itself shows one person on both sides; it cannot where it compares a login with a worker, or never sees who changed a
+ * draft. `companyId` null: a thing of the whole group, marked in every company.
+ */
+export async function markSaidAlone(tx: CommandTx, companyId: string | null, personId: string): Promise<void> {
+  await tx.$queryRaw`SELECT "factory_alone_said"("tenantId", "id", ${personId}::uuid)::text FROM "Company" WHERE "id" = ${companyId}::uuid OR (${companyId}::uuid IS NULL AND "status" = 'ACTIVE')`
 }
 
-export const isAloneFor = async (db: Db, who: Parameters<typeof aloneFacts>[1]): Promise<boolean> => mayAlone(await aloneFacts(db, who))
+/** The database's own yes or no (factory_alone_door), as the guards ask it: a tablet, which may not read when a company switched it on, asks the same. */
+export async function isAloneFor(db: Db, who: Parameters<typeof aloneFacts>[1]): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ alone: boolean }[]>`
+    SELECT "factory_alone_door"("tenantId", "id", ${who.door ? ALONE_DOORS[who.door] : 1}::int, ${who.permission}, ${who.personId}::uuid) AS "alone" FROM "Company" WHERE "id" = ${who.companyId}::uuid`
+  return row?.alone === true
+}
 
-/** The companies in which this person may say yes to their own ask now, for one right. */
-export async function aloneCompanies(db: Db, who: { readonly personId: string; readonly permission: Permission }): Promise<ReadonlySet<string>> {
-  const rows = await db.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "Company" WHERE "aloneYesAt" IS NOT NULL AND NOT "factory_others_may"("tenantId", "id", ${who.permission}, ${who.personId}::uuid)`
-  return new Set(rows.map((row) => row.id))
+/**
+ * The act behind a request has a right of its own (a cost sheet: costing.sheets.approve): who says yes to their own request alone holds that right
+ * too, and nobody else does. Asked beside the right to decide requests (./kinds neverAlone).
+ */
+export async function theirsAlone(db: Db, who: { readonly companyId: string; readonly personId: string; readonly permission: Permission }): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ alone: boolean }[]>`
+    SELECT "factory_others_may"("tenantId", "id", ${who.permission}, ${NOBODY}::uuid) AND NOT "factory_others_may"("tenantId", "id", ${who.permission}, ${who.personId}::uuid) AS "alone"
+      FROM "Company" WHERE "id" = ${who.companyId}::uuid`
+  return row?.alone === true
+}
+/** "Others than nobody": is there anybody who holds it at all. */
+const NOBODY = '00000000-0000-0000-0000-000000000000'
+
+/** The same for an act that more than one right opens (the office's, a team leader's): alone for each of them. */
+export async function isAloneForAll(db: Db, who: Omit<Parameters<typeof aloneFacts>[1], 'permission'>, permissions: readonly Permission[]): Promise<boolean> {
+  for (const permission of permissions) if (!(await isAloneFor(db, { ...who, permission }))) return false
+  return permissions.length > 0
+}
+
+/** The same where a record names its site: the company is the site's. Asked with a reader that may read it (the tenant's own scope for a floor session). */
+export async function aloneAtSite(db: Db, who: { readonly siteId: string; readonly personId: string; readonly door: AloneDoor }, permissions: readonly Permission[]): Promise<boolean> {
+  const site = await db.site.findUnique({ where: { id: who.siteId }, select: { companyId: true } })
+  return site !== null && (await isAloneForAll(db, { companyId: site.companyId, personId: who.personId, door: who.door }, permissions))
+}
+
+/** For a record that may be of the whole group (a supplier): alone in its company, or in every one of them. */
+export async function isAloneForParty(db: Db, who: { readonly companyId: string | null; readonly personId: string; readonly permission: Permission; readonly door: AloneDoor }): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ alone: boolean }[]>`
+    SELECT "factory_alone_door_all"(NULLIF(current_setting('factory.tenant_id', true), '')::uuid, ${who.companyId}::uuid, ${ALONE_DOORS[who.door]}::int, ${who.permission}, ${who.personId}::uuid) AS "alone"`
+  return row?.alone === true
+}
+
+/** The companies in which this person may say yes to their own ask now, for one right, with the number of the list of doors each said yes to. */
+export async function aloneCompanies(db: Db, who: { readonly personId: string; readonly permission: Permission }): Promise<ReadonlyMap<string, number>> {
+  const rows = await db.$queryRaw<{ id: string; list: number }[]>`
+    SELECT "id", coalesce("aloneYesList", 1) AS "list" FROM "Company" WHERE "aloneYesAt" IS NOT NULL AND NOT "factory_others_may"("tenantId", "id", ${who.permission}, ${who.personId}::uuid)`
+  return new Map(rows.map((row) => [row.id, Number(row.list)]))
 }
 
 /**
@@ -60,13 +103,20 @@ export const maySwitchOn = async (db: Db, context: OfficeContext, companyId: str
 
 /**
  * What a page says to somebody who is stopped by their own ask: MAY, they are alone and the yes is theirs; SWITCH, it would be if the company
- * switched it on, or if they said that the worker of their own name on the floor is them; and they are its Owner, who alone presses it. Null: neither, the page says who else can.
+ * switched it on, said yes to the longer list too, or they said that the worker of their own name on the floor is them; and they are its Owner,
+ * who alone presses it. Null: neither, the page says who else can.
  */
 export type AloneSays = 'MAY' | 'SWITCH' | null
-export async function aloneSays(db: Db, context: OfficeContext, asked: { readonly companyId: string; readonly permission: Permission }): Promise<AloneSays> {
-  const facts = await aloneFacts(db, { personId: context.actorId, ...asked })
-  if (mayAlone(facts)) return 'MAY'
+export async function aloneSays(db: Db, context: OfficeContext, asked: { readonly companyId: string; readonly permission: Permission; readonly door?: AloneDoor }): Promise<AloneSays> {
+  if (await isAloneFor(db, { personId: context.actorId, ...asked })) return 'MAY'
   return !(await othersIfJoined(db, { personId: context.actorId, ...asked })) && (await maySwitchOn(db, context, asked.companyId)) ? 'SWITCH' : null
+}
+
+/** The same about something that may protect its rider: PROTECTS, they are alone, and a second person is needed all the same. */
+export type AloneOrProtects = AloneSays | 'PROTECTS'
+export async function aloneSaysUnless(db: Db, context: OfficeContext, asked: Parameters<typeof aloneSays>[2], protects: boolean): Promise<AloneOrProtects> {
+  if (!protects) return aloneSays(db, context, asked)
+  return (await othersIfJoined(db, { ...asked, personId: context.actorId })) ? null : 'PROTECTS'
 }
 
 /** The Owner, alone for this right in a company that switched it on: what a second administrator does otherwise, they may do for themselves. */

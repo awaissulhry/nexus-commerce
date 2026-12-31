@@ -201,7 +201,8 @@ describe('Ri.Ba. collections (FIN-126)', () => {
     expect(issued.items[0].debtorBank).toBeNull()
     const [file] = await admin<{ recordType: string; recordId: string; contentType: string; sizeBytes: number; kind: string; retainUntil: Date }>(`SELECT "recordType", "recordId", "contentType", "sizeBytes", kind::text AS kind, "retainUntil" FROM "StoredFile" WHERE id = $1`, [issued.file.id])
     expect(file).toMatchObject({ recordType: 'RibaBatch', recordId: batch.id, contentType: 'text/plain', kind: 'ATTACHMENT', sizeBytes: 16 * 122 })
-    expect(file!.retainUntil.getUTCFullYear()).toBe(Number(TODAY.slice(0, 4)) + 10)
+    // Ten full years, so until the day after: a file of 31 December is kept into the eleventh year.
+    expect(file!.retainUntil.toISOString().slice(0, 10)).toBe(new Date(Date.UTC(Number(TODAY.slice(0, 4)) + 10, Number(TODAY.slice(5, 7)) - 1, Number(TODAY.slice(8, 10)) + 1)).toISOString().slice(0, 10))
     expect((await outbox('riba_batch.changed')).map((event) => event.payload.action)).toEqual(['CREATED', 'ISSUED'])
     batch = issued
     // An issued batch never changes.

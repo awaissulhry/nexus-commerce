@@ -131,7 +131,7 @@ export const namedIn = (rows: readonly AccountRow[]): (string | null)[] => rows.
  * ACTIVE per party and currency), then this one checked and ACTIVE in one write, by `byId` (the database refuses who
  * proposed or wrote it, the Owner included). The approval's yes calls it in the approver's command.
  */
-export async function activateInCommand(tools: CommandTools, account: AccountRow, companyId: string | null, byId: string, approvalTaskId: string | null): Promise<{ readonly retiredAccountId: string | null }> {
+export async function activateInCommand(tools: CommandTools, account: AccountRow, companyId: string | null, byId: string, approvalTaskId: string | null, /** Their own change, checked by who is alone: the history says so. */ alone = false): Promise<{ readonly retiredAccountId: string | null }> {
   const { tx, now } = tools
   const active = await tx.supplierBankAccount.findFirst({ where: { partyId: account.partyId, currency: account.currency, status: 'ACTIVE' }, select: { id: true, version: true, ibanLast4: true } })
   if (active && active.id !== account.id) {
@@ -147,7 +147,7 @@ export async function activateInCommand(tools: CommandTools, account: AccountRow
     recordId: account.id,
     companyId,
     before: { status: account.status },
-    after: { status: 'ACTIVE', masked: maskedIban(account.ibanCountry, account.ibanLast4), currency: account.currency, verifiedById: byId, retiredAccountId: active && active.id !== account.id ? active.id : null, approvalTaskId },
+    after: { status: 'ACTIVE', masked: maskedIban(account.ibanCountry, account.ibanLast4), currency: account.currency, verifiedById: byId, retiredAccountId: active && active.id !== account.id ? active.id : null, approvalTaskId, ...(alone ? { alone: true } : {}) },
   })
   tools.emit(eventFor(activatedEvent, { subject: account.id, companyId, payload: { accountId: account.id, partyId: account.partyId, currency: account.currency, retiredAccountId: active && active.id !== account.id ? active.id : null, approvalTaskId } }))
   return { retiredAccountId: active && active.id !== account.id ? active.id : null }

@@ -145,7 +145,7 @@ export function OverviewTab({ style, model, actions, depth, stillOpen }: { style
         </div>
         <div>
           <PictureSection model={model} actions={actions} />
-          <FactsSection style={style} model={model} actions={actions} everyCustomer={depth?.everyCustomer} />
+          <FactsSection style={style} model={model} actions={actions} everyCustomer={depth?.everyCustomer} lookAgain={depth?.lookAgain} />
           {has('used') ? <UsedSection model={model} actions={actions} /> : null}
         </div>
       </div>
@@ -252,7 +252,7 @@ function DesignSection({ style, model, actions }: { style: StyleView; model: Sty
 }
 
 /** Product facts: what the product is, read; "Change" opens today's identity form in the section (product.styles.manage, or the designer on a draft). */
-function FactsSection({ style, model, actions, everyCustomer }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; /** The tick "For every customer", in the open: nobody looks for it in a closed section. */ everyCustomer?: ReactNode }) {
+function FactsSection({ style, model, actions, everyCustomer, lookAgain }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; /** The tick "For every customer", in the open: nobody looks for it in a closed section. */ everyCustomer?: ReactNode; /** Beside a "no" that has no reason: the button that asks again. */ lookAgain?: ReactNode }) {
   const { t, tp, say } = useProductWords()
   const may = mayEditFacts(style, model.can)
   const [editing, setEditing] = useState(Boolean(model.identityDraft) && may)
@@ -271,7 +271,7 @@ function FactsSection({ style, model, actions, everyCustomer }: { style: StyleVi
   // never a guess — every reader, Sam too: the leathers read is product.styles.view), and no sentence over
   // the facts (the design has none; who may change them sees "Change").
   const main = materialOf(model)
-  const ppe = !style.protectionSaid || style.ppeCategory !== 'NOT_PPE'
+  const ppe = !style.protectionSaid || style.ppeCategory !== 'NOT_PPE' || style.unsureNo === true
   const revision = revisionWords({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
   const reading = model.leathers?.status === 'loading' && main === null
   return (
@@ -289,7 +289,7 @@ function FactsSection({ style, model, actions, everyCustomer }: { style: StyleVi
             { label: t('sheet.type'), value: say(sheetPartWords(typeWordOf({ productType: style.productType, typeName: style.typeName ?? null }))) },
             { label: t('sheet.family'), value: say(madeForOf(style)) },
             { label: t('overview.facts.materials'), value: main ?? (reading ? '…' : <span className="fw-st-hint">{t('overview.facts.notChosen')}</span>) },
-            ...(ppe ? [{ label: t('sheet.protection'), value: !style.protectionSaid ? <span className="fw-st-hint">{tp('ppe.short.NOT_SAID')}</span> : style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
+            ...(ppe ? [{ label: t('sheet.protection'), value: !style.protectionSaid ? <span className="fw-st-hint">{tp('ppe.short.NOT_SAID')}</span> : style.unsureNo ? <span className="fw-pd-again">{tp('list.protection.unsureNo')} {lookAgain}</span> : style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
             { label: t('sheet.revisionLabel'), value: revision.length ? revision.map(say).join(' · ') : t('overview.answer.noRevision') },
           ]}
         />

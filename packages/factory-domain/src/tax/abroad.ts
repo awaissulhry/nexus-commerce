@@ -1,3 +1,4 @@
+import { said, saidAlways } from '../core/errors'
 import { countryName } from '../documents/i18n'
 import type { DocumentLanguage } from '../documents/model'
 import { isEuMemberState } from './eu'
@@ -51,10 +52,10 @@ type Placed = Parameters<typeof countryOfCompany>[0]
 export const crossesItaly = (before: Placed, after: Placed): 'OUT' | 'IN' | null => (isAbroadCompany(before) === isAbroadCompany(after) ? null : isAbroadCompany(after) ? 'OUT' : 'IN')
 
 export const COUNTRY_STOPS = Object.freeze({
-  INVOICES: 'This company has issued invoices: its country stays on its side of the border of Italy. Make a new company for the other country.',
-  TAX_OFFICE: 'This company is connected to the Italian tax office. End that connection first.',
-  REGIME: 'This company has an Italian tax regime. Empty it in the same change.',
-  VAT_NUMBER: 'This company has an Italian VAT number (IT and 11 digits). Empty it, or type its own, in the same change.',
+  INVOICES: saidAlways('This company has issued invoices: its country stays on its side of the border of Italy. Make a new company for the other country.', 'Questa società ha già fatto delle fatture: non può passare dall’Italia all’estero, o al contrario. Fai una società nuova per l’altro paese.'),
+  TAX_OFFICE: saidAlways('This company is connected to the Italian tax office. End that connection first.', 'Questa società è collegata all’Agenzia delle Entrate: prima chiudi quel collegamento.'),
+  REGIME: saidAlways('This company has an Italian tax regime. Empty it in the same change.', 'Questa società ha un regime fiscale italiano: svuotalo nello stesso cambio.'),
+  VAT_NUMBER: saidAlways('This company has an Italian VAT number (IT and 11 digits). Empty it, or type its own, in the same change.', 'Questa società ha una partita IVA italiana: svuotala, o scrivi la sua, nello stesso cambio.'),
 })
 /**
  * Why a company may not cross the border of Italy now: another law makes its invoices from then on, and one wrong country in an address
@@ -96,7 +97,7 @@ const calledVat = (country: string): boolean => isEuMemberState(country) || VAT_
 export const homeTaxName = (country: string): string => (code(country) === 'PK' ? ABROAD_REASONS.SALES_TAX : calledVat(code(country)) ? ABROAD_REASONS.VAT : ABROAD_REASONS.TAX).en
 
 export const HOME_TAX_RATE_PATH = 'company/homeTaxRatePct'
-export const homeTaxRateMissing = (country: string): string => `The company has no tax rate for a sale inside ${countryName(country, 'en')} yet. Type it once with the company; it is never guessed.`
+export const homeTaxRateMissing = (country: string): string => said(`The company has no tax rate for a sale inside ${countryName(country, 'en')} yet. Type it once with the company; it is never guessed.`, `La società non ha ancora un’aliquota per vendere in ${countryName(country, 'it')}: scrivila una volta nella sua scheda. Nessuno la indovina.`)
 
 /** The rate and the reason of a sale from abroad. Throws where the company has not said its home rate. */
 export function decideAbroad(sale: SaleAbroad): { readonly rate: string; readonly reason: string } {

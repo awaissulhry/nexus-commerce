@@ -139,7 +139,7 @@ export function floorColumns(ctx: UsersColumnsContext): ColDef<Worker>[] {
       autoHeight: true,
       cellRenderer: cell<Worker>((worker) =>
         worker.roles.length === 0 ? (
-          <span className="fw-adm-hint">{t('users.noFloorRole')}</span>
+          <Pill tone={worker.status === 'ACTIVE' ? 'danger' : 'neutral'}>{t('users.noFloorRole')}</Pill>
         ) : (
           <span className="fw-adm-marks">
             {worker.roles.map((role) => (

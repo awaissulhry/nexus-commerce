@@ -75,6 +75,9 @@ export const cameNow = (before: readonly FileRow[], after: readonly FileRow[]): 
 
 /** The files whose invoices lie in the books after the press, by their names: brought in now, or there before. */
 export const inBooks = (rows: readonly FileRow[]): string[] => rows.flatMap((row) => (row.state === 'IN' || row.state === 'HERE' ? [row.name] : []))
+/** The files of this press whose invoices all left the books again: none that lay there before, none of which an invoice stays (`stay`, by their numbers). */
+export const wentBack = (rows: readonly FileRow[], before: ReadonlySet<string>, stay: readonly string[]): string[] =>
+  rows.flatMap((row) => (row.state === 'IN' && !before.has(row.name) && !row.invoices.some((invoice) => stay.includes(invoice.number)) ? [row.name] : []))
 
 /** The reasons that have their own words. */
 export const WHY_STAYS: readonly string[] = [...NOT_READ.filter((why) => why !== 'NOTICE'), ...STAYS_OUT]

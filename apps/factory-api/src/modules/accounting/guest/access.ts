@@ -4,7 +4,7 @@ import { PORTAL_ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/guest/p
 import { handedOverMonths, parseGuestPeriod, shareOf, type GuestPeriod, type PeriodShare } from '@nexus/factory-domain/accounting/guest/periods'
 import type { Month } from '@nexus/factory-domain/accounting/periods'
 import { partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, requireContext } from '../../../core/context'
@@ -71,7 +71,7 @@ export interface GuestGrant {
 /** The grant over a period: its handed-over months, or 409 PERIOD_NOT_SHARED (400 for a period that is none). */
 export async function guestGrantOf(reader: GuestReader, periodKey: string): Promise<GuestGrant> {
   const period = parseGuestPeriod(periodKey)
-  if (!period) throw new ValidationError('Expected a month (2026-10), a quarter (2026-Q4) or a year (2026).', [{ path: 'period', message: 'Expected a month, a quarter or a year.' }])
+  if (!period) throw new ValidationError('Expected a month (2026-10), a quarter (2026-Q4) or a year (2026).', [{ path: 'period', ...inWords('Expected a month, a quarter or a year.', 'Serve un mese, un trimestre o un anno.') }], 'Scrivete un mese (2026-10), un trimestre (2026-Q4) o un anno (2026).')
   const batches = await reader.system.withClient((client) => exportedBatches(client, reader.companyId))
   const handedOver = handedOverMonths(batches)
   const share = shareOf(period, handedOver)

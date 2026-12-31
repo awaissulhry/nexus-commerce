@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { CurrencyCode, MinorUnits } from '../../core/money'
 import { formatDate, formatMoney } from '../../documents/format'
 import type { BusinessDate } from '../../core/time'
@@ -53,10 +54,10 @@ export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject
 
 /** Why a customer's notice did not go by itself (null: it goes). */
 export const NOTICE_HELD = {
-  SWITCHED_OFF: "The company's payment received notice to customers is switched off (the Owner's switch).",
-  NOT_A_TRANSFER: 'Only a bank transfer (typed, matched from the bank or a Ri.Ba. paid) is told this way: the card provider tells its own.',
-  VOIDED: 'The payment was voided before the notice went.',
-  NO_CONTACT: 'Nobody of the customer who sees prices gets invoices by e-mail.',
+  SWITCHED_OFF: saidAlways("The company's payment received notice to customers is switched off (the Owner's switch).", 'L’avviso “pagamento arrivato” per i clienti è spento.'),
+  NOT_A_TRANSFER: saidAlways('Only a bank transfer (typed, matched from the bank or a Ri.Ba. paid) is told this way: the card provider tells its own.', 'Così si avvisa solo per un bonifico: per una carta avvisa chi fa i pagamenti online.'),
+  VOIDED: saidAlways('The payment was voided before the notice went.', 'Il pagamento è stato annullato prima dell’avviso.'),
+  NO_CONTACT: saidAlways('Nobody of the customer who sees prices gets invoices by e-mail.', 'Nessuna persona del cliente riceve le fatture per e-mail e può vedere i prezzi.'),
 } as const
 export type NoticeHeld = keyof typeof NOTICE_HELD
 

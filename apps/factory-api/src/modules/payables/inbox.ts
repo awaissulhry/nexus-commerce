@@ -1,6 +1,6 @@
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -149,9 +149,9 @@ async function move(caller: CommandCaller, itemId: string, to: 'DISMISSED' | 'OP
     const { tx } = tools
     await tx.$queryRaw`SELECT id FROM "SdiInboxItem" WHERE id = ${seen.id}::uuid FOR UPDATE`
     const row = (await tx.sdiInboxItem.findUnique({ where: { id: seen.id }, select: COLUMNS }))!
-    if (row.version !== input.version) throw new DomainError('conflict', `This inbox item changed since it was read (version ${row.version} now): read it again.`, [{ path: 'body/version', message: `The current version is ${row.version}.` }])
-    if (to === 'DISMISSED' && row.status !== 'OPEN') throw refused(row.status === 'RECORDED' ? 'This delivery is recorded already: nothing to dismiss.' : 'This delivery is dismissed already.', 'NOT_OPEN')
-    if (to === 'OPEN' && row.status !== 'DISMISSED') throw refused(row.status === 'RECORDED' ? 'This delivery is recorded: it never waits again.' : 'This delivery waits already.', 'NOT_DISMISSED')
+    if (row.version !== input.version) throw new DomainError('conflict', `This inbox item changed since it was read (version ${row.version} now): read it again.`, [{ path: 'body/version', ...inWords(`The current version is ${row.version}.`, `La versione di adesso è ${row.version}.`) }], { en: `This inbox item changed since it was read (version ${row.version} now): read it again.`, it: `Qualcuno l’ha cambiata proprio ora (versione ${row.version}): guarda di nuovo.` })
+    if (to === 'DISMISSED' && row.status !== 'OPEN') throw refused(row.status === 'RECORDED' ? said('This delivery is recorded already: nothing to dismiss.', 'Questa fattura è già entrata: non c’è niente da togliere.') : said('This delivery is dismissed already.', 'Questa fattura è già tolta dalla lista.'), 'NOT_OPEN')
+    if (to === 'OPEN' && row.status !== 'DISMISSED') throw refused(row.status === 'RECORDED' ? said('This delivery is recorded: it never waits again.', 'Questa fattura è già entrata: non aspetta più.') : said('This delivery waits already.', 'Questa fattura aspetta già.'), 'NOT_DISMISSED')
     const reason = input.reason?.trim() ?? ''
     await tx.sdiInboxItem.update({
       where: { id: row.id },

@@ -482,7 +482,7 @@ export async function joinSelfInCommand({ tx, now, audit }: WriteTools, context:
  * workers to the login here too, or the four eyes would still count two. The rule is the one of this page: who may change these workers, and nobody
  * themselves, but for the Owner who is alone and the worker of their own name. Taking them apart stays here (editWorker): a record that lets go of a worker or of a login leaves the join as it is.
  */
-export async function joinRecordInCommand({ tx, now, audit }: WriteTools, context: OfficeContext, record: { readonly id: string; readonly companyId: string; readonly userId: string | null }): Promise<void> {
+export async function joinRecordInCommand({ tx, now, audit }: WriteTools, context: OfficeContext, record: { readonly id: string; readonly companyId: string; readonly userId: string | null }, /** A fresh code, asked where they join themselves. */ stepUp: () => void): Promise<void> {
   if (record.userId === null) return
   const apart = await tx.worker.findMany({ where: { employeeId: record.id, userId: null }, select: { id: true, siteId: true, displayName: true }, orderBy: { id: 'asc' } })
   if (apart.length === 0) return
@@ -492,6 +492,7 @@ export async function joinRecordInCommand({ tx, now, audit }: WriteTools, contex
     // Only the worker of their very name: joined to somebody else's, the work of two people would count as one person's.
     const me = await tx.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { displayName: true } })
     if (!apart.every((worker) => sameName(worker.displayName, me.displayName)) || !(await ownerAlone(tx, context, record.companyId, WORKERS_MANAGE))) throw new ForbiddenError(...LINK_YOURSELF)
+    stepUp()
   }
   for (const worker of apart) {
     await tx.worker.updateMany({ where: { id: worker.id, userId: null }, data: { userId: record.userId, version: { increment: 1 }, updatedAt: now } })

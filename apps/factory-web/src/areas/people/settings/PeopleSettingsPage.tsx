@@ -22,7 +22,7 @@ import { companyPrefix } from '../../../lib/session/session'
 
 const LIVE = ['people_settings.attendance_changed', 'people_settings.privacy_changed', 'people_settings.payroll_changed', 'people_settings.review_changed', 'absence_code.changed', 'working_time_rule.changed', 'legal_gate.changed']
 const OWN_MS = 5000
-const failed = (error: unknown) => ({ status: 'error' as const, problem: readProblem(error) })
+const failed = (error: unknown, addSite?: string) => ({ status: 'error' as const, problem: readProblem(error), ...(addSite ? { addSite } : {}) })
 
 /**
  * `/w/<company>/people/settings` (SCR-265): each section reads on its own, with what the person may read (rounding and
@@ -41,6 +41,8 @@ export function PeopleSettingsPage() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => settingsCan(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
+  // Payroll and the review of the times belong to a company with a site; before the first one the server knows no such company.
+  const addSite = scope.sites.length === 0 ? `${prefix}/admin/companies?new=site` : undefined
 
   const [asOf, setAsOf] = useState<string | null>(null)
   const [changedElsewhere, setChangedElsewhere] = useState(false)
@@ -145,9 +147,9 @@ export function PeopleSettingsPage() {
       setPayrollRead({ status: 'ready', value: await getPayrollSettings(api, companyId) })
       setAsOf(new Date().toISOString())
     } catch (error) {
-      setPayrollRead(failed(error))
+      setPayrollRead(failed(error, addSite))
     }
-  }, [api, can.payroll, companyId])
+  }, [api, can.payroll, companyId, addSite])
   const [reviewRead, setReviewRead] = useState<Section<ReviewRule>>({ status: 'loading' })
   const [reviewEdit, setReviewEdit] = useState<ReviewDraft | null>(null)
   const [reviewBusy, setReviewBusy] = useState(false)
@@ -158,9 +160,9 @@ export function PeopleSettingsPage() {
       setReviewRead({ status: 'ready', value: await getReviewRule(api, companyId) })
       setAsOf(new Date().toISOString())
     } catch (error) {
-      setReviewRead(failed(error))
+      setReviewRead(failed(error, addSite))
     }
-  }, [api, can.review, companyId])
+  }, [api, can.review, companyId, addSite])
 
   /** One People settings row: a card's save answers its new version, which every other card of the row takes. */
   const takeVersion = (version: number | null) => {

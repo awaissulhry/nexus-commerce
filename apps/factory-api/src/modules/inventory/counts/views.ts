@@ -40,10 +40,11 @@ import type { Reader } from '../issue/store'
 import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 // B-W2b-299 (SCM-226, SCM-228, SCM-229, SCM-293): a line's freeze and scans; the yes asked in Approvals; the counter rule's switch.
-import { lineDepthOf, ownVarianceRefusals, varianceRequestOf, waitingWords } from '../counts-depth/reads'
+import { lineDepthOf, ownVarianceNow, varianceRequestOf, waitingWords } from '../counts-depth/reads'
 import { PARTY_SELECT, partyName } from '../stock/read-kit'
 import { onItsClock, type GroupToday } from '../../../core/today'
 import { companyZone } from '../../../core/zones'
+import { aloneSays } from '../../../platform/approvals/alone'
 
 /**
  * The counts' views (B-W2a-15): a count as the list shows it, its record (summary, approval, what the caller may do)
@@ -194,12 +195,12 @@ export async function recordView(client: Client, row: CountRow, context: OfficeC
   const manage = allowedTo(INVENTORY_COUNTS_MANAGE)
   const approve = allowedTo(INVENTORY_COUNTS_APPROVE)
   // B-W2b-299 (SCM-229, SCM-293): the counter rule as the warehouse rules hold it (scans too); a yes asked in Approvals.
-  const own = await ownVarianceRefusals(client, context.tenantId, row, lines, context.actorId, required)
+  const own = await ownVarianceNow(client, context.tenantId, row, lines, context.actorId, required)
   const request = await varianceRequestOf(client, row.id)
   const waiting = row.status === 'SUBMITTED' && request?.status === 'PENDING' ? await waitingWords(client, request, row.number) : null
-  const held = row.status !== 'SUBMITTED' ? 'NOT_SUBMITTED' : !approve || waiting ? 'NO_RIGHT' : own.length > 0 ? 'OWN_VARIANCE' : null
+  const held = row.status !== 'SUBMITTED' ? 'NOT_SUBMITTED' : !approve || waiting ? 'NO_RIGHT' : own.refusals.length > 0 ? 'OWN_VARIANCE' : null
   const heldReason =
-    held === 'NOT_SUBMITTED' ? 'The count is approved once it is submitted.' : waiting ? waiting : held === 'NO_RIGHT' ? 'Approving needs the right to approve counts.' : held === 'OWN_VARIANCE' ? own[0]!.message : null
+    held === 'NOT_SUBMITTED' ? 'The count is approved once it is submitted.' : waiting ? waiting : held === 'NO_RIGHT' ? 'Approving needs the right to approve counts.' : held === 'OWN_VARIANCE' ? own.refusals[0]!.message : null
   const back = await takenBackOf(client, row)
   const blocked = submitProblems(facts)
   const noManage = 'Needs the right to keep counts.'
@@ -259,6 +260,8 @@ export async function recordView(client: Client, row: CountRow, context: OfficeC
       mayApprove: held === null,
       held,
       heldReason,
+      // Their own differences, and whether nobody else could approve them.
+      alone: approve && !waiting && own.own && row.status === 'SUBMITTED' ? await aloneSays(client, context, { companyId: row.companyId, permission: INVENTORY_COUNTS_APPROVE, door: 'COUNTS' }) : null,
       // B-W2b-299 (SCM-229)
       request: request ? { taskId: request.taskId, status: request.status } : null,
     },

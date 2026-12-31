@@ -397,7 +397,7 @@ export function decisionHeld(decision: Decision, record: NcrRecord, can: NcrCan,
       ? { key: 'held.decision.approved' }
       : !can.approve
         ? { key: 'held.decision.noApprove' }
-        : decision.decidedById === me
+        : decision.decidedById === me && !decision.mayApprove
           ? { key: 'held.decision.ownDecision' }
           : !open
             ? { key: 'held.frozen', params: { stage } }

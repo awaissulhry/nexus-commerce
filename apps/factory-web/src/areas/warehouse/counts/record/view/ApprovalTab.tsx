@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { CheckCheck, Download, ExternalLink, FileSpreadsheet, FileText, ShieldCheck, Stamp, Undo2 } from 'lucide-react'
 import { Banner, Card, KeyValue } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -19,7 +20,7 @@ import type { CountRecordActions, CountRecordModel } from '../../view-model'
  * decision (who approved or sent back, when, the note). The steps' buttons are here too, held with their reason. A
  * signed-off inventory shows its frozen files (stand-in for the design's IssuedDocumentCard).
  */
-export function ApprovalTab({ value, model, actions }: { value: CountRecord; model: CountRecordModel; actions?: CountRecordActions }) {
+export function ApprovalTab({ value, model, actions, alone }: { value: CountRecord; model: CountRecordModel; actions?: CountRecordActions; /** Beside their own count, when nobody else could approve it (lib/alone). */ alone?: ReactNode }) {
   const t = useWords()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -106,6 +107,7 @@ export function ApprovalTab({ value, model, actions }: { value: CountRecord; mod
         <Card padded>
           <div className="fw-cn-stack tight">
             <h3 className="fw-cn-h3">{t('approval.decision')}</h3>
+            {alone}
             {decision === 'waiting' && <Banner tone="warning" title={value.approval.mayApprove ? t('approval.youMay') : (say(t, heldPhrase(value, 'approve', model.can)) ?? '')} />}
             {decision === 'sentBack' && (
               <Banner tone="warning" title={t('approval.sentBack', { name: value.people.rejectedBy ?? t('record.someone'), time: when(value.rejectedAt) ?? '—' })}>

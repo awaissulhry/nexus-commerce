@@ -1,6 +1,6 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, reachesEveryParty, type Permission } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -115,7 +115,7 @@ async function freeReferenceOf(tools: CommandTools, line: Pick<LineRow, 'id' | '
   const again = found.filter((row) => row.externalRef !== own && /^\/\d+$/.test(row.externalRef.slice(own.length)))
   const ours = again.length === 0 ? [] : await tools.tx.bankMatch.findMany({ where: { paymentId: { in: again.map((row) => row.id) }, OR: [{ bankLineId: line.id }, ...(line.bankReference ? [{ bankLine: { companyId: line.companyId, bankReference: line.bankReference } }] : [])] }, select: { paymentId: true } })
   const counted = found.find((row) => row.status !== 'VOIDED' && (row.externalRef === own || ours.some((match) => match.paymentId === row.id)))
-  if (counted) throw new DomainError('conflict', `This bank reference was recorded on ${await companyDay(tools.tx, line.companyId, counted.createdAt)} as payment ${counted.id}: choose that payment for the line instead of recording it again.`, [{ path: 'line/RECORDED_ALREADY', message: 'Recorded already.' }])
+  if (counted) throw new DomainError('conflict', `This bank reference was recorded on ${await companyDay(tools.tx, line.companyId, counted.createdAt)} as payment ${counted.id}: choose that payment for the line instead of recording it again.`, [{ path: 'line/RECORDED_ALREADY', ...inWords('Recorded already.', 'C’è già.') }], { en: `This bank reference was recorded on ${await companyDay(tools.tx, line.companyId, counted.createdAt)} as payment ${counted.id}: choose that payment for the line instead of recording it again.`, it: `Queste parole della banca ci sono già dal ${await companyDay(tools.tx, line.companyId, counted.createdAt)}, nel pagamento ${counted.id}: scegli quel pagamento per il movimento, senza scriverlo di nuovo.` })
   const taken = new Set(found.map((row) => row.externalRef))
   let next = own
   for (let turn = 2; taken.has(next); turn++) next = `${own}/${turn}`
@@ -129,8 +129,8 @@ async function openLine(tools: CommandTools, lineId: string): Promise<LineRow> {
   if (!line) throw new NotFoundError('Bank line not found.')
   await lockMatching(tools.tx, tools.context, line.companyId)
   const live = await tools.tx.bankMatch.findFirst({ where: { bankLineId: line.id, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })
-  if (live) throw new ConflictError('This bank line is matched already: take that acceptance back first.')
-  if (line.asides.length > 0) throw new ConflictError('This bank line is put away: take it back first.')
+  if (live) throw new ConflictError('This bank line is matched already: take that acceptance back first.', 'Questo movimento ha già il suo posto: prima toglilo da lì.')
+  if (line.asides.length > 0) throw new ConflictError('This bank line is put away: take it back first.', 'Questo movimento è messo da parte: prima riprendilo.')
   return line
 }
 
@@ -140,7 +140,7 @@ async function openLine(tools: CommandTools, lineId: string): Promise<LineRow> {
  */
 async function recordForLine(tools: CommandTools, line: LineRow, partyId: string, asks: readonly { readonly kind: ItemKind; readonly id: string; readonly amount?: number | undefined }[], writeOff: WriteOffAsk | undefined, override: PeriodLockOverride | undefined, /** The payment's id, when the command named it already. */ id?: string): Promise<string> {
   const { tx } = tools
-  if (line.currency !== 'EUR') throw new ConflictError(`Payments are recorded in euro (W1): this line is in ${line.currency}. Record it by hand once payments in other currencies come.`)
+  if (line.currency !== 'EUR') throw new ConflictError(`Payments are recorded in euro (W1): this line is in ${line.currency}. Record it by hand once payments in other currencies come.`, `Per ora i pagamenti si scrivono in euro: questo movimento è in ${line.currency}.`)
   await lockAll(tx, tools.context, 'deposit', asks.filter((ask) => ask.kind === 'DEPOSIT_REQUEST').map((ask) => ask.id))
   await lockAll(tx, tools.context, 'invoice', asks.filter((ask) => ask.kind === 'INVOICE').map((ask) => ask.id))
   const open = await openItemsOf(tx, line.companyId, { invoiceIds: asks.filter((ask) => ask.kind === 'INVOICE').map((ask) => ask.id), depositRequestIds: asks.filter((ask) => ask.kind === 'DEPOSIT_REQUEST').map((ask) => ask.id) })
@@ -148,15 +148,15 @@ async function recordForLine(tools: CommandTools, line: LineRow, partyId: string
   const issues: Issue[] = []
   const items: LineItem[] = asks.map((ask, index) => {
     const found = open.find((item) => item.id === ask.id)
-    if (found && (found.partyId !== partyId || found.currency !== line.currency)) issues.push({ path: `items/${index}`, message: "Not an open item of this line's customer in its currency." })
+    if (found && (found.partyId !== partyId || found.currency !== line.currency)) issues.push({ path: `items/${index}`, ...inWords("Not an open item of this line's customer in its currency.", 'Questo non è aperto per il cliente del movimento, nella sua valuta.') })
     const label = ask.kind === 'INVOICE' ? `invoice ${labels.find((row) => row.id === ask.id)?.number ?? '(not issued)'}` : `deposit request${found?.number ? ` of order ${found.number}` : ''}`
     return { kind: ask.kind, id: ask.id, open: found && found.partyId === partyId ? found.open : 0, amount: ask.amount, label, path: `items/${index}` }
   })
   const plan = planLine(line.amount, items, line.currency)
   const all = [...issues, ...plan.issues]
-  if (all.length > 0) throw new DomainError('conflict', all.length === 1 ? all[0]!.message : 'This line cannot be placed on these items.', all)
+  if (all.length > 0) throw new DomainError('conflict', all.length === 1 ? all[0]!.message : 'This line cannot be placed on these items.', all, all.length === 1 ? undefined : { en: 'This line cannot be placed on these items.', it: 'Questo movimento non può andare lì.' })
   // Nothing asked for: the whole line is the customer's money without a place (chooseMatch `credit`).
-  if (asks.length > 0 && plan.allocations.length === 0) throw new ConflictError('This line places nothing on these items.')
+  if (asks.length > 0 && plan.allocations.length === 0) throw new ConflictError('This line places nothing on these items.', 'Con questo movimento non si paga niente di quello che hai scelto.')
   const tolerance = (await toleranceOf(tx, line.companyId)).amount
   const difference = differenceOf(plan, tolerance)
   if (writeOff) {
@@ -198,7 +198,7 @@ interface AcceptInput {
 
 /** Accepts one suggestion inside a command (its row locked by the caller). Answers what it recorded. `context`: a supplier's invoice is paid with it (null: its own command pays it). */
 async function acceptInCommand(tools: CommandTools, match: MatchRow, input: AcceptInput, context: OfficeContext | null = null): Promise<{ paymentId: string | null; recorded: boolean } & Did> {
-  if (match.acceptedAt !== null) throw new ConflictError(match.reversedAt ? 'This match was taken back: choose again for the line.' : 'This match is accepted already.')
+  if (match.acceptedAt !== null) throw new ConflictError(match.reversedAt ? 'This match was taken back: choose again for the line.' : 'This match is accepted already.', match.reversedAt ? 'Questo collegamento è stato annullato: scegli di nuovo per il movimento.' : 'Questo collegamento c’è già.')
   const line = await openLine(tools, match.bankLineId)
   const items = match.invoiceIds.length + match.depositRequestIds.length
   if (input.writeOff && !(line.amount > 0 && items > 0)) throw writeOffRefused('NOTHING_LEFT')
@@ -210,7 +210,7 @@ async function acceptInCommand(tools: CommandTools, match: MatchRow, input: Acce
     recorded = true
   } else if (paymentId) {
     const payment = await readPayment(tools.tx, paymentId)
-    if (!payment || payment.status !== 'RECEIVED' || payment.amount !== line.amount || payment.currency !== line.currency) throw new ConflictError('The payment this match names is no longer one of this line (voided or changed): look again.')
+    if (!payment || payment.status !== 'RECEIVED' || payment.amount !== line.amount || payment.currency !== line.currency) throw new ConflictError('The payment this match names is no longer one of this line (voided or changed): look again.', 'Il pagamento di questo collegamento non è più di questo movimento: guarda di nuovo.')
   }
   await tools.tx.bankMatch.update({ where: { id: match.id }, data: { acceptedAt: tools.now, acceptedById: actorIdOf(tools), ...(recorded ? { paymentId } : {}) }, select: { id: true } })
   tools.audit({ action: 'payments.bank.accept', recordType: 'BankMatch', recordId: match.id, companyId: line.companyId, after: { bankLineId: line.id, partyId: match.partyId, confidence: match.confidence, reasons: match.reasons, invoiceIds: match.invoiceIds, depositRequestIds: match.depositRequestIds, paymentId, supplierInvoiceId: match.supplierInvoiceId, ...(match.moreSupplierInvoiceIds.length > 0 ? { moreSupplierInvoiceIds: match.moreSupplierInvoiceIds } : {}), recorded, amount: markMoney('price', line.amount) } })
@@ -237,11 +237,11 @@ async function moneyOutIn(tools: CommandTools, context: OfficeContext, matchId: 
   const { tx } = tools
   const match = isUuid(matchId) ? await tx.bankMatch.findUnique({ where: { id: matchId }, select: MATCH_COLUMNS }) : null
   const line = match ? await tx.bankLine.findUnique({ where: { id: match.bankLineId }, select: LINE_COLUMNS }) : null
-  if (!match || !line || match.supplierInvoiceId === null || match.reversedAt !== null) throw new ConflictError('The bank line of this payment changed meanwhile: look again.')
+  if (!match || !line || match.supplierInvoiceId === null || match.reversedAt !== null) throw new ConflictError('The bank line of this payment changed meanwhile: look again.', 'Il movimento di questo pagamento è cambiato proprio ora: guarda di nuovo.')
   assertMayAccept(context, line, { partyId: match.partyId, items: 0, paymentId: null, supplierInvoiceId: match.supplierInvoiceId }, undefined)
   await lockMatching(tx, tools.context, line.companyId)
   const bumped = await tx.bankMatch.updateMany({ where: { id: match.id, version: match.version }, data: { version: match.version + 1 } })
-  if (bumped.count !== 1) throw new ConflictError('The bank line of this payment changed meanwhile: look again.')
+  if (bumped.count !== 1) throw new ConflictError('The bank line of this payment changed meanwhile: look again.', 'Il movimento di questo pagamento è cambiato proprio ora: guarda di nuovo.')
   return { match: (await tx.bankMatch.findUnique({ where: { id: match.id }, select: MATCH_COLUMNS }))!, line }
 }
 
@@ -273,8 +273,8 @@ async function accepting<Result>(work: () => Promise<Result>): Promise<Result> {
   try {
     return await work()
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError('This line or this payment was just matched by someone else: look again.')
-    if (bankRuleRefusal(error)) throw new ConflictError('This match changed meanwhile (accepted or taken back by someone else): look again.')
+    if (isUniqueViolation(error)) throw new ConflictError('This line or this payment was just matched by someone else: look again.', 'Qualcun altro ha appena collegato questo movimento o questo pagamento: guarda di nuovo.')
+    if (bankRuleRefusal(error)) throw new ConflictError('This match changed meanwhile (accepted or taken back by someone else): look again.', 'Questo collegamento è cambiato proprio ora: guarda di nuovo.')
     throw error
   }
 }
@@ -283,7 +283,7 @@ async function accepting<Result>(work: () => Promise<Result>): Promise<Result> {
 export async function acceptMatch(caller: CommandCaller, matchId: string, body: AcceptInput & { readonly version: number }, idempotencyKey?: string) {
   const { match } = await officeMatch(caller, matchId, body.writeOff)
   // An accepted (or taken back) match is frozen: say so before the command touches its row.
-  if (match.acceptedAt !== null) throw new ConflictError(match.reversedAt ? 'This match was taken back: choose again for the line.' : 'This match is accepted already.')
+  if (match.acceptedAt !== null) throw new ConflictError(match.reversedAt ? 'This match was taken back: choose again for the line.' : 'This match is accepted already.', match.reversedAt ? 'Questo collegamento è stato annullato: scegli di nuovo per il movimento.' : 'Questo collegamento c’è già.')
   return accepting(async () => {
     const { result } = await command(caller, { name: 'payments.bank.accept', idempotencyKey, input: { matchId, ...body } }, async (tools) => {
       // The supplier's invoice first, then the match: the order in which the invoice's own press takes them.
@@ -326,18 +326,18 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
   const suppliers = [...new Set(body.supplierInvoiceIds ?? (body.supplierInvoiceId === undefined ? [] : [body.supplierInvoiceId]))]
   const issues: Issue[] = []
   items.forEach((item, index) => {
-    if ((item.invoiceId === undefined) === (item.depositRequestId === undefined)) issues.push({ path: `body/items/${index}`, message: 'Name one invoice or one deposit request.' })
+    if ((item.invoiceId === undefined) === (item.depositRequestId === undefined)) issues.push({ path: `body/items/${index}`, ...inWords('Name one invoice or one deposit request.', 'Scegli una fattura, o una richiesta di acconto.') })
   })
   const kinds = [items.length > 0 || body.forOrder !== undefined, body.credit === true, body.paymentId !== undefined, suppliers.length > 0].filter(Boolean).length
-  if (kinds !== 1) issues.push({ path: 'body', message: 'Name the items the line pays, or the payment it is, or (money out) the supplier invoice it paid: one of them.' })
-  if (line.amount > 0 && suppliers.length > 0) issues.push({ path: 'body/supplierInvoiceId', message: 'Money in pays customer items, not a supplier invoice.' })
-  if (line.amount < 0 && body.forOrder) issues.push({ path: 'body/forOrder', message: 'Money out is no deposit of an order.' })
-  if (line.amount < 0 && suppliers.length === 0) issues.push({ path: 'body/supplierInvoiceId', message: 'Money out names the supplier invoice it paid.' })
-  if (items.length > MAX_MATCH_ITEMS) issues.push({ path: 'body/items', message: `At most ${MAX_MATCH_ITEMS} items.` })
-  if (body.credit && line.amount <= 0) issues.push({ path: 'body/credit', message: 'Money out is no credit of a customer.' })
+  if (kinds !== 1) issues.push({ path: 'body', ...inWords('Name the items the line pays, or the payment it is, or (money out) the supplier invoice it paid: one of them.', 'Scegli una cosa sola: che cosa paga il movimento, o quale pagamento è, o (se i soldi escono) quale fattura del fornitore ha pagato.') })
+  if (line.amount > 0 && suppliers.length > 0) issues.push({ path: 'body/supplierInvoiceId', ...inWords('Money in pays customer items, not a supplier invoice.', 'I soldi che entrano pagano un cliente, non la fattura di un fornitore.') })
+  if (line.amount < 0 && body.forOrder) issues.push({ path: 'body/forOrder', ...inWords('Money out is no deposit of an order.', 'I soldi che escono non sono l’acconto di un ordine.') })
+  if (line.amount < 0 && suppliers.length === 0) issues.push({ path: 'body/supplierInvoiceId', ...inWords('Money out names the supplier invoice it paid.', 'Per i soldi che escono scegli la fattura del fornitore che hanno pagato.') })
+  if (items.length > MAX_MATCH_ITEMS) issues.push({ path: 'body/items', ...inWords(`At most ${MAX_MATCH_ITEMS} items.`, `Al massimo ${MAX_MATCH_ITEMS} alla volta.`) })
+  if (body.credit && line.amount <= 0) issues.push({ path: 'body/credit', ...inWords('Money out is no credit of a customer.', 'I soldi che escono non sono il credito di un cliente.') })
   const ids = items.map((item) => item.invoiceId ?? item.depositRequestId)
-  if (new Set(ids).size !== ids.length) issues.push({ path: 'body/items', message: 'Each item once.' })
-  if (body.writeOff && items.length === 0) issues.push({ path: 'body/writeOff', message: 'A difference is written off only when the line pays items.' })
+  if (new Set(ids).size !== ids.length) issues.push({ path: 'body/items', ...inWords('Each item once.', 'Ognuno una volta sola.') })
+  if (body.writeOff && items.length === 0) issues.push({ path: 'body/writeOff', ...inWords('A difference is written off only when the line pays items.', 'Una differenza si chiude solo quando il movimento paga qualcosa.') })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   assertMayAccept(context, line, { partyId: body.partyId, items: items.length + (body.forOrder || body.credit ? 1 : 0), paymentId: body.paymentId ?? null, supplierInvoiceId: suppliers[0] ?? null }, body.writeOff)
   return accepting(async () => {
@@ -369,14 +369,14 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
       } else if (paymentId) {
         const payment = isUuid(paymentId) ? await readPayment(tools.tx, paymentId) : null
         if (!payment || payment.companyId !== current.companyId || payment.partyId !== body.partyId) throw new NotFoundError("Not a payment of this customer and company.")
-        if (payment.status !== 'RECEIVED' || payment.amount !== current.amount || payment.currency !== current.currency) throw new ConflictError(`A bank line is the payment of its own amount: this payment is ${payment.status} for another amount or currency.`)
+        if (payment.status !== 'RECEIVED' || payment.amount !== current.amount || payment.currency !== current.currency) throw new ConflictError(`A bank line is the payment of its own amount: this payment is ${payment.status} for another amount or currency.`, 'Un movimento della banca è un pagamento della stessa somma: questo pagamento ha un’altra somma o un’altra valuta, o è annullato.')
         open = payment.amount
         numbers = [payment.externalRef]
       } else {
         const found = await tools.tx.supplierInvoice.findMany({ where: { id: { in: suppliers.filter(isUuid) } }, select: { id: true, companyId: true, partyId: true, kind: true, status: true, currency: true, number: true, grossTotal: true, withholdingAmount: true } })
         const invoices = suppliers.map((id) => found.find((row) => row.id === id))
         if (invoices.some((invoice) => !invoice || invoice.companyId !== current.companyId || invoice.partyId !== body.partyId)) throw new NotFoundError('Not a supplier invoice of this supplier and company.')
-        if (found.some((invoice) => invoice.kind !== 'INVOICE' || invoice.status === 'VOIDED' || invoice.currency !== current.currency)) throw new ConflictError(`Money out pays a supplier's invoice that is not voided, in ${current.currency}.`)
+        if (found.some((invoice) => invoice.kind !== 'INVOICE' || invoice.status === 'VOIDED' || invoice.currency !== current.currency)) throw new ConflictError(`Money out pays a supplier's invoice that is not voided, in ${current.currency}.`, `I soldi che escono pagano la fattura di un fornitore, non annullata, in ${current.currency}.`)
         if (!body.allTheSame) await askOtherAmount(tools, suppliers, current)
         open = found.reduce((sum, invoice) => sum + invoice.grossTotal - (invoice.withholdingAmount ?? 0), 0)
         numbers = found.map((invoice) => invoice.number)
@@ -424,12 +424,12 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
   const issues: Issue[] = []
   body.matches.forEach((entry, index) => {
     const row = found.find((match) => match.id === entry.matchId)
-    if (!row) issues.push({ path: `body/matches/${index}`, message: 'Not a match of this company.' })
-    else if (row.version !== entry.version) issues.push({ path: `body/matches/${index}/version`, message: `It changed since it was read; it is now at version ${row.version}.` })
+    if (!row) issues.push({ path: `body/matches/${index}`, ...inWords('Not a match of this company.', 'Questo collegamento non è di questa società.') })
+    else if (row.version !== entry.version) issues.push({ path: `body/matches/${index}/version`, ...inWords(`It changed since it was read; it is now at version ${row.version}.`, `È cambiato proprio ora (versione ${row.version}): guarda di nuovo.`) })
   })
-  if (new Set(body.matches.map((entry) => entry.matchId)).size !== body.matches.length) issues.push({ path: 'body/matches', message: 'Each match once.' })
-  if (new Set(found.map((row) => row.bankLineId)).size !== found.length) issues.push({ path: 'body/matches', message: 'One match per line.' })
-  if (issues.length > 0) throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'These matches cannot be accepted together.', issues)
+  if (new Set(body.matches.map((entry) => entry.matchId)).size !== body.matches.length) issues.push({ path: 'body/matches', ...inWords('Each match once.', 'Ogni collegamento una volta sola.') })
+  if (new Set(found.map((row) => row.bankLineId)).size !== found.length) issues.push({ path: 'body/matches', ...inWords('One match per line.', 'Un collegamento per movimento.') })
+  if (issues.length > 0) throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'These matches cannot be accepted together.', issues, issues.length === 1 ? undefined : { en: 'These matches cannot be accepted together.', it: 'Questi collegamenti non si possono accettare insieme.' })
   for (const row of found) {
     const line = lines.find((entry) => entry.id === row.bankLineId)!
     const items = row.invoiceIds.length + row.depositRequestIds.length
@@ -452,7 +452,7 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
         }
         // Each row at the version read (command() guards one record; the batch checks each the same way).
         const bumped = await tools.tx.bankMatch.updateMany({ where: { id: entry.matchId, version: entry.version }, data: { version: entry.version + 1 } })
-        if (bumped.count !== 1) throw new ConflictError('A match changed since it was read: look again.')
+        if (bumped.count !== 1) throw new ConflictError('A match changed since it was read: look again.', 'Un collegamento è cambiato proprio ora: guarda di nuovo.')
         const row = (await tools.tx.bankMatch.findUnique({ where: { id: entry.matchId }, select: MATCH_COLUMNS }))!
         const line = lines.find((candidate) => candidate.id === row.bankLineId)!
         const items = row.invoiceIds.length + row.depositRequestIds.length
@@ -466,7 +466,7 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
         }
         accepted.push({ matchId: row.id, bankLineId: row.bankLineId, version: row.version, ...(await acceptInCommand(tools, row, { writeOff }, context)) })
       }
-      if (accepted.length === 0) throw new DomainError('conflict', `Each of these lines needs a word first: accept them one by one (${left.map((entry) => entry.number).join(', ')}).`, [{ path: 'refusal/ONE_BY_ONE', message: 'Accept them one by one.' }])
+      if (accepted.length === 0) throw new DomainError('conflict', `Each of these lines needs a word first: accept them one by one (${left.map((entry) => entry.number).join(', ')}).`, [{ path: 'refusal/ONE_BY_ONE', ...inWords('Accept them one by one.', 'Accettali uno per uno.') }], { en: `Each of these lines needs a word first: accept them one by one (${left.map((entry) => entry.number).join(', ')}).`, it: `Questi movimenti vanno guardati uno per uno: ${left.map((entry) => entry.number).join(', ')}.` })
       return { companyId: body.companyId, accepted, left }
     })
     return result
@@ -480,9 +480,9 @@ export async function reverseMatch(caller: CommandCaller, matchId: string, body:
   const recordedPayment = await caller.withClient((db) => recordedByLine(db, match))
   if (recordedPayment) mayOn(context, PAYMENTS_VOID, line.companyId, match.partyId)
   const reason = body.reason.trim()
-  if (reason === '') throw new ValidationError('Say why the acceptance is taken back.', [{ path: 'body/reason', message: 'Required.' }])
+  if (reason === '') throw new ValidationError('Say why the acceptance is taken back.', [{ path: 'body/reason', message: 'Required.' }], 'Scrivi perché lo annulli.')
   // A taken-back match is frozen, a suggestion has nothing to take back: say so before the command touches its row.
-  if ((match.acceptedAt === null || match.reversedAt !== null) && !(await answeredBefore(caller, 'payments.bank.reverse', idempotencyKey))) throw new InvalidStateError(match.reversedAt ? 'This acceptance is taken back already.' : 'This match is a suggestion: nothing to take back.')
+  if ((match.acceptedAt === null || match.reversedAt !== null) && !(await answeredBefore(caller, 'payments.bank.reverse', idempotencyKey))) throw new InvalidStateError(match.reversedAt ? 'This acceptance is taken back already.' : 'This match is a suggestion: nothing to take back.', match.reversedAt ? 'È già annullato.' : 'È solo una proposta: non c’è niente da annullare.')
   return accepting(() => reverseInCommand(caller, match, line, body, reason, recordedPayment, idempotencyKey))
 }
 
@@ -503,7 +503,7 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
     await lockSupplierInvoices(tools, invoicesOfMatch(match))
     await takeMatch(tools, match.id, body.version)
     const current = (await tx.bankMatch.findUnique({ where: { id: match.id }, select: MATCH_COLUMNS }))!
-    if (current.acceptedAt === null || current.reversedAt !== null) throw new InvalidStateError(current.reversedAt ? 'This acceptance is taken back already.' : 'This match is a suggestion: nothing to take back.')
+    if (current.acceptedAt === null || current.reversedAt !== null) throw new InvalidStateError(current.reversedAt ? 'This acceptance is taken back already.' : 'This match is a suggestion: nothing to take back.', current.reversedAt ? 'È già annullato.' : 'È solo una proposta: non c’è niente da annullare.')
     await lockMatching(tx, tools.context, line.companyId)
     let voided = false
     if (recordedPayment) {

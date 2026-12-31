@@ -27,6 +27,14 @@ import { kindForFile } from '../../../lib/record-thread/files-view/use-file-uplo
  */
 
 const words = z.object({ it: z.string(), en: z.string() })
+/** How the customer gave an answer we write down (mirror of approvals-out/rules HEARD_HOW). */
+export const HEARD_HOW = ['PHONE', 'MAIL', 'IN_PERSON'] as const
+export interface Heard {
+  readonly from: string
+  /** The day, YYYY-MM-DD. */
+  readonly on: string
+  readonly how: (typeof HEARD_HOW)[number]
+}
 const enc = encodeURIComponent
 
 export const overrideRequestSchema = z.object({
@@ -57,6 +65,8 @@ export const overrideRequestSchema = z.object({
       /** owr-buildc-ns9f: the customer's mail or PDF the answer was recorded from (office only); absent from an older API: none. `locked`:
        *  it shows prices and the reader sees none (no name; it does not open). */
       evidence: z.object({ fileId: z.string(), name: z.string(), locked: z.boolean().optional() }).nullable().optional(),
+      /** Who at the customer gave it, on which day, and how; none: not written down. */
+      heard: z.object({ from: z.string(), on: z.string(), how: z.enum(HEARD_HOW) }).nullish(),
     })
     .nullable(),
   /** The customer's answer reversed: when, who of us, why (the customer reads it). */
@@ -66,6 +76,8 @@ export const overrideRequestSchema = z.object({
   /** Its words can hold an amount and this person reads none: they are left out. `answers`: who answers it for the customer, by name, where this person else could. */
   moneyHeld: z.object({ answers: z.array(z.string()).nullable() }).nullish(),
   askedBy: z.string().nullable(),
+  /** They asked it themselves and nobody else could write the answer down: MAY, they do, with who gave it, when and how; SWITCH, the Owner may switch that on (lib/alone). */
+  alone: z.enum(['MAY', 'SWITCH']).nullish(),
   /** What the reader may do (production.brand.override over the request's company and customer; never the person who asked). */
   may: z.object({ withdraw: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean(), /** The design of an order: the taking back can be undone (absent: an older answer of the API). */ undoReverse: z.boolean().optional() }),
   version: z.number(),
@@ -101,6 +113,8 @@ export interface DecideForBody {
   readonly override?: OverrideInput
   /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer is recorded from (a file added to this request, office only). */
   readonly evidenceFileId?: string
+  /** Who at the customer gave the answer, when and how: with one's own ask, written down alone. */
+  readonly heard?: Heard
 }
 
 export function decideForParty(api: ApiClient, requestId: string, body: DecideForBody, idempotencyKey: string = newIdempotencyKey()): Promise<DecideForAnswer> {

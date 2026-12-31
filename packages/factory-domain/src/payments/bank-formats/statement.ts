@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { createHash } from 'node:crypto'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { isCurrencyCode, minorPlaces, type MinorUnits } from '../../core/money'
@@ -28,16 +29,16 @@ export const BANK_LINE_PROBLEMS = ['NO_DATE', 'BAD_DATE', 'FUTURE_DATE', 'NO_AMO
 export type BankLineProblem = (typeof BANK_LINE_PROBLEMS)[number]
 
 export const BANK_LINE_PROBLEM_WORDS: Readonly<Record<BankLineProblem, string>> = Object.freeze({
-  NO_DATE: 'The line has no booking date.',
-  BAD_DATE: 'The booking or value date is not a date (day first, or YYYY-MM-DD).',
-  FUTURE_DATE: 'The booking date has not come yet.',
-  NO_AMOUNT: 'The line has no amount.',
-  BAD_AMOUNT: 'The amount is not a number in the chosen format.',
-  ZERO_AMOUNT: 'The amount is 0: nothing moved.',
-  TOO_MANY_DECIMALS: "The amount has more decimals than the account's currency.",
-  OTHER_CURRENCY: "The line is in another currency than the account's.",
-  BOTH_SIDES: 'The line has an amount both in and out: one of them, please.',
-  REFERENCE_TOO_LONG: "The bank's reference has more than 100 characters.",
+  NO_DATE: saidAlways('The line has no booking date.', 'La riga non ha una data.'),
+  BAD_DATE: saidAlways('The booking or value date is not a date (day first, or YYYY-MM-DD).', 'La data non si legge: scrivi prima il giorno, poi il mese e l’anno.'),
+  FUTURE_DATE: saidAlways('The booking date has not come yet.', 'La data deve ancora venire.'),
+  NO_AMOUNT: saidAlways('The line has no amount.', 'La riga non ha un importo.'),
+  BAD_AMOUNT: saidAlways('The amount is not a number in the chosen format.', 'L’importo non è un numero scritto come hai scelto.'),
+  ZERO_AMOUNT: saidAlways('The amount is 0: nothing moved.', 'L’importo è 0: non si è mosso niente.'),
+  TOO_MANY_DECIMALS: saidAlways("The amount has more decimals than the account's currency.", 'L’importo ha più decimali della valuta del conto.'),
+  OTHER_CURRENCY: saidAlways("The line is in another currency than the account's.", 'La riga ha una valuta diversa da quella del conto.'),
+  BOTH_SIDES: saidAlways('The line has an amount both in and out: one of them, please.', 'La riga ha un’entrata e un’uscita: ne serve una sola.'),
+  REFERENCE_TOO_LONG: saidAlways("The bank's reference has more than 100 characters.", 'Le parole della banca hanno più di 100 caratteri.'),
 })
 
 /** One line as a format read it: what it could read, and what is wrong with it. */
@@ -88,11 +89,11 @@ export const STATEMENT_REFUSALS = ['UNREADABLE', 'NOT_THIS_FORMAT', 'NO_LINES', 
 export type StatementRefusal = (typeof STATEMENT_REFUSALS)[number]
 
 export const STATEMENT_REFUSAL_WORDS: Readonly<Record<StatementRefusal, string>> = Object.freeze({
-  UNREADABLE: 'We could not read this file.',
-  NOT_THIS_FORMAT: 'This file is not in the format chosen.',
-  NO_LINES: 'The file has no booked movement.',
-  TOO_MANY_LINES: `The file has more than ${MAX_STATEMENT_LINES} movements; download a shorter period.`,
-  SEVERAL_ACCOUNTS: 'The file holds the movements of more than one account; download one account at a time.',
+  UNREADABLE: saidAlways('We could not read this file.', 'Questo file non si legge.'),
+  NOT_THIS_FORMAT: saidAlways('This file is not in the format chosen.', 'Questo file non è del tipo scelto.'),
+  NO_LINES: saidAlways('The file has no booked movement.', 'Nel file non c’è un movimento.'),
+  TOO_MANY_LINES: saidAlways(`The file has more than ${MAX_STATEMENT_LINES} movements; download a shorter period.`, `Il file ha più di ${MAX_STATEMENT_LINES} movimenti: scarica un periodo più corto.`),
+  SEVERAL_ACCOUNTS: saidAlways('The file holds the movements of more than one account; download one account at a time.', 'Nel file ci sono movimenti di più conti: scarica un conto alla volta.'),
 })
 
 // ---- the line in the database's form ---------------------------------------------------------------------------------

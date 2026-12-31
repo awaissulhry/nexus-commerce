@@ -1503,6 +1503,18 @@
     "notice": {
       "reversed": "Stornato {number}: la merce ha lasciato la banchina, i suoi lotti sono respinti.",
       "reversedWaits": "{number} è stornato. La merce è ancora qui: resta di nuovo da parte, come {again}."
+    },
+    "ownLots": {
+      "title_one": "{count} lotto aspetta il rilascio: l’hai preso in consegna tu",
+      "title_other": "{count} lotti aspettano il rilascio: li hai presi in consegna tu",
+      "may_one": "Qui sei da solo, quindi puoi rilasciarlo tu. Aprilo:",
+      "may_other": "Qui sei da solo, quindi puoi rilasciarli tu. Aprili:",
+      "switch_one": "Lo rilascia una seconda persona, oppure tu dopo averlo attivato qui sotto.",
+      "switch_other": "Li rilascia una seconda persona, oppure tu dopo averlo attivato qui sotto.",
+      "second_one": "Lo rilascia una seconda persona. Qui nessun altro può ancora farlo.",
+      "second_other": "Li rilascia una seconda persona. Qui nessun altro può ancora farlo.",
+      "protects_one": "{codes} serve per qualcosa che può proteggere chi guida: lo rilascia sempre una seconda persona.",
+      "protects_other": "{codes} servono per qualcosa che può proteggere chi guida: li rilascia sempre una seconda persona."
     }
   }
 }

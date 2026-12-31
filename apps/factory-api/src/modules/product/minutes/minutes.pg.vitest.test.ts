@@ -17,6 +17,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { runSmvTakeEffect } from './take-effect'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Standard minutes and their governance (B-W2b-215; PRD-111, PRD-113, PRD-114, PRD-126) through the app's real routes on a
@@ -172,6 +173,11 @@ describe('Propose SMV change and its approval by a second person (PRD-111, PRD-1
   it('is decided by someone who did not propose it, at the version read; approved from today it takes effect at once', async () => {
     const own = await no('anna', 'POST', `${minutesUrl(SEW)}/versions/${v1}/approve`, { version: 1 }, 403)
     expect(own.message).toBe('You proposed SMV version 1: another person approves it (four eyes).')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    const companyId = (await admin<{ id: string }>(`SELECT coalesce(o."companyId", (SELECT c.id FROM "Company" c WHERE c."tenantId" = o."tenantId" ORDER BY c.code LIMIT 1)) AS id FROM "Operation" o WHERE o.id = $1`, [SEW]))[0]!.id
+    const world = () => companyOfOne(admin, { tenantId: T, companyId, personId: ACTORS.anna, everywhere: true })
+    expect(await howItOpens(await world(), async () => (await ok('anna', 'GET', minutesUrl(SEW))).minutes.may.decideOwn)).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), () => tried(admin, /is decided by someone who did not propose it/, `UPDATE "OperationTimeVersion" SET status = 'REJECTED', "decidedAt" = now(), "decidedById" = $2, "decisionNote" = 'x', version = version + 1 WHERE id = $1`, [v1, ACTORS.anna]))).toEqual(OPENS_ONLY_ALONE)
     await no('carla', 'POST', `${minutesUrl(SEW)}/versions/${v1}/approve`, { version: 1 }, 403)
     await no('bruno', 'POST', `${minutesUrl(CUT)}/versions/${v1}/approve`, { version: 1 }, 404)
     expect((await no('bruno', 'POST', `${minutesUrl(SEW)}/versions/${v1}/approve`, { version: 7 }, 409)).message).toMatch(/changed since it was read \(version 7\); it is now at version 1/)

@@ -39,11 +39,11 @@ export function OvertimePanel({ model, actions, onHelp }: { model: AttendanceMod
     return [
       { colId: 'date', headerName: t('col.date'), width: 130, pinned: 'left', valueGetter: (params) => params.data?.date ?? '', cellRenderer: DateCell },
       { colId: 'team', headerName: t('col.team'), width: 100, valueGetter: (params) => code(params.data?.teamId ?? null, teams) },
+      { colId: 'status', headerName: t('col.status'), width: 130, valueGetter: (params) => (params.data ? t(`entryStatus.${params.data.status}`) : ''), cellRenderer: (params: ICellRendererParams<EntryRow>) => (params.data ? <Pill tone={ENTRY_TONE[params.data.status]} dot>{t(`entryStatus.${params.data.status}`)}</Pill> : null) },
+      { colId: 'limits', headerName: t('col.limits'), minWidth: 340, flex: 1, valueGetter: (params) => (params.data?.checks ?? []).map((check) => `${t(`limit.${check.rule}.short`)} · ${t(`limitState.${check.state}`)}`).join(', '), cellRenderer: (params: ICellRendererParams<EntryRow>) => (params.data ? <LimitPills checks={params.data.checks} /> : null) },
       { colId: 'line', headerName: t('col.line'), width: 100, valueGetter: (params) => code(params.data?.lineId ?? null, lines) },
       { colId: 'class', headerName: t('col.class'), width: 110, valueGetter: (params) => (params.data ? t(`class.${params.data.class}`) : '') },
       { colId: 'request', headerName: t('col.request'), width: 220, valueGetter: (params) => (params.data ? t(params.data.requestId ? 'overtime.planned' : 'overtime.notPlanned') : ''), cellRenderer: RequestCell },
-      { colId: 'limits', headerName: t('col.limits'), minWidth: 340, flex: 1, valueGetter: (params) => (params.data?.checks ?? []).map((check) => `${t(`limit.${check.rule}.short`)} · ${t(`limitState.${check.state}`)}`).join(', '), cellRenderer: (params: ICellRendererParams<EntryRow>) => (params.data ? <LimitPills checks={params.data.checks} /> : null) },
-      { colId: 'status', headerName: t('col.status'), width: 130, valueGetter: (params) => (params.data ? t(`entryStatus.${params.data.status}`) : ''), cellRenderer: (params: ICellRendererParams<EntryRow>) => (params.data ? <Pill tone={ENTRY_TONE[params.data.status]} dot>{t(`entryStatus.${params.data.status}`)}</Pill> : null) },
     ]
   }, [t, locale, actions, teams, lines, prefix])
 

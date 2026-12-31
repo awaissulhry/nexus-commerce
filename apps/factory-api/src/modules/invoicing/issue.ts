@@ -1,6 +1,6 @@
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { DomainError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, said, saidInOne } from '@nexus/factory-domain/core/errors'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { issueStops, type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -70,13 +70,13 @@ export async function seriesKindFor(db: Reader, companyId: string, docType: Invo
 const noSeries = (docType: InvoiceDocType): IssueProblem => ({
   code: 'SERIES',
   path: 'numbering',
-  message: `This company has no active ${docType === 'TD02' ? 'deposit invoice or invoice' : docType === 'TD04' ? 'credit note or invoice' : 'invoice'} number series: an admin sets it up under numbering.`,
+  ...inWords(`This company has no active ${docType === 'TD02' ? 'deposit invoice or invoice' : docType === 'TD04' ? 'credit note or invoice' : 'invoice'} number series: an admin sets it up under numbering.`, docType === 'TD04' ? 'Questa società non ha ancora i numeri per le note di credito: li mette chi gestisce Sistema, in Numerazione.' : docType === 'TD02' ? 'Questa società non ha ancora i numeri per le fatture di acconto: li mette chi gestisce Sistema, in Numerazione.' : 'Questa società non ha ancora i numeri per le fatture: li mette chi gestisce Sistema, in Numerazione.'),
 })
 
 /** A 409 that lists every problem (A2 SCR-081: each check with where to fix it). */
 export function refusal(problems: readonly IssueProblem[]): DomainError {
   const first = problems[0]!
-  return new DomainError('conflict', problems.length === 1 ? first.message : `This invoice cannot be issued yet: ${problems.length} things to fix. ${first.message}`, problems.map((problem) => ({ path: problem.path, message: problem.message, ...(problem.said ? { words: problem.said } : {}) })))
+  return new DomainError('conflict', problems.length === 1 ? first.message : saidInOne([said(`This invoice cannot be issued yet: ${problems.length} things to fix.`, `Questa fattura non può ancora partire: ci sono ${problems.length} cose da correggere.`), first.message]), problems.map((problem) => ({ path: problem.path, message: problem.message, ...(problem.said ? { words: problem.said } : {}) })))
 }
 
 /** B-W2b-389: the missing rate of an invoice in another currency, as an issue problem (none in euro, none when a rate is kept; a company outside Italy keeps one when there is one). */
@@ -107,7 +107,7 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
   const { tx, context, now } = tools
   const invoice = await readInvoice(tx, invoiceId)
   if (!invoice) throw new NotFoundError('Invoice not found.')
-  if (invoice.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${invoice.status} already, number ${invoice.number}.`)
+  if (invoice.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${invoice.status} already, number ${invoice.number}.`, `La fattura è già fatta, con il numero ${invoice.number}.`)
   // The lines of a draft cannot change under its row's lock. The DDTs they bill first (B-W1-51: what other invoices bill
   // of them is read under these), then the money locks in the triggers' order (target, then the series): the sums below
   // are read under them.
@@ -217,7 +217,7 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
  */
 export async function issueChecks(caller: CommandCaller, invoiceId: string): Promise<DraftChecks> {
   const invoice = await officeInvoice(caller, invoiceId)
-  if (invoice.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${invoice.status}, number ${invoice.number}: it is issued.`)
+  if (invoice.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${invoice.status}, number ${invoice.number}: it is issued.`, `La fattura è già fatta, con il numero ${invoice.number}.`)
   return caller.withClient((client) => draftChecks(client, invoice))
 }
 

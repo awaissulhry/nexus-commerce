@@ -1,6 +1,7 @@
 'use client'
 
-import type { ReactElement } from 'react'
+import Link from 'next/link'
+import type { ReactElement, ReactNode } from 'react'
 import { AlertTriangle, ArrowRightLeft, Calendar, FileText, ImageIcon, Layers, Lock, Pencil, Plus, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -52,6 +53,8 @@ export interface PersonProfileModel {
   readonly history: UnitProfileModel['history']
   /** Edit the person (today's people.employees.manage). */
   readonly edit: boolean
+  /** Make the badge of a person who does not work on the floor yet: the floor sign-in, its roles and its badge are three rights. Absent: no button. */
+  readonly badge?: boolean
   /** Move the person (today's people.teams.manage). */
   readonly move: boolean
   readonly notice: Words | null
@@ -76,7 +79,7 @@ export interface PersonProfileModel {
    * owr-s3-fin3 (finish audit row 8; prototype org.js:174 Role answer): what the role means, after its name ("Worker. Works on baskets.");
    * from the office's roles (roles.view); null / absent: the name alone.
    */
-  readonly roleMeaning?: string | null
+  readonly roleMeaning?: ReactNode
   /**
    * owr-s3-fin3 (org.js:175 `run`): the office's roles for the inline "Change the role" select (the reader may change the person and read
    * the roles); null / absent: today's "Change the role…" button (Edit the profile).
@@ -278,7 +281,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
                 // owr-s3-fin3 (finish audit row 8; org.js:174): the role's name and what it means
                 <>
                   <b>{`${said}.`}</b>
-                  {model.roleMeaning ? ` ${model.roleMeaning}` : null}
+                  {model.roleMeaning ? <> {model.roleMeaning}</> : null}
                 </>
               }
               buttons={model.edit && facts && !model.roles ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('person.changeRole')}</Button>] : []}
@@ -326,6 +329,15 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
                 tone="orange"
                 answer={model.canWorkIn && model.canWorkIn.length === 0 && facts ? t(facts.onFloor ? 'person.canWorkInNone' : 'person.notOnFloor') : undefined}
                 info={t('person.canWorkInInfo')}
+                buttons={
+                  facts && !facts.onFloor && model.edit && model.badge
+                    ? [
+                        <Button key="badge" size="sm" asChild>
+                          <Link href={`${model.path.replace(/\/people\/structure\/?$/, '')}/people/employees?who=${encodeURIComponent(row.employeeId)}`}>{t('person.giveBadge')}</Link>
+                        </Button>,
+                      ]
+                    : []
+                }
               >
                 {model.canWorkIn === null ? (
                   <Skeleton height={28} />

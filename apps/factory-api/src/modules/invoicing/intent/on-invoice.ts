@@ -33,12 +33,12 @@ export async function nameDeclaration(caller: CommandCaller, invoiceId: string, 
       const stored = await storedPrepared(tools.tx, current.id)
       let lines: PreparedLine[]
       if (body.declarationOfIntentId !== null) {
-        if (!NAMING_TYPES.has(current.docType)) throw refused('DECLARATION', `A ${current.docType} rests on no declaration of intent: a credit note gives back what the invoice it credits used.`)
+        if (!NAMING_TYPES.has(current.docType)) throw refused('DECLARATION', `A ${current.docType} rests on no declaration of intent: a credit note gives back what the invoice it credits used.`, 'Una nota di credito non usa una dichiarazione d’intento: restituisce quello che ha usato la sua fattura.')
         const switches = await lockSwitches(tools.tx, current.companyId)
-        if (!switches.declarationsOfIntentOn) throw refused('SWITCH_OFF', `${SWITCH_WORDS.declarationsOfIntentOn.off} Switch it on in the company's tax set-up when the accountant confirms.`)
+        if (!switches.declarationsOfIntentOn) throw refused('SWITCH_OFF', `${SWITCH_WORDS.declarationsOfIntentOn.off} Switch it on in the company's tax set-up when the accountant confirms.`, 'Le dichiarazioni d’intento sono spente. Accendile in Amministrazione › Impostazioni, quando il commercialista dice di sì.')
         const declaration = await readDeclaration(tools.tx, body.declarationOfIntentId)
         if (!declaration || declaration.companyId !== current.companyId || declaration.partyId !== current.buyerPartyId) throw new NotFoundError("Not a declaration of intent of this customer to this company.")
-        if (declaration.revokedAt) throw refused('REVOKED', `Declaration of intent ${declaration.protocolNumber} was revoked: no invoice rests on it.`)
+        if (declaration.revokedAt) throw refused('REVOKED', `Declaration of intent ${declaration.protocolNumber} was revoked: no invoice rests on it.`, `La dichiarazione d’intento ${declaration.protocolNumber} è revocata: nessuna fattura la può usare.`)
         const law = switches.taxCodesOn ? (codeForTreatment(codesInForce((await readCodes(tools.tx, current.companyId)).map(codeFactsOf), day), intentTreatment(null))?.legalRef ?? INTENT_LEGAL_REF) : INTENT_LEGAL_REF
         lines = stored.map((line) => (takesIntent({ kind: line.core.kind, chargeKind: line.chargeKind ?? null, vat: line.core.vat }) ? { ...line, core: { ...line.core, vat: intentTreatment(law) } } : line))
       } else {

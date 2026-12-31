@@ -34,6 +34,7 @@ import {
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { amendableRows, causesOf, checklistWords, isSigned, maySee, namesOf, readRecord, recordFor, type AmendableRow, type AmendedRecordRow, type Reader } from './records'
+import { aloneSaysUnless, isAloneFor, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * Locked results with amendments (B-W2b-123; QHS-145; design quality.inspections ins-amend "Amend signed result" and the
@@ -189,13 +190,17 @@ export async function amendmentsOf(caller: CommandCaller, type: AmendedRecord, i
     const names = await namesOf(db, corrections.flatMap((entry) => [entry.request.signedById, entry.answer?.signedById ?? null]))
     const fields = rows.flatMap((row) => rulesOfRow(record, row).map(({ field, rule }) => fieldView(record, row, field, rule, { now, corrections, language, causes })))
     const signed = isSigned(record)
+    const maySign = signed && maySee(context, record, QUALITY_AMENDMENTS_SIGN)
+    // Their own correction waits for a second signature: what they may do about it when nobody else could give it.
+    const own = maySign && corrections.some((entry) => entry.state === 'WAITING' && entry.request.signedById === context.actorId)
     return {
       record: { type, id: record.id, label: record.label, status: record.status, signed, companyId: record.companyId, siteId: record.siteId, amended: now.size > 0 },
       corrections: corrections.map((entry) => correctionView(entry, { record, rows, names, causes, language, refs, me: context.actorId })),
       fields,
       waiting: corrections.filter((entry) => entry.state === 'WAITING').length,
       words: { locked: LOCKED_WORDS[language], waiting: waitingWords(language) },
-      may: { request: signed && maySee(context, record, QUALITY_AMENDMENTS_REQUEST), sign: signed && maySee(context, record, QUALITY_AMENDMENTS_SIGN) },
+      may: { request: signed && maySee(context, record, QUALITY_AMENDMENTS_REQUEST), sign: maySign },
+      alone: own ? await aloneSaysUnless(db, context, { companyId: record.companyId, permission: QUALITY_AMENDMENTS_SIGN, door: 'AMENDMENTS' }, await recordProtects(db, record)) : null,
     }
   })
 }
@@ -231,14 +236,14 @@ export async function amendmentQueue(caller: CommandCaller, query: QueueQuery) {
       if (!records.has(target.id)) records.set(target.id, await readRecord(db, target.type, target.id))
       const record = records.get(target.id)
       if (!record || !maySee(context, record)) continue
-      rows.push(queueRow(entry, record, language, context))
+      rows.push(queueRow(entry, record, language, context, entry.state === 'WAITING' && (await signsAlone(db, context, record, entry.request))))
     }
     const names = await namesOf(db, rows.flatMap((row) => [row.askedBy.id, row.answeredBy?.id ?? null]))
     return { state, amendments: rows.map((row) => ({ ...row, askedBy: { ...row.askedBy, name: names.get(row.askedBy.id) ?? null }, answeredBy: row.answeredBy ? { ...row.answeredBy, name: names.get(row.answeredBy.id) ?? null } : null })) }
   })
 }
 
-function queueRow(entry: Correction, record: AmendedRecordRow, language: 'it' | 'en', context: OfficeContext) {
+function queueRow(entry: Correction, record: AmendedRecordRow, language: 'it' | 'en', context: OfficeContext, alone: boolean) {
   const rowType = (entry.request.recordType as AmendedRow | null) ?? null
   const field = entry.request.field ?? ''
   return {
@@ -254,7 +259,7 @@ function queueRow(entry: Correction, record: AmendedRecordRow, language: 'it' | 
     answeredBy: entry.answer ? { id: entry.answer.signedById, name: null as string | null } : null,
     answeredAt: entry.answer ? toUtcIso(entry.answer.signedAt) : null,
     mine: entry.request.signedById === context.actorId,
-    maySign: entry.state === 'WAITING' && entry.request.signedById !== context.actorId && maySee(context, record, QUALITY_AMENDMENTS_SIGN),
+    maySign: entry.state === 'WAITING' && (alone || entry.request.signedById !== context.actorId) && maySee(context, record, QUALITY_AMENDMENTS_SIGN),
   }
 }
 
@@ -352,9 +357,18 @@ async function requestFor(caller: CommandCaller, context: OfficeContext, request
   return { request: asRow(request), record }
 }
 
+/** It is about what protects its rider (a garment, or a part of one): then a second person signs, also for who is alone. Not known: the strict side. */
+async function recordProtects(db: Reader, record: Pick<AmendedRecordRow, 'type' | 'id'>): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ protects: boolean }[]>`SELECT "factory_checked_protects"("tenantId", ${record.type}, ${record.id}::uuid) AS "protects" FROM "Company" LIMIT 1`
+  return row?.protects !== false
+}
+/** They asked for it, and nobody else could sign it (platform/approvals/alone, door AMENDMENTS). */
+const signsAlone = async (db: Reader, context: OfficeContext, record: AmendedRecordRow, request: Pick<AmendmentRow, 'signedById'>): Promise<boolean> =>
+  request.signedById === context.actorId && !(await recordProtects(db, record)) && (await isAloneFor(db, { companyId: record.companyId, personId: context.actorId, permission: QUALITY_AMENDMENTS_SIGN, door: 'AMENDMENTS' }))
+
 /** Why an answer cannot be given now (who asked, an answer given, the value moved since), in words; null: it can. */
 async function answerRefusal(db: Reader, context: OfficeContext, record: AmendedRecordRow, request: AmendmentRow): Promise<AmendmentRefusedError | null> {
-  if (request.signedById === context.actorId) return new AmendmentRefusedError('SAME_PERSON', 'You asked for this correction: a second person signs or refuses it.', 'Hai chiesto tu questa correzione: la firma o la rifiuta una seconda persona.')
+  if (request.signedById === context.actorId && !(await signsAlone(db, context, record, request))) return new AmendmentRefusedError('SAME_PERSON', 'You asked for this correction: a second person signs or refuses it.', 'Hai chiesto tu questa correzione: la firma o la rifiuta una seconda persona.')
   const corrections = correctionsOf(await readAmendments(db, record.type, record.id))
   const entry = corrections.find((item) => item.request.id === request.id)
   if (entry && entry.state !== 'WAITING') return new AmendmentRefusedError('ANSWERED', `This correction was ${entry.state.toLowerCase()} already (${toUtcIso(entry.answer!.signedAt)}).`, `Questa correzione ha già una risposta (${toUtcIso(entry.answer!.signedAt)}).`)
@@ -393,6 +407,8 @@ async function answer(caller: CommandCaller, requestId: string, kind: 'SIGNED' |
     await lockAmendments(tx, context.tenantId, record.id)
     const again = await answerRefusal(tx, context, record, request)
     if (again) throw again
+    const alone = await signsAlone(tx, context, record, request)
+    if (alone) await markSaidAlone(tx, record.companyId, context.actorId)
     const answerId = newId()
     const words = kind === 'REFUSED' ? reason!.trim() : null
     const signature = answerSha256({ requestId, requestSignature: request.signatureSha256, answer: kind, reason: words, signedById: context.actorId, at: toUtcIso(now) })
@@ -406,7 +422,7 @@ async function answer(caller: CommandCaller, requestId: string, kind: 'SIGNED' |
       recordId: record.id,
       companyId: record.companyId,
       siteId: record.siteId,
-      after: { amendmentId: answerId, requestId, answer: kind, field: request.field, row: request.recordType ? { type: request.recordType, id: request.recordId } : null, before: request.before, after: request.after, signatureSha256: signature },
+      after: { amendmentId: answerId, requestId, answer: kind, ...(alone ? { alone: true } : {}), field: request.field, row: request.recordType ? { type: request.recordType, id: request.recordId } : null, before: request.before, after: request.after, signatureSha256: signature },
       ...(words ? { reason: words } : {}),
     })
     tools.emit({ type: 'inspection_amendment.answered', subject: record.id, companyId: record.companyId, siteId: record.siteId, payload: { amendmentId: answerId, recordType: record.type, recordId: record.id, requestId, answer: kind } })

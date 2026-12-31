@@ -7,7 +7,44 @@
   "switch": {
     "title": "Nobody else can say yes here",
     "always": "For protective clothing a second person is always needed.",
-    "on": "Switch on"
+    "on": "Switch on",
+    "opens": "What it opens:"
+  },
+  "more": {
+    "title": "It opens more now",
+    "why": "You switched it on before these were in it. They stay shut until you say yes to them too.",
+    "opens": "New in it:",
+    "yes": "Yes, these too"
+  },
+  "group": {
+    "money": "Money",
+    "quality": "Quality",
+    "floor": "Floor and stock",
+    "product": "Products and customers",
+    "self": "Yourself"
+  },
+  "door": {
+    "REQUESTS": "requests that need a yes",
+    "QUOTES": "offers that need a yes",
+    "SUPPLIER_INVOICES": "supplier invoices you typed in",
+    "PAYMENT_LISTS": "payment lists you made",
+    "LAST_CHECK": "the last check and the release of what you made",
+    "HOLDS": "holds you placed",
+    "FIRST_PIECE": "the first piece you made",
+    "CUT_ANYWAY": "“Cut anyway”",
+    "OWN_WORKER": "your own badge, PIN and floor roles",
+    "BANK_ACCOUNTS": "a supplier’s new bank account, after your call to a number you had before",
+    "LOTS": "incoming goods you received",
+    "NONCONFORMITIES": "decisions about what is not right",
+    "AMENDMENTS": "corrections of a signed check",
+    "CORRECTIONS": "counts put right, scrap and new pieces",
+    "SUBSTITUTIONS": "another material instead",
+    "COUNTS": "stock counts that differ",
+    "LOST_TIME": "time lost",
+    "VERSIONS": "new minutes of an operation",
+    "MEASURES": "a customer’s measures you took",
+    "PROMISES": "a new delivery promise",
+    "CUSTOMERS_YES": "a customer’s answer given to you: by phone, by mail or in person"
   },
   "me": {
     "title": "Are you this worker too?",
@@ -18,7 +55,7 @@
   },
   "protects": {
     "title": "A second person is needed here, also when you are alone",
-    "line": "It protects its rider, a part that protects is among its materials, or nobody said yet that it does not. Who worked on it never says that it is good."
+    "line": "It protects its rider or goes into something that does, a part that protects is among its materials, or nobody said yet that it does not. Who worked on it never says that it is good."
   },
   "code": {
     "title": "Your code",
@@ -26,7 +63,8 @@
     "wrong": "This code is wrong or was used already. Type the new one.",
     "locked": "Too many tries. Wait a few minutes.",
     "lost": "No answer came. Press again.",
-    "joins": "From now on the program knows that you and this worker are one person."
+    "joins": "From now on the program knows that you and this worker are one person.",
+    "more": "From now on the new ones are open to you too while you are alone."
   },
   "problem": {
     "forbidden": "Only the Owner switches it on.",

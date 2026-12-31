@@ -1,6 +1,6 @@
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { aloneSays, othersIfJoined, type AloneSays } from '../../../platform/approvals/alone'
+import { aloneSaysUnless, type AloneOrProtects } from '../../../platform/approvals/alone'
 import type { Identity } from './facts'
 import type { Reader } from './store'
 
@@ -42,11 +42,10 @@ export async function orderProtects(db: Reader, workOrderId: string): Promise<bo
  * alone, and a second person is needed all the same, for the garment protects its rider or nobody said yet that it does not; or null, a second
  * person can.
  */
-export type MadeSays = AloneSays | 'PROTECTS'
+export type MadeSays = AloneOrProtects
 export async function madeAloneSays(db: Reader, context: OfficeContext, asked: { readonly companyId: string; readonly workOrderId: string; readonly permission: Permission }): Promise<MadeSays> {
   if (!can(actorOf(context), asked.permission, { companyId: asked.companyId })) return null
   const [row] = await db.$queryRaw<{ protects: boolean }[]>`SELECT "factory_order_protects"("tenantId", "id") AS "protects" FROM "WorkOrder" WHERE "id" = ${asked.workOrderId}::uuid`
   if (!row) return null
-  if (!row.protects) return aloneSays(db, context, asked)
-  return (await othersIfJoined(db, { ...asked, personId: context.actorId })) ? null : 'PROTECTS'
+  return aloneSaysUnless(db, context, asked, row.protects)
 }

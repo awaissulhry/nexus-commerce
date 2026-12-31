@@ -41,7 +41,7 @@ import { readCapa } from '../capa/store'
 import { closeHoldInCommand } from '../holds/holds'
 import { containmentHoursOf } from './settings'
 import { customerTextsOf, linkTarget, prefillFrom, type Prefill } from './sources'
-import {
+import { ncrProtects, 
   actionViews,
   concessionViews,
   decisionViews,
@@ -62,6 +62,7 @@ import {
 // B-PR-06 (the brand wall): an NCR names the customers of what it is about.
 import { reachesNcr, reachesRecord, type RecordRef } from '../wall'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
+import { aloneSaysUnless } from '../../../platform/approvals/alone'
 
 /**
  * Nonconformances: raise, change, move on the board, close, cancel, link (B-W2a-47; QHS-080 from anywhere, QHS-081
@@ -176,6 +177,9 @@ export async function recordOf(db: Reader, row: NcrRow, context: OfficeContext, 
   const next = nextStage(row.stage as NcrStage)
   const nextChecks = next ? stageChecks(facts, next) : []
   const closing = closeChecklist(facts)
+  // Their own decision waits for another person's yes: what they may do about it when nobody else could give it.
+  const own = may(context, QUALITY_NCR_APPROVE, row) && decisions.some((decision) => decision.approvalRequired && decision.approvedAt === null && decision.decidedById === context.actorId)
+  const alone = own ? await aloneSaysUnless(db, context, { companyId: row.companyId, permission: QUALITY_NCR_APPROVE, door: 'NONCONFORMITIES' }, await ncrProtects(db, row.id)) : null
   return {
     ncr: {
       ...summary,
@@ -189,7 +193,8 @@ export async function recordOf(db: Reader, row: NcrRow, context: OfficeContext, 
       createdById: row.createdById,
     },
     containment: await actionViews(db, actions, now),
-    decisions: await decisionViews(db, decisions, { userId: context.actorId, mayApprove: may(context, QUALITY_NCR_APPROVE, row) }),
+    decisions: await decisionViews(db, decisions, { userId: context.actorId, mayApprove: may(context, QUALITY_NCR_APPROVE, row), alone: alone === 'MAY' }),
+    alone,
     links: links.map((link, index) => ({ id: link.id, recordType: link.recordType, recordId: link.recordId, label: labels[index] ?? null, note: link.note, createdAt: link.createdAt.toISOString(), createdById: link.createdById })),
     holds: holds.map((hold) => ({ id: hold.id, status: hold.status, subjectType: hold.subjectType, subjectIds: [...hold.subjectIds], reasonCode: hold.reasonCode, reasonNote: hold.reasonNote, placedAt: hold.placedAt.toISOString(), decidedHere: hold.ncrId === row.id })),
     register: entry ? { id: entry.id, reference: entry.reference, status: entry.status } : null,

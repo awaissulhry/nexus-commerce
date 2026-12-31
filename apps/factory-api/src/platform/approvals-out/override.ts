@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { ApprovalDecision, ApprovalKind, ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { answerWords, decideForChecks, decideForPartyProblems, decideForRefusal, reverseProblems, reverseRefusal, typedNameOf } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
+import { answerWords, decideForChecks, decideForPartyProblems, decideForRefusal, heardProblems, reverseProblems, reverseRefusal, typedNameOf, type Heard } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
@@ -27,11 +27,12 @@ import { appClock } from '../portal/tasks/clock' // fix-pr-5
 import type { RecordAdapter } from './adapter'
 import { pendingOverrideOf, viewAfterOverride } from './office'
 import { fourEyesOf, madeOf } from './design-back'
-import { decideForPartyInCommand, fail, refuse, reverseCheckOf, reverseInCommand, type DecideForOrder } from './override-acts'
+import { decideForPartyInCommand, fail, refuse, reverseCheckOf, reverseInCommand, writesDownAlone, type DecideForOrder } from './override-acts'
 import { moneyAnswerHeld, whoAnswersMoney } from './money'
 import { adapterOf } from './records'
 import { officeHeldOf } from './page'
 import { readOfficeRow, RECORD, REQUEST_GONE, type OfficeRow } from './store' // owr-buildc-ns9f: + RECORD
+import { dayToSay, groupToday } from '../../core/today'
 
 /**
  * Decide for the customer, and put its answer back (B-PR-30a, B-PR-30b; production plan §3 "Decide for a brand, undo —
@@ -72,6 +73,8 @@ export interface DecideForBody {
   readonly override?: OverrideInput | undefined
   /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer is recorded from (a file of this request, office only). */
   readonly evidenceFileId?: string | null | undefined
+  /** Who at the customer gave the answer, when and how: asked of who asked the customer and is alone. */
+  readonly heard?: Heard | undefined
 }
 
 export interface ReverseBody {
@@ -179,10 +182,12 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
   requireStepUp(auth, request)
   const kind = row.kind as ApprovalKind
   const status = row.status as ApprovalStatus
-  const refusal = decideForRefusal({ kind, status, askedById: row.createdById }, context.actorId)
+  const alone = await request.withClient((client) => writesDownAlone(client, row, context.actorId))
+  const refusal = decideForRefusal({ kind, status, askedById: row.createdById }, context.actorId, alone)
   if (refusal) refuse(refusal, refusal.code === 'OWN_ASK' ? 'forbidden' : 'conflict')
   await readsItsMoney(request, actor, row)
-  const problems = decideForPartyProblems({ kind, status, askedById: row.createdById }, { decision: body.decision, answer: body.answer, typedName: body.typedName, reason: body.reason }, context.actorId)
+  const problems = decideForPartyProblems({ kind, status, askedById: row.createdById }, { decision: body.decision, answer: body.answer, typedName: body.typedName, reason: body.reason }, context.actorId, alone)
+  problems.push(...heardProblems(body.heard, alone, await request.withClient(async (client) => dayToSay(await groupToday(client, appClock(request.server).now()), row.companyId))))
   // owr-buildc-ns9f: the customer's mail or PDF, when one is picked.
   const evidenceWords = await request.withClient((client) => evidenceProblem(client, actor, row.id, body.evidenceFileId))
   if (evidenceWords) problems.push({ path: 'body/evidenceFileId', message: evidenceWords })
@@ -207,7 +212,7 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
       await passChecks(tools, checks, passed)
       return { outcome: 'SECOND_PERSON' as const, taskId: await askSecondPerson(tools, row, context.actorId, order) }
     }
-    await decideForPartyInCommand(tools, { requestId, version: body.version, deciderId: context.actorId, order, evidence, grantedById: null })
+    await decideForPartyInCommand(tools, { requestId, version: body.version, deciderId: context.actorId, order, evidence, grantedById: null, heard: body.heard ?? null })
     return { outcome: 'DONE' as const, taskId: null }
   }, actSettings(request, plan.outcome)).catch(databaseRefusal)
   return { ...(await viewAfterOverride(request, requestId)), override: overrideOf(result.outcome, result.taskId) }

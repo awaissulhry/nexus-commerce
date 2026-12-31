@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useState, type ComponentType, type ReactElement } from 'react'
+import { createContext, Suspense, useCallback, useContext, useEffect, useState, type ComponentType, type ReactElement } from 'react'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../i18n/provider'
@@ -10,6 +10,9 @@ import { PART_GONE } from '../new-version/watch'
  * A part of a page whose program comes after the page (a table in another tab), fetched ahead when the page stands (use-later.ts). React's `lazy` and
  * Next's `dynamic` keep a program that did not come as missing for as long as the tab lives, and the whole page becomes the problem page. Here the page
  * and what is typed in it stay: the part says that it did not come, and asks again at a press or when the network is back.
+ *
+ * It waits for itself only: a part that asks for a list of words while it is drawn (lib/i18n/word-lists.browser.ts) holds up the nearest `Suspense`. Without one
+ * of its own here that was the page's, and the whole page, open already, went away for as long as the words took.
  *
  * `waiting`: what stands in its place until then, as wide and as high as the part will be. The server draws that too.
  * `place`: the frame around it, where the part has one of its own (an open chat): what is said when it does not come is said in there too.
@@ -47,7 +50,12 @@ export function laterPart<P extends object>(
       says({ again: ask })
       return () => says(null)
     }, [says, missed, ask])
-    if (Come) return <Come {...props} />
+    if (Come)
+      return (
+        <Suspense fallback={place(props, waiting(props))}>
+          <Come {...props} />
+        </Suspense>
+      )
     return place(props, missed && !quiet && !says ? <DidNotCome onAgain={ask} /> : waiting(props))
   }
   return { Part, bring }

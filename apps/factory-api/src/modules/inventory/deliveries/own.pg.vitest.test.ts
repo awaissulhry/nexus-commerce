@@ -151,11 +151,15 @@ describe('the first truck', () => {
   it('its lot says what is missing and that nobody else may release it; a second person ends that, never the four eyes', async () => {
     const [lot] = await admin(`SELECT l.id, l.code, l.version FROM "Lot" l JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1`, [receiptId])
     const seen = await ok('owner', 'GET', `/quality/lots/${lot!.id}`)
-    expect(seen).toMatchObject({ leatherMissing: ['animalSpecies', 'tannage', 'grade', 'thicknessMinMm', 'thicknessMaxMm'], onlyReleaser: true })
+    expect(seen).toMatchObject({ leatherMissing: ['animalSpecies', 'tannage', 'grade', 'thicknessMinMm', 'thicknessMaxMm'], onlyReleaser: true, protects: false })
+    // The receipt says it at once, where the goods were taken in, and what this person may do about it.
+    const waits = async () => (await ok('owner', 'GET', `/inventory/receipts/${receiptId}`)).receipt.ownLots
+    expect(await waits()).toEqual({ alone: seen.alone, lots: [{ id: lot!.id, code: lot!.code, protects: false }] })
     const no = await refused('owner', 'POST', `/quality/lots/${lot!.id}/release`, { version: lot!.version, confirmCode: lot!.code }, 409)
     expect(no.issues.map((issue: Json) => issue.path)).toEqual(['checks/MATERIAL', 'checks/CR_VI', 'checks/RELEASER'])
     await admin(`UPDATE "Role" SET permissions = array_append(permissions, 'quality.lots.release') WHERE key = 'custom.own_operator'`)
-    expect((await ok('owner', 'GET', `/quality/lots/${lot!.id}`)).onlyReleaser).toBe(false)
+    expect(await ok('owner', 'GET', `/quality/lots/${lot!.id}`)).toMatchObject({ onlyReleaser: false, alone: null })
+    expect(await waits()).toBeNull()
     expect((await refused('owner', 'POST', `/quality/lots/${lot!.id}/release`, { version: lot!.version, confirmCode: lot!.code }, 409)).issues.map((issue: Json) => issue.path)).toContain('checks/RELEASER')
   })
 

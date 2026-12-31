@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, toUtcIso, type BusinessDate, type Clock } from '@nexus/factory-domain/core/time'
@@ -345,7 +345,7 @@ export async function lockReminder(tx: CommandTx, reminderId: string, expectedVe
   const row = await tx.paymentReminder.findUnique({ where: { id: reminderId }, select: REMINDER_COLUMNS })
   if (!row) throw new NotFoundError('Reminder not found.')
   if (row.version !== expectedVersion) {
-    throw new DomainError('conflict', `This reminder changed since it was read (version ${expectedVersion}); it is now at version ${row.version}. Reload it and try again.`, [{ path, message: `The current version is ${row.version}.` }])
+    throw new DomainError('conflict', `This reminder changed since it was read (version ${expectedVersion}); it is now at version ${row.version}. Reload it and try again.`, [{ path, ...inWords(`The current version is ${row.version}.`, `La versione di adesso è ${row.version}.`) }], { en: `This reminder changed since it was read (version ${expectedVersion}); it is now at version ${row.version}. Reload it and try again.`, it: `Qualcuno ha cambiato questo sollecito proprio ora (versione ${expectedVersion}, adesso ${row.version}): apri di nuovo la pagina e riprova.` })
   }
   return row
 }

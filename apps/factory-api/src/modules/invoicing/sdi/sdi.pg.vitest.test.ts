@@ -11,6 +11,7 @@ import { resendDeadline } from '@nexus/factory-domain/invoicing/sdi/deadline'
 // B-W2b-F47: the stamp duty quarter of a corrected invoice.
 import { quarterStartOf } from '@nexus/factory-domain/invoicing/stamp-duty/stamp-duty'
 import { FakeSdi } from '../../../adapters/sdi/fake'
+import { fatturaPaSchemaValidator } from '../../../adapters/sdi/xsd'
 import { textOf } from '../../../adapters/ses/fake'
 import { buildApp } from '../../../core/app'
 import { callerFor, command } from '../../../core/command'
@@ -115,7 +116,7 @@ async function addSdiAccount(t: TestTenant, companyId: string): Promise<string> 
   await command(callerFor(h.database, { audience: 'office', tenantId: t.id, actorId: newId(), grants: [], requestId: newId() }), { name: 'integration.createAccount', input: { id } }, async (tools) => {
     const webhook = await storeSecret(tools, h.secrets, { purpose: SECRET_PURPOSES.webhook, plaintext: WEBHOOK_SECRET })
     await tools.tx.integrationAccount.create({
-      data: { id, companyId, provider: 'SDI', code: `sdi-${id.slice(-8)}`, label: 'SDI (fake)', mode: 'FAKE', webhookSecretId: webhook.id, rateLimitPerMinute: 6000, rateLimitBurst: 1000, callTimeoutMs: 400, circuitFailureThreshold: 1000 },
+      data: { id, companyId, provider: 'SDI', code: `sdi-${id.slice(-8)}`, label: 'SDI (fake)', mode: 'FAKE', webhookSecretId: webhook.id, rateLimitPerMinute: 6000, rateLimitBurst: 1000, callTimeoutMs: 1_000, circuitFailureThreshold: 1000 },
       select: { id: true },
     })
     tools.audit({ recordType: 'IntegrationAccount', recordId: id })
@@ -216,7 +217,10 @@ beforeAll(async () => {
   await addCustomer(ids.noContactCustomer, 'C-NC', FAKE_VAT.quiet, null)
 
   sdiClock = movableClock(new Date())
-  fake = new FakeSdi({ clock: sdiClock, answerAfterMs: 60_000 })
+  // The schema is read once before the first send: an account waits only a moment here, and on a slow machine that first reading alone took longer than that.
+  const validate = fatturaPaSchemaValidator()
+  await validate('<none/>')
+  fake = new FakeSdi({ clock: sdiClock, answerAfterMs: 60_000, validate })
   const gateway = createGateway({ environment: 'test', redis: h.redis, prefix: h.redisPrefix, secrets: h.secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
   sdi = createSdiRuntime({ gateway, fake })
   useSdi(sdi)

@@ -1,5 +1,5 @@
 import { OPTION_LIMITS } from '@nexus/factory-domain/product/options/rules'
-import { inWords } from '@nexus/factory-domain/core/errors'
+import { inWords, saidAlways } from '@nexus/factory-domain/core/errors'
 import { z } from 'zod'
 import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
@@ -68,7 +68,8 @@ const sizeRow = output({ size: z.string(), quantity: z.number().int() })
 // ---- B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price of a draft line, the price grain (a
 // Designer, a Viewer, an office person without prices: dropped from the answer, refused in a body); null clears it; frozen at Send.
 // cp-fx6: the mark is written at each field (money.price(…)), never inside a helper: check-money-grains reads it at the field.
-const ownPriceText = () => z.string().regex(/^\d{1,12}(\.\d{1,6})?$/, 'A price of at least 0, with at most 6 decimals.').nullable()
+const OWN_PRICE_WORDS = saidAlways('A price of at least 0, with at most 6 decimals.', 'Un prezzo da 0 in su, con al massimo 6 decimali.')
+const ownPriceText = () => z.string().regex(/^\d{1,12}(\.\d{1,6})?$/, OWN_PRICE_WORDS).nullable()
 // ---- end B-CP-076
 
 // ---- B-CP-072 (customer page plan C5): a draft's files, as the customer reads them -------------------------------------------

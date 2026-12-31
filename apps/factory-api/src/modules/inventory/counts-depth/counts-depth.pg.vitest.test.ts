@@ -17,6 +17,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applyQueued } from '../../../platform/floor-sync/kinds'
 import { receiverRefusals } from '../../payables/matching'
 import { runTimedTaskSources } from '../tasks/handlers'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Counts in depth on the local stack (B-W2b-299; SCM-226 frozen lines, SCM-227 count schedules, SCM-228 counting by scanning
@@ -247,6 +248,11 @@ describe('a scheduled bin counted by scan, recounted by another person, approved
     const mine = await ok(call('tablet', 'GET', '/inventory/stock-counts/to-count'))
     expect(mine.bins).toContainEqual(expect.objectContaining({ kind: 'RECOUNT', yours: true, location: expect.objectContaining({ id: stock.bin }) }))
     expect(paths(await refused(call('tablet', 'POST', `/inventory/stock-counts/${countId}/scans`, { placeCode: stock.label, code: stock.lotCode, quantity: '36.0000' }), 409))).toContain('refusal/OWN_RECOUNT')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    const recount = () =>
+      tried(admin, /its recount is another person/, `INSERT INTO "StockCountScan" (id, "tenantId", "siteId", "countId", "lineId", pass, code, quantity, "scannedByWorkerId", "scannedAt", "createdAt")
+        SELECT gen_random_uuid(), s."tenantId", s."siteId", s."countId", s."lineId", 'RECOUNT', s.code || '-X', s.quantity, s."scannedByWorkerId", now(), now() FROM "StockCountScan" s WHERE s."countId" = $1 AND s."scannedByWorkerId" = $2 AND s.pass = 'COUNT' LIMIT 1`, [countId, A.worker])
+    expect(await howItOpens(await companyOfOne(admin, { tenantId: A.tenant, companyId: A.companyA, personId: A.worker }), recount)).toEqual(OPENS_ONLY_ALONE)
     await ok(call('colleague', 'POST', `/inventory/stock-counts/${countId}/scans`, { placeCode: stock.label, code: stock.lotCode, quantity: '36.0000' }), 201)
     const queued = await applyQueued(caller('colleague'), { clientEventId: newId(), kind: 'inventory.count.finishBin', payload: { countId, locationId: stock.bin } }, { key: `q-${run}-2` })
     expect(queued).toMatchObject({ status: 'accepted', result: { type: 'StockCount', id: countId } })

@@ -2,6 +2,7 @@ import { PICTURE_ICONS, PICTURE_TONES, iconOf, isPictureTone, offeredTonesOf, pi
 import type { ApiPicture } from '../../../lib/people-picture/schema'
 import type { Field } from '../../admin/fields/api'
 import type { Locale } from '../../../lib/i18n/locales'
+import { roleName } from '../../../lib/role-name/role-name'
 import type { RecordValues, ValueEntry } from '../../../record-panels/custom-fields/api'
 import type { PersonRow, UnitBody, UnitRecord, UnitRow } from './api'
 
@@ -169,6 +170,9 @@ export function viewOf(param: string | null | undefined, narrow: boolean): 'char
 }
 
 const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase()
+
+/** What a person does, as the pictures and the tables of the structure say it: the role somebody wrote, else what they do on the floor. */
+export const roleShown = (row: Pick<PersonRow, 'role' | 'floorRoles'>, locale: Locale): string | null => (row.role ? roleName({ name: row.role }, locale) : row.floorRoles?.length ? row.floorRoles.map((name) => roleName({ name }, locale)).join(', ') : null)
 
 /** The find box: a unit is marked when every word typed is in its name, its kind, or the name or role of one of its people. */
 export function hitsOf(tree: Tree, query: string): ReadonlySet<string> {
@@ -702,19 +706,11 @@ export function structureRightsOf(permissions: readonly string[], mayManage: boo
 }
 
 /**
- * owr-s3-fin3 (finish audit row 8; prototype org.js:24 rolesAll, :174 Role answer): what a person's role means — the office role of that
- * name (case aside): its description; a role of the office's own (not a ready-made one) adds "Your own role. Its rights are like: X."
- * (X: the role it was copied from). A word that names no role: null (the name alone).
+ * owr-s3-fin3 (finish audit row 8; prototype org.js:24 rolesAll, :174 Role answer): the office role that a person's own word names (case aside),
+ * and the one it was copied from. A word that names no role: null (the name alone). What it means is said by lib/role-name/RoleMeaning, in the
+ * reader's language.
  */
-export function roleMeaningOf(
-  roles: readonly { readonly key: string; readonly name: string; readonly description: string | null; readonly system: boolean; readonly basedOn: string | null }[] | null,
-  role: string | null,
-  ownWords: (like: string) => string,
-): string | null {
-  if (!roles || !role) return null
-  const found = roles.find((candidate) => candidate.name.toLowerCase() === role.trim().toLowerCase())
-  if (!found) return null
-  const like = !found.system && found.basedOn ? roles.find((candidate) => candidate.key === found.basedOn)?.name ?? null : null
-  const words = [found.description?.trim() || null, like ? ownWords(like) : null].filter(Boolean).join(' ')
-  return words || null
+export function roleOf<Role extends { readonly key: string; readonly name: string; readonly system: boolean; readonly basedOn: string | null }>(roles: readonly Role[] | null, role: string | null): (Role & { readonly like: Role | null }) | null {
+  const found = role ? roles?.find((candidate) => candidate.name.toLowerCase() === role.trim().toLowerCase()) : undefined
+  return found ? { ...found, like: !found.system && found.basedOn ? (roles!.find((candidate) => candidate.key === found.basedOn) ?? null) : null } : null
 }

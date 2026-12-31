@@ -30,6 +30,7 @@ import { systemView } from '../scans/access'
 import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope' // B-PR-05
 import { lockBundleScans, scanWorkOrderLock, workerUsers } from '../scans/store'
 import { floorChecksFor, FLOOR_RULES_ACTION, scrapLimitHistory } from '../settings/floor-rules'
+import { aloneAtSite, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * Scrap above a site's limit waits for the team leader's approval (B-W2b-53; MES-128; design floor.supervisor "Waiting
@@ -396,7 +397,10 @@ const judge = (input: DecideInput, scan: ApprovalScanRow, facts: Awaited<ReturnT
  * rule, the decision's audit rows and the event. `stepUp` runs after every check, before the command (the floor's PIN).
  */
 async function decide(caller: CommandCaller, scan: ApprovalScanRow, input: DecideInput, decider: Decider, options: { readonly stepUp?: (() => void) | undefined; readonly idempotencyKey?: string | undefined }) {
-  const involved = await decider.read(caller, (db) => involvedOf(db, scan))
+  const took = await decider.read(caller, (db) => involvedOf(db, scan))
+  // Who is alone in a company that switched that on decides their own (platform/approvals/alone, door CORRECTIONS).
+  const alone = took.has(decider.actorId) && (await decider.read(caller, (db) => aloneAtSite(db, { siteId: scan.siteId, personId: decider.actorId, door: 'CORRECTIONS' }, [PRODUCTION_SCRAP_OVER_LIMIT, 'floor.lead'])))
+  const involved = alone ? new Set<string>() : took
   const before = await decider.read(caller, (db) => factsOf(db, scan))
   const early = judge(input, scan, before, involved, decider.actorId)
   if (early) refused(early)
@@ -410,7 +414,8 @@ async function decide(caller: CommandCaller, scan: ApprovalScanRow, input: Decid
     const refusal = judge(input, scan, facts, involved, decider.actorId)
     if (refusal) refused(refusal)
     await writeDecision(tools, scan, facts.row, facts.limit!, { status: input.decision, on: decider.on, by: decider.actorId, reason, note })
-    const after = { decision: input.decision, scrapQuantity: scan.scrapQuantity, limit: facts.limit, reason, note, decidedOn: decider.on }
+    if (alone) await markSaidAlone(tools.tx, facts.workOrder.companyId, decider.actorId)
+    const after = { decision: input.decision, scrapQuantity: scan.scrapQuantity, limit: facts.limit, reason, note, decidedOn: decider.on, ...(alone ? { alone: true } : {}) }
     const words = input.decision === 'REFUSED' ? refusalReasonText(reason!, note) : (note ?? undefined)
     tools.audit({ action: SCRAP_DECISION_ACTION, recordType: 'OperationScan', recordId: scan.id, companyId: facts.workOrder.companyId, siteId: scan.siteId, after, ...(words ? { reason: words } : {}) })
     tools.audit({ action: SCRAP_DECISION_ACTION, recordType: 'WorkOrder', recordId: scan.workOrderId, companyId: facts.workOrder.companyId, siteId: scan.siteId, after: { scanId: scan.id, bundleId: scan.bundleId, ...after }, ...(words ? { reason: words } : {}) })
@@ -492,8 +497,12 @@ export async function floorWaiting(caller: CommandCaller, query: { readonly line
   return systemView(caller).withClient(async (db) => {
     const waiting = await waitingScans(db, { siteId: context.siteId })
     const rows = (await rowsOf(db, waiting.reverse())).filter((row) => !query.lineId || row.line?.id === query.lineId)
-    const own = new Map(waiting.map(({ scan }) => [scan.id, scan.workerId === context.actorId || scan.createdById === context.actorId]))
-    return { rows: rows.map((row) => ({ ...row, own: own.get(row.scanId) ?? false })), refusalTiles: SCRAP_REFUSAL_TILES.map((tile) => ({ ...tile })) }
+    // As the decision asks it: also where the site records the station only, the report's own row of the history says who sent it.
+    const own = new Map<string, boolean>()
+    for (const { scan } of waiting) own.set(scan.id, (await involvedOf(db, scan)).has(context.actorId))
+    // Alone, their own waits for nobody else.
+    const alone = [...own.values()].some(Boolean) && (await aloneAtSite(db, { siteId: context.siteId, personId: context.actorId, door: 'CORRECTIONS' }, [PRODUCTION_SCRAP_OVER_LIMIT, 'floor.lead']))
+    return { rows: rows.map((row) => ({ ...row, own: !alone && (own.get(row.scanId) ?? false) })), refusalTiles: SCRAP_REFUSAL_TILES.map((tile) => ({ ...tile })) }
   })
 }
 

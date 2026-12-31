@@ -5,7 +5,7 @@ import { seen, type Desk, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal } from './_harness/two-brands'
 import { draftRowIdsOf, gridCell, linesGrid, tickBox } from './_harness/lines-grid' // session 2: THE lines grid in the portal's order window
-import { byApi, day, pdf, press } from './_harness/ui'
+import { answerOf, byApi, day, pdf, press } from './_harness/ui'
 import { words } from './_harness/words'
 
 /**
@@ -84,8 +84,9 @@ export default defineStage({
       // People card; the first line of "Before the work starts" then says who has it.
       const give = page.getByRole('button', { name: F('people.designer'), exact: true })
       const has = workLine(sales, BW('design.DESIGNER', { name: designerName }))
-      await seen(give.or(has).first(), 60_000)
-      if (await give.isVisible()) await press(give)
+      // Asked of the order itself, not of the screen: one look at a page that still opens can miss the button, and a press that is left out is told by nobody.
+      const withDesigner = (await flow.read(sales.page, `/sales/orders/requests/${set.id}/band`)).withDesigner as boolean
+      if (!withDesigner) await answerOf(page, 'POST', /^\/sales\/orders\/designer$/, () => press(give, 60_000))
       await seen(has, 60_000)
       await seen(page.getByText(F('tag.DESIGN_HELP'), { exact: true }).first(), 60_000)
       // The band's picture opens its window; a file from the computer is uploaded and becomes the order's picture at once (the seed's

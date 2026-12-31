@@ -242,11 +242,12 @@ const STATUS_WORDS: Readonly<Record<TimeVersionStatus, string>> = { PROPOSED: 'w
 
 /**
  * Why this person cannot decide this version now, or null: it waits for a decision, it is not their own proposal (four
- * eyes), and an approval keeps the order of first days (another version approved since from a later day: propose again).
+ * eyes), and an approval keeps the order of first days (another version approved since from a later day: propose again). `alone`: nobody else may
+ * decide it, so they do (approvals/alone, door VERSIONS).
  */
-export function decisionRefusal(version: VersionFacts, deciderId: string, decision: 'APPROVE' | 'REJECT', versions: readonly VersionFacts[]): DecisionRefusal | null {
+export function decisionRefusal(version: VersionFacts, deciderId: string, decision: 'APPROVE' | 'REJECT', versions: readonly VersionFacts[], alone = false): DecisionRefusal | null {
   if (version.status !== 'PROPOSED') return { code: 'NOT_WAITING', ...inWords(`SMV version ${version.number} is ${STATUS_WORDS[version.status]}: it waits for no decision.`, `La versione ${version.number} dei minuti non aspetta una decisione.`) }
-  if (version.proposedById === deciderId) return { code: 'OWN_PROPOSAL', ...inWords(`You proposed SMV version ${version.number}: another person ${decision === 'APPROVE' ? 'approves' : 'rejects'} it (four eyes).`, `La versione ${version.number} dei minuti l’hai proposta tu: la ${decision === 'APPROVE' ? 'approva' : 'rifiuta'} un’altra persona.`) }
+  if (!alone && version.proposedById === deciderId) return { code: 'OWN_PROPOSAL', ...inWords(`You proposed SMV version ${version.number}: another person ${decision === 'APPROVE' ? 'approves' : 'rejects'} it (four eyes).`, `La versione ${version.number} dei minuti l’hai proposta tu: la ${decision === 'APPROVE' ? 'approva' : 'rifiuta'} un’altra persona.`) }
   if (decision === 'APPROVE') {
     const last = latest(versions.filter((other) => other.id !== version.id && other.status === 'APPROVED'))
     if (last && version.effectiveFrom < last.effectiveFrom) {

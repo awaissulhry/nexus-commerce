@@ -83,6 +83,13 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
             </a>
           ) : null,
       },
+      {
+        colId: 'status',
+        headerName: t('rates.status'),
+        width: 235,
+        valueGetter: (params) => params.data?.version.state ?? '',
+        cellRenderer: (params: ICellRendererParams<Row>) => (params.data ? <StatePill row={params.data.version} t={t} locale={locale} /> : null),
+      },
       { colId: 'band', headerName: t('rates.band'), width: 90, valueGetter: (params) => (params.data ? (params.data.rate.sizeBand === 'ALL' ? t('rates.allSizes') : params.data.rate.sizeBand) : '') },
       { colId: 'smv', headerName: t('rates.smv'), width: 130, type: 'numericColumn', valueGetter: (params) => minutesText(params.data?.rate.standardMinutes, locale) ?? '—' },
       ...(payShown
@@ -92,13 +99,6 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
           ] as ColDef<Row>[])
         : []),
       { colId: 'basis', headerName: t('rates.basis'), width: 130, valueGetter: (params) => (params.data ? t(`basis.${params.data.rate.basis}`) : '') },
-      {
-        colId: 'status',
-        headerName: t('rates.status'),
-        width: 235,
-        valueGetter: (params) => params.data?.version.state ?? '',
-        cellRenderer: (params: ICellRendererParams<Row>) => (params.data ? <StatePill row={params.data.version} t={t} locale={locale} /> : null),
-      },
       { colId: 'effective', headerName: t('rates.effective'), width: 210, valueGetter: (params) => (params.data ? `${dayText(params.data.version.effectiveFrom, locale)} – ${dayText(params.data.version.effectiveTo, locale) ?? t('rates.open')}` : '') },
       { colId: 'version', headerName: t('rates.version'), width: 90, type: 'numericColumn', valueGetter: (params) => (params.data ? `v${params.data.version.versionNo}` : '') },
       { colId: 'published', headerName: t('rates.published'), width: 130, valueGetter: (params) => (params.data ? (dayText(params.data.version.publishedOn, locale) ?? t('rates.notPublished')) : '') },

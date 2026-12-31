@@ -60,7 +60,7 @@ const isOneActive = (error: unknown): boolean => {
   const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
   return (cause?.originalCode === '23505' && /DepositCancellationRule_one_active/.test(String(cause.originalMessage ?? ''))) || (error as { code?: unknown } | null)?.code === 'P2002'
 }
-const oneActive = () => new ConflictError('The company has an active rule for this deposit, side and kind of order already: change that one, or archive it first.')
+const oneActive = () => new ConflictError('The company has an active rule for this deposit, side and kind of order already: change that one, or archive it first.', 'Per questo tipo di acconto e di ordine la società ha già una regola: cambia quella, o prima archiviala.')
 
 /** GET /invoicing/deposit-rules (invoices.view over the company). */
 export async function listRules(caller: CommandCaller, query: { companyId: string; status?: 'ACTIVE' | 'ARCHIVED' | 'ALL' | undefined }) {
@@ -125,7 +125,7 @@ export async function updateRule(caller: CommandCaller, ruleId: string, body: { 
   const { result } = await refusingInWords(() =>
     command(caller, { name: 'invoices.updateDepositRule', idempotencyKey, input: { ruleId, ...body }, record: { type: 'DepositCancellationRule', id: ruleId, expectedVersion: body.version } }, async (tools) => {
       const row = (await tools.tx.depositCancellationRule.findUnique({ where: { id: ruleId }, select: RULE_COLUMNS }))!
-      if (row.status !== 'ACTIVE') throw new InvalidStateError('This rule is archived: make a new one instead.')
+      if (row.status !== 'ACTIVE') throw new InvalidStateError('This rule is archived: make a new one instead.', 'Questa regola è archiviata: fanne una nuova.')
       const before = ruleFactsOf(row)
       const next = checked({
         ...before,
@@ -149,7 +149,7 @@ export async function archiveRule(caller: CommandCaller, ruleId: string, body: {
   const { result } = await refusingInWords(() =>
     command(caller, { name: 'invoices.archiveDepositRule', idempotencyKey, input: { ruleId, ...body }, record: { type: 'DepositCancellationRule', id: ruleId, expectedVersion: body.version } }, async (tools) => {
       const row = (await tools.tx.depositCancellationRule.findUnique({ where: { id: ruleId }, select: RULE_COLUMNS }))!
-      if (row.status !== 'ACTIVE') throw new InvalidStateError('This rule is archived already.')
+      if (row.status !== 'ACTIVE') throw new InvalidStateError('This rule is archived already.', 'Questa regola è già archiviata.')
       const updated = await tools.tx.depositCancellationRule.update({ where: { id: ruleId }, data: { status: 'ARCHIVED', updatedAt: tools.now }, select: RULE_COLUMNS })
       tools.audit({ action: 'invoices.archiveDepositRule', recordType: 'DepositCancellationRule', recordId: ruleId, companyId: seen.companyId, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' } })
       tools.emit({ type: 'deposit_cancellation_rule.changed', subject: ruleId, companyId: seen.companyId, payload: { ruleId, companyId: seen.companyId, action: 'ARCHIVED' } })

@@ -6,6 +6,9 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useLiveBus } from '../../../../shell/live/use-live'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { useStepUp } from '../../../admin/shared/step-up'
+import { StepUp } from '../../../admin/shared/view/parts'
 import {
   createFloorWorker,
   employeeAudit,
@@ -248,18 +251,20 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
   )
 
   // ---- the floor sign-in (Admin › Users' own command, then linked) ------------------------------------------------------------
+  const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const createSignIn = useCallback(async () => {
     if (!value) return
     const employee = value.employee
     try {
+      // On one's own record it joins the worker with the login: an Owner who is alone confirms that with a code.
       const worker = await createFloorWorker(api, { siteId: employee.site.id, displayName: employee.displayName, locale: employee.locale, ...(employee.employeeCode ? { employeeCode: employee.employeeCode } : {}) })
-      await linkWorker(api, employee.id, { version: employee.version, workerId: worker.id })
+      await guard('stepUp.sentence.default', () => linkWorker(api, employee.id, { version: employee.version, workerId: worker.id }))
       setNotice({ tone: 'success', words: { key: 'notice.signInMade' } })
       void load()
     } catch (error) {
       setNotice({ tone: 'danger', words: { key: 'notice.signInNotMade' }, detail: problemOf(error) })
     }
-  }, [api, value, load])
+  }, [api, value, load, guard])
 
   const loanStep = useCallback(
     async (loanId: string, end: boolean) => {
@@ -300,32 +305,37 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
   }
 
   return (
-    <EmployeeRecordView
-      pay={tab === 'pay' ? <EmployeePay employeeId={employeeId} /> : undefined}
-      safety={tab === 'safety' ? <EmployeeSafety employeeId={employeeId} /> : undefined}
-      model={model}
-      skills={tab === 'skills' ? <EmployeeSkills employeeId={employeeId} /> : null}
-      actions={{
-        onRetry: () => void load(),
-        onEdit: startEdit,
-        onDraft: (patch) => setEdit((current) => (current ? { ...current, draft: { ...current.draft, ...patch }, ...(patch.employeeCode !== undefined ? { codeTaken: false } : {}), problem: null, field: null } : current)),
-        onCodeLeft: () => void codeLeft(),
-        onApply: () => void apply(),
-        onDiscard: () => setEdit(null),
-        onFindAgency: findAgency,
-        onLoan: () => person && dialogs.openLoan(person),
-        onEndLoan: (loanId) => void loanStep(loanId, true),
-        onRemoveLoan: (loanId) => void loanStep(loanId, false),
-        onLeaver: () => person && dialogs.openLeaver(person),
-        onCancelLeaving: () => leaver && dialogs.openCancelLeaving(leaver),
-        onBadge: () => person && router.push(printBadgesHref(prefix, [person.id])),
-        onTeamChange: () => person && dialogs.openTeamChange([person]),
-        onCreateSignIn: () => void createSignIn(),
-        onStepDone: (step) => leaver && void dialogs.markStepDone(leaver, step),
-        onStepSkip: (step) => leaver && dialogs.openSkip(leaver, step),
-        onDismissNotice: () => setNotice(null),
-        dialog: dialogs.actions,
-      }}
-    />
+    <>
+      <EmployeeRecordView
+        pay={tab === 'pay' ? <EmployeePay employeeId={employeeId} /> : undefined}
+        safety={tab === 'safety' ? <EmployeeSafety employeeId={employeeId} /> : undefined}
+        model={model}
+        skills={tab === 'skills' ? <EmployeeSkills employeeId={employeeId} /> : null}
+        actions={{
+          onRetry: () => void load(),
+          onEdit: startEdit,
+          onDraft: (patch) => setEdit((current) => (current ? { ...current, draft: { ...current.draft, ...patch }, ...(patch.employeeCode !== undefined ? { codeTaken: false } : {}), problem: null, field: null } : current)),
+          onCodeLeft: () => void codeLeft(),
+          onApply: () => void apply(),
+          onDiscard: () => setEdit(null),
+          onFindAgency: findAgency,
+          onLoan: () => person && dialogs.openLoan(person),
+          onEndLoan: (loanId) => void loanStep(loanId, true),
+          onRemoveLoan: (loanId) => void loanStep(loanId, false),
+          onLeaver: () => person && dialogs.openLeaver(person),
+          onCancelLeaving: () => leaver && dialogs.openCancelLeaving(leaver),
+          onBadge: () => person && router.push(printBadgesHref(prefix, [person.id])),
+          onTeamChange: () => person && dialogs.openTeamChange([person]),
+          onCreateSignIn: () => void createSignIn(),
+          onStepDone: (step) => leaver && void dialogs.markStepDone(leaver, step),
+          onStepSkip: (step) => leaver && dialogs.openSkip(leaver, step),
+          onDismissNotice: () => setNotice(null),
+          dialog: dialogs.actions,
+        }}
+      />
+      <WithMessages namespaces={['admin']}>
+        <StepUp model={stepUp} onSubmit={(code) => void submitStepUp(code)} onClose={cancelStepUp} />
+      </WithMessages>
+    </>
   )
 }

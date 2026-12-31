@@ -25,6 +25,7 @@ import { scrapPostingHeld } from './over-limit'
 // B-W2b-219: a RECUT done by its DONE recut ticket.
 import { doneByTicketRefusal } from '../rework/recut-close'
 import { inWords as ruleInWords } from '../settings/cutting-rules'
+import { isAloneFor, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * Replace scrapped garments (B-W2a-13; MES-130; design production.scrap "Replace scrapped quantity"): a RECUT for the
@@ -226,7 +227,10 @@ export async function changeReplacement(caller: CommandCaller, replacementId: st
     const ticketProblem = byTicket ? await doneByTicketRefusal(tx, row) : null
     if (ticketProblem) throw new ConflictError(ticketProblem)
     const refusal = byTicket ? null : refusalOf(change, row, context, await doneFacts(tools, row, body))
-    if (refusal) refused(refusal)
+    // Who is alone in a company that switched that on decides their own (platform/approvals/alone, door CORRECTIONS).
+    const alone = refusal?.code === 'SELF_DECISION' && (await isAloneFor(tx, { companyId: row.companyId, personId: context.actorId, permission: PRODUCTION_SCRAP_APPROVE, door: 'CORRECTIONS' }))
+    if (refusal && !alone) refused(refusal)
+    if (alone) await markSaidAlone(tx, row.companyId, context.actorId)
     const status: ReplacementStatus = change === 'approve' ? 'APPROVED' : change === 'refuse' ? 'REFUSED' : change === 'done' ? 'DONE' : 'CANCELLED'
     const data: Prisma.ReplacementRequestUncheckedUpdateInput = {
       status,
@@ -246,7 +250,7 @@ export async function changeReplacement(caller: CommandCaller, replacementId: st
       recordId: row.id,
       ...scope,
       before: { status: row.status },
-      after: { status, ...(change === 'done' ? (byTicket ? { byRecutTicket: true } : { cutLogId: body.cutLogId }) : {}) },
+      after: { status, ...(alone ? { alone: true } : {}), ...(change === 'done' ? (byTicket ? { byRecutTicket: true } : { cutLogId: body.cutLogId }) : {}) },
       ...(change === 'cancel' ? { reason: body.reason!.trim() } : body.note?.trim() ? { reason: body.note.trim() } : {}),
     })
     tools.emit({

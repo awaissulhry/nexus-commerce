@@ -3,6 +3,7 @@ import { said, inWords, ConflictError, NotFoundError, type Issue } from '@nexus/
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
+import { markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * The counts' ONE storage seam (B-W2a-15): every column the module reads or writes of StockCount and StockCountLine
@@ -206,6 +207,8 @@ export interface WriteOptions {
   /** The audit action; default the command's name. */
   readonly action?: string
   readonly reason?: string
+  /** Their own, said alone (platform/approvals/alone): the history says so. */
+  readonly alone?: boolean
 }
 
 type Tools = Pick<CommandTools, 'tx' | 'audit' | 'now'>
@@ -259,6 +262,7 @@ export type CountChanges = Partial<
  */
 export async function updateCount(tools: Tools, before: CountRow, changes: CountChanges, options: WriteOptions = {}): Promise<CountRow> {
   const data = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Prisma.StockCountUncheckedUpdateInput
+  if (options.alone && changes.approvedById) await markSaidAlone(tools.tx, before.companyId, changes.approvedById)
   const row = await tools.tx.stockCount.update({ where: { id: before.id }, data: { ...data, updatedAt: tools.now, version: { increment: 1 } }, select: COUNT_COLUMNS })
   tools.audit({
     ...(options.action ? { action: options.action } : {}),
@@ -267,7 +271,7 @@ export async function updateCount(tools: Tools, before: CountRow, changes: Count
     companyId: before.companyId,
     siteId: before.siteId,
     before: audited(before),
-    after: audited(row),
+    after: options.alone ? { ...audited(row), alone: true } : audited(row),
     ...(options.reason ? { reason: options.reason } : {}),
   })
   return row

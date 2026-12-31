@@ -82,12 +82,12 @@ export function AssessmentsSection({ model, actions, onHelp }: { model: RiskPage
     const site = siteColumn<Assessment>(scope, (row) => row.siteId, t('assessments.col.site'))
     return [
       { colId: 'name', headerName: t('assessments.col.name'), minWidth: 200, flex: 1.3, valueGetter: (params) => params.data?.name ?? '', cellRenderer: NameCell },
+      { colId: 'measures', headerName: t('assessments.col.measures'), minWidth: 130, flex: 0.7, valueGetter: (params) => params.data?.openMeasures ?? 0, cellRenderer: MeasuresCell },
+      { colId: 'review', headerName: t('assessments.col.review'), minWidth: 170, flex: 0.9, valueGetter: (params) => params.data?.nextReviewOn ?? '', cellRenderer: ReviewCell },
       ...(site ? [site] : []),
       { colId: 'version', headerName: t('assessments.col.version'), minWidth: 210, flex: 1.2, valueGetter: (params) => params.data?.inForce?.certainDateOn ?? '', cellRenderer: VersionCell },
       { colId: 'signed', headerName: t('assessments.col.signed'), minWidth: 220, flex: 1.2, sortable: false, valueGetter: (params) => (params.data ? (signingVersion(params.data)?.signers.filter((signer) => signer.signedOn).length ?? 0) : 0), cellRenderer: SignedCell },
       { colId: 'author', headerName: t('assessments.col.author'), minWidth: 160, flex: 1, valueGetter: (params) => (params.data ? (signingVersion(params.data)?.authorName ?? '—') : '') },
-      { colId: 'review', headerName: t('assessments.col.review'), minWidth: 170, flex: 0.9, valueGetter: (params) => params.data?.nextReviewOn ?? '', cellRenderer: ReviewCell },
-      { colId: 'measures', headerName: t('assessments.col.measures'), minWidth: 130, flex: 0.7, valueGetter: (params) => params.data?.openMeasures ?? 0, cellRenderer: MeasuresCell },
       { colId: 'roles', headerName: t('assessments.col.roles'), minWidth: 90, flex: 0.5, cellClass: 'fw-rk-num', valueGetter: (params) => params.data?.roles ?? 0 },
     ]
   }, [t, ds, day, scope, model.prefix, model.today])

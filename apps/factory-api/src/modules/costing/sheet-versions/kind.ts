@@ -1,6 +1,8 @@
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
+import { COSTING_SHEETS_APPROVE } from '@nexus/factory-domain/costing/sheet-versions/permissions'
 import { changePctOf, COST_SHEET_FIELDS, COST_SHEET_KIND, factNumber, leftOutWords, marginPctOf, VERSION_REFUSAL_WORDS, type SnapshotLine } from '@nexus/factory-domain/costing/sheet-versions/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { theirsAlone } from '../../../platform/approvals/alone'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from '../../../platform/approvals/kinds/kind'
 import { approvedInCommand, returnedInCommand } from './approval'
 import { costsOf, coveredByTypedOf, leftOutOf, linesOf, SHEET_COLUMNS, textOrNull } from './store'
@@ -95,6 +97,11 @@ export const COST_SHEET_APPROVAL_KIND: ApprovalKindDefinition = Object.freeze({
   async recent(client: Reader, companyId: string | null, limit: number) {
     const rows = await client.costSheet.findMany({ where: companyId ? { companyId } : {}, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit, select: { id: true } })
     return rows.map((row) => row.id)
+  },
+  // The yes freezes the costs that prices follow: who says it to their own is alone for that right too.
+  async neverAlone(client: Reader, recordId: string, personId: string) {
+    const sheet = await client.costSheet.findUnique({ where: { id: recordId }, select: { companyId: true } })
+    return !sheet || !(await theirsAlone(client, { companyId: sheet.companyId, personId, permission: COSTING_SHEETS_APPROVE }))
   },
   onApproved: (tools: CommandTools, task: TaskRef) => approvedInCommand(tools, task),
   onRejected: (tools: CommandTools, task: TaskRef) => returnedInCommand(tools, task),

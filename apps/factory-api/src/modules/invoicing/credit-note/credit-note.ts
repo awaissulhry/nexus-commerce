@@ -1,4 +1,4 @@
-import { ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { creditable, creditNoteDraft, creditProblems, refundDueAfter, type CreditAsk, type CreditReason } from '@nexus/factory-domain/invoicing/credit-note/credit-note'
 import { computeInvoiceTotals, treatmentOf } from '@nexus/factory-domain/invoicing/invoices'
@@ -37,13 +37,13 @@ export interface CreditNoteInput {
 
 function askOf(body: CreditNoteInput, basis: PriceBasis): CreditAsk {
   const modes = [body.full === true, body.lines !== undefined, body.amount !== undefined].filter(Boolean).length
-  if (modes !== 1) throw new ValidationError('Credit the whole invoice (full), some of its lines (lines), or an amount (amount): one of the three.', [{ path: 'body', message: 'One of full, lines or amount.' }])
+  if (modes !== 1) throw new ValidationError('Credit the whole invoice (full), some of its lines (lines), or an amount (amount): one of the three.', [{ path: 'body', ...inWords('One of full, lines or amount.', 'Scegline una sola.') }], 'Scegli che cosa storni: tutta la fattura, alcune righe, o una somma.')
   if (body.full === true) return { mode: 'FULL' }
   if (body.lines !== undefined) return { mode: 'LINES', lines: body.lines }
   let vat
   if (body.vatRatePct !== undefined || body.vatNature !== undefined) {
     vat = treatmentOf({ vatRatePct: body.vatRatePct ?? '0', vatNature: body.vatNature?.trim() || null, vatLegalRef: body.vatLegalRef?.trim() || null })
-    if (vat === null) throw new ValidationError('A VAT rate of 22, 10, 5 or 4, or 0 with its Natura and law.', [{ path: 'body/vatRatePct', message: 'Not a VAT treatment.' }])
+    if (vat === null) throw new ValidationError('A VAT rate of 22, 10, 5 or 4, or 0 with its Natura and law.', [{ path: 'body/vatRatePct', ...inWords('Not a VAT treatment.', 'Questa IVA non esiste.') }], 'L’IVA è 22, 10, 5 o 4, oppure 0 con la sua natura e la sua legge.')
   }
   return { mode: 'AMOUNT', amount: body.amount!, basis: body.amountBasis ?? basis, ...(vat ? { vat } : {}), ...(body.description ? { description: body.description } : {}) }
 }
@@ -58,7 +58,7 @@ export async function creditNoteInCommand(tools: CommandTools, creditedId: strin
   const { draft, problems } = creditNoteDraft(credited, ask, reason, reasonText)
   if (!draft) {
     if (problems.some((problem) => problem.path === 'invoice')) throw new ConflictError(problems[0]!.message)
-    throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This credit note cannot be made.', problems)
+    throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This credit note cannot be made.', problems, problems.length === 1 ? undefined : 'Questa nota di credito non si può fare: correggi i punti segnati.')
   }
   const totals = computeInvoiceTotals(draft.lines.map((line) => line.core), draft.priceBasis, credited.currency)
   const over = creditProblems({ causale: draft.causale, netTotal: totals.netTotal, grossTotal: totals.grossTotal }, credited)

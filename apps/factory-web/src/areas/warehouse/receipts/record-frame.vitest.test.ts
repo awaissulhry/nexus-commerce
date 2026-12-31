@@ -8,6 +8,7 @@ import { receipt } from './demo/fixtures'
 import { designScreen as receiptsScreen } from './list/fixtures'
 import { designScreen as lotsScreen } from './record/fixtures'
 import { isWideReceiptTab, MERGED_TABS, RECEIPT_TABS, receiptTabOf } from './model'
+import { OwnLots } from './record/view/OwnLots'
 
 // B-TH-264: the DS Modal opens only after hydration, so the server draws no dialog: drawn in place here (as daily.vitest.test.ts does),
 // so a dialog's words are checked too.
@@ -26,6 +27,19 @@ vi.mock('@nexus/ui/components', async (original) => {
 
 const drawIn = (screen: { view: unknown; cases: readonly { id: string; model: unknown }[] }, id: string, locale: 'it' | 'en' = 'en') => renderView(screen.view as ComponentType<{ model: unknown }>, screen.cases.find((item) => item.id === id)!.model, locale)
 const draw = (id: string, locale: 'it' | 'en' = 'en') => drawIn(receiptsScreen, id, locale)
+
+describe('goods a person took in that nobody else may release', () => {
+  const lots = [{ id: 'lot-1', code: 'LEA-0001', protects: false }, { id: 'lot-2', code: 'PAD-0002', protects: true }]
+  type Own = Parameters<typeof OwnLots>[0]
+  const said = (alone: 'MAY' | 'SWITCH' | null, locale: 'it' | 'en' = 'en') => renderView<Own>(({ model }) => createElement(OwnLots, model), { own: { alone, lots }, prefix: '/c/TST', alone: alone === 'SWITCH' ? 'THE CARD' : undefined }, locale)
+  it('is said on their receipt, with the way out and a link to each lot; what protects the rider is always a second person’s', () => {
+    expect(textOf(said('SWITCH'))).toMatch(/2 lots wait for a release: you took them in.*A second person releases it, or you do once you switch that on below.*PAD-0002 is for something that may protect the rider: a second person always releases it.*THE CARD/s)
+    expect(textOf(said('MAY'))).toContain('You are alone here, so you may release it yourself.')
+    expect(textOf(said(null))).toContain('Nobody else here may do that yet.')
+    expect(textOf(said('MAY', 'it'))).toContain('Qui sei da solo, quindi puoi rilasciarlo tu.')
+    expect(said('MAY')).toContain('/c/TST/compliance/tests/lot-1?tab=release')
+  })
+})
 
 describe('B-TH-264: the receipt on RecordFrame', () => {
   it('the tabs 5 → 4: Lines · Lots & hides · Documents check · Discrepancies (Activity gone)', () => {

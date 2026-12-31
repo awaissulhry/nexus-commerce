@@ -71,6 +71,9 @@ describe('what happened', () => {
   })
   it('with the accountant: who has it, never that it went', () => {
     expect(keys(invoice('ISSUED'), mail, null, 'accountant', TODAY)).toEqual(['number:done', 'mail:done', 'tax:now', 'wait:now', 'paid:next'])
+    // One that a person kept for the app when the accountant took over is not with the accountant.
+    const said = (wentAnotherWay: boolean) => happenedOf(invoice('ISSUED'), mail, { ...sdi('delivered')!, canSend: true, wentAnotherWay }, 'accountant', TODAY).find((row) => row.key === 'tax')
+    expect([said(true)?.words.key, said(false)?.words.key]).toEqual(['front.did.taxAccountant', 'front.did.taxNot'])
   })
   it('a mail that came back and money past its day are said as such', () => {
     const rows = happenedOf(invoice('DELIVERED', { paymentTerms: { condition: 'TP02', installments: [{ method: 'MP05', amount: 1, dueDate: '2026-10-01' }] } }), { ...mail, sent: [{ ...mail.sent[0]!, status: 'BOUNCED' }] }, null, 'none', TODAY)

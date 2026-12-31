@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import type { MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
 import { amountText } from '../invoicing/invoices'
@@ -73,24 +74,24 @@ export function unplacedOf(payment: { readonly status: string; readonly amount: 
 
 /** Why this amount cannot be refunded (null: it can). `source` in words: "credit note FT-2026-00012", "payment of 3 Nov". */
 export function refundAmountProblem(amount: MinorUnits, refundable: MinorUnits, currency: string, source: string): string | null {
-  if (refundable <= 0) return `Nothing is left to refund on the ${source}.`
-  if (!Number.isSafeInteger(amount) || amount <= 0) return 'A refund of more than 0, in minor units (cents).'
-  if (amount > refundable) return `The ${source} has ${amountText(refundable, currency)} left to refund: refund at most that.`
+  if (refundable <= 0) return said(`Nothing is left to refund on the ${source}.`, 'Non resta niente da rimborsare.')
+  if (!Number.isSafeInteger(amount) || amount <= 0) return said('A refund of more than 0, in minor units (cents).', 'Un rimborso è sopra lo zero.')
+  if (amount > refundable) return said(`The ${source} has ${amountText(refundable, currency)} left to refund: refund at most that.`, `Restano ${amountText(refundable, currency)} da rimborsare: scrivi al massimo questa somma.`)
   return null
 }
 
 /** Why the bank's value date of a refund made is wrong (null: fine). */
 export function paidOnProblem(paidOn: BusinessDate, today: BusinessDate): string | null {
-  if (paidOn > today) return 'The transfer left the bank on a day that has not come yet: check the value date.'
+  if (paidOn > today) return said('The transfer left the bank on a day that has not come yet: check the value date.', 'Il bonifico ha un giorno che deve ancora venire: controlla la data.')
   return null
 }
 
 /** Why a refund cannot move from its status (null: it can). */
 export function refundMoveProblem(status: RefundStatus, to: 'PAID' | 'CANCELLED' | 'VOIDED' | 'CHANGED'): string | null {
-  if (to === 'VOIDED') return status === 'PAID' ? null : status === 'VOIDED' ? 'The refund is voided already.' : `The refund is ${status}: only a refund recorded as paid by mistake is voided.`
+  if (to === 'VOIDED') return status === 'PAID' ? null : status === 'VOIDED' ? said('The refund is voided already.', 'Il rimborso è già annullato.') : said(`The refund is ${status}: only a refund recorded as paid by mistake is voided.`, 'Si annulla solo un rimborso segnato come pagato per sbaglio.')
   if (status === 'DUE') return null
-  if (status === 'PAID') return to === 'CHANGED' ? 'The refund is paid: what was paid never changes. Void it if it was typed by mistake.' : 'The refund is paid already.'
-  return `The refund is ${status}: it never changes again.`
+  if (status === 'PAID') return to === 'CHANGED' ? said('The refund is paid: what was paid never changes. Void it if it was typed by mistake.', 'Il rimborso è pagato: quello che è pagato non cambia. Era uno sbaglio? Annullalo.') : said('The refund is paid already.', 'Il rimborso è già pagato.')
+  return said(`The refund is ${status}: it never changes again.`, 'Il rimborso è chiuso: non cambia più.')
 }
 
 /** The refund's status in words (the office reads them). */

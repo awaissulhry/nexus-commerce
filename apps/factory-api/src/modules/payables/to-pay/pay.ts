@@ -1,6 +1,6 @@
 import { refreshDraftLines, settledWithInvoice } from '../pay-with'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { isDomainError } from '@nexus/factory-domain/core/errors'
+import { inWords, isDomainError } from '@nexus/factory-domain/core/errors'
 import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import type { InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { command, type CommandCaller } from '../../../core/command'
@@ -61,15 +61,15 @@ async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readon
   const { context } = await officeInvoice(caller, item.id, PAYABLES_PAY)
   const { result } = await command(caller, { name: 'payables.takeBackPaid', idempotencyKey: key, input: { invoiceId: item.id, ...input }, record: invoiceRecord(item.id, item.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, item.id)
-    if (invoice.status !== 'PAID' || invoice.paidOn === null) throw new RefusedError([{ code: 'NOT_PAID', message: `Invoice ${invoice.number} is not paid: there is nothing to take back.` }])
+    if (invoice.status !== 'PAID' || invoice.paidOn === null) throw new RefusedError([{ code: 'NOT_PAID', ...inWords(`Invoice ${invoice.number} is not paid: there is nothing to take back.`, `La fattura ${invoice.number} non è pagata: non c’è niente da annullare.`) }])
     // One that is settled with a payment its claim was kept back from goes back with that payment, never alone.
     await heldByKept(tools.tx, invoice)
     if (invoice.kind === 'CREDIT_NOTE' && invoice.creditOfId) {
       const bill = await tools.tx.supplierInvoice.findUnique({ where: { id: invoice.creditOfId }, select: { id: true, number: true, status: true, paidOn: true, paymentRef: true } })
-      if (bill && (await settledWithInvoice(tools.tx, [bill], [invoice])).has(invoice.id)) throw new RefusedError([{ code: 'WITH_ITS_INVOICE', message: `Credit note ${invoice.number} was taken off when invoice ${bill.number} was paid: take that payment back, and it is open again.` }])
+      if (bill && (await settledWithInvoice(tools.tx, [bill], [invoice])).has(invoice.id)) throw new RefusedError([{ code: 'WITH_ITS_INVOICE', ...inWords(`Credit note ${invoice.number} was taken off when invoice ${bill.number} was paid: take that payment back, and it is open again.`, `La nota di credito ${invoice.number} è stata detratta quando hai pagato la fattura ${bill.number}: annulla quel pagamento, e torna aperta.`) }])
     }
     const match = await tools.tx.bankMatch.findFirst({ where: { AND: [namesSupplierInvoice([item.id])], acceptedAt: { not: null }, reversedAt: null }, select: { id: true, supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
-    if (match && !input.bankLine) throw new RefusedError([{ code: 'BANK_LINE', message: `The bank says invoice ${invoice.number} is paid: take the bank line back first.` }])
+    if (match && !input.bankLine) throw new RefusedError([{ code: 'BANK_LINE', ...inWords(`The bank says invoice ${invoice.number} is paid: take the bank line back first.`, `La banca dice che la fattura ${invoice.number} è pagata: prima stacca il movimento della banca.`) }])
     if (match) {
       // One transfer for several: what the line paid goes back with it, all of them.
       const others = invoicesOfMatch(match).filter((id) => id !== item.id)

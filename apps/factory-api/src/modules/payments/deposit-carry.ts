@@ -56,7 +56,7 @@ export async function carryDeposit(caller: CommandCaller, depositRequestId: stri
     })
     return result
   } catch (error) {
-    if (isCarryDue(error)) throw new ConflictError('The deposit was taken back without being placed on the invoice: nothing was written. Try again.')
+    if (isCarryDue(error)) throw new ConflictError('The deposit was taken back without being placed on the invoice: nothing was written. Try again.', 'L’acconto non è andato sulla fattura: non è stato scritto niente. Riprova.')
     throw error
   }
 }

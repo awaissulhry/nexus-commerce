@@ -4,8 +4,10 @@ import type { ReactNode } from 'react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Radio } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { formatDate } from '../../../../../lib/i18n/format'
+import { useLocale } from '../../../../../lib/i18n/provider'
 import type { BankAccount, OnFile } from '../api'
-import { maskedTyped, phoneMatches, proposalProblems, refuseProblem, type ProposalDraft } from '../model'
+import { maskedTyped, newNumberDay, phoneMatches, proposalProblems, refuseProblem, type ProposalDraft } from '../model'
 import { useSay } from './parts'
 
 interface Busy {
@@ -34,8 +36,9 @@ export interface BankDialogActions {
 }
 
 /** The pop-ups of Bank details: Change IBAN (typed, checked as typed, reviewed old → new masked), the call-back record, the second check, refuse, retire, reveal. */
-export function BankDialogs({ dialog, active, actions }: { dialog: BankDialog | null; active: readonly BankAccount[]; actions?: BankDialogActions | undefined }) {
+export function BankDialogs({ dialog, active, alone = false, actions }: { dialog: BankDialog | null; active: readonly BankAccount[]; /** Nobody else could confirm what they propose: they do. */ alone?: boolean; actions?: BankDialogActions | undefined }) {
   const { t, say } = useSay()
+  const locale = useLocale()
   if (!dialog) return null
   const close = () => actions?.onClose?.()
   const failed = dialog.failed ? <Banner tone={dialog.failed === 'problem.conflict' ? 'warning' : 'danger'} title={t(dialog.failed)} /> : null
@@ -71,7 +74,7 @@ export function BankDialogs({ dialog, active, actions }: { dialog: BankDialog | 
                 { label: t('bank.currency'), value: dialog.draft.currency.trim().toUpperCase() },
               ]}
             />
-            <Banner tone="info" title={t('bank.propose.waits')} />
+            <Banner tone="info" title={t(alone ? 'bank.propose.alone' : 'bank.propose.waits')} />
             {failed}
           </div>
         </Modal>
@@ -81,6 +84,7 @@ export function BankDialogs({ dialog, active, actions }: { dialog: BankDialog | 
       <Modal open onClose={close} title={t('bank.propose.title')} footer={footer(t('bank.propose.review'), dialog.tried && count > 0 ? t('bank.propose.fix', { count }) : null)}>
         <div className="fw-spd-stack">
           <p className="fw-spd-hint">{t('bank.propose.body')}</p>
+          {alone ? <Banner tone="info" title={t('bank.propose.alone')} /> : null}
           <Field label={t('bank.iban')} required hint={t('bank.ibanHint')} error={shown('iban')}>
             <Input value={dialog.draft.iban} autoComplete="off" spellCheck={false} onChange={(event) => set({ iban: event.target.value })} />
           </Field>
@@ -108,6 +112,7 @@ export function BankDialogs({ dialog, active, actions }: { dialog: BankDialog | 
   if (dialog.kind === 'callBack') {
     const usable = dialog.account.callBackCandidates?.usable ?? []
     const held = dialog.account.callBackCandidates?.held ?? []
+    const newDay = newNumberDay(dialog.account)
     const picked: OnFile | undefined = usable.find((entry) => entry.id === dialog.pick)
     const problem = !picked ? t('bank.callBackDialog.pick') : !phoneMatches(dialog.phone, picked.phone) ? t('bank.callBackDialog.phoneDiffers') : null
     return (
@@ -115,7 +120,7 @@ export function BankDialogs({ dialog, active, actions }: { dialog: BankDialog | 
         <div className="fw-spd-stack">
           <p className="fw-spd-hint">{t('bank.callBackDialog.body')}</p>
           {usable.length === 0 ? (
-            <Banner tone="warning" title={t('bank.held.noNumber')} />
+            <Banner tone="warning" title={newDay ? t('bank.held.newNumber', { date: formatDate(newDay, { locale }) }) : t('bank.held.noNumber')} />
           ) : (
             <fieldset className="fw-spd-checks">
               <legend className="fw-spd-legend">{t('bank.callBackDialog.onFile')}</legend>

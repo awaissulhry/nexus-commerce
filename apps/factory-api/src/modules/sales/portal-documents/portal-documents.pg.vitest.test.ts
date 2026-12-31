@@ -395,6 +395,7 @@ describe('downloads logged (QHS-111) and fixed versions (SAL-092)', { timeout: S
     const refused = await browsers.buyer.post(`/portal/customer-documents/${docs.reportV1}/download`, {})
     expect(refused.status).toBe(409)
     expect((refused.body as Json).error.issues[0]).toMatchObject({ path: 'document/WITHDRAWN', message: expect.stringMatching(/withdrawn: open Inspection report.* \(version 2\) instead/) })
+    expect((refused.body as Json).error.words).toEqual({ en: (refused.body as Json).error.message, it: `Questa versione è stata ritirata: aprite invece ${reports[0]!.title.it} (versione 2).` })
     // Another customer learns nothing of it.
     expect((await browsers.other.get(`/portal/customer-documents/${docs.reportV1}`)).status).toBe(404)
   })
@@ -478,6 +479,8 @@ describe('conformity per style received (SAL-087) and Home', { timeout: SLOW_TES
     await admin(`UPDATE "ComplianceDocument" SET status = 'WITHDRAWN', version = version + 1 WHERE "tenantId" = $1 AND kind = 'DECLARATION_OF_CONFORMITY' AND status = 'ISSUED'`, [T])
     expect(kinds(await ok(browsers.quality, '/portal/customer-documents?group=CONFORMITY'))).not.toContain('DECLARATION_OF_CONFORMITY')
     expect(await ok(browsers.quality, `/portal/customer-documents/${doc.id}`)).toMatchObject({ document: null, withdrawn: { version: 1, replacedBy: null } })
+    const refused = await browsers.quality.post(`/portal/customer-documents/${doc.files[0].fileId}/download`, {})
+    expect([refused.status, (refused.body as Json).error.words]).toEqual([409, { en: 'This version was withdrawn: ask us for the current one.', it: 'Questa versione è stata ritirata: chiedeteci quella di adesso.' }])
     const row = ((await ok(browsers.quality, '/portal/customer-documents/conformity')).styles as Json[]).find((entry) => entry.style.code === 'SEED-JKT-02')?.received[0]
     expect(row).toMatchObject({ state: 'INCOMPLETE', declaration: null })
   })

@@ -153,6 +153,10 @@ export const getLotContract = defineContract({
       leatherMissing: z.array(z.enum(LEATHER_FACTS)),
       /** The reader took this lot in and nobody else here may release it: a second person is missing. */
       onlyReleaser: z.boolean(),
+      /** They took it in and nobody else may release it: MAY, they do; SWITCH, the Owner may switch that on (platform/approvals/alone). Null: neither. */
+      alone: z.enum(['MAY', 'SWITCH']).nullable(),
+      /** For something that may protect its rider: always a second person's. */
+      protects: z.boolean(),
       // TH-6 part B (B-TH-267): the lot's supplier by name — its Lot thread's party ("Reply to <supplier>"), as Warehouse › Lots names it.
       supplier: output({ id: id(), name: z.string() }).nullable(),
     }),

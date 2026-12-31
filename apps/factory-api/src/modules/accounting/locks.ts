@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import type { LiftBody, LockBody, LocksQuery, LockView } from '@nexus/factory-domain/accounting/contracts'
 import { ACCOUNTING_LOCK, ACCOUNTING_UNLOCK, ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
 import { isYearEndPeriod, lockPhrases, monthLabel, periodOfMonth, phraseMatches, type Period } from '@nexus/factory-domain/accounting/periods'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, inWords, NotFoundError, ValidationError, type BothWords } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -32,12 +32,12 @@ import { assertMayClose } from './locks/hard'
  * database allows it with a reason, and so does the API, to the owner's role only by default.
  */
 
-const lockWords = (row: Pick<LockRow, 'level' | 'status'>): string =>
+const lockSays = (row: Pick<LockRow, 'level' | 'status'>): BothWords =>
   row.status === 'UNLOCKED'
-    ? 'Lifted: writes dated in the month are open again.'
+    ? { en: 'Lifted: writes dated in the month are open again.', it: 'La chiusura è tolta: nel mese si scrive di nuovo.' }
     : row.level === 'HARD'
-      ? 'Closed for good: nothing dated in the month can change (the database refuses it).'
-      : 'Soft-locked: finance may still write into the month with a reason.'
+      ? { en: 'Closed for good: nothing dated in the month can change (the database refuses it).', it: 'È chiuso per sempre: nel mese non cambia più niente.' }
+      : { en: 'Soft-locked: finance may still write into the month with a reason.', it: 'È chiuso, ma con un motivo l’amministrazione ci può ancora scrivere.' }
 
 export async function lockViews(db: Reader, rows: readonly LockRow[]): Promise<LockView[]> {
   const names = await peopleNames(db, rows.flatMap((row) => [row.lockedById, row.unlockedById]))
@@ -55,7 +55,7 @@ export async function lockViews(db: Reader, rows: readonly LockRow[]): Promise<L
     unlockedBy: row.unlockedById ? { id: row.unlockedById, name: names.get(row.unlockedById) ?? null } : null,
     unlockReason: row.unlockReason,
     version: row.version,
-    words: lockWords(row),
+    words: lockSays(row).en,
   }))
 }
 
@@ -69,22 +69,22 @@ export async function listLocks(caller: CommandCaller, query: LocksQuery) {
 }
 
 /** What a hard lock waits for in the month (a soft lock shows them as warnings). */
-async function closeProblems(db: Reader, companyId: string, period: Period, fiscalYearStartMonth: number): Promise<{ code: string; message: string }[]> {
-  const problems: { code: string; message: string }[] = []
+async function closeProblems(db: Reader, companyId: string, period: Period, fiscalYearStartMonth: number): Promise<{ code: string; message: string; words?: BothWords }[]> {
+  const problems: { code: string; message: string; words?: BothWords }[] = []
   const rejected = await db.invoice.findMany({ where: { companyId, status: 'REJECTED', issueDate: { gte: dateOf(period.start), lte: dateOf(period.end) } }, select: { number: true }, take: 20 })
   if (rejected.length > 0) {
-    problems.push({ code: 'INVOICE_REJECTED', message: `${rejected.length} invoice(s) of the month are rejected by SDI (${rejected.map((row) => row.number).join(', ')}): send them again, corrected, before closing it.` })
+    problems.push({ code: 'INVOICE_REJECTED', ...inWords(`${rejected.length} invoice(s) of the month are rejected by SDI (${rejected.map((row) => row.number).join(', ')}): send them again, corrected, before closing it.`, `L’Agenzia delle Entrate ha scartato ${rejected.length} fatture del mese (${rejected.map((row) => row.number).join(', ')}): correggile e mandale di nuovo, poi chiudi.`) })
   }
   const unvalued = await unvaluedMovesIn(db, companyId, period)
-  if (unvalued > 0) problems.push({ code: 'STOCK_NOT_VALUED', message: `${unvalued} stock move(s) of the month have no value yet: they are valued first.` })
+  if (unvalued > 0) problems.push({ code: 'STOCK_NOT_VALUED', ...inWords(`${unvalued} stock move(s) of the month have no value yet: they are valued first.`, `${unvalued} movimenti di magazzino del mese non hanno ancora un valore: prima dai il valore.`) })
   const openCounts = await db.stockCount.findMany({
     where: { companyId, kind: 'YEAR_END', inventoryDate: { gte: dateOf(period.start), lte: dateOf(period.end) }, status: { in: ['DRAFT', 'COUNTING', 'SUBMITTED', 'APPROVED'] } },
     select: { number: true },
   })
-  if (openCounts.length > 0) problems.push({ code: 'YEAR_END_COUNT_OPEN', message: `The year-end inventory ${openCounts.map((row) => row.number).join(', ')} is still open: its differences are applied before the year is locked.` })
+  if (openCounts.length > 0) problems.push({ code: 'YEAR_END_COUNT_OPEN', ...inWords(`The year-end inventory ${openCounts.map((row) => row.number).join(', ')} is still open: its differences are applied before the year is locked.`, `L’inventario di fine anno ${openCounts.map((row) => row.number).join(', ')} è ancora aperto: prima registra le sue differenze, poi chiudi l’anno.`) })
   if (isYearEndPeriod(period, fiscalYearStartMonth) && openCounts.length === 0) {
     const signed = await db.stockCount.count({ where: { companyId, kind: 'YEAR_END', inventoryDate: dateOf(period.end), status: { in: ['APPLIED', 'SIGNED_OFF'] } } })
-    if (signed === 0) problems.push({ code: 'YEAR_END_COUNT_MISSING', message: `No year-end inventory of ${period.end} is applied: the year's physical inventory (c.c. art. 2217) comes first.` })
+    if (signed === 0) problems.push({ code: 'YEAR_END_COUNT_MISSING', ...inWords(`No year-end inventory of ${period.end} is applied: the year's physical inventory (c.c. art. 2217) comes first.`, `Manca l’inventario di fine anno al ${period.end}: prima si conta la merce (c.c. art. 2217).`) })
   }
   return problems
 }
@@ -99,9 +99,10 @@ export async function lockMonth(caller: CommandCaller, body: LockBody, stepUp: (
   if (body.level === 'HARD') assertMayClose(context, company.id)
   const period = periodOfMonth(body.month)
   const label = monthLabel(period.month)
+  const labelIt = monthLabel(period.month, 'it')
   if (body.level === 'HARD' && !phraseMatches(period.month, body.phrase)) {
     const phrases = lockPhrases(period.month)
-    throw new ValidationError(`Closing ${label} for good needs its phrase typed.`, [{ path: 'body/phrase', message: `Type "${phrases.en}" (or "${phrases.it}").` }])
+    throw new ValidationError(`Closing ${label} for good needs its phrase typed.`, [{ path: 'body/phrase', ...inWords(`Type "${phrases.en}" (or "${phrases.it}").`, `Scrivi “${phrases.it}”.`) }], `Per chiudere ${monthLabel(period.month, 'it')} per sempre scrivi la sua frase.`)
   }
   const { existing, problems, exportId } = await caller.withClient(async (db) => {
     const found = await lockOfPeriod(db, company.id, period)
@@ -110,10 +111,10 @@ export async function lockMonth(caller: CommandCaller, body: LockBody, stepUp: (
   })
   if (existing) {
     if (body.version === undefined || existing.version !== body.version) throw new StaleVersionError('PeriodLock', existing.id, existing.version, body.version ?? 0)
-    if (existing.status === 'LOCKED' && existing.level === body.level) throw refuse(`${label} is locked already.`, 'ALREADY_LOCKED', lockWords(existing))
-    if (existing.status === 'LOCKED' && existing.level === 'HARD') throw refuse(`${label} is closed for good.`, 'HARD_LOCKED', 'A hard lock is lifted first (by someone who may lift a final close, with a reason), never made soft.')
+    if (existing.status === 'LOCKED' && existing.level === body.level) throw refuse({ en: `${label} is locked already.`, it: `${labelIt} è già chiuso.` }, 'ALREADY_LOCKED', lockSays(existing))
+    if (existing.status === 'LOCKED' && existing.level === 'HARD') throw refuse({ en: `${label} is closed for good.`, it: `${labelIt} è chiuso per sempre.` }, 'HARD_LOCKED', { en: 'A hard lock is lifted first (by someone who may lift a final close, with a reason), never made soft.', it: 'Prima lo riapre chi ne ha il permesso, con un motivo.' })
   }
-  if (body.level === 'HARD' && problems.length > 0) throw new AccountingRefusedError(`${label} cannot be closed for good yet.`, problems)
+  if (body.level === 'HARD' && problems.length > 0) throw new AccountingRefusedError({ en: `${label} cannot be closed for good yet.`, it: `${labelIt} non si può ancora chiudere per sempre.` }, problems)
   if (body.level === 'HARD') stepUp()
   const warnings = body.level === 'SOFT' ? problems : []
   const lockId = existing?.id ?? newId()
@@ -125,7 +126,7 @@ export async function lockMonth(caller: CommandCaller, body: LockBody, stepUp: (
         where: { companyId: company.id, status: 'LOCKED', id: { not: lockId }, periodStart: { lte: dateOf(period.end) }, periodEnd: { gte: dateOf(period.start) } },
         select: { periodStart: true, periodEnd: true },
       })
-      if (overlapping) throw refuse(`${label} is inside another lock.`, 'OVERLAPS', `The lock of ${overlapping.periodStart.toISOString().slice(0, 10)} to ${overlapping.periodEnd.toISOString().slice(0, 10)} covers it already.`)
+      if (overlapping) throw refuse({ en: `${label} is inside another lock.`, it: `${labelIt} è già dentro un’altra chiusura.` }, 'OVERLAPS', { en: `The lock of ${overlapping.periodStart.toISOString().slice(0, 10)} to ${overlapping.periodEnd.toISOString().slice(0, 10)} covers it already.`, it: `La chiusura dal ${overlapping.periodStart.toISOString().slice(0, 10)} al ${overlapping.periodEnd.toISOString().slice(0, 10)} lo comprende già.` })
       const data = { level: body.level, exportId, lockedAt: tools.now, lockedById: context.actorId, note: body.note ?? null, updatedAt: tools.now }
       if (!existing) {
         await tools.tx.periodLock.create({ data: { id: lockId, companyId: company.id, periodStart: dateOf(period.start), periodEnd: dateOf(period.end), status: 'LOCKED', ...data, createdAt: tools.now, createdById: context.actorId }, select: { id: true } })
@@ -169,16 +170,16 @@ export async function liftLock(caller: CommandCaller, lockId: string, body: Lift
   const row = await visibleLock(caller, lockId)
   const actor = actorOf(context)
   if (!can(actor, ACCOUNTING_LOCK, { companyId: row.companyId })) throw new ForbiddenError()
-  if (row.status !== 'LOCKED') throw refuse('This lock is lifted already.', 'NOT_LOCKED', lockWords(row))
+  if (row.status !== 'LOCKED') throw refuse({ en: 'This lock is lifted already.', it: 'Questa chiusura è già tolta.' }, 'NOT_LOCKED', lockSays(row))
   if (row.level === 'HARD') {
-    if (!can(actor, ACCOUNTING_UNLOCK, { companyId: row.companyId })) throw new ForbiddenError('Lifting a hard lock needs the right to lift a final close: the accountant has the month.')
+    if (!can(actor, ACCOUNTING_UNLOCK, { companyId: row.companyId })) throw new ForbiddenError('Lifting a hard lock needs the right to lift a final close: the accountant has the month.', 'Per riaprire un mese chiuso per sempre ti serve il permesso: il commercialista ha già il mese.')
     stepUp()
   }
   if (row.version !== body.version) throw new StaleVersionError('PeriodLock', lockId, row.version, body.version)
   const period = periodOfRow(row)
   await accountingCommand(caller, { name: 'accounting.unlock', idempotencyKey, input: { lockId, ...body }, record: { type: 'PeriodLock', id: lockId, expectedVersion: body.version } }, async (tools) => {
     const locked = await tools.tx.periodLock.findUniqueOrThrow({ where: { id: lockId }, select: { status: true, level: true } })
-    if (locked.status !== 'LOCKED' || locked.level !== row.level) throw refuse('This lock changed meanwhile.', 'CHANGED', 'Read it again.')
+    if (locked.status !== 'LOCKED' || locked.level !== row.level) throw refuse({ en: 'This lock changed meanwhile.', it: 'Questa chiusura è cambiata proprio ora.' }, 'CHANGED', { en: 'Read it again.', it: 'Guarda di nuovo.' })
     // The lift takes the period's key exclusively (the guard): writes in flight finish first.
     await tools.tx.periodLock.update({ where: { id: lockId }, data: { status: 'UNLOCKED', unlockedAt: tools.now, unlockedById: context.actorId, unlockReason: body.reason, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ recordType: 'PeriodLock', recordId: lockId, companyId: row.companyId, before: { status: 'LOCKED', level: row.level }, after: { status: 'UNLOCKED' }, reason: body.reason })

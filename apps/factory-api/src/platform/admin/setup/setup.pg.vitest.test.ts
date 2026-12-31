@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { ALONE_DOORS, type AloneDoor } from '@nexus/factory-domain/approvals/alone'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { START_KINDS } from '@nexus/factory-domain/numbering/start'
@@ -47,6 +48,9 @@ const SESSIONS: Record<string, SessionContext> = {
   owner: office([...NUMBERS, ...SIZES, ...DEPARTMENTS, ...FLOOR, ...MACHINES, ...PLACES, ...MORNING, ...CALLS, ...BOXES, ...PRICES, ...TEAMS, 'parties.view', 'parties.manage', 'companies.view', 'companies.manage', 'sites.view', 'sites.manage', 'workers.view']),
   certifier: office([...SIZES, 'compliance.certificates.view', 'compliance.certificates.manage']),
   seller: office(['orders.view', 'orders.manage']),
+  // Holds both yeses of a first basket: the release of the leather and the check of what is sewn.
+  both: office(['orders.view', 'quality.lots.release', 'quality.inspections.record']),
+  half: office(['orders.view', 'quality.lots.release']),
   otherSeller: { audience: 'office', tenantId: tenant, actorId: user, grants: [{ permissions: ['orders.view', 'orders.manage'], companies: 'all', sites: 'all', parties: [newId()] }] },
   finance: office(NUMBERS),
   manager: office([...DEPARTMENTS, ...FLOOR]),
@@ -464,10 +468,44 @@ describe('the first basket', () => {
     for (const id of [jacket, unsaid]) await replica(`UPDATE "Style" SET status = 'ARCHIVED' WHERE id = $1`, [id])
   })
 
+  it('says that a person is alone only to that person, and only while nobody else could say either yes in any company', async () => {
+    const alone = async (session = 'both') => (await setup(session)).firstBasket.alone
+    const turn = (on: boolean, list = 2) =>
+      replica(`UPDATE "Company" SET "aloneYesAt" = CASE WHEN $2 THEN now() END, "aloneYesById" = CASE WHEN $2 THEN $3::uuid END, "aloneYesList" = CASE WHEN $2 THEN $4::int END WHERE id = $1`, [company, on, user, list])
+    const opens = async (door: AloneDoor, right: string) => (await admin<{ may: boolean }>(`SELECT "factory_alone_door"($1, $2, $3::int, $4, $5) AS may`, [tenant, company, ALONE_DOORS[door], right, user]))[0]!.may
+    expect(await alone()).toBe(false)
+    // The first list has the last check, and not yet the release of a lot one took in: two people are needed for the first basket.
+    await turn(true, 1)
+    expect({ release: await opens('LOTS', 'quality.lots.release'), check: await opens('LAST_CHECK', 'quality.inspections.record') }).toEqual({ release: false, check: true })
+    expect(await alone()).toBe(false)
+    await turn(true)
+    expect(await alone()).toBe(true)
+    // It is on, and says nothing about a person who holds none of the two rights, or one of them.
+    expect([await alone('seller'), await alone('half')]).toEqual([false, false])
+
+    // A second person who may check what is sewn: nobody is alone, whatever the switch says.
+    const [second, role, given] = [newId(), newId(), newId()]
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, 'Seed Second', 'ACTIVE')`, [second, tenant, `second-${second}@example.com`])
+    await replica(`INSERT INTO "Role" (id, "tenantId", key, name, audience, permissions) VALUES ($1, $2, 'seed_checks', 'Seed checks', 'OFFICE', '{quality.inspections.record}')`, [role, tenant])
+    await replica(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, true, '{}', now() - interval '1 day')`, [given, tenant, second, role])
+    expect(await alone()).toBe(false)
+    await replica(`UPDATE "RoleAssignment" SET "endedAt" = now() WHERE id = $1`, [given])
+    expect(await alone()).toBe(true)
+
+    // Two companies, one of them without the switch: two people are needed there.
+    const other = newId()
+    await admin(`INSERT INTO "Company" (id, "tenantId", code, "legalName", country) VALUES ($1, $2, 'OTHER', 'Seed Other Ltd', 'GB')`, [other, tenant])
+    expect(await alone()).toBe(false)
+    await replica(`DELETE FROM "Company" WHERE id = $1`, [other])
+    expect(await alone()).toBe(true)
+    await turn(false)
+    for (const [table, id] of [['RoleAssignment', given], ['Role', role], ['User', second]]) await replica(`DELETE FROM "${table}" WHERE id = $1`, [id])
+  })
+
   it('names the order that is nearest to its print, and is over once a basket was printed; only for who sees the orders', async () => {
     expect((await setup('manager')).firstBasket).toBeNull()
     const at = async () => (await setup('seller')).firstBasket
-    expect(await at()).toEqual({ printed: false, may: true, order: null })
+    expect(await at()).toEqual({ printed: false, alone: false, may: true, order: null })
     const party = newId()
     await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'SEEDC', 'ORGANISATION', 'Seed Customer', '{CUSTOMER}')`, [party, tenant])
     const [draft, sent, order] = [newId(), newId(), newId()]
@@ -481,10 +519,10 @@ describe('the first basket', () => {
     await replica(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [order])
     expect((await at()).order).toEqual({ kind: 'ORDER', id: order, state: 'CONFIRMED' })
     // Another customer's person sees nothing of it.
-    expect((await setup('otherSeller')).firstBasket).toEqual({ printed: false, may: true, order: null })
+    expect((await setup('otherSeller')).firstBasket).toEqual({ printed: false, alone: false, may: true, order: null })
     const print = newId()
     await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) VALUES ($1, $2, $3, $4, $5, 'FIRST', '[]', '[]')`, [print, tenant, company, party, order])
-    expect(await at()).toEqual({ printed: true, may: true, order: null })
+    expect(await at()).toEqual({ printed: true, alone: false, may: true, order: null })
     // Taken back: it was no print.
     await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards, "takesBackId") VALUES ($1, $2, $3, $4, $5, 'TAKEN_BACK', '[]', '[]', $6)`, [newId(), tenant, company, party, order, print])
     expect((await at()).printed).toBe(false)
@@ -492,7 +530,7 @@ describe('the first basket', () => {
     expect((await at()).printed).toBe(true)
     // An order that was brought in and is long gone: a new confirmed one opens no road.
     await replica(`INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, "orderDate", "billTo", "shipTo", status) VALUES ($1, $2, $3, $4, 'SEED-SO-2', CURRENT_DATE, '{}', '{}', 'CONFIRMED')`, [newId(), tenant, company, party])
-    expect(await at()).toEqual({ printed: true, may: true, order: null })
+    expect(await at()).toEqual({ printed: true, alone: false, may: true, order: null })
   })
 })
 

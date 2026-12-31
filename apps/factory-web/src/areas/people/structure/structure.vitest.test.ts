@@ -71,6 +71,7 @@ import {
   ownFactsHeldOf,
   ownFactsOf,
   takeOutHeldOf,
+  roleShown,
 } from './model'
 import { PersonProfileView } from './view/PersonProfileView'
 import { StructureView } from './view/StructureView'
@@ -801,6 +802,14 @@ describe('owr-s3-14: the unit and person bands are the design band (BASE look B-
     expect(band).not.toContain('fw-rcf-dacts')
     expect(textOf(html)).toContain('Left the factory. The history stays.')
     expect(textOf(html)).not.toContain('In no unit yet.')
+  })
+
+  it('roleShown: the role somebody wrote; else what they do on the floor, in the reader’s language; else nothing', () => {
+    expect(roleShown({ role: 'Capo taglio', floorRoles: ['Operator'] }, 'it')).toBe('Capo taglio')
+    expect(roleShown({ role: null, floorRoles: ['Cutting operator', 'Made-up role'] }, 'it')).toBe('Tagliatore, Made-up role')
+    expect(roleShown({ role: null, floorRoles: ['Cutting operator'] }, 'en')).toBe('Cutting operator')
+    expect(roleShown({ role: null, floorRoles: [] }, 'it')).toBeNull()
+    expect(roleShown({ role: null }, 'it')).toBeNull()
   })
 
   it('personFlagsOf / leftRowOf: the flags from the person\'s own read and the home unit; a person who left from that read', () => {

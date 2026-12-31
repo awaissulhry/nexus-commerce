@@ -203,7 +203,7 @@ export const WORKSHEETS: Worksheet[] = [
 
 export const RECORD: ProfileRecord = {
   id: PROFILE_ID,
-  partyId: CUSTOMERS[0]!.id,
+  companyId: null, partyId: CUSTOMERS[0]!.id,
   customer: { code: CUSTOMERS[0]!.code, name: CUSTOMERS[0]!.legalName },
   contactId: CONTACTS[0]!.id,
   riderName: 'Demo Rider Due',

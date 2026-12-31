@@ -94,7 +94,7 @@ describe('owr-gh-s2-nl-compliance — tables whose cells keep what they say', ()
     expect(view).toContain('actionsColumn<LabelTemplate>({ items: rowItems, ')
     const widths = minWidths(view, "column('label'", 'actionsColumn<LabelTemplate>(')
     expect(widths.checks).toBe(165)
-    expect(Object.keys(widths)).toEqual(['label', 'kind', 'style', 'languages', 'maker', 'status', 'size', 'checks'])
+    expect(Object.keys(widths)).toEqual(['label', 'kind', 'checks', 'style', 'languages', 'maker', 'status', 'size'])
     expect(sum(widths) + ACTIONS_MENU).toBeLessThanOrEqual(ROOM_1440)
   })
 

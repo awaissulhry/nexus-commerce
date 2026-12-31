@@ -84,7 +84,7 @@ export async function saySentElsewhere(caller: CommandCaller, body: { readonly i
       await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id}::uuid FOR UPDATE`
       const invoice = await tx.invoice.findUnique({ where: { id }, select: { id: true, number: true, companyId: true, buyerPartyId: true, status: true, docType: true } })
       if (!invoice) throw new NotFoundError('Invoice not found.')
-      if (body.sent && (invoice.status !== 'ISSUED' || (await taxOfficeOf(tx, invoice.companyId)) === null)) throw new InvalidStateError(`${invoice.number ?? 'It'} does not wait for the tax office.`)
+      if (body.sent && (invoice.status !== 'ISSUED' || (await taxOfficeOf(tx, invoice.companyId)) === null)) throw new InvalidStateError(`${invoice.number ?? 'It'} does not wait for the tax office.`, 'Questa fattura non aspetta l’Agenzia delle Entrate.')
       if (said.has(id) === body.sent) continue
       writeSentElsewhere(tools, invoice, body.sent)
       changed.push(id)

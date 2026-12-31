@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { MappingKind, MappingRow, TaxCodeFacts } from '@nexus/factory-domain/accounting/mapping/keys'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import { dayOf, type Reader } from '../store'
 
 /**
@@ -73,7 +73,7 @@ export function bridgeRefusal(error: unknown): unknown {
   const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } }; code?: unknown } | null)?.meta?.driverAdapterError?.cause
   const prismaCode = (error as { code?: unknown } | null)?.code
   if (prismaCode === 'P2002' || cause?.originalCode === '23505') {
-    const message = 'This key has a row from that day already: change that row (before its day) or pick another day.'
+    const message = said('This key has a row from that day already: change that row (before its day) or pick another day.', 'Questa voce ha già una riga da quel giorno: cambia quella, prima del suo giorno, o scegli un altro giorno.')
     return new DomainError('conflict', message, [{ path: 'problem/SAME_DAY', message }])
   }
   if (cause?.originalCode !== '23514' || typeof cause.originalMessage !== 'string' || !cause.originalMessage.startsWith('accounting: ')) return error

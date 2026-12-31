@@ -63,7 +63,7 @@ import {
   personBodyOf,
   personDraftOf,
   personFlagsOf,
-  roleMeaningOf,
+  roleOf,
   personHeldOf,
   HISTORY_RIGHT,
   LEAVERS_RIGHT,
@@ -104,6 +104,8 @@ import { useNewRole } from './use-new-role'
 import { NewRoleWindow } from './view/NewRoleWindow'
 import { plantDayOf } from '../../../lib/i18n/clock'
 import { useLastOnly } from '../../../lib/last-only/last-only'
+import { newPersonHref } from '../everybody/model'
+import { RoleMeaning } from '../../../lib/role-name/RoleMeaning'
 
 /**
  * `/w/<company>/people/structure` (owb-ss8 8.1 + 8.2; design § 5zb, § 5zd; prototype org.js) — People › Factory structure's container.
@@ -457,8 +459,9 @@ function StructureContainer() {
   }
   const [addWin, setAddWin] = useState<{ draft: AddDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
   const openAdd = (unitId: string | null) => setAddWin({ draft: addDraftOf(unitId, today), busy: false, problem: null })
-  // "Add a person…" of a team offers the people who exist, by name and several at once; "Add somebody new…" there leads to the window for one more.
-  const teamPeople = useTeamPeople({ sites: scope.sites, siteId: scope.siteId, onDone: () => reload(), onNew: addPerson ? (teamId) => openAdd(teamId) : null })
+  // "Add a person…" of a team offers the people who exist, by name and several at once; "Add somebody new…" there leads to the window that also makes
+  // the sign-in and the badge (People › Everybody).
+  const teamPeople = useTeamPeople({ sites: scope.sites, siteId: scope.siteId, onDone: () => reload(), onNew: addPerson ? (teamId) => router.push(newPersonHref(prefix, teamId)) : null })
   // owb-ss-lm3h: the office's roles for Edit the person's role select (roles.view), read when the window opens — owr-s3-fin3 (finish audit
   // row 8; org.js:174-175): and when a person's profile shows (the Role answer's meaning, the inline "Change the role").
   const rolesRight = session.permissions.includes('roles.view')
@@ -606,7 +609,7 @@ function StructureContainer() {
         }}
       />
       <AddPersonWindow
-        model={{ roles: roleNames,  open: addWin.draft !== null, draft: addWin.draft, units: (tree?.order ?? []).map((node) => ({ id: node.unit.id, name: node.unit.name, depth: node.depth })), held: addWin.draft ? addHeldOf(addWin.draft) : null, busy: addWin.busy, problem: addWin.problem }}
+        model={{ roles: roleNames, floorHref: newPersonHref(prefix, addWin.draft?.unitId ?? null), open: addWin.draft !== null, draft: addWin.draft, units: (tree?.order ?? []).map((node) => ({ id: node.unit.id, name: node.unit.name, depth: node.depth })), held: addWin.draft ? addHeldOf(addWin.draft) : null, busy: addWin.busy, problem: addWin.problem }}
         actions={{
           onClose: () => setAddWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onFirst: (firstName) => setAdd({ firstName }),
@@ -691,6 +694,7 @@ function StructureContainer() {
             phone: rights.phone,
             history,
             edit: rights.editPerson && !left,
+            badge: ['workers.manage', 'workers.roles', 'workers.credentials'].every((right) => session.permissions.includes(right)),
             move: peopleRight && !left,
             notice,
             canWorkIn: skillsRight ? (departments ? departments.departments.map((row) => departmentOfAnswer(row, locale)) : null) : undefined,
@@ -701,7 +705,7 @@ function StructureContainer() {
             takeOut: Boolean(row) && !left && session.permissions.includes(LEAVERS_RIGHT),
             ownFacts: ownRows ?? [],
             // owr-s3-fin3 (finish audit row 8; org.js:174-175)
-            roleMeaning: row ? roleMeaningOf(officeRoles, row.role, (like) => t('role.own', { like })) : null,
+            roleMeaning: row ? <RoleMeaning role={roleOf(officeRoles, row.role)} own={(like) => t('role.own', { like })} /> : null,
             roles: rights.editPerson && rolesRight && roleNames && roleNames.length > 0 ? roleNames : null,
             roleBusy,
             newRole: session.permissions.includes('roles.manage'),

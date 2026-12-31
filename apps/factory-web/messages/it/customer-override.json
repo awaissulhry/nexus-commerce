@@ -44,7 +44,8 @@
     },
     "openTask": "Apri in Approvazioni",
     "evidence": "La loro mail: {name}",
-    "evidenceLocked": "La loro mail: documento con prezzi — non puoi aprirlo"
+    "evidenceLocked": "La loro mail: documento con prezzi — non puoi aprirlo",
+    "heard": "Detto da {name} · {how} · {on}"
   },
   "row": {
     "decidedFor": "Deciso da noi",
@@ -92,12 +93,28 @@
       "changes": "Scrivi cosa deve cambiare.",
       "answerLong": "Al massimo {max} caratteri.",
       "typedName": "Scrivi il tuo nome e cognome per firmare.",
-      "typedNameLong": "Al massimo {max} caratteri."
+      "typedNameLong": "Al massimo {max} caratteri.",
+      "heardHow": "Di’ come ha risposto.",
+      "heardFrom": "Scrivi il nome di chi ha risposto.",
+      "heardOn": "Di’ in che giorno ha risposto.",
+      "heardLater": "Questo giorno non è ancora arrivato.",
+      "switchFirst": "Prima attivalo, qui sopra."
     },
     "evidence": "La loro mail o il PDF (facoltativo)",
     "evidenceHint": "La risposta che {customer} ti ha dato. La vede solo l’ufficio; resta con questa risposta.",
     "evidencePick": "Scegli la loro mail o il PDF",
-    "evidencePriced": "Questo file ha i prezzi"
+    "evidencePriced": "Questo file ha i prezzi",
+    "heard": {
+      "how": "Come ha risposto {customer}?",
+      "from": "Chi ha risposto",
+      "fromHint": "Il nome della persona dal cliente. Lo vede solo l’ufficio.",
+      "on": "In che giorno",
+      "reason": {
+        "PHONE": "Ce lo avete detto al telefono.",
+        "MAIL": "Ce lo avete scritto per e-mail.",
+        "IN_PERSON": "Ce lo avete detto di persona."
+      }
+    }
   },
   "anyway": {
     "ownWord": "{kind}: è parola del cliente. Registra solo la risposta che {customer} ti ha dato (per e-mail, su un PDF) e scrivi perché."
@@ -198,7 +215,12 @@
     "decision": "Scegli una decisione che questo tipo consente.",
     "answer": "Scrivi cosa deve cambiare, o perché è rifiutato.",
     "reason": "Scrivi il motivo, con parole che il cliente legge.",
-    "typedName": "Scrivi il tuo nome e cognome per firmare."
+    "typedName": "Scrivi il tuo nome e cognome per firmare.",
+    "heard": {
+      "how": "Di’ come ha risposto.",
+      "from": "Scrivi il nome di chi ha risposto.",
+      "on": "Scegli un giorno fino a oggi."
+    }
   },
   "stepUp": {
     "title": "Conferma con l’app di autenticazione",
@@ -217,5 +239,10 @@
     "refused": "«{name}» non si può tenere: usa un PDF, un’immagine o un documento d’ufficio, entro il limite di dimensione.",
     "held": "«{name}» è aggiunto ed è in controllo antivirus. Invia di nuovo tra poco.",
     "failed": "«{name}» non si è potuto aggiungere. Riprova, o invia senza."
+  },
+  "heard": {
+    "PHONE": "al telefono",
+    "MAIL": "per e-mail",
+    "IN_PERSON": "di persona"
   }
 }

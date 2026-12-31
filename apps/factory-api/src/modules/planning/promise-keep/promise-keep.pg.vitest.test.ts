@@ -21,6 +21,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE } from '../../../platform/approvals/testing/alone'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -289,6 +290,12 @@ describe('the re-promise workflow (PLN-175)', { timeout: 300_000 }, () => {
     expect(proposal.may).toMatchObject({ accept: false, decline: false, withdraw: true })
     const own = await refused('both', 'POST', `/planning/promises/re-promises/${proposal.id}/accept`, { tell: false }, 409)
     expect(own.message).toBe('Nobody decides their own re-promise: another person of sales gives the word.')
+    // One person alone (platform/approvals/alone): the page's flag, both ways.
+    const both = (await admin<{ id: string }>(`SELECT "actorId" AS id FROM "AuditLog" WHERE "tenantId" = $1 AND after->>'proposalId' = $2 ORDER BY at LIMIT 1`, [tenant, proposal.id]))[0]!.id
+    const company = (await admin<{ id: string }>('SELECT o."companyId" AS id FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l.id = $1', [A.so2Red]))[0]!.id
+    const mine = async () => (await ok('both', 'GET', `/planning/promises/re-promises/${proposal.id}`)).may
+    expect(await howItOpens(await companyOfOne(admin, { tenantId: tenant, companyId: company, personId: both }), async () => (await mine()).accept)).toEqual(OPENS_ONLY_ALONE)
+    expect((await mine()).withdraw).toBe(true)
     await refused('both', 'POST', `/planning/promises/re-promises/${proposal.id}/decline`, { reason: 'No' }, 409)
     const other = await refused('planner2', 'POST', `/planning/promises/re-promises/${proposal.id}/withdraw`, {}, 409)
     expect(other.message).toMatch(/Only the person who proposed it/)

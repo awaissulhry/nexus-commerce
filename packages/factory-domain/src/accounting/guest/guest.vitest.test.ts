@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { partnerTemplateOf, ROLE_TEMPLATES, templateOf } from '../../auth/roles/templates'
+import { bothOf } from '../../core/errors'
 import { guestOverviewAnswer, guestPeriodAnswer, guestZipBody, inviteAccountantBody } from './contracts'
-import { batchStanding, GUEST_ZIP, journalAmendedBy, purchaseKindOf, registerStanding, salesKindOf, zipNameOf, zipPaths, zipProblem, zipSafeName } from './files'
+import { batchStanding, GUEST_REFUSALS, GUEST_ZIP, journalAmendedBy, purchaseKindOf, registerStanding, salesKindOf, zipNameOf, zipPaths, zipProblem, zipSafeName } from './files'
 import { dayShared, guestPeriodWords, handedOverMonths, latestHandedOver, parseGuestPeriod, periodChoices, shareOf } from './periods'
 import { ACCOUNTANT_ROLE_KEY, ACCOUNTING_ACCOUNTANTS_MANAGE, PORTAL_ACCOUNTING_VIEW } from './permissions'
 
@@ -115,6 +116,12 @@ describe('who holds accountant access (B-W2b-201)', () => {
     expect(templateOf('finance')!.permissions.filter((name) => name.startsWith('partners.'))).toEqual([])
     expect(templateOf('sales')!.permissions).not.toContain(ACCOUNTING_ACCOUNTANTS_MANAGE)
     expect(templateOf('read_only')!.permissions).not.toContain(ACCOUNTING_ACCOUNTANTS_MANAGE)
+  })
+})
+
+describe('what the accountant’s pages refuse', () => {
+  it('says "voi" in Italian: an accountant is a person outside', () => {
+    expect(bothOf(GUEST_REFUSALS.NOT_ACCOUNTANT)?.it).toBe('Questa pagina è del commercialista: il vostro accesso non la apre.')
   })
 })
 

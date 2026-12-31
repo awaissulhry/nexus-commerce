@@ -397,7 +397,21 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
   const moneyParts = model.tab === 'money' ? [model.schedule, model.settlement, model.margin?.part].map((part) => (!part ? '-' : part.value ? 'v' : part.problem ? 'p' : 'r')).join('') + (model.priceCheck?.read.state ?? '-') : ''
   useEffect(() => {
     const id = typeof window === 'undefined' ? '' : decodeURIComponent(window.location.hash.slice(1))
-    if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' })
+    if (!id) return undefined
+    const show = (): boolean => {
+      const part = document.getElementById(id)
+      part?.scrollIntoView({ block: 'start' })
+      return part !== null
+    }
+    if (show()) return undefined
+    // The program of a tab can come after the order: its part comes into view when it is drawn.
+    const drawn = new MutationObserver(() => show() && drawn.disconnect())
+    drawn.observe(document.body, { childList: true, subtree: true })
+    const enough = setTimeout(() => drawn.disconnect(), 5_000)
+    return () => {
+      clearTimeout(enough)
+      drawn.disconnect()
+    }
   }, [model.tab, moneyParts])
 
   // F-OP-102: one primary by state, every one in place (no page change).

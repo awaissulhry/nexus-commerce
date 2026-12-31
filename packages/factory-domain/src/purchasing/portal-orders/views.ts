@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { PurchaseOrderStatus } from '../orders'
 
 /**
@@ -89,19 +90,19 @@ export function portalAnswerProblem(status: PurchaseOrderStatus | string): strin
     case 'SENT':
       return null
     case 'CONFIRMED':
-      return 'This order is confirmed: there is nothing more to answer. Write in its messages to ask for a change.'
+      return said('This order is confirmed: there is nothing more to answer. Write in its messages to ask for a change.', 'Questo ordine è confermato: non serve altro. Per chiedere una modifica scrivete nei suoi messaggi.')
     case 'CHANGES_PROPOSED':
-      return 'Your changes are with the buyer, who accepts or refuses them: you will see the answer here.'
+      return said('Your changes are with the buyer, who accepts or refuses them: you will see the answer here.', 'Le vostre modifiche sono da chi compra, che le accetta o le rifiuta: la risposta la vedete qui.')
     case 'DECLINED':
-      return 'You declined this order: the buyer changes it or cancels it.'
+      return said('You declined this order: the buyer changes it or cancels it.', 'Avete rifiutato questo ordine: chi compra lo cambia o lo annulla.')
     case 'DRAFT':
     case 'PENDING_APPROVAL':
-      return 'We are changing this order: its new version comes to you to confirm.'
+      return said('We are changing this order: its new version comes to you to confirm.', 'Stiamo cambiando questo ordine: vi arriva la versione nuova da confermare.')
     case 'PARTLY_RECEIVED':
     case 'RECEIVED':
-      return 'Goods of this order were received already: it needs no confirmation any more.'
+      return said('Goods of this order were received already: it needs no confirmation any more.', 'Di questo ordine è già arrivata merce: la conferma non serve più.')
     default:
-      return 'This order is closed: it needs no answer.'
+      return said('This order is closed: it needs no answer.', 'Questo ordine è chiuso: non serve una risposta.')
   }
 }
 

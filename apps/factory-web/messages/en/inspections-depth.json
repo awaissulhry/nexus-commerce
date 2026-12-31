@@ -607,7 +607,8 @@
     "whoMay": "Another inspector or the quality manager countersigns with a fresh code; who asked never does.",
     "rule": {
       "mine": "You asked for this correction: another inspector or the quality manager countersigns.",
-      "other": "{name} asked: you are another person."
+      "other": "{name} asked: you are another person.",
+      "alone": "You asked for it, and nobody else here could sign it: this yes is yours."
     },
     "sign": "Countersign…",
     "refuse": "Refuse…",

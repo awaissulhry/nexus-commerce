@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { euroEquivalentOf, INVOICE_CURRENCY_RULE, languageProblem, typedRateProblems } from '@nexus/factory-domain/invoicing/language-currency/language-currency'
 import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
 import { EURO } from '@nexus/factory-domain/money/currency/currencies'
@@ -88,10 +88,10 @@ export async function putRate(caller: CommandCaller, invoiceId: string, body: { 
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   const today = await caller.withClient((client) => companyDay(client, invoice.companyId, serverClock.now()))
   if (body.exchangeRate !== null) {
-    const issues = body.rateDate === undefined ? [{ path: 'body/rateDate', message: "Send the rate's day with the rate." }] : typedRateProblems(invoice.currency, { exchangeRate: body.exchangeRate, rateDate: body.rateDate }, today)
+    const issues = body.rateDate === undefined ? [{ path: 'body/rateDate', ...inWords("Send the rate's day with the rate.", 'Con il cambio scrivi anche il suo giorno.') }] : typedRateProblems(invoice.currency, { exchangeRate: body.exchangeRate, rateDate: body.rateDate }, today)
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   } else if (body.rateDate !== undefined) {
-    throw new ValidationError("A rate's day goes with a rate.", [{ path: 'body/rateDate', message: 'Send it with the rate, or neither.' }])
+    throw new ValidationError("A rate's day goes with a rate.", [{ path: 'body/rateDate', ...inWords('Send it with the rate, or neither.', 'Scrivi tutti e due, o nessuno.') }], 'Il giorno di un cambio va con il cambio.')
   }
   return refusingInWords(() =>
     onDraft(caller, invoice, { name: 'invoices.setRate', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {

@@ -142,6 +142,17 @@ function WorkerRecord({ model, actions, thread }: { model: WorkerRecordModel; ac
           <RecordNotices>
             <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
             {model.language && <WorkerLanguageLine language={model.language.saved} letterHref={model.language.letterHref} />}
+            {worker.status === 'ACTIVE' && worker.roles.length === 0 && (
+              <Banner
+                tone="warning"
+                title={t('worker.noRole.title', { name: worker.displayName })}
+                action={
+                  <Button size="sm" heldReason={!model.can.roles ? t('held.needs', { right: t('right.workers_roles') }) : own ? t('worker.held.own') : null} onClick={() => open('roles')}>
+                    {t('worker.noRole.give')}
+                  </Button>
+                }
+              />
+            )}
             {isMe(worker, model.me) && <Banner tone="info" title={t(own ? 'worker.ownBanner' : 'worker.aloneBanner')} />}
           </RecordNotices>
           {model.tab === 'profile' && <ProfileTab model={model} actions={actions} open={open} />}
@@ -288,7 +299,7 @@ function BadgeTab({ model, open, credentialsHeld }: { model: WorkerRecordModel; 
             ]}
           />
         ) : (
-          <p className="fw-adm-intro">{t('worker.badge.none')}</p>
+          <p className="fw-adm-intro">{t(worker.hasPin ? 'worker.badge.none' : 'worker.badge.noneYet')}</p>
         )}
       </Card>
       <Card header={t('worker.pin.title')} description={t('worker.pin.hint')} headingLevel={2} padded>
@@ -301,7 +312,7 @@ function BadgeTab({ model, open, credentialsHeld }: { model: WorkerRecordModel; 
         />
         <span className="fw-adm-actions">
           <Button size="sm" heldReason={credentialsHeld} onClick={() => open('pin')}>
-            {t('worker.pin.reset')}
+            {t(worker.hasPin || worker.pinMustChange ? 'worker.pin.reset' : 'worker.pin.first')}
           </Button>
         </span>
         {worker.locked && <p className="fw-adm-hint">{t('worker.pin.unlockHint')}</p>}

@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidAlways, type Issue } from '../core/errors'
 
 /**
  * The reminder ladder and the receivables settings (B-W2a-55; FIN-111; design finance.receivables "Reminders to approve";
@@ -180,9 +180,9 @@ export function effectiveSettings(companyRow: SettingsRow | null, tenantRow: Set
 }
 
 export const SWITCH_BLOCKERS = {
-  NO_LADDER: 'There is no reminder ladder yet: add its steps first.',
+  NO_LADDER: saidAlways('There is no reminder ladder yet: add its steps first.', 'Non ci sono ancora i passi dei solleciti: prima aggiungili.'),
   INTEREST_UNDECIDED:
-    'The late-payment interest rule (D.Lgs. 231/2002) is not decided: it is a question for the accountant. Record their answer (none, the legal rate or an agreed rate) before reminders can reach customers.',
+    saidAlways('The late-payment interest rule (D.Lgs. 231/2002) is not decided: it is a question for the accountant. Record their answer (none, the legal rate or an agreed rate) before reminders can reach customers.', 'Gli interessi di mora (D.Lgs. 231/2002) non sono ancora decisi: chiedi al commercialista e scrivi la sua risposta (nessuno, quelli di legge, o quelli concordati). Poi i solleciti possono partire.'),
 } as const
 export type SwitchBlocker = keyof typeof SWITCH_BLOCKERS
 

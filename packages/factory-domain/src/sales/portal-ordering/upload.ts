@@ -23,7 +23,7 @@ export const portalOrderLinesImporter = defineImporter({
   label: 'Order lines (customer portal)',
   description: 'One row per style, colour and size of an order request; read in the customer portal with a dry run.',
   columns: {
-    style: { label: 'Style', aliases: ['modello', 'codice', 'codice articolo', 'articolo', 'style code', 'our code'], otherwise: ['codice modello', 'codice prodotto', 'product code', 'prodotto', 'product'], required: true, type: cell.code({ max: 64, upper: true }), description: 'Our style code, as the catalogue shows it.' },
+    style: { label: 'Style', aliases: ['stile', 'modello', 'codice', 'codice articolo', 'articolo', 'style code', 'our code'], otherwise: ['codice modello', 'codice prodotto', 'product code', 'prodotto', 'product'], required: true, type: cell.code({ max: 64, upper: true }), description: 'Our style code, as the catalogue shows it.' },
     colour: { label: 'Colour', aliases: ['colore', 'color', 'colourway', 'variante', 'colour code'], otherwise: ['codice colore', 'variante colore'], required: true, type: cell.text({ max: 100 }), description: "The colour's code or name, as the catalogue shows it." },
     size: { label: 'Size', aliases: ['taglia', 'misura'], required: true, type: cell.text({ max: ORDERING_LIMITS.size }) },
     quantity: { label: 'Quantity', aliases: ['quantità', 'quantita', 'pezzi', 'qta', 'qty', 'pieces'], required: true, type: cell.integer({ min: 1, max: ORDERING_LIMITS.quantity }) },

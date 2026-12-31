@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { fifteenthOfNextMonth, formatDateIt, monthOf } from '../fatturapa/format'
 
@@ -123,10 +123,10 @@ export function chooseAbroad(ddts: readonly unknown[], requested?: ShipInvoiceTy
  */
 export function chooseInvoiceType(ddts: readonly { readonly number: string; readonly date: BusinessDate }[], today: BusinessDate, requested?: ShipInvoiceType, path = 'body/docType', preset?: ShipInvoiceType): TypeChoice {
   const none = (message: string, at = 'body/ddtIds'): TypeChoice => ({ docType: null, suggested: null, allowed: [], deadline: null, immediate: null, deferred: null, words: message, problems: [{ path: at, message }] })
-  if (ddts.length === 0) return none('Choose at least one shipped DDT to invoice.')
+  if (ddts.length === 0) return none(said('Choose at least one shipped DDT to invoice.', 'Scegli almeno un DDT partito.'))
   const months = [...new Set(ddts.map((ddt) => monthOf(ddt.date)))].sort()
   if (months.length > 1) {
-    return none(`One deferred invoice covers the DDTs of one calendar month (DPR 633/1972 art. 21 c.4 lett. a): these are of ${months.join(' and ')}. Make one invoice per month.`)
+    return none(said(`One deferred invoice covers the DDTs of one calendar month (DPR 633/1972 art. 21 c.4 lett. a): these are of ${months.join(' and ')}. Make one invoice per month.`, `Una fattura differita è per i DDT di un solo mese (DPR 633/1972 art. 21 c.4 lett. a): questi sono di ${months.join(' e ')}. Fai una fattura per mese.`))
   }
   const deferred = deferredDeadline(months[0]!, today)
   const immediate = ddts.length === 1 ? immediateDeadline(ddts[0]!, today) : null
@@ -136,7 +136,7 @@ export function chooseInvoiceType(ddts: readonly { readonly number: string; read
   if (deferred.state !== 'LATE') allowed.push('TD24')
   if (allowed.length === 0) {
     return {
-      ...none(`The deferred invoice for the DDTs of ${months[0]} was due by ${formatDateIt(deferred.dueBy)}: it is late. Invoice each DDT now on its own (one immediate invoice, TD01, each) and tell the accountant (late invoicing).`),
+      ...none(said(`The deferred invoice for the DDTs of ${months[0]} was due by ${formatDateIt(deferred.dueBy)}: it is late. Invoice each DDT now on its own (one immediate invoice, TD01, each) and tell the accountant (late invoicing).`, `La fattura differita dei DDT di ${months[0]} andava fatta entro il ${formatDateIt(deferred.dueBy)}: è in ritardo. Fai adesso una fattura immediata per ogni DDT, e dillo al commercialista.`)),
       deferred,
     }
   }
@@ -155,9 +155,9 @@ export function chooseInvoiceType(ddts: readonly { readonly number: string; read
     const why =
       requested === 'TD01'
         ? ddts.length > 1
-          ? 'An immediate invoice (TD01) is for one delivery: several DDTs make a deferred invoice (TD24).'
-          : `An immediate invoice (TD01) was due by ${formatDateIt(immediate!.dueBy)}: make the deferred invoice (TD24) while it is in time.`
-        : `A deferred invoice (TD24) for the DDTs of ${months[0]} was due by ${formatDateIt(deferred.dueBy)}: it is late.`
+          ? said('An immediate invoice (TD01) is for one delivery: several DDTs make a deferred invoice (TD24).', 'Una fattura immediata è per una consegna sola: per più DDT serve una fattura differita.')
+          : said(`An immediate invoice (TD01) was due by ${formatDateIt(immediate!.dueBy)}: make the deferred invoice (TD24) while it is in time.`, `La fattura immediata andava fatta entro il ${formatDateIt(immediate!.dueBy)}: fai quella differita, finché è in tempo.`)
+        : said(`A deferred invoice (TD24) for the DDTs of ${months[0]} was due by ${formatDateIt(deferred.dueBy)}: it is late.`, `La fattura differita dei DDT di ${months[0]} andava fatta entro il ${formatDateIt(deferred.dueBy)}: è in ritardo.`)
     return { docType: null, suggested, allowed, deadline: null, immediate, deferred, words: reason, problems: [{ path, message: why }] }
   }
   const docType = requested ?? suggested

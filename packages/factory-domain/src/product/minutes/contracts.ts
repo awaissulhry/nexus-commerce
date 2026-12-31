@@ -136,7 +136,8 @@ export const operationMinutesView = output({
     pieceRates: output({ count: z.number().int(), rows: z.array(pieceRateUse).nullable() }),
   }),
   /** What the caller may do now. */
-  may: output({ propose: z.boolean(), decide: z.boolean() }),
+  /** `decideOwn`: nobody else could decide what the reader proposed (approvals/alone, door VERSIONS). */
+  may: output({ propose: z.boolean(), decide: z.boolean(), decideOwn: z.boolean() }),
 })
 export type OperationMinutesView = z.infer<typeof operationMinutesView>
 

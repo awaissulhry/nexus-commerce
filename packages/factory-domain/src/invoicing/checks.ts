@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import type { MinorUnits } from '../core/money'
 import type { CheckResult } from '../core/overrides'
 import type { PartyWarning } from '../parties/warnings'
@@ -126,7 +127,7 @@ export function issueProblems(facts: IssueFacts): IssueProblem[] {
   }
   for (const issue of facts.dataIssues) add(issue.path.startsWith('company') ? 'SELLER' : 'BUYER', issue.path, issue.message)
   // The last day of a collective invoice has passed: said as what it is, with its own way out.
-  for (const issue of facts.fatturaPa.filter((entry) => !facts.dataIssues.some((said) => said.path === SAID_BY_NAME[entry.path]))) add(issue.code === 'TD24_LATE' ? 'COLLECTIVE_LATE' : 'FATTURAPA', issue.path, `The e-invoice would be refused: ${issue.path} ${issue.message}.`)
+  for (const issue of facts.fatturaPa.filter((entry) => !facts.dataIssues.some((said) => said.path === SAID_BY_NAME[entry.path]))) add(issue.code === 'TD24_LATE' ? 'COLLECTIVE_LATE' : 'FATTURAPA', issue.path, said(`The e-invoice would be refused: ${issue.path} ${issue.message}.`, `Così la fattura elettronica verrebbe scartata: ${issue.path} ${issue.message}.`))
 
   if (facts.docType === 'TD02') {
     const deposit = facts.deposit

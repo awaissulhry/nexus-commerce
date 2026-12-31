@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -165,13 +165,13 @@ export interface PutPayablesSettings extends PayablesSettingsInput {
 /** PUT /payables/settings (payables.settings): the values sent change; the values left out stay. */
 export async function putPayablesSettings(caller: CommandCaller, body: PutPayablesSettings, options: { readonly stepUp: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
   const context = officeOf(caller)
-  if (!mayAt(context, PAYABLES_SETTINGS, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The payables settings of every company are changed only by a role over every company.' : undefined)
+  if (!mayAt(context, PAYABLES_SETTINGS, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The payables settings of every company are changed only by a role over every company.' : undefined, body.companyId === null ? 'Queste impostazioni valgono per tutte le società: le cambia solo chi ha il permesso su tutte.' : undefined)
   const tenantId = tenantIdOf(context)
   const fields = PAYABLES_SETTING_FIELDS.filter((field) => body[field] !== undefined)
-  if (fields.length === 0 && body.sdiApproverIds === undefined) throw new ValidationError('Send what changes.', [{ path: 'body', message: 'Nothing to change.' }])
+  if (fields.length === 0 && body.sdiApproverIds === undefined) throw new ValidationError('Send what changes.', [{ path: 'body', ...inWords('Nothing to change.', 'Non cambia niente.') }], 'Scrivi che cosa cambia.')
   // The values sent, checked on their own first (400 before any version question); the whole row is checked again in the command.
   const sent = payablesSettingsProblems({ quantityTolerancePct: body.quantityTolerancePct ?? null, priceTolerancePct: body.priceTolerancePct ?? null, differenceToleranceAmount: body.differenceToleranceAmount ?? null, billingBasis: null, sdiApproval: null, sdiApproverIds: [], accepterMayNotApprove: body.accepterMayNotApprove ?? null })
-  if (sent.length > 0) throw new ValidationError('The payables settings are not valid.', sent)
+  if (sent.length > 0) throw new ValidationError('The payables settings are not valid.', sent, 'Così le impostazioni non vanno bene: correggi i punti segnati.')
   // What applies after the save against what applies now, the group's figures where the row has none.
   const raisedBy = (rows: { readonly company: SettingsRecord | null; readonly tenant: SettingsRecord | null }) => {
     const own = body.companyId === null ? rows.tenant : rows.company
@@ -188,10 +188,10 @@ export async function putPayablesSettings(caller: CommandCaller, body: PutPayabl
     await tx.$queryRaw`SELECT id FROM "PayablesSettings" WHERE id = ${id}::uuid FOR UPDATE`
     const existing = await tx.payablesSettings.findUnique({ where: { id }, select: SETTINGS_COLUMNS })
     if (existing && body.version !== existing.version) {
-      throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, [{ path: 'body/version', message: `The current version is ${existing.version}.` }])
+      throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, [{ path: 'body/version', ...inWords(`The current version is ${existing.version}.`, `La versione di adesso è ${existing.version}.`) }], { en: `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, it: `Qualcuno ha cambiato queste impostazioni proprio ora (versione ${existing.version}): apri di nuovo la pagina e riprova.` })
     }
-    if (raisedBy(await rowsOf(tx, body.companyId)).some((limit) => !raised.includes(limit))) throw new ValidationError('These settings changed meanwhile: read them again, then raise the limit with a fresh code.', [{ path: 'body/version', message: 'Read the settings again.' }])
-    if (!existing && body.version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', message: 'Leave it out for new settings.' }])
+    if (raisedBy(await rowsOf(tx, body.companyId)).some((limit) => !raised.includes(limit))) throw new ValidationError('These settings changed meanwhile: read them again, then raise the limit with a fresh code.', [{ path: 'body/version', ...inWords('Read the settings again.', 'Guarda di nuovo le impostazioni.') }], 'Qualcuno ha cambiato queste impostazioni proprio ora: guarda di nuovo, poi alza il limite con un codice nuovo.')
+    if (!existing && body.version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', ...inWords('Leave it out for new settings.', 'Per impostazioni nuove lascialo vuoto.') }], { en: 'These settings do not exist yet: send no version to make them.', it: 'Queste impostazioni non ci sono ancora: apri di nuovo la pagina e riprova.' })
     const before = rowOf(existing) ?? NOTHING_SET
     // A rule that is not LISTED lists nobody: switching away from LISTED clears the list unless it is sent.
     const sdiApproval = body.sdiApproval !== undefined ? body.sdiApproval : before.sdiApproval
@@ -208,10 +208,10 @@ export async function putPayablesSettings(caller: CommandCaller, body: PutPayabl
     if (after.sdiApproverIds.length > 0) {
       const known = await tx.user.findMany({ where: { id: { in: [...after.sdiApproverIds] } }, select: { id: true } })
       after.sdiApproverIds.forEach((userId, index) => {
-        if (!known.some((user) => user.id === userId)) problems.push({ path: `body/sdiApproverIds/${index}`, message: 'Not an office user of this tenant.' })
+        if (!known.some((user) => user.id === userId)) problems.push({ path: `body/sdiApproverIds/${index}`, ...inWords('Not an office user of this tenant.', 'Questa persona non è dell’ufficio.') })
       })
     }
-    if (problems.length > 0) throw new ValidationError('The payables settings are not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The payables settings are not valid.', problems, 'Così le impostazioni non vanno bene: correggi i punti segnati.')
     const data = {
       quantityTolerancePct: after.quantityTolerancePct,
       priceTolerancePct: after.priceTolerancePct,

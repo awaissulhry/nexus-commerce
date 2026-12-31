@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { issueStops } from '@nexus/factory-domain/invoicing/checks'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
@@ -46,7 +46,7 @@ export interface AskInput {
 /** What is asked, named exactly once. */
 function kindOfGoods(goods: GoodsInput, path: string): 'ddts' | 'shipment' | 'draft' {
   const named = [goods.ddtIds !== undefined, goods.shipmentId !== undefined, goods.invoiceId !== undefined].filter(Boolean).length
-  if (named !== 1) throw new ValidationError('Name what is invoiced: delivery notes, a shipment, or a draft.', [{ path, message: 'One of ddtIds, shipmentId or invoiceId.' }])
+  if (named !== 1) throw new ValidationError('Name what is invoiced: delivery notes, a shipment, or a draft.', [{ path, ...inWords('One of ddtIds, shipmentId or invoiceId.', 'Scegline uno solo.') }], 'Scegli che cosa fatturi: i DDT, una spedizione, o una bozza.')
   return goods.ddtIds !== undefined ? 'ddts' : goods.shipmentId !== undefined ? 'shipment' : 'draft'
 }
 
@@ -62,7 +62,7 @@ export async function goodsPlan(caller: CommandCaller, goods: GoodsInput, path: 
   const kind = kindOfGoods(goods, path)
   if (kind === 'draft') {
     const draft = await officeInvoice(caller, goods.invoiceId!, permission)
-    if (draft.status !== 'DRAFT') throw new InvalidStateError(`It has its number already: ${draft.number}.`)
+    if (draft.status !== 'DRAFT') throw new InvalidStateError(`It has its number already: ${draft.number}.`, `Ha già il suo numero: ${draft.number}.`)
     return { scope: { companyId: draft.companyId, partyId: draft.buyerPartyId }, plan: null, draft }
   }
   let scope: DraftScope | null
@@ -84,7 +84,7 @@ export async function draftOfGoods(tools: CommandTools, goods: GoodsInput, known
   if (known.draft) {
     const current = await readInvoice(tools.tx, known.draft.id)
     if (!current) throw new NotFoundError('Invoice not found.')
-    if (current.status !== 'DRAFT') throw new InvalidStateError(`It has its number already: ${current.number}.`)
+    if (current.status !== 'DRAFT') throw new InvalidStateError(`It has its number already: ${current.number}.`, `Ha già il suo numero: ${current.number}.`)
     return current
   }
   const made = goods.ddtIds
@@ -99,7 +99,7 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
   const path = `body/items/${index}`
   const known = await goodsPlan(caller, item, path, INVOICES_ISSUE)
   const draft = known.draft
-  if (draft && item.version === undefined) throw new ValidationError('Say which version of the draft you saw.', [{ path: `${path}/version`, message: 'The draft\'s version.' }])
+  if (draft && item.version === undefined) throw new ValidationError('Say which version of the draft you saw.', [{ path: `${path}/version`, ...inWords('The draft\'s version.', 'Manca la versione della bozza.') }], 'Apri di nuovo la bozza e riprova.')
   const { result } = await command(
     caller,
     { name: 'invoices.askSend', idempotencyKey, input: { ...body, items: [item] }, ...(draft ? { record: { type: 'Invoice' as const, id: draft.id, expectedVersion: item.version } } : {}) },
@@ -121,7 +121,7 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
       if (stops && body.taxOffice !== false) throw new DomainError('conflict', PRESS_REFUSED[stops], [{ path: `press/${stops}`, message: PRESS_REFUSED[stops] }])
       const taxOffice = body.taxOffice ?? goesThere(way)
       if (taxOffice) {
-        if (!goesThere(way)) throw new ValidationError('This company has no connection to the tax office.', [{ path: 'body/taxOffice', message: 'Leave it out: the e-invoice file goes another way.' }])
+        if (!goesThere(way)) throw new ValidationError('This company has no connection to the tax office.', [{ path: 'body/taxOffice', ...inWords('Leave it out: the e-invoice file goes another way.', 'Toglilo: il file della fattura elettronica va per un’altra strada.') }], 'Questa società non ha un collegamento con l’Agenzia delle Entrate.')
       }
       // Written down: a person sent it to the customer only, though the company has a link (one that works, or one that does not now).
       if (body.taxOffice === false && (stops || goesThere(way))) writeCustomerOnly(tools, invoice, way)
@@ -134,10 +134,10 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
 
 /** The database's own word that somebody pressed on the same record in the same moment. */
 const pressedTwice = (error: unknown): boolean => (error as { code?: string } | null)?.code === 'P2002'
-export const TWICE: PressProblem = Object.freeze({ code: 'PRESSED_ALREADY', path: 'press/PRESSED_ALREADY', message: 'Somebody pressed on it just now: it is on its way.' })
+export const TWICE: PressProblem = Object.freeze({ code: 'PRESSED_ALREADY', path: 'press/PRESSED_ALREADY', ...inWords('Somebody pressed on it just now: it is on its way.', 'Qualcuno ha appena premuto: sta partendo.') })
 
 /** The rows before it took so long that this one would have cost them their seconds of Undo. */
-export const NO_TIME: PressProblem = Object.freeze({ code: 'NO_TIME', path: 'press/NO_TIME', message: 'There was no time for this one: press again.' })
+export const NO_TIME: PressProblem = Object.freeze({ code: 'NO_TIME', path: 'press/NO_TIME', ...inWords('There was no time for this one: press again.', 'Per questa non c’è stato tempo: premi di nuovo.') })
 /** Where an error nobody expected is written down: its row only says that it did not go. */
 export type PressLog = (error: unknown) => void
 

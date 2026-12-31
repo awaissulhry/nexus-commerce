@@ -91,7 +91,7 @@ export async function getCollections(caller: CommandCaller, query: { readonly co
 /** PUT /receivables/collections/settings (receivables.collections.switch; turning one ON also a fresh step-up). */
 export async function putCollections(caller: CommandCaller, body: CollectionsBody, stepUp: () => void, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  if (!mayAt(context, RECEIVABLES_COLLECTIONS_SWITCH, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The switches of every company are changed only by a role over every company.' : undefined)
+  if (!mayAt(context, RECEIVABLES_COLLECTIONS_SWITCH, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The switches of every company are changed only by a role over every company.' : undefined, body.companyId === null ? 'Questi interruttori valgono per tutte le società: li cambia solo chi ha il permesso su tutte.' : undefined)
   const before = await caller.withClient((db) => collectionsOf(db, body.companyId))
   // B-W2b-GB02 (G088): + the automatic carry (turned on with a step-up too: it places money by itself).
   if ((body.ribaOn === true && !before.ribaOn) || (body.paymentNoticeToCustomerOn === true && !before.paymentNoticeToCustomerOn) || (body.depositAutoCarryOn === true && !before.depositAutoCarryOn)) stepUp()

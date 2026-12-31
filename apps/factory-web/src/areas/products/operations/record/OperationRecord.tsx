@@ -13,9 +13,10 @@ import { tabOf } from '../model'
 import { OperationRecordView, type OperationLoad, type OperationRecordViewModel } from './view/OperationRecordView'
 // B-W2b-235: Minutes in depth and Machine & settings.
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
-import { connectionsOf, smvCanOf } from '../depth/model'
+import { connectionsOf, pendingOf, smvCanOf } from '../depth/model'
 import { useOperationMinutes } from '../depth/use-minutes'
 import { useOperationSettings } from '../depth/use-settings'
+import { AloneBeside } from '../../../../lib/alone/AloneBeside'
 
 /**
  * `/w/<company>/products/operations/<id>` (SCR-049): reads the operation with where it is used, one write at a time with
@@ -142,9 +143,15 @@ function Container({ operationId }: { operationId: string }) {
   }, [current?.version, reloadMinutes])
 
   const model: OperationRecordViewModel = { prefix, can, tab, operation, save, busy, notice, changed, refused, dialog, minutes: smvCan.view ? minutes.model : undefined, settings: smvCan.view ? settings.model : undefined }
+  // Minutes they proposed wait for a decision: another person gives it, or they do while they are alone.
+  const waiting = minutes.model.part.status === 'ready' && minutes.model.part.value.may.decide ? pendingOf(minutes.model.part.value) : null
+  const ownMinutes = waiting?.proposedBy.id === session.user.id ? waiting : null
+  // An operation of the whole group: the Owner says yes for each company.
+  const minutesOf = minutes.model.part.status === 'ready' ? minutes.model.part.value.operation.companyId : null
   return (
     <OperationRecordView
       model={model}
+      alone={<AloneBeside right="product.smv.approve" of={ownMinutes ? (minutesOf ?? session.company?.id) : null} everywhere={minutesOf === null} version={ownMinutes?.id} onSwitched={() => void minutes.reload()} />}
       actions={{
         onRetry: () => void load(),
         onReload: () => void load(),

@@ -13,10 +13,9 @@ import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { roomOf } from '../../../../lib/window-shell/model'
 import type { PersonRow } from '../api'
-import { dragOf, dragText, fitZoomOf, hitsOf, levelsOf, listRowsOf, STRUCTURE_NS, structureHref, viewOf, ZOOM, zoomBy, type Drag, type Tree, type UnitNode, type Words } from '../model'
+import { roleShown, dragOf, dragText, fitZoomOf, hitsOf, levelsOf, listRowsOf, STRUCTURE_NS, structureHref, viewOf, ZOOM, zoomBy, type Drag, type Tree, type UnitNode, type Words } from '../model'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
-import { roleName } from '../../../../lib/role-name/role-name'
 
 /**
  * owb-ss8 (8.1; design § 5zb; prototype org.js structurePage, orgNode, orgRow) — People › Factory structure: the CHART (cards with lines
@@ -380,7 +379,7 @@ function UnitCard({ node, model, actions, hit }: { node: UnitNode; model: Struct
       </Link>
       {unit.leader ? (
         <span className="fw-fs-lead" {...dragProps(model.manage, { kind: 'person', id: unit.leader.employeeId })}>
-          <Link className="fw-fs-lead-l" href={structureHref(model.path, { person: unit.leader.employeeId })} title={[unit.leader.name, leader?.role ? roleName({ name: leader.role }, locale) : null, t('unit.leadsShort')].filter(Boolean).join(' · ')}>
+          <Link className="fw-fs-lead-l" href={structureHref(model.path, { person: unit.leader.employeeId })} title={[unit.leader.name, leader ? roleShown(leader, locale) : null, t('unit.leadsShort')].filter(Boolean).join(' · ')}>
             <PeoplePicture source={sourceOfPicture(unit.leader.name, leader?.picture ?? null, 'person')} size="sm" nameBeside />
             <b className="fw-fs-lead-n">{unit.leader.name}</b>
             <small className="fw-fs-lead-w">{t('unit.leadsShort')}</small>
@@ -397,7 +396,7 @@ function UnitCard({ node, model, actions, hit }: { node: UnitNode; model: Struct
           <ul className="fw-fs-faces" aria-label={t('unit.peopleOf', { unit: unit.name })}>
             {shown.map((row) => (
               <li key={row.employeeId}>
-                <PersonChip row={row} model={model} actions={actions} />
+                <PersonChip row={row} model={model} actions={actions} named={faces.length <= NAMED_FACES} />
               </li>
             ))}
             {faces.length > shown.length ? (
@@ -471,10 +470,13 @@ function ListRow({ node, model, actions, hit }: { node: UnitNode; model: Structu
   )
 }
 
-function PersonChip({ row, model, actions, full = false }: { row: PersonRow; model: StructureViewModel; actions?: StructureViewActions; full?: boolean }): ReactElement {
+/** So few people in a unit stand on its card by name; more of them by their letters. */
+const NAMED_FACES = 2
+
+function PersonChip({ row, model, actions, full = false, named = false }: { row: PersonRow; model: StructureViewModel; actions?: StructureViewActions; full?: boolean; /** Their name beside the picture, and nothing else. */ named?: boolean }): ReactElement {
   const t = useT(STRUCTURE_NS)
   const locale = useLocale()
-  const role = row.role ? roleName({ name: row.role }, locale) : null
+  const role = roleShown(row, locale)
   const said = [row.name, role].filter(Boolean).join(' · ')
   return (
     <span className="fw-fs-person" {...dragProps(model.manage, { kind: 'person', id: row.employeeId })}>
@@ -485,6 +487,8 @@ function PersonChip({ row, model, actions, full = false }: { row: PersonRow; mod
             <span className="fw-fs-person-n">{row.name}</span>
             {role ? <span className="fw-fs-ptag">{role}</span> : null}
           </>
+        ) : named ? (
+          <span className="fw-fs-person-n">{row.name}</span>
         ) : null}
       </Link>
       {full && model.manage ? (

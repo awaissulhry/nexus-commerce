@@ -215,12 +215,12 @@ function MineSection({ model, actions, held }: { model: DocumentsViewModel; acti
       // owr-gh-c-visual-p3 (V14-P11; measured in Inter): the certificate number whole ("LWG-SEED-0042", 118 px + padding); the kind and
       // file wrap (their row grows), For and Issued need less — 1 030 px of minimums fit beside the pinned Actions at 1440.
       { colId: 'kind', headerName: t('documents.col.kind'), minWidth: 170, flex: 1.6, valueGetter: (params) => (params.data ? `${t(params.data.kind)} — ${params.data.name}` : ''), cellRenderer: KindCell, autoHeight: true },
+      { colId: 'status', headerName: t('documents.col.status'), minWidth: 190, flex: 1.3, valueGetter: (params) => (params.data ? t(`documents.state.${params.data.state}`) : ''), cellRenderer: StatusCell, autoHeight: true },
+      { colId: 'expires', headerName: t('documents.col.expires'), minWidth: 140, flex: 0.9, valueGetter: (params) => (params.data?.expiresOn ? day(params.data.expiresOn) : t('documents.noExpiry')), cellRenderer: ExpiresCell, autoHeight: true },
       { colId: 'for', headerName: t('documents.col.for'), minWidth: 130, flex: 1, valueGetter: (params) => (params.data ? (params.data.record.type === 'Party' ? t('documents.forCompany') : params.data.record.label) : ''), cellRenderer: ForCell },
       { colId: 'issuer', headerName: t('documents.col.issuer'), minWidth: 140, flex: 1, valueGetter: (params) => params.data?.issuer ?? '—' },
       { colId: 'number', headerName: t('documents.col.number'), minWidth: 150, flex: 0.9, valueGetter: (params) => params.data?.number ?? '—' },
       { colId: 'issued', headerName: t('documents.col.issued'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data?.issuedOn ? day(params.data.issuedOn) : '—') },
-      { colId: 'expires', headerName: t('documents.col.expires'), minWidth: 140, flex: 0.9, valueGetter: (params) => (params.data?.expiresOn ? day(params.data.expiresOn) : t('documents.noExpiry')), cellRenderer: ExpiresCell, autoHeight: true },
-      { colId: 'status', headerName: t('documents.col.status'), minWidth: 190, flex: 1.3, valueGetter: (params) => (params.data ? t(`documents.state.${params.data.state}`) : ''), cellRenderer: StatusCell, autoHeight: true },
       // N12: the design system's actionsColumn. A rejected file: Upload again. Any other: Open, held with why until we share it back
       // ("With us for our check"); a shared one also has its ⋯ (Download, Replace).
       actionsColumn<Line>({

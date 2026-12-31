@@ -1,7 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import { Button } from '@nexus/ui/primitives'
 import { useOfficeSession } from '../../lib/session/context'
+import { useT } from '../../lib/i18n/provider'
 import { WithMessages } from '../i18n'
 import { maySayProtection, SAY_PROTECTION_NS, untickedAtFirst } from './model'
 import { useSayProtection } from './use-say-protection'
@@ -24,6 +26,30 @@ function One({ styleId, asked = false, onSaid }: { readonly styleId: string; rea
   const session = useOfficeSession()
   const { say, busy, problem } = useSayProtection(onSaid)
   return <ProtectionQuestion model={{ may: maySayProtection(session.permissions), busy, problem, asked }} onSay={(protects) => void say([styleId], protects)} />
+}
+
+/** On the product's own page: somebody said "no" without a reason. Who may answer looks once more, in the window of the list. */
+export function ProtectionAgain(props: { readonly product: AskedProduct; readonly onSaid: () => void }) {
+  return (
+    <WithMessages namespaces={[SAY_PROTECTION_NS]}>
+      <Again {...props} />
+    </WithMessages>
+  )
+}
+
+function Again({ product, onSaid }: { readonly product: AskedProduct; readonly onSaid: () => void }) {
+  const session = useOfficeSession()
+  const t = useT(SAY_PROTECTION_NS)
+  const [open, setOpen] = useState(false)
+  if (!maySayProtection(session.permissions)) return null
+  return (
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
+        {t('again')}
+      </Button>
+      {open ? <Many products={[product]} onSaid={onSaid} onClose={() => setOpen(false)} /> : null}
+    </>
+  )
 }
 
 /** The same for MANY: the ticked rows of the list by name, and one answer for them. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ValidationError } from '../../core/errors'
+import { bothOf, ValidationError } from '../../core/errors'
 import { composeDocument } from '../../documents/compose'
 import type { CompanyLegal } from '../../documents/model'
 import { addDays } from '../../planning/buy'
@@ -174,6 +174,17 @@ describe('the order in the supplier\'s words', () => {
     expect(portalAnswerProblem('SENT')).toBeNull()
     expect(portalAnswerProblem('DRAFT')).toBe('We are changing this order: its new version comes to you to confirm.')
     expect(confirmTaskKey(L10, 2)).toBe(`PurchaseOrder:${L10}:r2`)
+  })
+
+  it('says in Italian too why there is nothing to answer', () => {
+    const italian = (status: string) => bothOf(portalAnswerProblem(status)!)?.it
+    expect(portalAnswerProblem('DECLINED')).toBe('You declined this order: the buyer changes it or cancels it.')
+    expect(italian('DECLINED')).toBe('Avete rifiutato questo ordine: chi compra lo cambia o lo annulla.')
+    expect(italian('CONFIRMED')).toBe('Questo ordine è confermato: non serve altro. Per chiedere una modifica scrivete nei suoi messaggi.')
+    expect(italian('CHANGES_PROPOSED')).toBe('Le vostre modifiche sono da chi compra, che le accetta o le rifiuta: la risposta la vedete qui.')
+    for (const status of ['DRAFT', 'PENDING_APPROVAL']) expect(italian(status)).toBe('Stiamo cambiando questo ordine: vi arriva la versione nuova da confermare.')
+    for (const status of ['PARTLY_RECEIVED', 'RECEIVED']) expect(italian(status)).toBe('Di questo ordine è già arrivata merce: la conferma non serve più.')
+    expect(italian('CLOSED')).toBe('Questo ordine è chiuso: non serve una risposta.')
   })
 })
 

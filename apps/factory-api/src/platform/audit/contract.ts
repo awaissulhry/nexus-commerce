@@ -62,6 +62,8 @@ export const auditListEntry = auditEntry.extend({
   actorName: z.string().nullable(),
   /** The floor device it was done on. */
   deviceName: z.string().nullable(),
+  /** What the record is called (a number, a code, a supplier), where its line does not carry it; only in the view `alone` (./names.ts). */
+  recordName: z.string().optional(),
 })
 export type AuditListEntryView = z.infer<typeof auditListEntry>
 

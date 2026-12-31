@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
@@ -114,7 +114,7 @@ const refusedCompany = () => new NotFoundError('Company not found.')
 
 function assertValid(input: TaxCodeInput, at = 'body'): void {
   const problems = taxCodeProblems(input, at)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This tax code cannot be saved.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This tax code cannot be saved.', problems, problems.length === 1 ? undefined : 'Questo codice IVA non si può salvare: correggi i punti segnati.')
 }
 
 const auditOf = (facts: TaxCodeFacts) => ({ country: facts.country, code: facts.code, label: facts.label, ratePct: facts.ratePct, natura: facts.natura, legalRef: facts.legalRef, accountCodeKey: facts.accountCodeKey, ruleId: facts.ruleId, validFrom: facts.validFrom, validTo: facts.validTo, status: facts.status, verification: facts.verification })
@@ -123,7 +123,7 @@ const auditOf = (facts: TaxCodeFacts) => ({ country: facts.country, code: facts.
 async function refuseOverlap(tools: CommandTools, candidate: { id?: string; companyId: string; country: string; code: string; validFrom: string; validTo: string | null }): Promise<void> {
   const others = (await readCodes(tools.tx, candidate.companyId)).map(codeFactsOf)
   const clash = overlappingVersion(candidate, others)
-  if (clash) throw refused('OVERLAP', `Code ${candidate.code} (${candidate.country}) has a version from ${clash.validFrom} to ${clash.validTo ?? 'open'}: its versions never overlap. End that one first, or start this one after it.`)
+  if (clash) throw refused('OVERLAP', said(`Code ${candidate.code} (${candidate.country}) has a version from ${clash.validFrom} to ${clash.validTo ?? 'open'}: its versions never overlap. End that one first, or start this one after it.`, clash.validTo ? `Il codice ${candidate.code} (${candidate.country}) c’è già dal ${clash.validFrom} al ${clash.validTo ?? 'open'}: due versioni non stanno negli stessi giorni. Prima chiudi quella, o comincia dopo.` : `Il codice ${candidate.code} (${candidate.country}) c’è già dal ${clash.validFrom}: due versioni non stanno negli stessi giorni. Prima chiudi quella, o comincia dopo.`))
 }
 
 export interface CreateTaxCodeInput {
@@ -226,12 +226,12 @@ export async function updateTaxCode(caller: CommandCaller, taxCodeId: string, bo
     }
     const fixed = (['ratePct', 'natura', 'legalRef', 'accountCodeKey', 'ruleId', 'validFrom'] as const).filter((field) => next[field] !== facts[field])
     if (state !== 'PLANNED' && fixed.length > 0) {
-      throw refused('IN_FORCE', `Code ${facts.code} is ${state === 'IN_FORCE' ? `in force since ${facts.validFrom}` : state === 'ENDED' ? `ended on ${facts.validTo}` : 'archived'}: a code in use is never edited (${fixed.join(', ')}). Make a new version from a later day.`)
+      throw refused('IN_FORCE', `Code ${facts.code} is ${state === 'IN_FORCE' ? `in force since ${facts.validFrom}` : state === 'ENDED' ? `ended on ${facts.validTo}` : 'archived'}: a code in use is never edited (${fixed.join(', ')}). Make a new version from a later day.`, `Il codice ${facts.code} è già in uso, o è chiuso: non si cambia. Fai una nuova versione da un giorno più avanti.`)
     }
     if (next.validTo !== facts.validTo) {
-      if (state === 'ENDED' || state === 'ARCHIVED') throw refused('IN_FORCE', `Code ${facts.code} ${state === 'ENDED' ? `ended on ${facts.validTo}` : 'is archived'}: its end never moves.`)
+      if (state === 'ENDED' || state === 'ARCHIVED') throw refused('IN_FORCE', `Code ${facts.code} ${state === 'ENDED' ? `ended on ${facts.validTo}` : 'is archived'}: its end never moves.`, `Il codice ${facts.code} è già chiuso: la sua fine non si sposta.`)
       if (state === 'IN_FORCE' && next.validTo !== null && next.validTo < dayBefore(today)) {
-        throw refused('IN_FORCE', `Code ${facts.code} is in force: it ends yesterday (${dayBefore(today)}) at the earliest, so what applied to past documents stays.`)
+        throw refused('IN_FORCE', `Code ${facts.code} is in force: it ends yesterday (${dayBefore(today)}) at the earliest, so what applied to past documents stays.`, `Il codice ${facts.code} è in uso: può finire ieri (${dayBefore(today)}) o dopo, così i documenti già fatti restano giusti.`)
       }
     }
     assertValid(next)
@@ -293,7 +293,7 @@ export async function newTaxCodeVersion(caller: CommandCaller, taxCodeId: string
 export async function archiveTaxCode(caller: CommandCaller, taxCodeId: string, body: { version: number }, idempotencyKey?: string) {
   const row = await officeCode(caller, taxCodeId)
   return onCode(caller, row, { name: 'invoices.archiveTaxCode', idempotencyKey, input: { taxCodeId, ...body }, version: body.version }, async (tools, current) => {
-    if (current.status === 'ARCHIVED') throw refused('ARCHIVED', `Code ${current.code} is archived already.`)
+    if (current.status === 'ARCHIVED') throw refused('ARCHIVED', `Code ${current.code} is archived already.`, `Il codice ${current.code} è già archiviato.`)
     const updated = await tools.tx.taxCode.update({ where: { id: current.id }, data: { status: 'ARCHIVED' }, select: TAX_CODE_COLUMNS })
     tools.audit({ recordType: 'TaxCode', recordId: current.id, companyId: current.companyId, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' } })
     tools.emit({ type: 'tax_code.changed', subject: current.id, companyId: current.companyId, payload: { taxCodeId: current.id, country: current.country, code: current.code, action: 'ARCHIVED' } })
@@ -306,7 +306,7 @@ export async function deleteTaxCode(caller: CommandCaller, taxCodeId: string, qu
   const row = await officeCode(caller, taxCodeId)
   return onCode(caller, row, { name: 'invoices.deleteTaxCode', idempotencyKey, input: { taxCodeId, ...query }, version: query.version }, async (tools, current) => {
     const facts = codeFactsOf(current)
-    if (codeStateOf(facts, await companyDay(tools.tx, current.companyId, tools.now)) !== 'PLANNED') throw refused('NOT_PLANNED', `Code ${current.code} applies since ${facts.validFrom}: archive it instead (only a version not yet in force is deleted).`)
+    if (codeStateOf(facts, await companyDay(tools.tx, current.companyId, tools.now)) !== 'PLANNED') throw refused('NOT_PLANNED', `Code ${current.code} applies since ${facts.validFrom}: archive it instead (only a version not yet in force is deleted).`, `Il codice ${current.code} vale dal ${facts.validFrom}: archivialo. Si cancella solo una versione che non vale ancora.`)
     await tools.tx.taxCode.delete({ where: { id: current.id }, select: { id: true } })
     tools.audit({ recordType: 'TaxCode', recordId: current.id, companyId: current.companyId, before: auditOf(facts) })
     tools.emit({ type: 'tax_code.changed', subject: current.id, companyId: current.companyId, payload: { taxCodeId: current.id, country: current.country, code: current.code, action: 'DELETED' } })
@@ -322,8 +322,8 @@ export async function confirmTaxCode(caller: CommandCaller, taxCodeId: string, b
   const row = await officeCode(caller, taxCodeId, INVOICES_TAX_SWITCH)
   stepUp()
   return onCode(caller, row, { name: 'invoices.confirmTaxCode', idempotencyKey, input: { taxCodeId, ...body }, version: body.version }, async (tools, current) => {
-    if (current.status === 'ARCHIVED') throw refused('ARCHIVED', `Code ${current.code} is archived: nothing to confirm.`)
-    if (current.verification === 'VERIFIED') throw refused('CONFIRMED', `Code ${current.code} is confirmed already${current.confirmedAt ? ` (${current.confirmedAt.toISOString().slice(0, 10)})` : ''}.`)
+    if (current.status === 'ARCHIVED') throw refused('ARCHIVED', `Code ${current.code} is archived: nothing to confirm.`, `Il codice ${current.code} è archiviato: non c’è niente da confermare.`)
+    if (current.verification === 'VERIFIED') throw refused('CONFIRMED', `Code ${current.code} is confirmed already${current.confirmedAt ? ` (${current.confirmedAt.toISOString().slice(0, 10)})` : ''}.`, `Il codice ${current.code} è già confermato.`)
     const updated = await tools.tx.taxCode.update({ where: { id: current.id }, data: { verification: 'VERIFIED', confirmedAt: tools.now, confirmedById: actorIdOf(tools) }, select: TAX_CODE_COLUMNS })
     tools.audit({ recordType: 'TaxCode', recordId: current.id, companyId: current.companyId, before: { verification: 'UNVERIFIED' }, after: { verification: 'VERIFIED' } })
     tools.emit({ type: 'tax_code.changed', subject: current.id, companyId: current.companyId, payload: { taxCodeId: current.id, country: current.country, code: current.code, action: 'CONFIRMED' } })

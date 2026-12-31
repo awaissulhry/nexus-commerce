@@ -69,8 +69,18 @@ export const dayOf = (value: Date): BusinessDate => value.toISOString().slice(0,
 /** A Decimal(8,3) column as text with its three decimals ("3.000"), or null. */
 export const decimalOrNull = (value: { toString(): string } | null): string | null => (value === null ? null : new Dec(value.toString()).toFixed(CR_VI_SCALE))
 
+/**
+ * The people a lot was taken in by, as the office knows them: who took it in at a tablet or on the phone stands on it as a worker, and signs in to
+ * the office as a user. Four eyes are two people, not two logins. A worker without a login of the office stays the worker they are.
+ */
+export async function receiverOf(client: Reader, createdById: string | null): Promise<string | null> {
+  return createdById && ((await client.worker.findUnique({ where: { id: createdById }, select: { userId: true } }))?.userId ?? createdById)
+}
+
+/** `createdById`: the person (receiverOf). */
 export async function readLot(client: Reader, lotId: string): Promise<LotRow | null> {
-  return isUuid(lotId) ? client.lot.findUnique({ where: { id: lotId }, select: LOT_SELECT }) : null
+  const lot = isUuid(lotId) ? await client.lot.findUnique({ where: { id: lotId }, select: LOT_SELECT }) : null
+  return lot && { ...lot, createdById: await receiverOf(client, lot.createdById) }
 }
 
 /**

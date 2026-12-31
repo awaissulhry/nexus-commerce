@@ -45,6 +45,7 @@ import { useLendWindow } from './use-lend'
 import { GiveTeamsWindow } from './view/GiveTeamsWindow'
 import { LendWindow } from './view/LendWindow'
 import { TeamsBoardView } from './view/TeamsBoardView'
+import { newPersonHref } from '../../people/everybody/model'
 
 /**
  * `/w/<company>/production/teams` (owb-ss7 7.1 + 7.2; design § 5za, § 5zd; prototype teams.js teamsPage, teamModal, lendModal) — the
@@ -179,7 +180,7 @@ function TeamsContainer() {
       load()
       loadStructure()
     },
-    onNew: session.permissions.includes('people.employees.manage') || session.permissions.includes('workers.manage') ? () => router.push(`${prefix}/people/employees?add=1`) : null,
+    onNew: session.permissions.includes('people.employees.manage') || session.permissions.includes('workers.manage') ? (teamId) => router.push(newPersonHref(prefix, teamId)) : null,
   })
   // teams.js:154 teamNew (oeInit(null, rootUnits()[0], true)): under the top unit, as a team — as the structure page's `?new=team`. Pressed
   // before the structure is read: the window opens as soon as it is (or the read failed: at the top).

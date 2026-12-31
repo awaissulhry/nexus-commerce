@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, reachesEveryParty, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -114,9 +114,9 @@ const identityOf = (sender: ReceivedParty, today: string) => {
 export async function senderAsSupplier(tools: CommandTools, input: { readonly companyId: string; readonly sender: ReceivedParty; readonly currency: string; readonly today: string; /** What brought them, for the history. */ readonly from: string; readonly documents: readonly ReceivedDocument[]; /** What the person answered to "Is it yours?": who it is, or null: somebody else. Left out: nobody was asked. */ readonly ours?: string | null | undefined }): Promise<{ id: string; name: string; created: boolean; /** What a yes wrote on them. */ given: Given | null }> {
   const { tx } = tools
   const { companyId, sender, currency, today } = input
-  if (!sender.name) throw refused('NO_NAME', 'The invoice does not name who sent it.')
+  if (!sender.name) throw refused('NO_NAME', 'The invoice does not name who sent it.', 'Nella fattura non c’è il nome di chi l’ha mandata.')
   const tax = identityOf(sender, today)
-  if (!tax.ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.')
+  if (!tax.ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.', 'I numeri fiscali nel file non sono giusti: aggiungi il fornitore a mano.')
   const country = sender.country ?? 'IT'
   const address = sender.address ? checkAddress({ kinds: ['BILL_TO'], ...sender.address }) : null
   // Held first: two people who say yes to the same one write the numbers once; and of two who bring the same new one, the second finds them here.
@@ -124,7 +124,7 @@ export async function senderAsSupplier(tools: CommandTools, input: { readonly co
   await lockTaxNumbers(tx, tenantOf(tools.context), tax.identity)
   const known = await knownAs(tx, companyId, sender)
   if (known) {
-    if (known.status === 'BLOCKED' || known.status === 'ARCHIVED') throw refused('KNOWN_CLOSED', `${known.name} is ${known.status.toLowerCase()} in our records: open them first.`)
+    if (known.status === 'BLOCKED' || known.status === 'ARCHIVED') throw refused('KNOWN_CLOSED', `${known.name} is ${known.status.toLowerCase()} in our records: open them first.`, `${known.name} è bloccato o chiuso da noi: prima riapri la sua scheda.`)
     if (!known.roles.some((role) => role === 'SUPPLIER' || role === 'SUBCONTRACTOR')) {
       await tx.party.update({ where: { id: known.id }, data: { roles: [...known.roles, 'SUPPLIER'] as never, supplierStatus: 'APPROVED', supplierStatusChangedAt: tools.now, supplierStatusChangedById: null, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
       tools.audit({ action: 'parties.update', recordType: 'Party', recordId: known.id, companyId, before: { roles: known.roles }, after: { roles: [...known.roles, 'SUPPLIER'], from: input.from } })
@@ -138,7 +138,7 @@ export async function senderAsSupplier(tools: CommandTools, input: { readonly co
   const maybe = await maybeOurs(tx, actorOf(tools.context), companyId, sender, input.documents)
   // The yes is somebody else's, and nobody said no: it waits for them, and no second one is made.
   if (maybe && !maybe.may && input.ours === undefined) throw notYours(maybe.name)
-  if ((maybe && input.ours !== null && input.ours !== maybe.id) || (!maybe && input.ours)) throw refused('MAYBE_OURS', `${maybe?.name ?? sender.name} may be a supplier of yours already: look again, and say whether it is them.`)
+  if ((maybe && input.ours !== null && input.ours !== maybe.id) || (!maybe && input.ours)) throw refused('MAYBE_OURS', `${maybe?.name ?? sender.name} may be a supplier of yours already: look again, and say whether it is them.`, `${maybe?.name ?? sender.name} è forse già un nostro fornitore: guarda di nuovo, e di’ se è lui.`)
   if (maybe && input.ours) {
     const given = await giveNumbers(tools, maybe, tax.identity, address?.ok ? address.address : null)
     return { id: maybe.id, name: maybe.name, created: false, given }
@@ -175,19 +175,19 @@ export async function addNewSupplier(caller: CommandCaller, itemId: string, body
   if (!reachesEveryParty(actor, PAYABLES_VIEW, at) || !can(actor, PAYABLES_MANAGE, at) || !can(actor, PARTIES_MANAGE, at)) throw new ForbiddenError()
   const system = asSystem(caller)
   const file = await fileOf(system, item)
-  if (!file) throw refused('NO_FILE', 'The file of this invoice cannot be read here: add the supplier by hand, then pick the invoices up again.')
+  if (!file) throw refused('NO_FILE', 'The file of this invoice cannot be read here: add the supplier by hand, then pick the invoices up again.', 'Il file di questa fattura qui non si legge: aggiungi il fornitore a mano, poi prendi di nuovo quelle nuove.')
   const sender = file.read.supplier
-  if (!sender.name) throw refused('NO_NAME', 'The invoice does not name who sent it.')
+  if (!sender.name) throw refused('NO_NAME', 'The invoice does not name who sent it.', 'Nella fattura non c’è il nome di chi l’ha mandata.')
   const today = await caller.withClient((db) => companyDay(db, item.companyId, serverClock.now()))
-  if (!identityOf(sender, today).ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.')
+  if (!identityOf(sender, today).ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.', 'I numeri fiscali nel file non sono giusti: aggiungi il fornitore a mano.')
   const currency = file.read.documents[0]?.currency ?? 'EUR'
 
   const { result: supplier } = await command(caller, { name: 'payables.addNewSupplier', idempotencyKey, input: { itemId, ...body } }, async (tools) => {
     const { tx } = tools
     await tx.$queryRaw`SELECT id FROM "SdiInboxItem" WHERE id = ${item.id}::uuid FOR UPDATE`
     const now = await tx.sdiInboxItem.findUnique({ where: { id: item.id }, select: { status: true, version: true } })
-    if (now?.status !== 'OPEN') throw refused('NOT_WAITING', 'This invoice does not wait any more.')
-    if (now.version !== body.version) throw new DomainError('conflict', 'It changed meanwhile: look again.', [{ path: 'body/version', message: 'It changed meanwhile.' }])
+    if (now?.status !== 'OPEN') throw refused('NOT_WAITING', 'This invoice does not wait any more.', 'Questa fattura non aspetta più.')
+    if (now.version !== body.version) throw new DomainError('conflict', 'It changed meanwhile: look again.', [{ path: 'body/version', ...inWords('It changed meanwhile.', 'È cambiato proprio ora.') }], { en: 'It changed meanwhile: look again.', it: 'È cambiata proprio ora: guarda di nuovo.' })
     const supplier = await senderAsSupplier(tools, { companyId: item.companyId, sender, currency, today, from: item.sdiIdentifier, documents: file.read.documents, ours: body.ours })
     if (supplier.created || body.ours) tools.audit({ recordType: 'SdiInboxItem', recordId: item.id, companyId: item.companyId, after: { supplier: supplier.id, name: sender.name } })
     return supplier
@@ -198,4 +198,4 @@ export async function addNewSupplier(caller: CommandCaller, itemId: string, body
   return Array.isArray(outcome) ? { supplier, invoices: outcome.map((row) => ({ id: row.invoiceId, number: row.number })), waits: null } : { supplier, invoices: [], waits: outcome.code }
 }
 
-const refused = (code: string, message: string) => (code === 'NOT_WAITING' ? new ConflictError(message) : new DomainError('conflict', message, [{ path: `refusal/${code}`, message }]))
+const refused = (code: string, message: string, it?: string) => (code === 'NOT_WAITING' ? new ConflictError(message) : new DomainError('conflict', message, [{ path: `refusal/${code}`, message }], it === undefined ? undefined : { en: message, it }))

@@ -83,6 +83,7 @@
    18 px apart, the label 11.5 px bold UPPERCASE, the value 600; two columns on a phone */
 .fw-pd-kv.nds-kv { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nds-space-10) var(--nds-space-18); }
 .fw-pd-kv.nds-kv dt { font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); }
+.fw-pd-again { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .fw-pd-kv.nds-kv dd { margin-top: var(--nds-space-2); font-weight: var(--nds-font-weight-semibold); }
 @media (max-width: 719px) {
   .fw-pd-kv.nds-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -20,6 +20,7 @@ import { inspectionPlans } from '../../../platform/exports/sources/inspection-pl
 import { systemContext } from '../../../platform/outbox/system'
 import planIndexer from '../../../platform/search/indexers/inspection-plan'
 import { rebuildIndex } from '../../../platform/search/indexing'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Inspection plans (B-W2b-92; QHS-008 templates, QHS-009 check types, QHS-016 versions approved by a second person and
@@ -302,6 +303,10 @@ describe('approval by a second person (QHS-016)', () => {
     const planId = made.plan.id
     const draftId = made.current.id
     expect(made.may.approveHeld).toBe('You wrote version 1: a second person approves it.')
+    // Also not one person alone (platform/approvals/alone): a plan approved for one product may be used for another later.
+    const world = () => companyOfOne(admin, { tenantId: A.tenant, companyId: A.companyA, personId: qa1.id })
+    expect(await howItOpens(await world(), async () => (await as(qa1, 'GET', `/quality/plans/${planId}`)).may.approve)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    expect(await howItOpens(await world(), () => tried(admin, /the author of plan version/, `UPDATE "InspectionPlanVersion" SET status = 'APPROVED', "approvedById" = $2, "approvedAt" = now(), "approvalSha256" = repeat('a', 64), version = version + 1 WHERE id = $1`, [draftId, qa1.id]))).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
     // Without a fresh code: the step-up first.
     const noCode = await qa1.browser.send('POST', `/quality/plans/${planId}/versions/${draftId}/approve`, { version: made.current.version }, { headers: { 'idempotency-key': freshKey() } })
     expect(noCode.status).toBe(403)
@@ -311,6 +316,15 @@ describe('approval by a second person (QHS-016)', () => {
     const { version } = await as(qa2, 'GET', `/quality/plans/${planId}/versions/${draftId}`)
     await as(qa2, 'PUT', `/quality/plans/${planId}/versions/${draftId}`, { version: version.version, changeNote: 'Notches checked too.' })
     expect((await approve(qa2, planId, draftId, 409)).error.issues[0].path).toBe('refusal/EDITOR')
+    for (const [person, path] of [[qa1, 'refusal/AUTHOR'], [qa2, 'refusal/EDITOR']] as const) {
+      const alone = await companyOfOne(admin, { tenantId: A.tenant, companyId: A.companyA, personId: person.id })
+      try {
+        await alone.switched(true)
+        expect((await approve(person, planId, draftId, 409)).error.issues[0].path).toBe(path)
+      } finally {
+        await alone.back()
+      }
+    }
     // The production manager approves: frozen with its checks, the signature over what was approved.
     const approved = await approve(manager, planId, draftId)
     expect(approved).toMatchObject({ version: { number: 1, status: 'APPROVED', approvedBy: { id: manager.id } }, retired: null })
