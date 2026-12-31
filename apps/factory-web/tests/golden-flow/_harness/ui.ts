@@ -118,6 +118,9 @@ async function whenItAnswers(button: Locator): Promise<void> {
   const box = await button.boundingBox()
   if (!box || last.x < box.x || last.x > box.x + box.width || last.y < box.y || last.y > box.y + box.height) return
   await page.waitForTimeout(Math.max(0, last.at + 800 - Date.now()))
+  // The floor looks every tenth of a second what stands there now. A button that came just now is not pale yet: asked in that moment it seems to answer,
+  // and the press on it is lost (2 of 40 in a trial). A person needs longer than that to see it.
+  if (Date.now() - last.at < 3_300) await page.waitForTimeout(250)
   await expect(button, 'pale while it does not answer yet').not.toHaveAttribute('data-not-yet', 'true', { timeout: 10_000 })
 }
 
