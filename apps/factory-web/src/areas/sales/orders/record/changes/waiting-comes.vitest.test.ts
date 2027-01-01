@@ -39,9 +39,9 @@ describe('Waiting, while it is read', () => {
     expect(html).not.toContain('fw-first-read')
   })
 
-  it('the box is the row itself, its words unseen; what stands under the card waits for it a little longer than elsewhere', () => {
+  it('the box is the row itself, its words unseen; what stands under the card waits for it no longer than elsewhere', () => {
     const css = readFileSync(new URL('./view/changes.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-oc-comes \.fw-oc-crow > \* \{ visibility: hidden; \}/)
-    expect(css).toContain('.fw-oc { --fw-still: 2s; }')
+    expect(css).not.toContain('--fw-still')
   })
 })

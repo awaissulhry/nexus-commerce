@@ -132,9 +132,7 @@
 .fw-oc-groups.is-flow .fw-oc-crow-ic { width: 15px; height: 15px; flex: none; color: var(--nds-text-2); }
 .fw-oc-turn { display: inline-flex; align-items: center; padding: 1px var(--nds-space-8); border-radius: var(--nds-radius-pill); background: var(--nds-primary-soft); color: var(--nds-primary); border: 1px solid var(--nds-primary); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
 
-/* While the production read is on its way: the rows that are known stand there as grey boxes, each as high as it will be. What stands under them waits for
-   it longer than elsewhere: it would be pushed out of sight a moment later. */
-.fw-oc { --fw-still: 2s; }
+/* While the production read is on its way: the rows that are known stand there as grey boxes, each as high as it will be. */
 .fw-oc-comes { visibility: hidden; }
 .fw-oc-comes .fw-oc-groups .fw-oc-crow.fw-oc-crow { visibility: visible; border-color: transparent; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
 .fw-oc-comes .fw-oc-crow > * { visibility: hidden; }

@@ -41,6 +41,8 @@ describe('a section has its size when its counts, its rows and its words are her
     expect(section(facts(), true)).toMatch(/^<section class="fw-qt-section"[^>]*><span hidden="" class="fw-first-read"><\/span>/)
     expect(section(facts({ counts: COUNTS }), false)).not.toContain(MARK)
     expect(frame(facts())).toMatch(/^<div class="fw-qt fw-stand-still">/)
+    // Four lists that wait for each other are a page that comes late: never longer than half a second.
+    expect(readFileSync(new URL('./quotes-tab.css', import.meta.url), 'utf8')).toMatch(/\.fw-qt \{[^}]*--fw-still: 0\.5s;/)
   })
 
   it('the live tab says so for both lists: rows or a failed read, and the words the list draws with', () => {
