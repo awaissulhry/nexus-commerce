@@ -96,8 +96,9 @@ function beforeZero(raw: unknown, atAmazon: readonly Placement[], now: Date): Ke
   const old = keptOf(raw), since = old.find((l) => l.since)?.since ?? now.toISOString(), saved = savedLanes(raw, atAmazon) ?? []
   if (!Array.isArray(raw)) return atAmazon.map((l) => ({ ...l, since }))
   if (lanesWaited(raw)) return saved.map((l) => ({ ...l, since }))
-  // An old list, or a way back that arrived without an answer, shows the percent from before once more: that is nobody's wish.
-  const theirs = old.some((l) => l.gone) ? atAmazon.filter((l) => { const s = saved.find((x) => x.placement === l.placement); return l.percentage > 0 && l.percentage !== (s?.before ?? s?.percentage) }) : []
+  // Another percent than the one that was saved for this stop, and not 0: somebody set it at Amazon since, whether the 0 % had arrived there or not. An old list, or a
+  // way back that arrived without an answer, shows the percent from before once more: that is nobody's wish.
+  const theirs = old.some((l) => l.gone) || heldPlaces(raw) || holderOf(raw) === 'stop' ? atAmazon.filter((l) => { const s = saved.find((x) => x.placement === l.placement); return l.percentage > 0 && l.percentage !== (s?.before ?? s?.percentage) }) : []
   if (theirs.length) return merge(saved, theirs).map((l) => ({ ...l, since }))
   return heldPlaces(raw) ? null : old.map((l) => ({ ...l, since }))
 }
@@ -106,6 +107,12 @@ function merge(saved: ReadonlyArray<Placement & { before?: number }>, wish: read
   const was = (p: string) => { const l = saved.find((x) => x.placement === p); return l?.before ?? l?.percentage ?? 0 }
   return [...saved.filter((l) => !wish.some((w) => w.placement === l.placement)), ...wish.map((w) => ({ ...w, before: was(w.placement) }))]
 }
+/**
+ * The way back over what Amazon has now: it had the 0 % of this stop, and nobody in Nexus has asked for more since, so a percent above 0 there was set by hand at
+ * Amazon, and stays. Not where a way back was tried already: then it can be that one, whose answer was lost.
+ */
+export const keepByHand = (raw: unknown, back: readonly Placement[], atAmazon: readonly Placement[]): Placement[] =>
+  back.map((l) => { const now = pctOf(atAmazon, l.placement); return now > 0 && zeroArrived(raw) && !lanesTried(raw) ? { placement: l.placement, percentage: now } : l })
 /** Amazon said yes to the 0 %. */
 export const noteZero = (campaignId: string, now: Date = new Date()): Promise<void> => change(campaignId, (raw) => (keptOf(raw).length ? keptOf(raw).map(({ no: _over, ...l }) => ({ ...l, gone: now.toISOString() })) : null))
 /** As long as the way back waits after such an answer (stop-memory.ts). */
@@ -251,6 +258,8 @@ export async function settlePlaces(campaignIds: readonly string[], who?: Readonl
     // One campaign after the other, one read and one write each. Amazon is busy three times in a row, or it takes long: the rest waits for the next look.
     let busy = 0; const until = Date.now() + LONGEST_MS, enough = () => busy >= 3 || Date.now() > until, said = (r: { mode?: string; ok?: boolean; error?: string }) => { busy = r.mode !== 'blocked' && r.ok === false && !finalNo(r.error) ? busy + 1 : 0 }
     for (const c of zero) if (enough()) out.waiting++; else await one(c.id, async () => {
+      // A Min-bid hour of the brain had set them to 0, and the brain is away: from now on this stop keeps them there.
+      if (!c.pinPlacement && holderOf(c.suppressedFromPlacements) === 'hour') await (await import('./bid-brain/stop-memory.js')).noteHolder(c.id, 'stop')
       const w = who?.get(c.id), r = await updatePlacementBidding({ campaignId: c.id, adjustments: [], placesOf: 'stop', actor: w?.actor ?? stops.get(c.id)!, reason: ZERO_WORDS, changeSetId: w?.changeSetId ?? null, manual: w?.manual, ...(brain.get(c.id) && stops.get(c.id) === BRAIN_ACTOR ? { brainStop: true } : {}) })
       said(r); if (r.mode !== 'blocked' && r.ok === false && finalNo(r.error)) await zeroRefused(c, r.error!)
       if (r.ok) out.zeroed++; else { out.waiting++; out.refused.push(r.reason ?? r.error ?? 'refused') }

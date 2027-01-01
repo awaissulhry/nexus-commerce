@@ -465,10 +465,8 @@ async function writeOutside(w: PlacementWrite, out: PlacementReport, ctx: { guar
     sent = ctx.guard.posture === 'suggest' ? 'would-apply' : 'deferred'
     if (sent === 'deferred') out.deferred++
   } else {
-    const { rememberBeforeZero, settlePlaces } = await import('../stop-places.js')
+    const { settlePlaces } = await import('../stop-places.js')
     if (drop) await forgetLanes(w.campaignId)
-    // Pinned in the middle of this stop: what the brain had saved for it.
-    else if (stop && memory && !memory.since) await rememberBeforeZero(w.campaignId, w.current)
     const r = await settlePlaces([w.campaignId], new Map([[w.campaignId, { actor: BRAIN_ACTOR, reason: `bid brain — ${w.note}`.slice(0, 300) }]]), new Map([[w.campaignId, stop]]))
     if (r.zeroed || r.back) { sent = 'written'; out.written++ } else if (r.waiting) { sent = 'refused'; reason = r.refused[0] ?? 'the places wait for the next tick'; out.refused++; noteReason(out, reason) }
   }

@@ -152,6 +152,10 @@ describe.skipIf(!concurrentDatabaseUrl())('pinned places of a campaign that the 
     await have(LIVE); amz.placements = list({ [T]: 100, [P]: 50 }); await stop(); await tick(); await end(); await tick(); expect(amazon()).toEqual({ [T]: 100, [P]: 50 })
     await have({ [P]: 50 }); amz.placements = list(LIVE); await stop(); await tick(); expect(amazon()).toEqual({}); await end(); await tick(); await read(); await tick(); expect(amazon()).toEqual(LIVE)
     await have(LIVE); await stop(); await tick(); amz.placements = list({ [T]: 100 }); await read(); await tick(); expect(amazon()).toEqual({}); await end(); await tick(); expect(amazon()).toEqual({ [T]: 100, [P]: 50 })
+    // While Amazon was too busy for the 0 %.
+    await have(LIVE); await stop(); amz.answer = BUSY; await tick(); amz.answer = null; amz.placements = list({ [T]: 100, [P]: 50 }); await tick(); expect(amazon()).toEqual({}); await end(); await tick(); expect(amazon()).toEqual({ [T]: 100, [P]: 50 })
+    // In the first minutes after a pin that came in the middle of the stop.
+    for (const imported of [true, false]) { await plan(false); await have(LIVE, false); await stop(); await tick(); await pinIt(); amz.placements = list({ [T]: 70 }); if (imported) await read(); await tick(); await read(); await tick(); expect(amazon()).toEqual({}); await end(); await tick(); expect([amazon(), await memory()]).toEqual([{ [T]: 70, [P]: 50 }, null]) }
   })
   it('🔴 Amazon is busy, or its answer is lost, at the 0 % and at the way back: the next tick asks again, without an import', async () => {
     for (const answer of [BUSY, LOST]) {
@@ -196,6 +200,17 @@ describe.skipIf(!concurrentDatabaseUrl())('pinned places of a campaign that the 
   it('🔴 Amazon is busy at the 0 %, and the pin is lifted before it is asked again: 0 at the next tick, without an import', async () => {
     await plan(false); await have(LIVE); await stop(); amz.answer = BUSY; await tick(); await pinIt(false); await tick(); amz.answer = null; await tick(); expect(amazon()).toEqual({}); await end(); await tick(); expect([amazon(), await memory()]).toEqual([LIVE, null])
   })
+  it('🔴 changed by hand at Amazon after the end of the stop, before the brain looks: it stays, whether Nexus has read it or not', async () => {
+    await plan(false)
+    for (const imported of [true, false]) for (const first of [LIVE, { [P]: 50 }] as Lanes[]) { await have(first); await stop(); await tick(); await end(); amz.placements = list({ [T]: 70 }); if (imported) await read(); await tick(); await read(); await tick(); expect([amazon(), await memory()]).toEqual([{ [T]: 70, [P]: 50 }, null]) }
+  })
+  it('🔴 a Min-bid hour, the brain goes away, a stop outside of it comes, and a person pins: the percents from before come back', async () => {
+    const plans = { [T]: 150, [P]: 50 }; await have(plans, false); await tick(night()); vi.stubEnv('NEXUS_BID_BRAIN_MODE', 'shadow'); await stop(); await inside(() => finishPlaces()); await pinIt(); await end(); await inside(() => finishPlaces()); await inside(() => finishPlaces()); expect([amazon(), await memory()]).toEqual([plans, null])
+  })
+  it('🔴 Amazon says no for good once at the way back: asked again hours later, with every place that was set to 0', async () => {
+    const B = 'SITE_AMAZON_BUSINESS'; await plan(false); await have({ [B]: 200 }); await stop(); await tick(); await end(); amz.answer = { takes: false, error: '[ADS-LIVE] PUT /sp/campaigns → 400: INVALID_ARGUMENT' }; await tick(); amz.answer = null; await tick(); expect(amazon()).toEqual({})
+    const kept = await memory() as Array<{ refused: object }>; await put('"suppressedFromPlacements" = $1::jsonb', [JSON.stringify(kept.map((l) => ({ ...l, refused: { ...l.refused, at: new Date(Date.now() - 7 * 3_600_000).toISOString() } })))]); await tick(); expect([amazon(), await memory()]).toEqual([{ [B]: 200 }, null])
+  })
   it('🔴 nobody else passes the pin: the brain with an hour, pinned after its run had read the campaign, and a write that says it gives back', async () => {
     const { writeOwnedPlacements } = await import('./live-writer.js'), { openEngineGuard } = await import('../ads-engine-guard.js'), { minBidLanes } = await import('./plan-hour.js')
     await have(LIVE); const guard = await inside(() => openEngineGuard('bid-brain', { now: new Date() })), ask = (more: object) => inside(() => updatePlacementBidding({ campaignId: 'c-it', adjustments: list({ [T]: 0 }), partial: true, actor: BRAIN_ACTOR, reason: 'x', ...more }))
@@ -215,7 +230,8 @@ describe.skipIf(!concurrentDatabaseUrl())('pinned places of a campaign that the 
         const op = pick(['stop', 'stop', 'end', 'end', 'out of stock', 'in stock', 'busy', 'lost', 'fine', 'fine', 'person', 'amazon', 'amazon', 'night', 'noon', 'import', 'sweep', 'watch', 'tick', 'tick', 'tick', ...(moves ? ['pin', 'pin', 'lift', 'lift'] : [])])
         if (op === 'person') { if (amz.answer) continue; const p = pick([T, P]), pct = pick([0, 55, 250]); did.push(`person ${p} ${pct}`); await own(p, pct); want[p] = pct }
         // At Amazon by hand, where a percent that is not 0 is somebody's: in a stop a 0 there is the stop's.
-        else if (op === 'amazon') { if (amz.answer) continue; const p = pick([T, P]), pct = pick([70, 120]); did.push(`at Amazon ${p} ${pct}`); amz.placements = list({ ...map(amz.placements), [p]: pct }); await read(); want[p] = pct; if (on()) { did.push('tick'); await tick(clock) } }
+        // Where no pin is, the brain gives back what it had saved itself (old): then nobody changes it at Amazon in the stop, and the look at its end comes first.
+        else if (op === 'amazon') { const free = !(await rows<{ p: boolean }>('SELECT "pinPlacement" p FROM "Campaign" WHERE id = \'c-it\''))[0]!.p; if (amz.answer || (free && on())) continue; const p = pick([T, P]), pct = pick([70, 120]); if (moves && !on()) { did.push('tick'); await look() } did.push(`at Amazon ${p} ${pct}`); amz.placements = list({ ...map(amz.placements), [p]: pct }); await read(); want[p] = pct; if (on()) { did.push('tick'); await tick(clock) } }
         else { did.push(op); if (op === 'stop') { await stop(); cap = true } else if (op === 'end') { await end(); cap = false } else if (op === 'out of stock') stock.out = new Set(groups); else if (op === 'in stock') stock.out.clear(); else if (op === 'pin' || op === 'lift') await pinIt(op === 'pin'); else if (op === 'busy') amz.answer = BUSY; else if (op === 'lost') amz.answer = LOST; else if (op === 'fine') amz.answer = null; else if (op === 'night') { await freshHours(); clock = night() } else if (op === 'noon') clock = noon(); else if (op === 'import') await read(); else if (op === 'sweep') await inside(() => reconcileFailedAmazonWrites({ limit: 50 })); else if (op === 'watch') await inside(() => finishPlaces()); else { await look(); if (!amz.answer) check(on() ? 'in the stop' : 'without a stop', on() ? {} : want) } }
       }
       amz.answer = null; await look(); check('at the end of the day', on() ? {} : want); await end(); stock.out.clear(); did.push('everything ends'); await tick(clock); await tick(noon()); check('after it', want); if ((await memory()) != null) wrong.push(`seed ${seed}: a memory stays ${JSON.stringify(await memory())}: ${did.join(' | ')}`)

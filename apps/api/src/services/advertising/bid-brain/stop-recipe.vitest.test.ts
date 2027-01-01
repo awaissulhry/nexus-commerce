@@ -27,7 +27,7 @@ vi.mock('../ads-mutation.service.js', async (importOriginal) => ({ ...(await imp
 vi.mock('../ads-create.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), updatePlacementBidding: (...a: unknown[]) => updatePlacement(...a) }))
 /** The writer of every campaign outside of the brain, which also does pinned places (its own tests: pinned-places-postgres). */
 const settle = vi.hoisted(() => vi.fn())
-vi.mock('../stop-places.js', async (importOriginal) => ({ ...(await importOriginal<object>()), settlePlaces: (...a: unknown[]) => settle(...a), rememberBeforeZero: async (id: string) => { order.calls.push(`rememberBeforeZero ${id}`) } }))
+vi.mock('../stop-places.js', async (importOriginal) => ({ ...(await importOriginal<object>()), settlePlaces: (...a: unknown[]) => settle(...a) }))
 vi.mock('./stop-memory.js', () => ({
   rememberLanes: async (id: string, lanes: unknown) => { if (order.memoryFails) throw new Error(order.memoryFails); order.calls.push(`rememberLanes ${id} ${JSON.stringify(lanes)}`) },
   forgetLanes: async (id: string) => { order.calls.push(`forgetLanes ${id}`) },
@@ -318,8 +318,9 @@ describe('a campaign\'s own pins: a stop passes the pin of the places; the bids 
     expect(await write(t)).toMatchObject({ written: 1, locked: 0 }); expect(await write(tick(pinned(), [stock]))).toMatchObject({ written: 1 }); expect(asked()).toEqual([['c1', true], ['c1', true]]); expect([updatePlacement.mock.calls, order.calls]).toEqual([[], []])
     // Done already: nothing is asked. Not yet, though Nexus shows 0: asked again.
     settle.mockClear(); await write(tick(zeroed({ placesMemory: OF_STOP }), [stopped()])); expect(asked()).toEqual([]); await write(tick(zeroed({ placesMemory: { ...OF_STOP, done: false } }), [stopped()])); expect(asked()).toEqual([['c1', true]])
-    // Pinned in the middle of it: what the brain had saved for this stop becomes the memory of that writer.
-    await write(tick(zeroed({ placesMemory: { of: 'stop', since: false, done: false } }), [stopped()])); expect(order.calls).toEqual(['rememberBeforeZero c1'])
+    // Pinned in the middle of it: that writer takes over what the brain had saved for this stop.
+    settle.mockClear()
+    await write(tick(zeroed({ placesMemory: { of: 'stop', since: false, done: false } }), [stopped()])); expect([asked(), order.calls]).toEqual([[['c1', true]], []])
   })
   it('🔴 after it, also where the next hour is a Min-bid hour: back, and never the plan\'s', async () => {
     for (const f of [serving, min]) { const t = tick(zeroed({ placesMemory: OF_STOP }), [f], { hours }); expect(t.words).toContain('stop ended: the pinned placements come back as they were (pinned by user:owner)'); expect(t.plan!.adjustments).toEqual([{ placement: TOP, percentage: 900 }, { placement: REST, percentage: 0 }, { placement: PRODUCT, percentage: 50 }]); expect(await write(t)).toMatchObject({ written: 1, locked: 0 }) }

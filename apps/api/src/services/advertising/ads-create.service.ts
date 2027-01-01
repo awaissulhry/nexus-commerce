@@ -48,7 +48,7 @@ import { finalNo } from './low-bid-memory.js'
 import { normalBidCents } from './normal-bid.js'
 import { STOP_ABOVE, keptOf, settleStart, startColumns, startUnderStop, type Start } from './start-under-stop.js'
 import { stopWords } from './press-record.js'
-import { PLACES_WAIT, heldPlaces, keepWish, noteZero, placeStopOf, placesFollow, rememberBeforeZero } from './stop-places.js'
+import { PLACES_WAIT, heldPlaces, keepByHand, keepWish, noteZero, placeStopOf, placesFollow, rememberBeforeZero } from './stop-places.js'
 import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
@@ -1999,7 +1999,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
             // are unknown, not empty. `placementBidding` itself is left out when no lane is set.
             if (cur?.dynamicBidding) {
               const amazonNow = cur.dynamicBidding.placementBidding ?? []
-              const merged = input.placesOf === 'stop' ? { adjustments: toZero(amazonNow), drift: [] } : mergeOntoAmazonPlacements(requested, priorAdjustments, amazonNow, { resend: input.resend, partial: input.partial })
+              const merged = input.placesOf === 'stop' ? { adjustments: toZero(amazonNow), drift: [] } : mergeOntoAmazonPlacements(input.placesOf === 'back' ? keepByHand(c.suppressedFromPlacements, requested, amazonNow) : requested, priorAdjustments, amazonNow, { resend: input.resend, partial: input.partial })
               drift = merged.drift
               if (drift.length) logger.warn('[AX2.2] placement drift: Amazon differs from the local copy', { campaignId: input.campaignId, drift })
               adjustments = merged.adjustments
@@ -2024,6 +2024,8 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
             // Every place is at 0 there already: nothing is sent, and Nexus says the same.
             if (!priorAdjustments.some((a) => a.percentage > 0)) {
               await patchDynamicBidding(input.campaignId, { set: { placementBidding: priorAdjustments } }, {})
+              // What the brain had saved for this stop is kept as every other memory from now on.
+              if (c.suppressedFromPlacements != null && !heldPlaces(c.suppressedFromPlacements)) await rememberBeforeZero(input.campaignId, priorAdjustments)
               await noteZero(input.campaignId)
               return { ok: true, adjustments: priorAdjustments, mode: 'nothing' }
             }

@@ -121,12 +121,12 @@ export async function lanesRefused(campaignId: string, live: readonly Placement[
   const save = (data: Prisma.InputJsonArray) => prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: data } }), why = (answer.reason ?? answer.error ?? 'refused').slice(0, 300)
   const held = { held: lanesMemory(c!.suppressedFromPlacements)!.of }
   if (theirs.length) {
-    await save(waiting(saved.map((l) => ({ placement: l.placement, percentage: l.before ?? l.percentage })), live, held))
+    await save(waiting(saved.map((l) => ({ placement: l.placement, percentage: l.before ?? l.percentage })), live, { ...sinceOf(c!.suppressedFromPlacements), ...held }))
     await tell('ads_wish_refused', 'A placement set during a stop was refused: the one from before the stop comes back', `${theirs.map((l) => `${c!.name} · ${wordOf(l)}: ${l.percentage} % refused, ${l.before} % comes back`).join('\n')}\nWhy: ${why}`, campaignId)
     return true
   }
   const refused = { times: (refusals(c!.suppressedFromPlacements)?.times ?? 0) + 1, at: now.toISOString() }
-  if (refused.times < MOST_REFUSALS) { await save(waiting(saved, live, { refused, ...held })); return true }
+  if (refused.times < MOST_REFUSALS) { await save(waiting(saved, live, { ...sinceOf(c!.suppressedFromPlacements), refused, ...held })); return true }
   await save(plain(saved).map((l) => ({ ...(l as object), ...sinceOf(c!.suppressedFromPlacements), refused })) as unknown as Prisma.InputJsonArray)
   if (refused.times === MOST_REFUSALS) {
     await tell('ads_places_refused', 'Amazon refuses the placements from before a stop: they stay as they are', `${c!.name}: ${saved.filter((l) => l.percentage > 0).map((l) => `${wordOf(l)} ${l.percentage} %`).join(', ')} did not come back; now ${saved.map((l) => `${wordOf(l)} ${live.find((x) => x.placement === l.placement)?.percentage ?? 0} %`).join(', ')}. Set them by hand on the page of the campaign.\nAmazon says: ${why}`, campaignId)

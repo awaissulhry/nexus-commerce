@@ -64,6 +64,9 @@ describe('a pin or a lock of the places, and a stop', () => {
     await inside(async () => { await db().rankTarget.create({ data: { key: 'top300', name: 'top300', placement: T, biasPct: 300 } as never }); await db().adSchedule.create({ data: { id: 's', campaignId: 'c', name: 's', enabled: true, timezone: 'UTC', windows: [] as never, defaultTargetKey: 'top300' } as never }) })
     await pin(); await stop(BUDGET); expect(amazon()).toEqual({}); await inside(() => runRankDefendCron()); await drain(); expect(amazon()).toEqual({}); await end(BUDGET); await inside(() => runRankDefendCron()); await watch(); expect(amazon()).toEqual({ [T]: 40, [P]: 20 })
   })
+  it('🔴 a percent set by hand at Amazon in the last minutes of the stop, before Nexus has read it: it stays, pinned or not', async () => {
+    for (const pinned of [false, true]) { await resetWorld(); await have({ [T]: 40, [P]: 20 }); if (pinned) await pin(); await stop(BUDGET); world.lanes.set('X-c', list({ [T]: 70, [P]: 0 })); await end(BUDGET); await watch(); expect(amazon()).toEqual({ [T]: 70, [P]: 20 }); expect(await memory()).toBeNull() }
+  })
   it('pinned, and a person sets a percent in the stop: theirs comes back', async () => {
     await pin(); await stop(BUDGET); await inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: list({ [T]: 70 }), partial: true, actor: KIM, manual: true, reason: 'test' })); expect(amazon()).toEqual({}); await end(BUDGET); await watch(); expect(amazon()).toEqual({ [T]: 70, [P]: 20 })
   })
