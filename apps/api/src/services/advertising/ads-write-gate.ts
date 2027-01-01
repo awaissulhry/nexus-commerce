@@ -138,7 +138,7 @@ export type GateDecision =
 export interface GateContext {
   /**
    * The bid brain gives back what it had lowered itself, and no more than what stood there before (low-bid-memory.ts endsBrainFloor; a stop's saved places:
-   * bid-brain/live-writer.ts). Its stop switch lets that pass; every other check judges it as the raise that it is.
+   * bid-brain/live-writer.ts). Its stop switch lets that pass, and a pin of the places the places; every other check judges it as the raise that it is.
    */
   endsFloor?: boolean
   /**
@@ -203,7 +203,8 @@ export interface GateContext {
   negativeMatchType?: string | null
   /**
    * ADX G1 — a deliberate bid suppression or restore (`force` in the mutation layer),
-   * not an optimisation. Exempts the write from the MINIMUM bid bound only.
+   * not an optimisation. Exempts the write from the MINIMUM bid bound only, of the bounds.
+   * The 0 % of a stop for the places carries it too (ads-create.service.ts updatePlacementBidding).
    *
    * suppressCampaignBids drives bids to ~2¢, which is how the retail guard, budget
    * stop-over-spend and Min-bid dayparting windows all suppress delivery under the
@@ -846,7 +847,7 @@ export async function checkAdsWriteGate(ctx: GateContext): Promise<GateDecision>
       fields: fieldList,
       dimension: ctx.dimension ?? null,
     })
-    const pinned = person || (ctx.givesBack === true && dimensions.every((d) => d === 'placement')) ? null : pinDenial(campaign, {
+    const pinned = person || ((ctx.givesBack === true || ctx.endsFloor === true) && dimensions.every((d) => d === 'placement')) ? null : pinDenial(campaign, {
       dimensions,
       isSuppression: ctx.isSuppression,
       campaignId: ctx.campaignId,

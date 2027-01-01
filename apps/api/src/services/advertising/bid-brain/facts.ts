@@ -47,7 +47,7 @@ export interface CampaignRow {
   id: string
   status: string
   pinBids: boolean
-  /** AB-2 — "hands off the placements" (Campaign.pinPlacement): the brain writes no lane there. Absent: false. */
+  /** AB-2 — "hands off the placements" (Campaign.pinPlacement): only a stop and its end write a lane there. Absent: false. */
   pinPlacement?: boolean
   pinnedBy: string | null
   bidsSuppressedAt: Date | null

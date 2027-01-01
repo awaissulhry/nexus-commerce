@@ -1,10 +1,11 @@
 /**
- * The percents of a stop through the REAL write gate: a pin and the Owner's lock hold them for every other writer, but what Nexus set to 0 for a stop comes back to
- * the very value that is held (`givesBack`, ads-write-gate.ts); and an hourly plan that may not write there gives nothing back. And random
+ * The percents of a stop through the REAL write gate: a pin and the Owner's lock hold them for every other writer, but a stop sets them to 0, and what Nexus set to 0
+ * for it comes back to the very value that is held (`givesBack`, ads-write-gate.ts); and an hourly plan that may not write there gives nothing back. And random
  * sequences of all of it: four who stop, a busy Amazon, lost answers, a no for good, a person, pins, locks, a plan and its switch. `FUZZ=from:how many` lives others.
  * Made-up names and amounts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 import { amazonMock, atAmazon, closeWorld, db, dbMock, inside, later, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
@@ -32,7 +33,9 @@ vi.setConfig({ testTimeout: 60_000 })
 beforeAll(async () => { for (const [k, v] of Object.entries({ NEXUS_AMAZON_ADS_MODE: 'live', NEXUS_BID_BRAIN_MODE: 'live' })) vi.stubEnv(k, v); await openWorld(); await inside(() => db().amazonAdsConnection.create({ data: { profileId: 'P-TEST', marketplace: 'IT', region: 'EU', isActive: true, accountLabel: 'Test', mode: 'production', writesEnabledAt: new Date() } as never })) }, 180_000)
 afterAll(async () => { vi.unstubAllEnvs(); await closeWorld() }, 30_000)
 beforeEach(async () => { await resetWorld(); lock.on = false; engine.off = false; told.length = 0; await have({ [T]: 40, [P]: 20 }) })
-const LOW = { g: 2, t1: 2, t2: 2 }, NORMAL = { g: 40, t1: 35, t2: 60 }
+const LOW = { g: 2, t1: 2, t2: 2 }, NORMAL = { g: 40, t1: 35, t2: 60 }, KIM = 'user:kim'
+const pin = () => inside(() => db().campaign.update({ where: { id: 'c' }, data: { pinPlacement: true } })), memory = async () => (await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'c' } }))).suppressedFromPlacements
+const { updatePlacementBidding } = await import('./ads-create.service.js')
 
 describe('a pin or a lock of the places, and a stop', () => {
   it('no lock: 0 and back', async () => { await stop(DAY); expect([atAmazon(), amazon()]).toEqual([LOW, {}]); await end(DAY); expect([atAmazon(), amazon()]).toEqual([NORMAL, { [T]: 40, [P]: 20 }]) })
@@ -50,16 +53,31 @@ describe('a pin or a lock of the places, and a stop', () => {
   it('a person pins the places (their page) in the middle of the stop', async () => {
     await stop(BUDGET); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { pinPlacement: true } })); await end(BUDGET); for (let i = 0; i < 4; i++) await watch(); expect([atAmazon(), amazon()]).toEqual([NORMAL, { [T]: 40, [P]: 20 }])
   })
-  it('they were pinned before the stop: the pin holds, and the percents stay as they are, as before', async () => { await inside(() => db().campaign.update({ where: { id: 'c' }, data: { pinPlacement: true } })); await stop(BUDGET); await watch(); expect([atAmazon(), amazon()]).toEqual([LOW, { [T]: 40, [P]: 20 }]); await end(BUDGET); await watch(); expect([atAmazon(), amazon()]).toEqual([NORMAL, { [T]: 40, [P]: 20 }]) })
-  it('🔴 only the way back passes them: a rule and an engine are still refused', async () => {
-    const { updatePlacementBidding } = await import('./ads-create.service.js'), ask = (actor: string) => inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: list({ [T]: 90 }), partial: true, actor, reason: 'test' }))
+  it('🔴 they were pinned before the stop: a stop passes the pin, as it passes a pin of the bids, and the pinned percents come back', async () => {
+    await pin(); await stop(BUDGET); expect([atAmazon(), amazon()]).toEqual([LOW, {}]); await watch(); expect([atAmazon(), amazon()]).toEqual([LOW, {}])
+    await end(BUDGET); expect([atAmazon(), amazon()]).toEqual([NORMAL, { [T]: 40, [P]: 20 }]); await watch(); expect(amazon()).toEqual({ [T]: 40, [P]: 20 }); expect(await memory()).toBeNull()
+  })
+  it('🔴 a stop from before this version, with the pinned percents still there: the next look sets them to 0, and its end gives them back', async () => {
+    await stop(BUDGET); await have({ [T]: 900 }); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { pinPlacement: true, suppressedFromPlacements: Prisma.DbNull } })); await watch(); expect(amazon()).toEqual({}); await end(BUDGET); expect(amazon()).toEqual({ [T]: 900 })
+  })
+  it('pinned, and an hourly plan (top 300) that leaves the campaign alone: after the stop the pinned percents, not the plan\'s', async () => {
+    await inside(async () => { await db().rankTarget.create({ data: { key: 'top300', name: 'top300', placement: T, biasPct: 300 } as never }); await db().adSchedule.create({ data: { id: 's', campaignId: 'c', name: 's', enabled: true, timezone: 'UTC', windows: [] as never, defaultTargetKey: 'top300' } as never }) })
+    await pin(); await stop(BUDGET); expect(amazon()).toEqual({}); await inside(() => runRankDefendCron()); await drain(); expect(amazon()).toEqual({}); await end(BUDGET); await inside(() => runRankDefendCron()); await watch(); expect(amazon()).toEqual({ [T]: 40, [P]: 20 })
+  })
+  it('pinned, and a person sets a percent in the stop: theirs comes back', async () => {
+    await pin(); await stop(BUDGET); await inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: list({ [T]: 70 }), partial: true, actor: KIM, manual: true, reason: 'test' })); expect(amazon()).toEqual({}); await end(BUDGET); await watch(); expect(amazon()).toEqual({ [T]: 70, [P]: 20 })
+  })
+  it('🔴 only a stop and its way back pass them: a rule and an engine are still refused, also where they ask for less', async () => {
+    const ask = (actor: string, pct = 90) => inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: list({ [T]: pct }), partial: true, actor, reason: 'test' }))
     lock.on = true; expect(await ask('automation:rule-1')).toMatchObject({ ok: false, deniedAt: 'owner_locked' }); lock.on = false
-    await inside(() => db().campaign.update({ where: { id: 'c' }, data: { pinPlacement: true } })); expect(await ask('automation:rule-1')).toMatchObject({ ok: false, deniedAt: 'authority_pin' }); expect(amazon()).toEqual({ [T]: 40, [P]: 20 })
+    await pin(); for (const pct of [90, 0]) expect(await ask('automation:rule-1', pct)).toMatchObject({ ok: false, deniedAt: 'authority_pin' }); expect(amazon()).toEqual({ [T]: 40, [P]: 20 })
+    // Nor the stop's own write where no stop is on.
+    expect(await inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: [], placesOf: 'stop', actor: BUDGET, reason: 'test' }))).toMatchObject({ ok: false, deniedAt: 'stop_on' }); expect(amazon()).toEqual({ [T]: 40, [P]: 20 })
   })
 })
 
-const { updatePlacementBidding } = await import('./ads-create.service.js'), { placesAfter } = await import('./stop-places.js'), { reconcileFailedAmazonWrites } = await import('./ads-write-reconcile.service.js')
-const random = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }, KIM = 'user:kim', RETAIL = 'automation:retail-guard', WHO = [BUDGET, RETAIL, KIM, DAY]
+const { placesAfter } = await import('./stop-places.js'), { reconcileFailedAmazonWrites } = await import('./ads-write-reconcile.service.js')
+const random = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }, RETAIL = 'automation:retail-guard', WHO = [BUDGET, RETAIL, KIM, DAY]
 const from = Number((process.env.FUZZ ?? '1:20').split(':')[0]), N = Number((process.env.FUZZ ?? '1:20').split(':')[1])
 const PLAN = 80
 describe('random sequences', () => {
@@ -73,7 +91,7 @@ describe('random sequences', () => {
       if (withPlan) await inside(() => db().rankTarget.create({ data: { key: 'top80', name: 'top80', placement: T, biasPct: PLAN } as never }))
       const could = () => plan && !engine.off && !pinned && !lock.on
       const tick = async () => { await inside(() => runRankDefendCron()); await drain() }
-      const zeroExpected = () => !pinned && !world.lanesAnswer && !refusedZero
+      const zeroExpected = () => !world.lanesAnswer && !refusedZero
       let broke = false
       for (let i = 0; i < 12 && !broke; i++) {
         const op = pick(['stop', 'stop', 'stop', 'stop', 'end', 'end', 'end', 'end', 'busy', 'lost', 'no', 'no', 'fine', 'fine', 'person', 'person', 'import', 'watch', 'watch', 'sweep', 'pin', 'unpin', 'lock', 'unlock', 'plan', 'plan off', 'engine off', 'engine on', 'tick', 'tick']); const answer = world.lanesAnswer as { error: string } | null, isNo = !!answer?.error.includes('400')
@@ -93,7 +111,7 @@ describe('random sequences', () => {
         planCould ||= could()
         if (on.size && Object.values(atAmazon()).some((b) => b !== 2)) { wrong.push(`seed ${seed}: a bid is not low in a stop ${JSON.stringify(atAmazon())} after ${did.join(' | ')}`); broke = true }
       }
-      world.lanesAnswer = null; if (on.size && !pinned) { await later(7); await watch(); if (Object.keys(amazon()).length) wrong.push(`seed ${seed}: IN THE STOP ${JSON.stringify(amazon())} after ${did.join(' | ')}`) }
+      world.lanesAnswer = null; if (on.size) { await later(7); await watch(); if (Object.keys(amazon()).length) wrong.push(`seed ${seed}: IN THE STOP ${JSON.stringify(amazon())} after ${did.join(' | ')}`) }
       for (const by of [...on]) { did.push(`end ${by}`); await inside(() => restoreCampaignBids('c', { actor: by as never, reason: 'x' })); await drain() }
       did.push(`(at the end: ${[pinned && 'pinned', lock.on && 'locked', plan && 'plan', engine.off && 'engine off'].filter(Boolean).join(', ') || 'nothing'})`)
       await watch(); await later(1); await watch(); await watch(); const back = amazon()[T] ?? 0, backP = amazon()[P] ?? 0; if (withPlan) await tick()

@@ -32,7 +32,7 @@ export function LockWindow({ camps, draft, onKeep, onClose }: { camps: readonly 
           : <SegmentedControl size="sm" ariaLabel={p.name} value={v[p.key] === undefined ? 'as' : v[p.key] ? 'lock' : 'open'} onChange={(x) => setV(({ [p.key]: _was, ...rest }) => (x === 'as' ? rest : { ...rest, [p.key]: x === 'lock' }))} options={[{ value: 'as', label: 'As it is' }, { value: 'lock', label: 'Lock' }, { value: 'open', label: 'Open' }]} />}</Line> })}</div>
         {one?.lock && lockWords(one.locks) && <p className="ads-check"><LockKeyhole size={14} aria-hidden /><span>{lockWords(one.locks)} locked by {one.lock.by ?? 'a person'}{one.lock.at ? `, ${dayWords(one.lock.at.slice(0, 10))}` : ''}{one.lock.note ? `: “${one.lock.note}”` : ''}</span></p>}
         <Field label="Note for later"><Input value={note} maxLength={280} onChange={(e) => setNote(e.target.value)} placeholder="Why did I lock it?" /></Field>
-        <p className="ads-check ok"><CheckCircle2 size={14} aria-hidden /><span><b>“Min bid” hours and a stop still work.</b> They put locked bids very low and then give your old bid back.</span></p>
+        <p className="ads-check ok"><CheckCircle2 size={14} aria-hidden /><span><b>“Min bid” hours and a stop still work.</b> They put locked bids very low and then give your old bid back. A stop also puts locked places at 0 %, and then gives your % back.</span></p>
       </div>
     </Modal>
   )

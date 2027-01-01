@@ -31,8 +31,8 @@
  *            ends the lanes come back in one write (the plan's own lanes over the saved ones) and so does the strategy —
  *            through the campaign write every bidding-strategy change takes (updateCampaignWithSync with askGate: the
  *            gate before Nexus's copy, the 5-minute queue, the gate at dispatch, the channel gateway). A stop lowers past
- *            the Owner's lock (AB-1), as it beats a pinned bid; its give-back puts his value back. The campaign's own pins
- *            hold every write; unreadable locks hold the give-back a tick — each said in the report, no memory dropped
+ *            the Owner's lock (AB-1) and the placements pin, as it beats a pinned bid; its give-back puts the held value back.
+ *            The bids pin holds the strategy; unreadable locks hold the give-back a tick — each said in the report, no memory dropped
  */
 import type { AdWriteEvidence } from '../ads-evidence.js'
 import { allowChange, nothingHeld, type ChangeKind, type EngineGuard } from '../ads-engine-guard.js'
@@ -260,7 +260,7 @@ export interface PlacementWrite {
    * locked lane keeps its %. (A stop passes them; its give-back carries his value in `base`.)
    */
   locks?: LeverLocks | null
-  /** AB-2 — the campaign's placements pin, in words: no lane is written (the gate would refuse it); a memory is kept. */
+  /** AB-2 — the campaign's placements pin, in words: no lane is written (the gate would refuse it); a memory is kept. Not set where a stop or its end passes it. */
   pinned?: string | null
   /** AB-2 — why this write waits this tick (the Owner's locks could not be read): nothing written, nothing dropped. */
   wait?: string | null
@@ -325,7 +325,7 @@ export interface PlacementReport {
   written: number
   refused: number
   deferred: number
-  /** AB-2 — campaigns whose placements are held (the placements pin; the Owner's lock on the hour's plan): nothing written. */
+  /** AB-2 — campaigns whose placements are held (the placements pin or the Owner's lock, on the hour's plan): nothing written. */
   locked: number
   /** AB-2 — writes that wait this tick (the Owner's locks could not be read): nothing written, nothing dropped. */
   waiting: number
@@ -341,8 +341,8 @@ const noteReason = (out: { reasons: string[] }, reason: string) => { if (out.rea
  * stop recipe's lanes too: a stop's zeroing saves the lanes live first (no zeroing without that memory) and is a floor;
  * the give-back after it is a restore (no cap holds it; it lands under SUGGEST), or a forward move where the hour's own
  * lanes go above the saved ones (a lane the Owner locked goes back to his value: shadow.ts puts it in `base`); once it is
- * written — or nothing is left to give back — the memory goes. The placements pin holds every write, and the Owner's lock
- * the hour's own plan; locks that cannot be read hold the write for a tick. None of these drops a memory.
+ * written — or nothing is left to give back — the memory goes. A stop and its end pass the placements pin and the Owner's
+ * lock; both hold the hour's own plan; locks that cannot be read hold the write for a tick. None of these drops a memory.
  */
 export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx: { runId: string; guard: EngineGuard }): Promise<PlacementReport> {
   const out: PlacementReport = { written: 0, refused: 0, deferred: 0, locked: 0, waiting: 0, reasons: [], byCampaign: new Map() }
@@ -405,7 +405,7 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
         campaignId: w.campaignId,
         adjustments: plan.adjustments,
         actor: BRAIN_ACTOR,
-        ...(giveBack ? { endsFloor: true } : {}),
+        ...(giveBack ? { endsFloor: true } : w.recipe === 'stop' && !raises ? { lowers: true } : {}),
         reason: `bid brain — ${w.note}: ${words}`.slice(0, 480),
         targetKey: w.key,
         evidence: { metric: 'placementBidding', note: `${w.note}: ${words}`.slice(0, 1_000), source: { kind: 'bid-brain', id: ctx.runId }, brain: { runId: ctx.runId, layer: w.recipe ?? 'plan', dataDay: w.dataDay, goalBidCents: null } },

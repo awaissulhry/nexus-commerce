@@ -19,8 +19,10 @@
  *   Owner locks AB-1 (brain/settings.ts) — a stop LOWERS past them (lanes to 0 %, down only), as a stop beats a pinned
  *               bid; only the give-back obeys them: a locked lever goes back to the Owner's value (the lock's, else what it
  *               held before the stop), never to the brain's plan. Locks that cannot be read hold the give-back (nothing is
- *               dropped; the next tick tries again). The campaign's own pins (pinPlacement; pinBids, the strategy being a bids
- *               setting) hold both ways: the gate refuses those writes, so none is asked. The why says each
+ *               dropped; the next tick tries again). The why says each
+ *   pins        the campaign's pin of the places (pinPlacement) is passed the same way: lanes to 0 %, and the pinned % back when
+ *               the stop ends, never the plan's. Not by the plan's own Min-bid hour: that is an hour, not a stop. Its bids pin
+ *               (pinBids, the strategy being a bids setting) holds the strategy both ways: the gate refuses it, so none is asked
  *   a person    a person's own strategy (his edit or a request he approved) is a STRATEGY hold for 60 days, like his bid
  *               (design §2.10): the brain leaves the strategy alone — no switch down — until it ends; then the recipe
  *               applies again if the stop still runs. A stop that ends under his hold drops its saved strategy

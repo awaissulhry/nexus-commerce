@@ -493,6 +493,17 @@ describe('ACR.1.2b — pins bind AT THE GATE', () => {
     expect(r.allowed).toBe(true)
   })
 
+  it('🔴 the same for pinned places: the 0 % of a stop passes, and only that', async () => {
+    campaignFindUnique.mockResolvedValue({ ...OPEN_CAMPAIGN, pinPlacement: true })
+    expect((await checkAdsWriteGate({ ...base, dimension: 'placement', payloadValueCents: 0, isSuppression: true })).allowed).toBe(true)
+    expect(await checkAdsWriteGate({ ...base, dimension: 'placement', payloadValueCents: 0 })).toMatchObject({ allowed: false, deniedAt: 'authority_pin' })
+    // The bid brain gives back what it had set to 0 itself (endsFloor), and a stop outside of it (givesBack).
+    for (const way of [{ endsFloor: true }, { givesBack: true }]) expect((await checkAdsWriteGate({ ...base, dimension: 'placement', payloadValueCents: 0, ...way })).allowed).toBe(true)
+    // Neither mark opens a pin of the bids or the budget.
+    campaignFindUnique.mockResolvedValue({ ...OPEN_CAMPAIGN, pinBids: true, pinBudget: true })
+    for (const field of ['bid', 'dailyBudget']) for (const way of [{ endsFloor: true }, { givesBack: true }]) expect(await checkAdsWriteGate({ ...base, field, intendedValueCents: 5000, ...way })).toMatchObject({ allowed: false, deniedAt: 'authority_pin' })
+  })
+
   it('the BUDGET pin has no suppression exemption — pacing is not a safety action', async () => {
     // Stop-over-spend suppresses BIDS. Nothing safety-critical writes dailyBudget, so the
     // exemption that rescues the bids pin must not be copied onto this one.

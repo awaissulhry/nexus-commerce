@@ -417,7 +417,7 @@ export function campaignStates(facts: readonly TargetFacts[], decisions: readonl
 const STOP_RECIPE_KEY = 'stop-recipe'
 
 const pinWords = (what: string, c: Pick<CampaignRow, 'pinnedBy'>) => `held by its ${what} pin${c.pinnedBy ? ` (${c.pinnedBy})` : ''}`
-/** AB-2 — "hands off the placements" (Campaign.pinPlacement): the gate refuses an automatic placement write, so none is sent. */
+/** AB-2 — "hands off the placements" (Campaign.pinPlacement): the gate refuses an automatic placement write, so none is sent, but for a stop and its end. */
 export const placementPin = (c: Pick<CampaignRow, 'pinPlacement' | 'pinnedBy'>): string | null => (c.pinPlacement ? pinWords('placements', c) : null)
 /** AB-2 — "hands off the bids" (Campaign.pinBids; the strategy is a bids setting): the gate refuses an automatic strategy write. */
 export const strategyPin = (c: Pick<CampaignRow, 'pinBids' | 'pinnedBy'>): string | null => (c.pinBids ? pinWords('bids', c) : null)
@@ -433,9 +433,9 @@ const MANAGED: ReadonlySet<string> = new Set(['PLACEMENT_TOP', 'PLACEMENT_PRODUC
 /**
  * BB-7 — each owned campaign whose hourly plan sets placements this hour, with its highest base bid after this run. AB-2 —
  * and the stop recipe's lanes: a campaign a stop or the plan's Min-bid hour holds whole gets every lane at 0 % (the lanes
- * live saved first) — past the Owner's lock, as a stop beats a pinned bid; one whose stop ended gets the saved lanes back in
- * one write, the hour's own lanes over them, except a lane the Owner locked: it goes back to his value. The placements pin
- * holds every write (the gate would refuse it); locks that cannot be read hold the give-back (live-writer.ts writes none).
+ * live saved first) — past the Owner's lock and the placements pin, as a stop beats a pinned bid; one whose stop ended gets the saved lanes back in
+ * one write, the hour's own lanes over them, except a lane the Owner locked: it goes back to his value, and pinned
+ * ones as they were. The pin holds the hours of the plan, its Min-bid hour too; locks that cannot be read hold the give-back (live-writer.ts writes none).
  */
 export function placementWrites(
   rows: { market: string; campaigns: ReadonlyMap<string, CampaignRow> }, facts: readonly TargetFacts[], decisions: readonly Decision[], owned: ReadonlySet<string>,
@@ -450,7 +450,7 @@ export function placementWrites(
     if (e.braked || !c || c.status !== 'ENABLED') continue
     const own = opts.locks?.get(campaignId)
     const pinned = placementPin(c)
-    const common = { campaignId, market: rows.market, current: c.placements ?? [], maxBidCents: e.maxBid, dataDay: e.f.dataDay, raiseCap: e.f.raiseCap ?? null, ...(pinned ? { pinned } : {}) }
+    const free = { campaignId, market: rows.market, current: c.placements ?? [], maxBidCents: e.maxBid, dataDay: e.f.dataDay, raiseCap: e.f.raiseCap ?? null }, common = { ...free, ...(pinned ? { pinned } : {}) }
     const ownedLocks = !!own?.placements || !!own?.lanes.size
     // Live fix 10-08 — the plan's Min-bid hour: every placement lane to 0 % in the same tick as the keyword floors (the
     // previous hour's % stayed and lifted the floor: 3¢ × (1 + 300 %) = 12¢ at top of search). AB-2 — every stop that holds
@@ -458,8 +458,9 @@ export function placementWrites(
     // passed. No placement rule raises a lane here. A Min-bid floor with no plan hour (a mark) still writes none.
     if (e.stop) {
       const note = e.stop.kind === 'min_bid_hour' ? e.f.planNote ?? 'Min-bid hour — every placement at 0 %' : `${e.stop.words} — every placement at 0 %`
-      const passes = ownedLocks ? ' — the stop passes the Owner\'s lock, as a stop passes a pinned bid; his value comes back when it ends' : ''
-      out.push({ ...common, lanes: minBidLanes(c.biddingStrategy), recipe: 'stop', key: hour?.key ?? STOP_RECIPE_KEY, note: `${note}${passes}`, recipeWhy: pinned ? `stop recipe: placements ${pinned}: not set to 0 %` : `stop recipe: every placement at 0 %${passes}` })
+      const held = pinned != null && e.stop.kind === 'min_bid_hour'
+      const passes = ownedLocks ? ' — the stop passes the Owner\'s lock, as a stop passes a pinned bid; his value comes back when it ends' : pinned && !held ? ` — the stop passes the placements pin${c.pinnedBy ? ` (${c.pinnedBy})` : ''}, as a stop passes a pinned bid; the pinned % come back when it ends` : ''
+      out.push({ ...(held ? common : free), lanes: minBidLanes(c.biddingStrategy), recipe: 'stop', key: hour?.key ?? STOP_RECIPE_KEY, note: `${note}${passes}`, recipeWhy: held ? `stop recipe: placements ${pinned}: not set to 0 %` : `stop recipe: every placement at 0 %${passes}` })
       continue
     }
     // BB-9's placement rules shape the plan's lanes first (as decide does); a rule's floor may add a lane on its own.
@@ -470,22 +471,23 @@ export function placementWrites(
     // the Owner locked to his value (his lock's, else the saved one), never the plan's. Unreadable locks: it waits.
     if (c.savedPlacements) {
       const key = hour?.key ?? (planned ? 'placement-rules' : STOP_RECIPE_KEY)
-      if (pinned) {
-        out.push({ ...common, lanes: [], base: fullLanes(c.savedPlacements), recipe: 'restore', key, note: 'the stop ended', recipeWhy: `stop ended: placements ${pinned}: left as they are until the pin is lifted (the saved ones are kept)` })
-        continue
-      }
       if (own?.unreadable) {
-        out.push({ ...common, lanes: [], base: fullLanes(c.savedPlacements), recipe: 'restore', key, note: 'the stop ended', wait: UNREADABLE_WAIT, recipeWhy: `stop ended: ${UNREADABLE_WAIT}` })
+        out.push({ ...free, lanes: [], base: fullLanes(c.savedPlacements), recipe: 'restore', key, note: 'the stop ended', wait: UNREADABLE_WAIT, recipeWhy: `stop ended: ${UNREADABLE_WAIT}` })
         continue
       }
       if (own?.placements) {
-        out.push({ ...common, lanes: [], base: ownerValue(fullLanes(c.savedPlacements), own.placements.value), recipe: 'restore', key, note: `the stop ended — the placements go back to the Owner's value (${own.placements.words})`, recipeWhy: `stop ended: the placements go back to the Owner's value (${own.placements.words})` })
+        out.push({ ...free, lanes: [], base: ownerValue(fullLanes(c.savedPlacements), own.placements.value), recipe: 'restore', key, note: `the stop ended — the placements go back to the Owner's value (${own.placements.words})`, recipeWhy: `stop ended: the placements go back to the Owner's value (${own.placements.words})` })
+        continue
+      }
+      if (pinned) {
+        const by = `as they were (pinned${c.pinnedBy ? ` by ${c.pinnedBy}` : ''})`
+        out.push({ ...free, lanes: [], base: fullLanes(c.savedPlacements), recipe: 'restore', key, note: `the stop ended — the pinned placements come back ${by}`, recipeWhy: `stop ended: the pinned placements come back ${by}` })
         continue
       }
       const lockedLanes = [...(own?.lanes ?? new Map<string, string>())]
       const mine = planned ? lanes.filter((l) => !own?.lanes.has(l.lane)) : []
       const lockWords = lockedLanes.length ? ` (${lockedLanes.map(([lane, by]) => `${laneWords(lane as LaneName)} ${by}: back to its value before the stop`).join(', ')})` : ''
-      out.push({ ...common, lanes: mine, base: fullLanes(c.savedPlacements), ...(lockedLanes.length ? { fixedLanes: lockedLanes.map(([lane]) => lane) } : {}), recipe: 'restore', key, note: `the stop ended — the placements saved when it began come back${mine.length ? ` under ${planWords}` : ''}${lockWords}`, recipeWhy: `stop ended: the placements saved when it began come back${lockWords}` })
+      out.push({ ...free, lanes: mine, base: fullLanes(c.savedPlacements), ...(lockedLanes.length ? { fixedLanes: lockedLanes.map(([lane]) => lane) } : {}), recipe: 'restore', key, note: `the stop ended — the placements saved when it began come back${mine.length ? ` under ${planWords}` : ''}${lockWords}`, recipeWhy: `stop ended: the placements saved when it began come back${lockWords}` })
       continue
     }
     if (!planned) continue
