@@ -53,8 +53,9 @@ export function CustomerHome() {
 
 type Async = 'loading' | 'error' | 'ready'
 
-/** The card waits for its last rows (new prices, deposits, packages) no longer than this, counted from the opening of the page. */
-const LATE_ROWS_MS = 1500
+/** The card waits for its last rows (new prices, deposits, packages) no longer than this, counted from the opening of the page: for a customer with many
+ * orders the new prices are counted longer, and they come over the card then. */
+const LATE_ROWS_MS = 800
 
 /** No connection: the browser says so, or the tab's one live channel lost its stream. */
 function useOffline(live: string): boolean {
