@@ -8,12 +8,28 @@ import { describe, expect, it } from 'vitest'
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 describe('the parts of a work order follow each read of it', () => {
-  it('the cost, the minutes off the standard, the recuts and the cut orders: by the work order itself, never by its version', () => {
+  it('the cost, the minutes off the standard, the recuts and the cut orders: at once with a new version, soon after any other reading', () => {
     const labour = source('../labour/use-labour.ts')
-    expect(labour).toContain('}, [asks, read, workOrder])')
-    expect(labour).toContain('}, [asksOff, readOff, workOrder])')
-    expect(source('../cutting/use-cut-parts.ts')).toContain('}, [asks, readRecuts, readOrders, workOrder])')
-    for (const path of ['../labour/use-labour.ts', '../cutting/use-cut-parts.ts']) expect(source(path)).not.toContain('workOrder?.version')
+    expect(labour).toContain('useReadsWith(workOrder, asks, read)')
+    expect(labour).toContain('useReadsWith(workOrder, asksOff, readOff)')
+    expect(source('../cutting/use-cut-parts.ts')).toContain('useReadsWith(workOrder, asks, readBoth)')
+    const hook = source('../../_shared/hooks.ts')
+    expect(hook).toContain('}, [asks, read, version])')
+    expect(hook).toContain('}, [asks, again, version, workOrder])')
+    // Scans come many in a minute, and the cost is many sums: once in three seconds at the most.
+    expect(hook).toContain('const FOLLOWS_MS = 3000')
+  })
+
+  it('a reading that did not come leaves what is shown: no figure goes away for it', () => {
+    for (const path of ['../labour/use-labour.ts', '../cutting/use-cut-parts.ts']) {
+      const part = source(path)
+      expect(part).not.toMatch(/catch\(\(error: unknown\) =>[^\n]*value: null/)
+      expect(part.match(/keptOr\((current|now), error\)/g)?.length).toBe(path.includes('labour') ? 3 : 2)
+    }
+  })
+
+  it('what the leaders of one site ask never stays under another site', () => {
+    expect(source('../../teams/TeamsPage.tsx')).toContain("<TeamAsksPart key={siteId ?? 'all'} siteId={siteId} />")
   })
 
   it('the page gives them the work order it holds: a new object at each drawing would ask without end', () => {

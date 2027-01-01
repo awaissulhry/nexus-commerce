@@ -5,7 +5,7 @@ import { AlertCircle } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
-import { FirstRead } from '../../../../lib/stand-still/FirstRead'
+import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
 import { FootWaits } from '../../../shell/FootWaits'
 import { SlowLine } from '../../SlowLine'
 import '../account.css'
@@ -20,13 +20,15 @@ export type CardState = 'loading' | 'error' | 'ready'
 
 export function AccountCard({ id, title, description, state, slow, failed, onRetry, children, action, footer }: { id: string; title: string; description?: string | undefined; state: CardState; slow?: boolean | undefined; failed?: string | undefined; onRetry?: (() => void) | undefined; children?: ReactNode; action?: ReactNode; footer?: ReactNode }) {
   const t = useT('portal-account')
+  // Asked again (Try again): what stands under it stays.
+  const first = useFirstReads(state === 'loading')
   return (
     <section id={id} className="fw-pacc-section" aria-labelledby={`${id}-title`}>
       <Card header={<span id={`${id}-title`}>{title}</span>} headingLevel={2} description={description} headerAction={action}>
         {state === 'loading' ? (
           <div className="fw-pacc-loading" role="status" aria-label={t('state.loading')}>
-            <FirstRead />
-            <FootWaits />
+            {first ? <FirstRead /> : null}
+            {first ? <FootWaits /> : null}
             {[0, 1, 2].map((row) => (
               <Skeleton key={row} height={36} />
             ))}

@@ -21,6 +21,13 @@ describe('Today, while it is read', () => {
     const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
     expect(page).toContain("first.status === 'ready' ? first.value.tiles : NOT_COUNTED")
     expect(page).toContain("counting: first.status === 'loading'")
-    expect(page).toMatch(/\{!settled \? \([^]*?<div className="fw-onow-comes" role="status" aria-busy="true" aria-label=\{t\('orders\.reading'\)\}>\s+\{\[0, 1, 2, 3\]\.map\(\(row\) => \(\s+<Skeleton key=\{row\} height=\{112\} \/>/)
+    expect(page).toMatch(/\{!settled \? \([^]*?<div className="fw-onow-comes" role="status" aria-busy="true" aria-label=\{t\('orders\.reading'\)\}>\s+\{firstNeeds \? <FirstRead \/> : null\}\s+\{\[0, 1, 2, 3\]\.map\(\(row\) => \(\s+<Skeleton key=\{row\} height=\{112\} \/>/)
+  })
+
+  it('what stands under "Needs you" comes with it, where they stand under each other; beside each other none waits', () => {
+    const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('const firstNeeds = useFirstReads(!settled)')
+    expect(page).toContain("orders ? 'fw-onow-parts fw-stand-still' : 'fw-onow-one'")
+    expect(readFileSync(new URL('./orders-now.css', import.meta.url), 'utf8')).toMatch(/@container fw-onow \(min-width: 900px\) \{\s+\.fw-onow-parts \{[^}]*--fw-still: 0s;/)
   })
 })

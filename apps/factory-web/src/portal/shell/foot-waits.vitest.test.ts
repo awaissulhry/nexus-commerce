@@ -44,6 +44,15 @@ describe('the foot of the portal comes with the page', () => {
     expect(there).toContain('<footer class="fw-pfoot">')
   })
 
+  it('a card that is asked again holds nothing: only its first reading keeps what stands under it, and the foot, unseen', () => {
+    for (const path of ['../shared/account/view/AccountCard.tsx', './view/TasksView.tsx', '../supplier/home/view/SupplierHomeView.tsx']) {
+      const part = readFileSync(new URL(path, import.meta.url), 'utf8')
+      expect(part, path).toContain("useFirstReads(")
+      expect(part, path).toContain('{first ? <FirstRead /> : null}')
+      expect(part, path).toContain('{first ? <FootWaits /> : null}')
+    }
+  })
+
   it('an order that was sent and not confirmed: grey rows while it is read, never an empty page', () => {
     const html = renderView(RequestOrderView as never, { state: 'loading' } as unknown as RequestOrderViewModel as never)
     expect(html).toContain(FOOT_WAITS)

@@ -4,7 +4,7 @@ import { AlertCircle } from 'lucide-react'
 import { ActionList, type ActionGroup } from '@nexus/ui/patterns/ActionList/index'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../lib/i18n/ds-parts'
-import { FirstRead } from '../../../lib/stand-still/FirstRead'
+import { FirstRead, useFirstReads } from '../../../lib/stand-still/FirstRead'
 import { useT } from '../../../lib/i18n/provider'
 import type { TaskGroup, TaskRow } from '../model'
 import { FootWaits } from '../FootWaits'
@@ -56,13 +56,15 @@ export function TasksView({ model, onDone, onUndo, onRetry, headingLevel = 2, ve
   const t = useT('portal')
   const ds = useDsWords()
   const H = `h${headingLevel}` as 'h2'
+  // Asked again (Try again): what stands under them stays.
+  const first = useFirstReads(model.state === 'loading')
   if (model.state === 'loading') {
     return (
       <section className="fw-ptasks" aria-busy="true" aria-label={t('tasks.title')}>
         <H className="fw-ptasks-title">{t('tasks.title')}</H>
         <div className="fw-ptasks-loading" role="status" aria-label={t('state.loading')}>
-          <FirstRead />
-          <FootWaits />
+          {first ? <FirstRead /> : null}
+          {first ? <FootWaits /> : null}
           {[0, 1, 2].map((row) => (
             <Skeleton key={row} height={64} />
           ))}

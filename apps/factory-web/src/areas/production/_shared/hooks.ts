@@ -52,3 +52,26 @@ export function useCoalesced(run: () => void, ms = 600): () => void {
     }, ms)
   }, [ms])
 }
+
+/** A part that follows the floor asks again this often at the most: some of these answers are many sums. */
+const FOLLOWS_MS = 3000
+
+/**
+ * A part of a work order reads itself: at once when it opens and with a new version of the work order, and soon after each other reading of the work
+ * order. A scan, a scrap, a recut or minutes off the standard are no new version, and the page reads the work order again at each of them.
+ */
+export function useReadsWith(workOrder: { readonly version: number } | null, asks: boolean, read: () => void): void {
+  const version = workOrder?.version ?? null
+  const again = useCoalesced(() => {
+    if (asks) read()
+  }, FOLLOWS_MS)
+  useEffect(() => {
+    if (asks) read()
+  }, [asks, read, version])
+  /** The reading that the part has answered already. */
+  const had = useRef<number | null>(null)
+  useEffect(() => {
+    if (asks && had.current === version) again()
+    had.current = asks ? version : null
+  }, [asks, again, version, workOrder])
+}

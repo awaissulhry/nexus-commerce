@@ -39,6 +39,7 @@ import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type P
 import { Behind } from './Behind'
 import { OneOrder } from './OneOrder'
 import { pressOf } from './press'
+import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
 import './orders-now.css'
 import { useMailNow } from '../../../../lib/mail-now/context'
 
@@ -310,6 +311,7 @@ function Now() {
 
   const rowOf = (row: OrderRow) => <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
 
+  const firstNeeds = useFirstReads(!settled)
   // A new factory has no basket: its first step stands before the empty numbers.
   const anew = empty && steps.length > 0
   const factoryNow = orders && !anew ? (
@@ -336,8 +338,9 @@ function Now() {
   const needsYou = (
     <OfficeCard key="needs" icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={settled ? waiting : null}>
       {!settled ? (
-        // On a phone the factory stands under this card: rows in their place, so it does not stand in sight for a moment and go far down then.
+        // On a phone the factory stands under this card: it comes with it (`fw-stand-still`), and four rows keep what comes after that out of sight.
         <div className="fw-onow-comes" role="status" aria-busy="true" aria-label={t('orders.reading')}>
+          {firstNeeds ? <FirstRead /> : null}
           {[0, 1, 2, 3].map((row) => (
             <Skeleton key={row} height={112} />
           ))}
@@ -403,7 +406,7 @@ function Now() {
 
       {/* The parts stand in the page in the order the eye reads them, so the Tab key and a reader's voice meet the same: on a phone what waits for
           the reader comes right after the numbers. */}
-      <div className={orders ? 'fw-onow-parts' : 'fw-onow-one'}>{anew ? lastChanges : narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}</div>
+      <div className={orders ? 'fw-onow-parts fw-stand-still' : 'fw-onow-one'}>{anew ? lastChanges : narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}</div>
       <PriceWindow of={pricing} onClose={() => setPricing(null)} onDone={prices.reload} />
     </section>
   )

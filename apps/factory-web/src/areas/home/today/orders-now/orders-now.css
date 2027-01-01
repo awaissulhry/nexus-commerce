@@ -16,6 +16,8 @@
 }
 @container fw-onow (min-width: 900px) {
   .fw-onow-parts {
+    /* beside each other: none waits for the other (lib/stand-still) */
+    --fw-still: 0s;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .fw-onow-all {
