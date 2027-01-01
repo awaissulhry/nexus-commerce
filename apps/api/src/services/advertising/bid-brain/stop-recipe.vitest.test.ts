@@ -25,12 +25,16 @@ const updateCampaign = vi.fn()
 const updatePlacement = vi.fn()
 vi.mock('../ads-mutation.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), updateCampaignWithSync: (...a: unknown[]) => updateCampaign(...a) }))
 vi.mock('../ads-create.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), updatePlacementBidding: (...a: unknown[]) => updatePlacement(...a) }))
+/** The writer of every campaign outside of the brain, which also does pinned places (its own tests: pinned-places-postgres). */
+const settle = vi.hoisted(() => vi.fn())
+vi.mock('../stop-places.js', async (importOriginal) => ({ ...(await importOriginal<object>()), settlePlaces: (...a: unknown[]) => settle(...a), rememberBeforeZero: async (id: string) => { order.calls.push(`rememberBeforeZero ${id}`) } }))
 vi.mock('./stop-memory.js', () => ({
   rememberLanes: async (id: string, lanes: unknown) => { if (order.memoryFails) throw new Error(order.memoryFails); order.calls.push(`rememberLanes ${id} ${JSON.stringify(lanes)}`) },
   forgetLanes: async (id: string) => { order.calls.push(`forgetLanes ${id}`) },
   rememberStrategy: async (id: string, s: string) => { if (order.memoryFails) throw new Error(order.memoryFails); order.calls.push(`rememberStrategy ${id} ${s}`) },
   forgetStrategy: async (id: string) => { order.calls.push(`forgetStrategy ${id}`) },
   strategySwitchesToday: async () => new Map(),
+  noteStop: async (id: string) => { order.calls.push(`noteStop ${id}`) },
   lanesWait: async (id: string) => { order.calls.push(`lanesWait ${id}`) }, lanesRefused: async () => false, lanesRestOf: async () => null, strategyWaitsForPerson: async () => false,
 }))
 const warn = vi.hoisted(() => vi.fn())
@@ -305,31 +309,34 @@ describe('a campaign\'s own pins: a stop passes the pin of the places; the bids 
   const zeroed = (over: Partial<CampaignRow> = {}) => pinned({ biddingStrategy: 'LEGACY_FOR_SALES', placements: [{ placement: TOP, percentage: 0 }], savedPlacements: LIVE, ...over })
   const allOut = spec({ lanes: [{ placement: TOP, biasPct: 150 }, { placement: PRODUCT, biasPct: 25 }] }), plan = planFacts(hour(allOut), { biddingStrategy: 'LEGACY_FOR_SALES' }, { entriesToday: 0, inMinBid: false, maxEntries: 2 })!
   const serving = facts({ currentCents: 30, lanes: plan.lanes, planNote: plan.note }), hours = new Map([['c1', hour(allOut)]])
-  const sent = () => updatePlacement.mock.calls.at(-1)![0] as { adjustments: P[]; lowers?: boolean; endsFloor?: boolean }
+  const write = (t: ReturnType<typeof tick>, posture: 'auto' | 'suggest' = 'auto') => writeOwnedPlacements(t.lanes, { runId: 'r', guard: guard(posture) }), asked = () => settle.mock.calls.map((c) => [...(c[2] as Map<string, boolean>)][0]), stock = facts({ overrides: { stock: { notBuyable: true, stopBidCents: 3, by: 'out of stock' } } }), min = facts({ overrides: { minBidHour: { floorCents: 3 } } })
+  const OF_STOP = { of: 'stop', since: true, done: true } as const, OF_HOUR = { of: 'hour', since: false, done: false } as const
+  beforeEach(() => { settle.mockReset().mockImplementation(async (_ids: unknown, _who: unknown, brain: Map<string, boolean>) => ({ zeroed: brain.get('c1') ? 1 : 0, back: brain.get('c1') ? 0 : 1, waiting: 0, refused: [] })) })
 
-  it('🔴 a stop sets the pinned places to 0 %, with the mark that the gate lets pass; the memory first', async () => {
-    const t = tick(pinned(), [stopped()])
-    expect(t.words).toMatch(/^stop recipe: every placement at 0 % — the stop passes the placements pin \(user:owner\), as a stop passes a pinned bid; the pinned % come back when it ends/)
-    expect(await writeOwnedPlacements(t.lanes, { runId: 'r', guard: guard() })).toMatchObject({ written: 1, locked: 0 })
-    expect(order.calls).toEqual([`rememberLanes c1 ${JSON.stringify(LIVE)}`, 'updatePlacement'])
-    expect(sent()).toMatchObject({ lowers: true, adjustments: [{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 0 }, { placement: PRODUCT, percentage: 0 }] })
+  it('🔴 a stop, and stock: the brain only says that it is on; the writer of every other campaign does the rest', async () => {
+    const t = tick(pinned(), [stopped()]); expect(t.words).toMatch(/^stop recipe: every placement at 0 % — the stop passes the placements pin \(user:owner\), as a stop passes a pinned bid; the pinned % come back when it ends/)
+    expect(await write(t)).toMatchObject({ written: 1, locked: 0 }); expect(await write(tick(pinned(), [stock]))).toMatchObject({ written: 1 }); expect(asked()).toEqual([['c1', true], ['c1', true]]); expect([updatePlacement.mock.calls, order.calls]).toEqual([[], []])
+    // Done already: nothing is asked. Not yet, though Nexus shows 0: asked again.
+    settle.mockClear(); await write(tick(zeroed({ placesMemory: OF_STOP }), [stopped()])); expect(asked()).toEqual([]); await write(tick(zeroed({ placesMemory: { ...OF_STOP, done: false } }), [stopped()])); expect(asked()).toEqual([['c1', true]])
+    // Pinned in the middle of it: what the brain had saved for this stop becomes the memory of that writer.
+    await write(tick(zeroed({ placesMemory: { of: 'stop', since: false, done: false } }), [stopped()])); expect(order.calls).toEqual(['rememberBeforeZero c1'])
   })
-  it('🔴 after it the pinned % come back exactly, not the plan\'s of this hour, and the memory goes', async () => {
-    const t = tick(zeroed(), [serving], { hours })
-    expect(t.words).toContain('stop ended: the pinned placements come back as they were (pinned by user:owner)')
-    expect(await writeOwnedPlacements(t.lanes, { runId: 'r', guard: guard() })).toMatchObject({ written: 1, locked: 0 })
-    expect(sent()).toMatchObject({ endsFloor: true, adjustments: [{ placement: TOP, percentage: 900 }, { placement: REST, percentage: 0 }, { placement: PRODUCT, percentage: 50 }] }); expect(sent().lowers).toBeUndefined()
-    expect(order.calls).toEqual(['updatePlacement', 'forgetLanes c1'])
+  it('🔴 after it, also where the next hour is a Min-bid hour: back, and never the plan\'s', async () => {
+    for (const f of [serving, min]) { const t = tick(zeroed({ placesMemory: OF_STOP }), [f], { hours }); expect(t.words).toContain('stop ended: the pinned placements come back as they were (pinned by user:owner)'); expect(t.plan!.adjustments).toEqual([{ placement: TOP, percentage: 900 }, { placement: REST, percentage: 0 }, { placement: PRODUCT, percentage: 50 }]); expect(await write(t)).toMatchObject({ written: 1, locked: 0 }) }
+    expect(asked()).toEqual([['c1', false], ['c1', false]]); expect(updatePlacement).not.toHaveBeenCalled()
+    // The dial at SUGGEST: a stop is not carried out, its way back is.
+    settle.mockClear(); await write(tick(pinned(), [stopped()]), 'suggest'); expect(asked()).toEqual([]); await write(tick(zeroed({ placesMemory: OF_STOP }), [serving], { hours }), 'suggest'); expect(asked()).toEqual([['c1', false]])
   })
-  it('pinned, and the Owner locked the places at his value in the product\'s brain: his value; locks that cannot be read: it waits', async () => {
-    expect(tick(zeroed(), [serving], { hours, locks: locks({ placements: { words: BY, value: { TOP_OF_SEARCH: 40 } } }) }).plan!.adjustments[0]).toEqual({ placement: TOP, percentage: 40 })
-    const t = tick(zeroed(), [serving], { hours, locks: new Map([['c1', { unreadable: true as const, placements: null, lanes: new Map<string, string>(), biddingStrategy: null }]]) })
-    expect(await writeOwnedPlacements(t.lanes, { runId: 'r', guard: guard() })).toMatchObject({ waiting: 1, written: 0 }); expect(order.calls).toEqual([])
+  it('🔴 the hours of the plan leave them alone: its Min-bid hour, what it had saved before the pin, and a stop that is only guessed from remembered bids', async () => {
+    const guessed = facts({ overrides: { stop: { bidCents: 3, by: 'a stop (its 45¢ bid remembered)', guessed: true } } })
+    for (const t of [tick(pinned(), [serving], { hours }), tick(pinned(), [min], { hours }), tick(pinned(), [guessed], { hours }), tick(zeroed({ placesMemory: OF_HOUR }), [min], { hours }), tick(zeroed({ placesMemory: OF_HOUR }), [serving], { hours }), tick(zeroed({ placesMemory: OF_HOUR }), [stopped()], { hours })]) expect(await write(t)).toMatchObject({ locked: 1, written: 0 })
+    expect([asked(), updatePlacement.mock.calls, order.calls]).toEqual([[], [], []]); expect(tick(pinned(), [min], { hours }).words).toMatch(/^stop recipe: placements held by its placements pin \(user:owner\): not set to 0 %/); expect(tick(zeroed({ placesMemory: OF_HOUR }), [serving], { hours }).words).toMatch(/^Min-bid hour ended: placements held by its placements pin \(user:owner\): left as they are until the pin is lifted/)
+    // One keyword with a true stop beside a guessed one: a stop.
+    expect(await write(tick(pinned(), [guessed, stopped({ targetId: 't2' })]))).toMatchObject({ written: 1 })
   })
-  it('the hours of the plan still leave pinned places alone, its Min-bid hour too', async () => {
-    const min = facts({ overrides: { minBidHour: { floorCents: 3 } } })
-    for (const t of [tick(pinned(), [serving], { hours }), tick(pinned(), [min], { hours }), tick(zeroed(), [min], { hours })]) expect(await writeOwnedPlacements(t.lanes, { runId: 'r', guard: guard() })).toMatchObject({ locked: 1, written: 0 })
-    expect(order.calls).toEqual([]); expect(tick(pinned(), [min], { hours }).words).toMatch(/^stop recipe: placements held by its placements pin \(user:owner\): not set to 0 %/)
+  it('not pinned: as before, and the memory learns that a stop needs it too', async () => {
+    await write(tick(campaign({ placements: LIVE }), [stopped()])); expect(order.calls).toEqual([`rememberLanes c1 ${JSON.stringify(LIVE)}`, 'updatePlacement']); order.calls = []
+    await write(tick(campaign({ placements: [], savedPlacements: LIVE, placesMemory: OF_HOUR }), [stopped()])); expect(order.calls).toEqual(['noteStop c1']); expect(settle).not.toHaveBeenCalled()
   })
   it('the bids pin: the strategy stays, its memory kept', async () => {
     const t = tick(pinned({ pinBids: true }), [stopped()])

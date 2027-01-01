@@ -1757,8 +1757,8 @@ export interface PlacementBiddingInput {
   actor?: string
   /** The bid brain only gives a stop's saved places back (ads-write-gate.ts GateContext.endsFloor). */
   endsFloor?: boolean
-  /** The bid brain's own stop sets the places to 0 % (bid-brain/live-writer.ts): the gate judges it as the lowering that it is, so a pin of the places lets it pass. */
-  lowers?: boolean
+  /** With `placesOf: 'stop'`: the bid brain says that a stop is on in a campaign that it runs (stop-places.ts settlePlaces). Only it knows of stock and of its own brake. */
+  brainStop?: boolean
   reason?: string
   // ADX A2 — the RankTarget key this write was serving ('own-top', 'defend-top', …),
   // recorded as structured evidence so a placement move can be traced back to the
@@ -1919,7 +1919,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   }
   // While a stop is on (stop-places.ts) nothing that raises a percent leaves: a person's waits as their bid does, also that of a launch, which asks once only;
   // whatever is automatic asks again.
-  const stopBy = await placeStopOf(input.campaignId)
+  const stopBy = input.brainStop && input.placesOf === 'stop' ? input.actor ?? 'automation:bid-brain' : await placeStopOf(input.campaignId)
   if (input.placesOf && (input.placesOf === 'stop') !== (stopBy != null)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: stopBy ? PLACES_WAIT : 'not sent: the stop has ended meanwhile', deniedAt: 'stop_on' }
   if (stopBy && !input.placesOf && (person || !(input.actor ?? '').startsWith('automation:'))) return keepForAfterStop(input, adjustments, priorAdjustments)
   if (stopBy && !input.placesOf) {
@@ -1970,7 +1970,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
       // Without this the placement pin would be the one pin that never bound anything —
       // and placement bias is the rank engine's primary actuator, running to +900%.
       // BB-6 — and who writes it, so the bid brain's one-writer check can judge a placement change (ads-write-gate.ts).
-      const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: input.campaignId, payloadValueCents: 0, dimension: 'placement', manual: isPersonEdit(input.manual, input.actor), actor: input.actor ?? input.userId ?? null, ...(input.endsFloor ? { endsFloor: true } : {}), ...(input.placesOf === 'stop' || (input.lowers && adjustments.every((a) => a.percentage <= (shown.find((x) => x.placement === a.placement)?.percentage ?? 0))) ? { isSuppression: true } : input.placesOf === 'back' ? { givesBack: true } : {}) })
+      const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: input.campaignId, payloadValueCents: 0, dimension: 'placement', manual: isPersonEdit(input.manual, input.actor), actor: input.actor ?? input.userId ?? null, ...(input.endsFloor ? { endsFloor: true } : {}), ...(input.placesOf === 'stop' ? { isSuppression: true } : input.placesOf === 'back' ? { givesBack: true } : {}) })
       if (!gate.allowed) {
         gateDenial = (gate as { reason?: string }).reason ?? 'write gate denied'
         gateDeniedAt = (gate as { deniedAt?: string }).deniedAt ?? null
@@ -2157,7 +2157,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
     input.changeSetId ?? null,
   )
   // A stop that began, or ended, while this one was on its way to Amazon looked before it arrived: what it needs is asked once more.
-  if ((input.placesOf === 'stop' || adjustments.some((a) => a.percentage > 0)) && ((await placeStopOf(input.campaignId)) != null) !== (stopBy != null)) await placesFollow(input.campaignId, { actor: (input.actor ?? 'system') as never })
+  if (!input.brainStop && (input.placesOf === 'stop' || adjustments.some((a) => a.percentage > 0)) && ((await placeStopOf(input.campaignId)) != null) !== (stopBy != null)) await placesFollow(input.campaignId, { actor: (input.actor ?? 'system') as never })
   logger.info('[AX2.2] updatePlacementBidding', { campaignId: input.campaignId, adjustments, mode, status: auditStatus })
   return { ok: auditStatus !== 'FAILED', adjustments, mode, ...(syncStamp?.lastSyncError ? { error: syncStamp.lastSyncError } : {}) }
 }

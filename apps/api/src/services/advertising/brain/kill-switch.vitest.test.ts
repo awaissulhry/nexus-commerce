@@ -58,6 +58,9 @@ describe('AB-15 — what a kill names (pure)', () => {
 describe('AB-15 — the gate holds only the brain\'s own actors', () => {
   it('the bid brain on its levers, the product brain\'s family on every lever; never a person or another writer', () => {
     expect(brainKillLevers(['bids', 'budgets', 'placements'], { actor: BRAIN_ACTOR })).toEqual(['bids', 'placements'])
+    // What it had lowered itself comes back: its own floor, and pinned places after a stop (the places only).
+    expect(brainKillLevers(['bids', 'placements', 'biddingStrategy'], { actor: BRAIN_ACTOR, endsFloor: true })).toEqual(['biddingStrategy'])
+    expect(brainKillLevers(['bids', 'placements'], { actor: BRAIN_ACTOR, givesBack: true })).toEqual(['bids'])
     expect(brainKillLevers(['budgets'], { actor: MONEY_BUDGETS_ACTOR })).toEqual(['budgets'])
     expect(brainKillLevers(['state'], { actor: BRAIN_STATE_ACTOR })).toEqual(['state'])
     expect(brainKillLevers(['negatives'], { actor: `${PRODUCT_BRAIN_ACTOR}-negatives` })).toEqual(['negatives'])

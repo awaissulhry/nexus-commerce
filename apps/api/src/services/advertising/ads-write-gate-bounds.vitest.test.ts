@@ -497,8 +497,9 @@ describe('ACR.1.2b — pins bind AT THE GATE', () => {
     campaignFindUnique.mockResolvedValue({ ...OPEN_CAMPAIGN, pinPlacement: true })
     expect((await checkAdsWriteGate({ ...base, dimension: 'placement', payloadValueCents: 0, isSuppression: true })).allowed).toBe(true)
     expect(await checkAdsWriteGate({ ...base, dimension: 'placement', payloadValueCents: 0 })).toMatchObject({ allowed: false, deniedAt: 'authority_pin' })
-    // The bid brain gives back what it had set to 0 itself (endsFloor), and a stop outside of it (givesBack).
-    for (const way of [{ endsFloor: true }, { givesBack: true }]) expect((await checkAdsWriteGate({ ...base, dimension: 'placement', payloadValueCents: 0, ...way })).allowed).toBe(true)
+    // And the way back from it (givesBack). Not the brain's own mark of a give-back (endsFloor).
+    expect((await checkAdsWriteGate({ ...base, dimension: 'placement', payloadValueCents: 0, givesBack: true })).allowed).toBe(true)
+    expect(await checkAdsWriteGate({ ...base, dimension: 'placement', payloadValueCents: 0, endsFloor: true })).toMatchObject({ allowed: false, deniedAt: 'authority_pin' })
     // Neither mark opens a pin of the bids or the budget.
     campaignFindUnique.mockResolvedValue({ ...OPEN_CAMPAIGN, pinBids: true, pinBudget: true })
     for (const field of ['bid', 'dailyBudget']) for (const way of [{ endsFloor: true }, { givesBack: true }]) expect(await checkAdsWriteGate({ ...base, field, intendedValueCents: 5000, ...way })).toMatchObject({ allowed: false, deniedAt: 'authority_pin' })

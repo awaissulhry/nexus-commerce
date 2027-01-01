@@ -138,7 +138,7 @@ export type GateDecision =
 export interface GateContext {
   /**
    * The bid brain gives back what it had lowered itself, and no more than what stood there before (low-bid-memory.ts endsBrainFloor; a stop's saved places:
-   * bid-brain/live-writer.ts). Its stop switch lets that pass, and a pin of the places the places; every other check judges it as the raise that it is.
+   * bid-brain/live-writer.ts). Its stop switch lets that pass; every other check judges it as the raise that it is.
    */
   endsFloor?: boolean
   /**
@@ -580,14 +580,14 @@ export async function automationHaltRefusal(): Promise<Extract<GateDecision, { a
  * (BRAIN_ACTOR) on the levers it writes (keyword bids, ad group bids, placements, bidding strategy), every writer of the
  * product brain's family (PRODUCT_BRAIN_ACTOR, exactly or `-<what>`: money, state, negatives, harvest) on every lever it
  * names. A person (`manual`) and every other actor — the safety owners, auto-undo, the repairs, the other engines — write
- * none here. Nor does the bid brain where it only ends a floor of its own (`endsFloor`): stopped in the middle of its work, it left the
+ * none here. Nor does the bid brain where it only ends a floor of its own (`endsFloor`; `givesBack` for pinned places): stopped in the middle of its work, it left the
  * bids it had lowered at 2 cents until somebody started it again. Pure.
  */
 const GIVEN_BACK: ReadonlySet<BrainLever> = new Set(['bids', 'placements'])
-export function brainKillLevers(levers: readonly BrainLever[], ctx: Pick<GateContext, 'actor' | 'manual' | 'endsFloor'>): BrainLever[] {
+export function brainKillLevers(levers: readonly BrainLever[], ctx: Pick<GateContext, 'actor' | 'manual' | 'endsFloor' | 'givesBack'>): BrainLever[] {
   const actor = ctx.actor ?? ''
   if (!actor || ctx.manual === true) return []
-  if (actor === BRAIN_ACTOR) return levers.filter((l) => BID_BRAIN_LEVERS.has(l) && !(ctx.endsFloor === true && GIVEN_BACK.has(l)))
+  if (actor === BRAIN_ACTOR) return levers.filter((l) => BID_BRAIN_LEVERS.has(l) && !((ctx.endsFloor === true && GIVEN_BACK.has(l)) || (ctx.givesBack === true && l === 'placements')))
   return actorMatches(actor, [PRODUCT_BRAIN_ACTOR]) ? [...levers] : []
 }
 
@@ -847,7 +847,7 @@ export async function checkAdsWriteGate(ctx: GateContext): Promise<GateDecision>
       fields: fieldList,
       dimension: ctx.dimension ?? null,
     })
-    const pinned = person || ((ctx.givesBack === true || ctx.endsFloor === true) && dimensions.every((d) => d === 'placement')) ? null : pinDenial(campaign, {
+    const pinned = person || (ctx.givesBack === true && dimensions.every((d) => d === 'placement')) ? null : pinDenial(campaign, {
       dimensions,
       isSuppression: ctx.isSuppression,
       campaignId: ctx.campaignId,

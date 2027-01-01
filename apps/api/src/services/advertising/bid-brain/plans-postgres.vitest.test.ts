@@ -483,24 +483,6 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     expect(await strategy()).toEqual({ b: 'AUTO_FOR_SALES', s: null })
   })
 
-  it('🔴 a stop passes the pin of the places through the real gate, and its end gives the pinned % back; an hour of a plan does not pass it', async () => {
-    const BUDGET = 'automation:budget-manager-cron', clock = (m: number) => new Date(NOW.getTime() + DAY + m * 60_000), LIVE = [{ placement: 'PLACEMENT_TOP', percentage: 900 }, { placement: 'PLACEMENT_PRODUCT_PAGE', percentage: 50 }]
-    const memory = async () => (await rows<{ p: unknown }>('SELECT "suppressedFromPlacements" p FROM "Campaign" WHERE id = \'c-it\''))[0].p, tick = (m: number) => inside(() => runShadowOnce({ now: at(NOW, m), mode: 'live', onlyOwned: true, clockNow: clock(m) }))
-    expect(amz.placements).toEqual(LIVE)
-    await database.pool.query('UPDATE "Campaign" SET "pinPlacement" = true, "pinnedBy" = \'user:u-owner\', "biddingStrategy" = \'LEGACY_FOR_SALES\' WHERE id = \'c-it\'')
-    try {
-      await inside(() => suppressCampaignBids('c-it', { actor: BUDGET as never, floorCents: 3, reason: 'monthly cap reached' })); await tick(58)
-      expect(amz.placements.every((p) => p.percentage === 0)).toBe(true); expect(await memory()).toEqual(LIVE)
-      // The brain itself, where no stop is on, is refused as before.
-      const { updatePlacementBidding } = await import('../ads-create.service.js'), ask = (percentage: number, more: object = {}) => inside(() => updatePlacementBidding({ campaignId: 'c-it', adjustments: [{ placement: 'PLACEMENT_PRODUCT_PAGE', percentage }], partial: true, actor: 'automation:bid-brain', reason: 'an hour', ...more }))
-      await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' })); await tick(59)
-      expect(amz.placements).toEqual(LIVE); expect(await memory()).toBeNull()
-      // Also with the mark of a stop, where it asks for more.
-      for (const r of [await ask(300), await ask(0), await ask(60, { lowers: true })]) expect(r).toMatchObject({ ok: false, deniedAt: 'authority_pin' })
-      expect(amz.placements).toEqual(LIVE)
-    } finally { await database.pool.query('UPDATE "Campaign" SET "pinPlacement" = false, "pinnedBy" = NULL, "biddingStrategy" = \'AUTO_FOR_SALES\' WHERE id = \'c-it\'') }
-  })
-
   it('AB-2 C — a person\'s own strategy during a stop is a hold: the brain leaves it until it ends, then the stop switches again', async () => {
     const BUDGET = 'automation:budget-manager-cron'
     const clock = (m: number) => new Date(NOW.getTime() + 3 * DAY + m * 60_000)

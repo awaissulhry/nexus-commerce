@@ -44,8 +44,8 @@ import type { Decision } from './decide.js'
 import { BRAIN_ACTOR } from './live.js'
 import { laneOf, placementOf } from './plan-hour.js'
 import { ENGINE_FLOOR_CENTS, laneWords, placementsFor, type Lane } from './recipe.js'
-import { forgetLanes, forgetStrategy, lanesRefused, lanesRestOf, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
-import type { StrategyStep } from './stop-recipe.js'
+import { forgetLanes, forgetStrategy, lanesRefused, lanesRestOf, lanesWait, noteStop, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
+import type { LanesMemory, StrategyStep } from './stop-recipe.js'
 import { asOne } from '../stop-writes-count.js'
 
 export interface BrainWrite {
@@ -262,6 +262,10 @@ export interface PlacementWrite {
   locks?: LeverLocks | null
   /** AB-2 — the campaign's placements pin, in words: no lane is written (the gate would refuse it); a memory is kept. Not set where a stop or its end passes it. */
   pinned?: string | null
+  /** Pinned places that a stop (`recipe: 'stop'`) or its end passes: written as those of a campaign outside of the brain (stop-places.ts). */
+  pin?: { memory: LanesMemory | null }
+  /** A stop, not a Min-bid hour of the plan: its memory says so (stop-memory.ts rememberLanes). `note`: an older memory does not yet. */
+  ofStop?: { note: boolean }
   /** AB-2 — why this write waits this tick (the Owner's locks could not be read): nothing written, nothing dropped. */
   wait?: string | null
   /** AB-2 — the stop recipe's words for the why of the campaign's decisions (shadow.ts recipeWords). */
@@ -351,6 +355,8 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
     try { await forgetLanes(campaignId) } catch (err) { logger.warn('[bid-brain] could not drop the stop\'s saved placements — the next tick tries again', { campaignId, error: err instanceof Error ? err.message : String(err) }) }
   }
   for (const w of list) {
+    if (w.pin) { await writePinned(w, out, ctx); continue }
+    if (w.ofStop?.note) await noteStop(w.campaignId)
     // AB-2 — held, never dropped: the pin (the gate would refuse), and the Owner's lock on the hour's own plan.
     const holder = w.pinned ?? (!w.recipe && w.locks?.placements ? w.locks.placements.words : null)
     if (holder) {
@@ -390,7 +396,7 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
     let remembered = false
     if (w.recipe === 'stop') {
       try {
-        remembered = await rememberLanes(w.campaignId, w.current)
+        remembered = await rememberLanes(w.campaignId, w.current, !!w.ofStop)
       } catch (err) {
         const reason = `the placements before the stop could not be kept (${err instanceof Error ? err.message : String(err)}): nothing zeroed, the next tick tries again`
         out.refused++
@@ -405,7 +411,7 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
         campaignId: w.campaignId,
         adjustments: plan.adjustments,
         actor: BRAIN_ACTOR,
-        ...(giveBack ? { endsFloor: true } : w.recipe === 'stop' && !raises ? { lowers: true } : {}),
+        ...(giveBack ? { endsFloor: true } : {}),
         reason: `bid brain — ${w.note}: ${words}`.slice(0, 480),
         targetKey: w.key,
         evidence: { metric: 'placementBidding', note: `${w.note}: ${words}`.slice(0, 1_000), source: { kind: 'bid-brain', id: ctx.runId }, brain: { runId: ctx.runId, layer: w.recipe ?? 'plan', dataDay: w.dataDay, goalBidCents: null } },
@@ -436,6 +442,31 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
     }
   }
   return out
+}
+
+/**
+ * A stop, or its end, on a campaign whose places a person pinned. The brain only says which (and its guard, whether this tick may write); what is missing is done
+ * as for every campaign outside of the brain: Amazon's percents are read and saved before the 0 %, which counts only with Amazon's yes; the way back the same.
+ */
+async function writePinned(w: PlacementWrite, out: PlacementReport, ctx: { guard: EngineGuard }): Promise<void> {
+  const stop = w.recipe === 'stop', memory = w.pin!.memory, changes = placementPlan(w)?.changes ?? []
+  if (stop && !changes.length && memory?.done) return
+  if (!stop && (await lanesRestOf(w.campaignId))) { out.byCampaign.set(w.campaignId, { sent: 'waiting', changes, reason: 'Amazon refused the placements from before the stop' }); return }
+  const permit = ctx.guard.permit({ market: w.market }), held = nothingHeld()
+  let sent: 'written' | 'refused' | 'deferred' | 'would-apply' | null = null, reason: string | undefined
+  if (!allowChange(true, permit, held, stop ? 'floor' : 'restore')) {
+    sent = ctx.guard.posture === 'suggest' ? 'would-apply' : 'deferred'
+    if (sent === 'deferred') out.deferred++
+  } else {
+    const { rememberBeforeZero, settlePlaces } = await import('../stop-places.js')
+    // What a Min-bid hour saved before the pin is not what the person pinned; what this stop saved before the pin is.
+    if (stop && memory?.of === 'hour') await forgetLanes(w.campaignId)
+    else if (stop && memory && !memory.since) await rememberBeforeZero(w.campaignId, w.current)
+    const r = await settlePlaces([w.campaignId], new Map([[w.campaignId, { actor: BRAIN_ACTOR, reason: `bid brain — ${w.note}`.slice(0, 300) }]]), new Map([[w.campaignId, stop]]))
+    if (r.zeroed || r.back) { sent = 'written'; out.written++ } else if (r.waiting) { sent = 'refused'; reason = r.refused[0] ?? 'the places wait for the next tick'; out.refused++; noteReason(out, reason) }
+  }
+  ctx.guard.settle(permit, sent === 'written' ? 1 : 0, held)
+  if (sent) out.byCampaign.set(w.campaignId, { sent, changes, ...(reason ? { reason } : {}) })
 }
 
 /** "placements=2 placements-refused=1 (…)" — the run line's placement part; '' when none moved. */

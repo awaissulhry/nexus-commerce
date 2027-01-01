@@ -6,7 +6,8 @@
  *
  *   whose stops   the budget and the month limit, the stock, a closed window of a schedule, a rule, a playbook, a person, Claude; also as the second stop
  *                 beside an hour. Not the hours of an hourly plan (a Min-bid hour, a base bid as low as possible): there a person chose the low bid and the
- *                 percents beside it. Not a campaign that the bid brain runs: it does the same by its own recipe (bid-brain/stop-recipe.ts)
+ *                 percents beside it. Not a campaign that the bid brain runs: it does the same by its own recipe (bid-brain/stop-recipe.ts), but for one
+ *                 whose places a person pinned: there the brain says whether a stop is on, and the rest happens here (settlePlaces)
  *   the memory    the one the brain has (Campaign.suppressedFromPlacements, bid-brain/stop-memory.ts): what Amazon had before, saved before the first 0 is
  *                 sent, never over an older one, and gone only when Amazon has said yes to the way back
  *   during it     nothing that raises a percent leaves (updatePlacementBidding asks here). What a person sets waits in the memory, as their bid does
@@ -21,7 +22,7 @@ import { SPONSORED_PRODUCTS, adProductOf } from '@nexus/shared/ads-ad-product'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdsActor } from './ads-mutation.service.js'
-import { brainOwnedCampaignIds } from './bid-brain/live.js'
+import { BRAIN_ACTOR, brainOwnedCampaignIds } from './bid-brain/live.js'
 import { fullLanes, lanesTried, lanesWaited, savedLanes, type Placement } from './bid-brain/stop-recipe.js'
 import { STOP_HOLD_KIND } from './bid-brain/facts.js'
 import { finalNo } from './low-bid-memory.js'
@@ -37,7 +38,7 @@ export const lanesOf = (dynamicBidding: unknown): Placement[] => {
 const highest = (lanes: readonly Placement[]): number => Math.max(0, ...lanes.map((l) => l.percentage))
 
 /** What a saved place also says here: since when the stop holds it, that Amazon has had the 0 % (`gone`), or that it refused it for good (`no`). An older version reads the place and its percent only. */
-type Kept = Placement & { before?: number; since?: string; gone?: string; no?: string }
+type Kept = Placement & { before?: number; since?: string; gone?: string; no?: string; stop?: boolean }
 const keptOf = (raw: unknown): Kept[] => (Array.isArray(raw) ? (raw as Kept[]).filter((l) => typeof l?.placement === 'string') : [])
 /** A stop outside of the bid brain holds these places, or its way back still waits. */
 export const heldPlaces = (raw: unknown): boolean => keptOf(raw).some((l) => l.since != null)
@@ -75,7 +76,7 @@ async function change(campaignId: string, next: (raw: unknown) => Kept[] | null)
   for (let i = 0; i < 6; i++) {
     const raw = await rawOf(campaignId), lanes = next(raw)
     if (!lanes) return
-    const data = lanes.map(({ placement, percentage, before, since, gone, no }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}), ...(no ? { no } : {}) })) as unknown as Prisma.InputJsonArray
+    const data = lanes.map(({ placement, percentage, before, since, gone, no, stop }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}), ...(no ? { no } : {}), ...(stop ? { stop } : {}) })) as unknown as Prisma.InputJsonArray
     if ((await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: raw == null ? Prisma.DbNull : (raw as Prisma.InputJsonValue) } }, data: { suppressedFromPlacements: data } })).count) return
   }
   throw new Error('the percents from before the stop could not be saved')
@@ -226,11 +227,15 @@ async function wayBackOwed(campaignId: string): Promise<void> {
 /** The run that asks holds a lock, and the watch looks again in a quarter of an hour. */
 const LONGEST_MS = 8 * 60_000
 const WATCH: Who = { actor: 'automation:low-bid-watch' as AdsActor }
-/** Looks at these campaigns and does what is missing: 0 % under a stop, the way back without one. */
-export async function settlePlaces(campaignIds: readonly string[], who?: ReadonlyMap<string, Who>): Promise<PlacesReport> {
+/**
+ * Looks at these campaigns and does what is missing: 0 % under a stop, the way back without one. `brain`: campaigns that the bid brain runs, whose places a person
+ * pinned, and whether the brain sees a stop there now; every other campaign of the brain is left to the brain.
+ */
+export async function settlePlaces(campaignIds: readonly string[], who?: ReadonlyMap<string, Who>, brain: ReadonlyMap<string, boolean> = new Map()): Promise<PlacesReport> {
   const out: PlacesReport = { zeroed: 0, back: 0, waiting: 0, refused: [] }
   try {
-    const rows = await prisma.campaign.findMany({ where: { id: { in: [...campaignIds] }, status: { not: 'ARCHIVED' } }, select: SELECT }), stops = await stopsOf(rows), owned = await brainOwnedCampaignIds(rows.map((c) => c.id))
+    const rows = await prisma.campaign.findMany({ where: { id: { in: [...campaignIds] }, status: { not: 'ARCHIVED' } }, select: SELECT }), stops = await stopsOf(rows), owned = new Set(await brainOwnedCampaignIds(rows.map((c) => c.id)))
+    for (const [id, on] of brain) if (owned.delete(id) && on) stops.set(id, BRAIN_ACTOR)
     // Also where a way back was tried in between and its answer was lost: Amazon may have the percents again, while Nexus still shows 0.
     const zero = rows.filter((c) => stops.has(c.id) && c.status === 'ENABLED' && !zeroRests(c.suppressedFromPlacements, new Date()) && (highest(lanesOf(c.dynamicBidding)) > 0 || (keptOf(c.suppressedFromPlacements).length > 0 && (!zeroArrived(c.suppressedFromPlacements) || lanesTried(c.suppressedFromPlacements))))).sort((a, b) => highest(lanesOf(b.dynamicBidding)) - highest(lanesOf(a.dynamicBidding)))
     const back = rows.filter((c) => !stops.has(c.id) && !owned.has(c.id) && c.suppressedFromPlacements != null).sort((a, b) => highest(keptPlaces(b.suppressedFromPlacements) ?? []) - highest(keptPlaces(a.suppressedFromPlacements) ?? []))
@@ -239,12 +244,12 @@ export async function settlePlaces(campaignIds: readonly string[], who?: Readonl
     // One campaign after the other, one read and one write each. Amazon is busy three times in a row, or it takes long: the rest waits for the next look.
     let busy = 0; const until = Date.now() + LONGEST_MS, enough = () => busy >= 3 || Date.now() > until, said = (r: { mode?: string; ok?: boolean; error?: string }) => { busy = r.mode !== 'blocked' && r.ok === false && !finalNo(r.error) ? busy + 1 : 0 }
     for (const c of zero) if (enough()) out.waiting++; else await one(c.id, async () => {
-      const w = who?.get(c.id), r = await updatePlacementBidding({ campaignId: c.id, adjustments: [], placesOf: 'stop', actor: w?.actor ?? stops.get(c.id)!, reason: ZERO_WORDS, changeSetId: w?.changeSetId ?? null, manual: w?.manual })
+      const w = who?.get(c.id), r = await updatePlacementBidding({ campaignId: c.id, adjustments: [], placesOf: 'stop', actor: w?.actor ?? stops.get(c.id)!, reason: ZERO_WORDS, changeSetId: w?.changeSetId ?? null, manual: w?.manual, ...(brain.get(c.id) && stops.get(c.id) === BRAIN_ACTOR ? { brainStop: true } : {}) })
       said(r); if (r.mode !== 'blocked' && r.ok === false && finalNo(r.error)) await zeroRefused(c, r.error!)
       if (r.ok) out.zeroed++; else { out.waiting++; out.refused.push(r.reason ?? r.error ?? 'refused') }
     })
     for (const c of back) if (enough()) out.waiting++; else await one(c.id, async () => {
-      const w = who?.get(c.id) ?? WATCH, r = await giveBackStopMemory(c.id, { actor: w.actor, reason: w.reason ?? 'the stop has ended', changeSetId: w.changeSetId ?? null, manual: w.manual })
+      const w = who?.get(c.id) ?? WATCH, r = await giveBackStopMemory(c.id, { actor: w.actor, reason: w.reason ?? 'the stop has ended', changeSetId: w.changeSetId ?? null, manual: w.manual, ...(brain.has(c.id) ? { placesOnly: true } : {}) })
       busy = r.busy ? busy + 1 : 0; out.back += r.sent; if (r.owed) out.waiting++; out.refused.push(...r.refused)
     })
   } catch (error) { logger.warn('[stop-places] the percents could not be looked at — the watch looks again', { error: error instanceof Error ? error.message : String(error) }) }

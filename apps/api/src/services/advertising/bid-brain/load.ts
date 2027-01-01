@@ -48,7 +48,7 @@ import { loadPlanHours } from './plans.js'
 import { loadServingBids } from './serving.js'
 import { loadSpendGuard } from './spend-guard.js'
 import { loadIntraday } from './intraday-load.js'
-import { readSavedLanes } from './stop-recipe.js'
+import { lanesMemory, readSavedLanes } from './stop-recipe.js'
 import { LAG_AGES } from './lag-curve.js'
 import { curveWords, nowcastCurves } from './lag-curve-store.js'
 import { nowcastEvidence, nowcastMode, type NowcastEvidence, type NowcastGroup } from './nowcast.js'
@@ -107,6 +107,7 @@ export async function loadMarket(market: string, opts: { now?: Date; campaignIds
       placements: placementsOf(c.dynamicBidding),
       // AB-2 — the stop recipe's memory: what a stop saved before it set the lanes to 0 % and switched the strategy.
       savedPlacements: readSavedLanes(c.suppressedFromPlacements, placementsOf(c.dynamicBidding)),
+      placesMemory: lanesMemory(c.suppressedFromPlacements),
       savedStrategy: c.suppressedFromBiddingStrategy ?? null,
     })
   }

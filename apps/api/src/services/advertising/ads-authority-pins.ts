@@ -27,8 +27,8 @@
  *    stops the machine reaching for more, never from letting go.
  *
  *    THE PLACES TOO, since 1 January 2027: a stop also sets the percents of the places to 0, for the same reason (2 cents with a
- *    pinned +900 % is a click of up to 20 cents), and gives the pinned percents back when it ends (stop-places.ts, the bid brain's
- *    bid-brain/stop-recipe.ts). Only a stop is marked so: an hour of a plan, a rule or an engine that asks for less is refused.
+ *    pinned +900 % is a click of up to 20 cents), and gives the pinned percents back when it ends (stop-places.ts, for the
+ *    bid brain too). Only that writer is marked so: an hour of a plan, a rule or an engine that asks for less is refused.
  *
  *    pinBudget gets NO such exemption. Budget pacing writes `dailyBudget`, which is an
  *    optimisation, not a safety action — stop-over-spend suppresses BIDS, not budgets.
