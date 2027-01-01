@@ -1,7 +1,7 @@
 /**
  * Outbound v2 (U18) — the order page's words (board O35OrderDetail, order D 402-6630112-7781045 of FIXTURES.json).
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { financialsView, itemsView, noReasonHeld, REASON_OPTIONS, vatOptions, reviewHeld, routingView, type DetailOrder, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions } from './orderDetail'
 import { clockWords } from '../../../fulfillment/_lib/whenWords'
 
@@ -28,6 +28,10 @@ function order(over: Partial<DetailOrder> = {}): DetailOrder {
     ...over,
   }
 }
+
+// The day is held still: a date of another year is written with its year, so these words changed on 1 January.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('header', () => {
 

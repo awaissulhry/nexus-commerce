@@ -13,7 +13,7 @@
  */
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CellSaveTracker } from '@/design-system/grid'
 import { buildMasterColumns } from './master/columns'
 import { buildChannelColumns, type BuildChannelColumnsOptions } from './master/channelColumns'
@@ -95,6 +95,10 @@ const SHARED: [string, () => ReturnType<typeof sharedTitle>, string, string][] =
     { locale: 'de', column: { key: 'color@de', writeField: 'color', label: 'Colour', storage: 'localizedContent', scope: 'per_variant', axis: true } }),
     'inherited', 'Inherited from the Italian text — edit to give this row its own value'],
 ]
+
+// The day is held still: a date of another year is written with its year, so these words changed on 1 January.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-10T10:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('the Shared scope: one sentence per mark', () => {
   it.each(SHARED)('%s', (_, read, member, sentence) => {
