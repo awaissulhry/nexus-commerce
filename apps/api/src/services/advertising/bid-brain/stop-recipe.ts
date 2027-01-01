@@ -95,9 +95,10 @@ export function campaignStopOf(items: ReadonlyArray<{ f: Pick<TargetFacts, 'over
  *  `before`: a person set the lane since the stop began, and this is its percent from before the stop (stop-memory.ts lanesRefused).
  *  `refused`: Amazon refused these saved lanes for good: how often, and when the last time (stop-memory.ts lanesRest).
  *  `held`: what keeps the lanes at 0 in a campaign of the brain now: a stop, or a Min-bid hour of the plan (stop-memory.ts rememberLanes, noteHolder).
+ *  `wish`: a person set it in Nexus since the stop began: their word goes before an older change at Amazon (stop-places.ts keepByHand).
  *  `owed`: the way back is due, and nobody has asked Amazon for it yet (stop-places.ts wayBackOwed).
  *  `closed`: the campaign, the connection or ads automation was closed when they were asked for: since when they wait (stop-memory.ts lanesClosed). */
-export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string }; closed?: { since: string; told?: boolean }; owed?: boolean; held?: Holder }
+export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string }; closed?: { since: string; told?: boolean }; owed?: boolean; held?: Holder; wish?: true }
 /**
  * The saved lanes as stored (the valid entries); null when no stop holds them (an empty list: none was set). `live`, the lanes
  * now: one that moved since its way back had to wait is the person's (or another writer's), and comes back as it is now.
@@ -106,7 +107,7 @@ export function readSavedLanes(raw: unknown, live: readonly Placement[] = []): P
   return savedLanes(raw, live)?.map(({ placement, percentage }) => ({ placement, percentage })) ?? null
 }
 /** The same, and for a lane a person set since the stop began: what it was before it (`before`). */
-export function savedLanes(raw: unknown, live: readonly Placement[] = []): Array<Placement & { before?: number }> | null {
+export function savedLanes(raw: unknown, live: readonly Placement[] = []): Array<Placement & { before?: number; wish?: true }> | null {
   if (!Array.isArray(raw)) return null
   const now = (p: string) => live.find((l) => l.placement === p)?.percentage ?? 0
   return raw
@@ -115,7 +116,7 @@ export function savedLanes(raw: unknown, live: readonly Placement[] = []): Array
       // Where Amazon never said yes to the 0 % of a stop, a 0 in Nexus's copy is that 0 %, and no person's.
       const unsure = (p as { since?: unknown }).since != null && (p as { gone?: unknown }).gone == null && now(p.placement) === 0
       const theirs = typeof p.left === 'number' && !unsure && now(p.placement) !== p.left, before = p.before ?? (theirs ? Number(p.percentage) : undefined)
-      return { placement: p.placement, percentage: theirs ? now(p.placement) : Number(p.percentage), ...(before == null ? {} : { before }) }
+      return { placement: p.placement, percentage: theirs ? now(p.placement) : Number(p.percentage), ...(before == null ? {} : { before }), ...(p.wish && !theirs ? { wish: p.wish } : {}) }
     })
     .filter((p) => Number.isFinite(p.percentage))
 }

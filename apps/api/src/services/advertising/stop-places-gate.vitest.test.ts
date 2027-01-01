@@ -67,6 +67,13 @@ describe('a pin or a lock of the places, and a stop', () => {
   it('🔴 a percent set by hand at Amazon in the last minutes of the stop, before Nexus has read it: it stays, pinned or not', async () => {
     for (const pinned of [false, true]) { await resetWorld(); await have({ [T]: 40, [P]: 20 }); if (pinned) await pin(); await stop(BUDGET); world.lanes.set('X-c', list({ [T]: 70, [P]: 0 })); await end(BUDGET); await watch(); expect(amazon()).toEqual({ [T]: 70, [P]: 20 }); expect(await memory()).toBeNull() }
   })
+  it('🔴 and then the person sets that place in Nexus: their last word comes back; a place that had no percent before is kept too', async () => {
+    const B = 'SITE_AMAZON_BUSINESS', own = (pct: number) => inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: list({ [T]: pct }), partial: true, actor: KIM, manual: true, reason: 'test' }))
+    for (const pinned of [false, true]) {
+      await resetWorld(); await have({ [T]: 300 }); if (pinned) await pin(); await stop(BUDGET); world.lanes.set('X-c', list({ [T]: 900 })); await own(55); await end(BUDGET); await watch(); await have(amazon()); await watch(); expect(amazon()).toEqual({ [T]: 55 })
+      await resetWorld(); await have({ [T]: 300 }); if (pinned) await pin(); await stop(BUDGET); await have({ [B]: 70 }); await end(BUDGET); await watch(); expect(amazon()).toEqual({ [T]: 300, [B]: 70 })
+    }
+  })
   it('pinned, and a person sets a percent in the stop: theirs comes back', async () => {
     await pin(); await stop(BUDGET); await inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: list({ [T]: 70 }), partial: true, actor: KIM, manual: true, reason: 'test' })); expect(amazon()).toEqual({}); await end(BUDGET); await watch(); expect(amazon()).toEqual({ [T]: 70, [P]: 20 })
   })

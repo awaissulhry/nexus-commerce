@@ -203,6 +203,7 @@ describe.skipIf(!concurrentDatabaseUrl())('pinned places of a campaign that the 
   it('🔴 changed by hand at Amazon after the end of the stop, before the brain looks: it stays, whether Nexus has read it or not', async () => {
     await plan(false)
     for (const imported of [true, false]) for (const first of [LIVE, { [P]: 50 }] as Lanes[]) { await have(first); await stop(); await tick(); await end(); amz.placements = list({ [T]: 70 }); if (imported) await read(); await tick(); await read(); await tick(); expect([amazon(), await memory()]).toEqual([{ [T]: 70, [P]: 50 }, null]) }
+    const B = 'SITE_AMAZON_BUSINESS'; await have(LIVE); await stop(); await tick(); await end(); amz.placements = list({ [B]: 70 }); await read(); await tick(); expect(amazon()).toEqual({ ...LIVE, [B]: 70 })
   })
   it('🔴 a Min-bid hour, the brain goes away, a stop outside of it comes, and a person pins: the percents from before come back', async () => {
     const plans = { [T]: 150, [P]: 50 }; await have(plans, false); await tick(night()); vi.stubEnv('NEXUS_BID_BRAIN_MODE', 'shadow'); await stop(); await inside(() => finishPlaces()); await pinIt(); await end(); await inside(() => finishPlaces()); await inside(() => finishPlaces()); expect([amazon(), await memory()]).toEqual([plans, null])

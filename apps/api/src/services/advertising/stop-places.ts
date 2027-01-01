@@ -38,7 +38,7 @@ export const lanesOf = (dynamicBidding: unknown): Placement[] => {
 const highest = (lanes: readonly Placement[]): number => Math.max(0, ...lanes.map((l) => l.percentage))
 
 /** What a saved place also says here: since when the stop holds it, that Amazon has had the 0 % (`gone`), or that it refused it for good (`no`). An older version reads the place and its percent only. */
-type Kept = Placement & { before?: number; since?: string; gone?: string; no?: string; held?: Holder }
+type Kept = Placement & { before?: number; since?: string; gone?: string; no?: string; held?: Holder; wish?: true }
 const keptOf = (raw: unknown): Kept[] => (Array.isArray(raw) ? (raw as Kept[]).filter((l) => typeof l?.placement === 'string') : [])
 /** A stop outside of the bid brain holds these places, or its way back still waits. */
 export const heldPlaces = (raw: unknown): boolean => keptOf(raw).some((l) => l.since != null)
@@ -77,7 +77,7 @@ async function change(campaignId: string, next: (raw: unknown) => Kept[] | null)
     const raw = await rawOf(campaignId), lanes = next(raw)
     if (!lanes) return
     const noted = holderOf(raw)
-    const data = lanes.map(({ placement, percentage, before, since, gone, no, held = noted ?? undefined }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}), ...(no ? { no } : {}), ...(held ? { held } : {}) })) as unknown as Prisma.InputJsonArray
+    const data = lanes.map(({ placement, percentage, before, since, gone, no, held = noted ?? undefined, wish }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}), ...(no ? { no } : {}), ...(held ? { held } : {}), ...(wish ? { wish } : {}) })) as unknown as Prisma.InputJsonArray
     if ((await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: raw == null ? Prisma.DbNull : (raw as Prisma.InputJsonValue) } }, data: { suppressedFromPlacements: data } })).count) return
   }
   throw new Error('the percents from before the stop could not be saved')
@@ -109,10 +109,13 @@ function merge(saved: ReadonlyArray<Placement & { before?: number }>, wish: read
 }
 /**
  * The way back over what Amazon has now: it had the 0 % of this stop, and nobody in Nexus has asked for more since, so a percent above 0 there was set by hand at
- * Amazon, and stays. Not where a way back was tried already: then it can be that one, whose answer was lost.
+ * Amazon, and stays. Not where a way back was tried already: then it can be that one, whose answer was lost. Nor over what a person set in Nexus in the stop (`wish`).
  */
 export const keepByHand = (raw: unknown, back: readonly Placement[], atAmazon: readonly Placement[]): Placement[] =>
-  back.map((l) => { const now = pctOf(atAmazon, l.placement); return now > 0 && zeroArrived(raw) && !lanesTried(raw) ? { placement: l.placement, percentage: now } : l })
+  !zeroArrived(raw) || lanesTried(raw) ? [...back] : [
+    ...back.map((l) => { const now = pctOf(atAmazon, l.placement); return now > 0 && !keptOf(raw).some((k) => k.placement === l.placement && k.wish) ? { placement: l.placement, percentage: now } : l }),
+    ...atAmazon.filter((a) => a.percentage > 0 && !back.some((l) => l.placement === a.placement)),
+  ]
 /** Amazon said yes to the 0 %. */
 export const noteZero = (campaignId: string, now: Date = new Date()): Promise<void> => change(campaignId, (raw) => (keptOf(raw).length ? keptOf(raw).map(({ no: _over, ...l }) => ({ ...l, gone: now.toISOString() })) : null))
 /** As long as the way back waits after such an answer (stop-memory.ts). */
@@ -133,7 +136,7 @@ export async function keepWish(campaignId: string, wish: readonly Placement[], l
   const plain = (l: readonly Placement[]) => l.map(({ placement, percentage }) => ({ placement, percentage })); let before: Placement[] = [], after: Placement[] = []
   await change(campaignId, (raw) => {
     const old = keptOf(raw), since = old.length ? old.find((l) => l.since)?.since : new Date().toISOString(), gone = old.find((l) => l.gone)?.gone, saved = savedLanes(raw, live) ?? live.map((l) => ({ ...l }))
-    const out = all ? saved.filter((l) => !wish.some((w) => w.placement === l.placement)).map((l) => ({ placement: l.placement, percentage: 0 })) : [], next = merge(saved, [...wish, ...out])
+    const out = all ? saved.filter((l) => !wish.some((w) => w.placement === l.placement)).map((l) => ({ placement: l.placement, percentage: 0 })) : [], next: Kept[] = merge(saved, [...wish, ...out]).map((l) => (wish.some((w) => w.placement === l.placement) ? { ...l, wish: true as const } : l))
     before = plain(saved); after = plain(next)
     return next.map((l) => ({ ...l, ...(since ? { since } : {}), ...(gone ? { gone } : {}) }))
   })

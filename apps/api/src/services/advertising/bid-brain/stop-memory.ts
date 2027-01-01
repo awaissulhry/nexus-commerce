@@ -31,11 +31,11 @@ import { gateSaysNo } from '../refused-wish.js'
 import { fullLanes, holderOf, lanesMemory, lanesTried, lanesWaited, readSavedLanes, savedLanes, stopMemoryOwed, type Holder, type Placement, type SavedLane } from './stop-recipe.js'
 import type { AdsActor } from '../ads-mutation.service.js'
 
-type Lane = Placement & { before?: number }
-const plain = (lanes: readonly Lane[]) => lanes.map((l) => ({ placement: l.placement, percentage: l.percentage, ...(l.before == null ? {} : { before: l.before }) })) as Prisma.InputJsonArray
+type Lane = Placement & { before?: number; wish?: true }
+const plain = (lanes: readonly Lane[]) => lanes.map((l) => ({ placement: l.placement, percentage: l.percentage, ...(l.before == null ? {} : { before: l.before }), ...(l.wish ? { wish: l.wish } : {}) })) as Prisma.InputJsonArray
 /** Every managed lane (one not listed at 0), with what each was before a person set it, and with what it is now (`left`) where the way back waits. */
 const waiting = (saved: readonly Lane[], live: readonly Placement[], more: Pick<SavedLane, 'refused' | 'closed' | 'owed' | 'held'> & { since?: string; gone?: string } = {}) =>
-  fullLanes(saved).map((l) => ({ ...plain([{ ...l, before: saved.find((s) => s.placement === l.placement)?.before }])[0] as object, left: live.find((x) => x.placement === l.placement)?.percentage ?? 0, ...more })) as unknown as Prisma.InputJsonArray
+  fullLanes(saved).map((l) => ({ ...plain([{ ...l, before: saved.find((s) => s.placement === l.placement)?.before, wish: saved.find((s) => s.placement === l.placement)?.wish }])[0] as object, left: live.find((x) => x.placement === l.placement)?.percentage ?? 0, ...more })) as unknown as Prisma.InputJsonArray
 
 /** Since when the stop held them, and that Amazon has had its 0 % (stop-places.ts): it stays while the way back waits, for the hour that is right then. */
 const sinceOf = (raw: unknown): { since?: string; gone?: string; held?: Holder } => {
@@ -150,7 +150,7 @@ export async function rememberWish(campaignId: string, wish: readonly Placement[
   const saved = lanesWaited(raw) || !wish.length ? null : savedLanes(raw)
   if (!saved) return
   const was = (p: string) => { const l = saved.find((x) => x.placement === p); return l?.before ?? l?.percentage ?? 0 }
-  const next = [...saved.filter((l) => !wish.some((w) => w.placement === l.placement)), ...wish.map((w) => ({ ...w, before: was(w.placement) }))]
+  const next = [...saved.filter((l) => !wish.some((w) => w.placement === l.placement)), ...wish.map((w) => ({ ...w, before: was(w.placement), wish: true as const }))]
   await prisma.campaign.updateMany({ where: { id: campaignId, NOT: { suppressedFromPlacements: { equals: Prisma.DbNull } } }, data: { suppressedFromPlacements: noted(next, heldBy(raw)) } })
 }
 
