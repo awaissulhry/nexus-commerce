@@ -94,10 +94,10 @@ export function campaignStopOf(items: ReadonlyArray<{ f: Pick<TargetFacts, 'over
 /** A saved lane whose way back waited for a person's change of a place: `left`, the percent it had then (stop-memory.ts lanesWait).
  *  `before`: a person set the lane since the stop began, and this is its percent from before the stop (stop-memory.ts lanesRefused).
  *  `refused`: Amazon refused these saved lanes for good: how often, and when the last time (stop-memory.ts lanesRest).
- *  `stop`: the brain saved it for a stop, and not for a Min-bid hour of the plan (stop-memory.ts rememberLanes).
+ *  `held`: what keeps the lanes at 0 in a campaign of the brain now: a stop, or a Min-bid hour of the plan (stop-memory.ts rememberLanes, noteHolder).
  *  `owed`: the way back is due, and nobody has asked Amazon for it yet (stop-places.ts wayBackOwed).
  *  `closed`: the campaign, the connection or ads automation was closed when they were asked for: since when they wait (stop-memory.ts lanesClosed). */
-export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string }; closed?: { since: string; told?: boolean }; owed?: boolean; stop?: boolean }
+export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string }; closed?: { since: string; told?: boolean }; owed?: boolean; held?: Holder }
 /**
  * The saved lanes as stored (the valid entries); null when no stop holds them (an empty list: none was set). `live`, the lanes
  * now: one that moved since its way back had to wait is the person's (or another writer's), and comes back as it is now.
@@ -119,12 +119,17 @@ export function savedLanes(raw: unknown, live: readonly Placement[] = []): Array
     })
     .filter((p) => Number.isFinite(p.percentage))
 }
-/** Who set the lanes to 0, as far as the memory says: a stop, or (`hour`) a Min-bid hour of the plan or a version that did not note it. `done`: nothing is left to do while the stop lasts. Null: no memory. */
-export type LanesMemory = { of: 'stop' | 'hour'; since: boolean; done: boolean }
+export type Holder = 'stop' | 'hour'
+/**
+ * What keeps the lanes at 0, as far as the memory says: a stop, or (`hour`) a Min-bid hour of the plan; a version that did not note it counts as an hour. `since`: the
+ * writer of the campaigns outside of the brain saved them (stop-places.ts: every place that Amazon names). `done`: nothing is left to do while the stop lasts. Null: no memory.
+ */
+export type LanesMemory = { of: Holder; since: boolean; done: boolean }
+export const holderOf = (raw: unknown): Holder | null => (Array.isArray(raw) ? (raw as Array<SavedLane | null>).find((l) => l?.held)?.held ?? null : null)
 export function lanesMemory(raw: unknown): LanesMemory | null {
   if (!Array.isArray(raw)) return null
-  const list = raw as Array<{ since?: string; gone?: string; stop?: boolean } | null>, since = list.some((l) => l?.since != null)
-  return { of: since || list.some((l) => l?.stop === true) ? 'stop' : 'hour', since, done: since && list.some((l) => l?.gone != null) && !lanesTried(raw) }
+  const list = raw as Array<{ since?: string; gone?: string } | null>, since = list.some((l) => l?.since != null)
+  return { of: holderOf(raw) ?? (since ? 'stop' : 'hour'), since, done: since && list.some((l) => l?.gone != null) && !lanesTried(raw) }
 }
 /** Did the way back of these saved lanes wait for a person's change? */
 export const lanesWaited = (raw: unknown): boolean => Array.isArray(raw) && raw.some((p) => typeof (p as SavedLane | null)?.left === 'number')

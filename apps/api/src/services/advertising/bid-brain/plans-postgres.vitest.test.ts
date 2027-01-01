@@ -89,6 +89,8 @@ const person = (userId: string, via: 'claude' | 'app') => ({
   kind: 'user' as const, userId, label: `Person ${userId}`, via, workspace: business,
   permissions: { isOwner: false, permissions: new Set<string>([...Object.values(FEATURES), ...Object.values(FIELDS)]) },
 })
+/** The brain's memory says what keeps the lanes at 0 %: here a stop. */
+const ofStop = (lanes: Array<{ placement: string; percentage: number }>) => lanes.map((l) => ({ ...l, held: 'stop' }))
 const NOW = new Date()
 const DAY = 86_400_000
 // The plan's clock (Europe/Rome, CEST in October): 12:00 serves the all-out target, 03:00 is a Min-bid hour.
@@ -428,7 +430,7 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     expect(amz.puts.length).toBe(puts + 1)
     expect(amz.puts.at(-1)!.externalId).toBe('EXT-c-it')
     expect((amz.puts.at(-1)!.patch.placementBidding as P[]).every((p) => p.percentage === 0)).toBe(true)
-    expect(await memory()).toEqual({ p: LIVE, s: 'AUTO_FOR_SALES', b: 'LEGACY_FOR_SALES' })
+    expect(await memory()).toEqual({ p: ofStop(LIVE), s: 'AUTO_FOR_SALES', b: 'LEGACY_FOR_SALES' })
     expect(await switches()).toEqual([{ before: 'AUTO_FOR_SALES', after: 'LEGACY_FOR_SALES', layer: 'stop', queued: true }])
     const bids = (await rows<{ b: number }>('SELECT "bidCents" b FROM "AdTarget" a JOIN "AdGroup" g ON g.id = a."adGroupId" WHERE g."campaignId" = \'c-it\' AND NOT a."isNegative"')).map((x) => x.b)
     expect(stackMaxCents(Math.max(...bids), amz.placements, (await memory()).b)).toBe(3)
@@ -512,7 +514,7 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     const LIVE: P[] = [{ placement: 'PLACEMENT_TOP', percentage: 900 }, { placement: 'PLACEMENT_PRODUCT_PAGE', percentage: 50 }]
     const memory = async () => (await rows<{ b: string; p: unknown; s: string | null }>('SELECT "biddingStrategy" b, "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\''))[0]
     // As the last test left it: in the cap's stop, every lane at 0 %, down only, both saved.
-    expect(await memory()).toEqual({ b: 'LEGACY_FOR_SALES', p: LIVE, s: 'AUTO_FOR_SALES' })
+    expect(await memory()).toEqual({ b: 'LEGACY_FOR_SALES', p: ofStop(LIVE), s: 'AUTO_FOR_SALES' })
     expect(amz.placements.every((p) => p.percentage === 0)).toBe(true)
     vi.stubEnv('NEXUS_BID_BRAIN_MODE', 'shadow')
     try {
@@ -542,7 +544,7 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     const tool = ADS_BID_BRAIN_ENROLLMENT_TOOLS[0]
     await inside(() => suppressCampaignBids('c-it', { actor: BUDGET as never, floorCents: 3, reason: 'monthly cap reached' }))
     await inside(() => runShadowOnce({ now: at(NOW, 63), mode: 'live', onlyOwned: true, clockNow: new Date(NOW.getTime() + 4 * DAY) }))
-    expect(await rows('SELECT "biddingStrategy" b, "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ b: 'LEGACY_FOR_SALES', p: LIVE, s: 'AUTO_FOR_SALES' }])
+    expect(await rows('SELECT "biddingStrategy" b, "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ b: 'LEGACY_FOR_SALES', p: ofStop(LIVE), s: 'AUTO_FOR_SALES' }])
     // The give-back's card: the LIVE-time bids and placements, and the strategy the stop switched.
     const [row] = await rows<{ snapshot: unknown }>('SELECT snapshot FROM "BidBrainEnrollment" WHERE "campaignId" = \'c-it\'')
     expect((await inside(() => giveBackPlan('c-it', readSnapshot(row.snapshot)!))).biddingStrategy).toEqual({ from: 'LEGACY_FOR_SALES', to: 'AUTO_FOR_SALES' })
@@ -565,7 +567,7 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     expect(await rows('SELECT mode FROM "BidBrainEnrollment" WHERE "campaignId" = \'c-it\'')).toEqual([{ mode: 'SHADOW' }])
     expect(amz.puts).toHaveLength(puts)
     expect(amz.placements.every((l) => l.percentage === 0)).toBe(true)
-    expect(await rows('SELECT "biddingStrategy" b, "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ b: 'AUTO_FOR_SALES', p: LIVE.map((l) => ({ ...l, since: expect.any(String) })), s: null }]) // from now on this stop's own
+    expect(await rows('SELECT "biddingStrategy" b, "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ b: 'AUTO_FOR_SALES', p: ofStop(LIVE).map((l) => ({ ...l, since: expect.any(String) })), s: null }]) // from now on this stop's own
     // Nobody can bring them back in the middle of the stop, and the refusal says when they come.
     expect(await inside(() => tool.handler({ campaignId: 'c-it', op: 'give-back' }, {} as never))).toMatchObject({ ok: false, error: 'Italy exact is in shadow already: a stop is on, so the percents of its places stay at 0 % and come back when the stop ends.' })
     // The quarter-hourly look in the stop: nothing more goes out, and nothing is forgotten.
@@ -615,10 +617,10 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     // c-it LIVE (the last test), up and down, its lanes as they were when it went LIVE; a cap's stop: 0 %, down only, saved.
     await inside(() => suppressCampaignBids('c-it', { actor: BUDGET as never, floorCents: 3, reason: 'monthly cap reached' }))
     await inside(() => runShadowOnce({ now: at(NOW, 64), mode: 'live', onlyOwned: true, clockNow: new Date(NOW.getTime() + 5 * DAY) }))
-    expect(await memory()).toEqual({ b: 'LEGACY_FOR_SALES', p: LIVE, s: 'AUTO_FOR_SALES' })
+    expect(await memory()).toEqual({ b: 'LEGACY_FOR_SALES', p: ofStop(LIVE), s: 'AUTO_FOR_SALES' })
     // The stop has ended, and the brain has not looked since: the lanes are still at 0 %.
     await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' }))
-    expect(await memory()).toEqual({ b: 'LEGACY_FOR_SALES', p: LIVE, s: 'AUTO_FOR_SALES' })
+    expect(await memory()).toEqual({ b: 'LEGACY_FOR_SALES', p: ofStop(LIVE), s: 'AUTO_FOR_SALES' })
     // Amazon's placements cannot be read: the give-back's placement write is refused. The saved lanes stay; it says so.
     amz.readFails = true
     const puts = amz.puts.length
@@ -634,7 +636,7 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     }
     expect(amz.puts.length).toBe(puts)
     // The strategy came back (its own write); the saved lanes are kept, owed — never dropped with the lanes at 0 %.
-    expect(await memory()).toEqual({ b: 'AUTO_FOR_SALES', p: LIVE, s: null })
+    expect(await memory()).toEqual({ b: 'AUTO_FOR_SALES', p: ofStop(LIVE), s: null })
     // Run again: allowed from shadow while the lanes are owed; this time the placements come back and the memory goes.
     const card = await inside(() => tool.handler({ campaignId: 'c-it', op: 'give-back' }, {} as never)) as { ok: boolean; preview: { effect: string; enrollment: { from: string; to: string } } }
     expect(card).toMatchObject({ ok: true, preview: { enrollment: { from: 'SHADOW', to: 'SHADOW' }, effect: expect.stringMatching(/^Runs the give-back of .* again \(its placements were not restored the last time; it is in shadow already\)/) } })

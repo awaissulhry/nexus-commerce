@@ -23,7 +23,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdsActor } from './ads-mutation.service.js'
 import { BRAIN_ACTOR, brainOwnedCampaignIds } from './bid-brain/live.js'
-import { fullLanes, lanesTried, lanesWaited, savedLanes, type Placement } from './bid-brain/stop-recipe.js'
+import { fullLanes, holderOf, lanesTried, lanesWaited, savedLanes, type Holder, type Placement } from './bid-brain/stop-recipe.js'
 import { STOP_HOLD_KIND } from './bid-brain/facts.js'
 import { finalNo } from './low-bid-memory.js'
 import { personsWindow } from './person-window.js'
@@ -38,14 +38,14 @@ export const lanesOf = (dynamicBidding: unknown): Placement[] => {
 const highest = (lanes: readonly Placement[]): number => Math.max(0, ...lanes.map((l) => l.percentage))
 
 /** What a saved place also says here: since when the stop holds it, that Amazon has had the 0 % (`gone`), or that it refused it for good (`no`). An older version reads the place and its percent only. */
-type Kept = Placement & { before?: number; since?: string; gone?: string; no?: string; stop?: boolean }
+type Kept = Placement & { before?: number; since?: string; gone?: string; no?: string; held?: Holder }
 const keptOf = (raw: unknown): Kept[] => (Array.isArray(raw) ? (raw as Kept[]).filter((l) => typeof l?.placement === 'string') : [])
 /** A stop outside of the bid brain holds these places, or its way back still waits. */
 export const heldPlaces = (raw: unknown): boolean => keptOf(raw).some((l) => l.since != null)
 /** Amazon has had the 0 % of this stop. */
 export const zeroArrived = (raw: unknown): boolean => keptOf(raw).some((l) => l.gone != null)
 
-const SELECT = { id: true, name: true, status: true, type: true, adProduct: true, dynamicBidding: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsGiveBackAt: true, suppressedFromPlacements: true } as const
+const SELECT = { id: true, pinPlacement: true, name: true, status: true, type: true, adProduct: true, dynamicBidding: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsGiveBackAt: true, suppressedFromPlacements: true } as const
 type Row = Prisma.CampaignGetPayload<{ select: typeof SELECT }>
 
 /** Of these campaigns: those whose places a stop holds at 0 % now, and whose stop it is. */
@@ -76,7 +76,8 @@ async function change(campaignId: string, next: (raw: unknown) => Kept[] | null)
   for (let i = 0; i < 6; i++) {
     const raw = await rawOf(campaignId), lanes = next(raw)
     if (!lanes) return
-    const data = lanes.map(({ placement, percentage, before, since, gone, no, stop }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}), ...(no ? { no } : {}), ...(stop ? { stop } : {}) })) as unknown as Prisma.InputJsonArray
+    const noted = holderOf(raw)
+    const data = lanes.map(({ placement, percentage, before, since, gone, no, held = noted ?? undefined }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}), ...(no ? { no } : {}), ...(held ? { held } : {}) })) as unknown as Prisma.InputJsonArray
     if ((await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: raw == null ? Prisma.DbNull : (raw as Prisma.InputJsonValue) } }, data: { suppressedFromPlacements: data } })).count) return
   }
   throw new Error('the percents from before the stop could not be saved')
@@ -84,9 +85,14 @@ async function change(campaignId: string, next: (raw: unknown) => Kept[] | null)
 
 /**
  * Before the 0 % is sent: what Amazon has now is saved, unless an older memory stands. Amazon has a percent again although it had the 0 %: somebody set it
- * there during the stop, so it is what comes back, as with a bid (low-bid-memory.ts). A way back that was still waiting joins this stop.
+ * there during the stop, so it is what comes back, as with a bid (low-bid-memory.ts). A way back that was still waiting joins this stop, and what a Min-bid hour of
+ * the brain had saved is this stop's from now on.
  */
 export const rememberBeforeZero = (campaignId: string, atAmazon: readonly Placement[], now: Date = new Date()): Promise<void> => change(campaignId, (raw) => {
+  const next = beforeZero(raw, atAmazon, now)
+  return holderOf(raw) === 'hour' ? (next ?? keptOf(raw)).map((l) => ({ ...l, held: 'stop' as const })) : next
+})
+function beforeZero(raw: unknown, atAmazon: readonly Placement[], now: Date): Kept[] | null {
   const old = keptOf(raw), since = old.find((l) => l.since)?.since ?? now.toISOString(), saved = savedLanes(raw, atAmazon) ?? []
   if (!Array.isArray(raw)) return atAmazon.map((l) => ({ ...l, since }))
   if (lanesWaited(raw)) return saved.map((l) => ({ ...l, since }))
@@ -94,7 +100,7 @@ export const rememberBeforeZero = (campaignId: string, atAmazon: readonly Placem
   const theirs = old.some((l) => l.gone) ? atAmazon.filter((l) => { const s = saved.find((x) => x.placement === l.placement); return l.percentage > 0 && l.percentage !== (s?.before ?? s?.percentage) }) : []
   if (theirs.length) return merge(saved, theirs).map((l) => ({ ...l, since }))
   return heldPlaces(raw) ? null : old.map((l) => ({ ...l, since }))
-})
+}
 /** The saved places with these set over them; each says what it was before the stop. */
 function merge(saved: ReadonlyArray<Placement & { before?: number }>, wish: readonly Placement[]): Kept[] {
   const was = (p: string) => { const l = saved.find((x) => x.placement === p); return l?.before ?? l?.percentage ?? 0 }
@@ -238,7 +244,8 @@ export async function settlePlaces(campaignIds: readonly string[], who?: Readonl
     for (const [id, on] of brain) if (owned.delete(id) && on) stops.set(id, BRAIN_ACTOR)
     // Also where a way back was tried in between and its answer was lost: Amazon may have the percents again, while Nexus still shows 0.
     const zero = rows.filter((c) => stops.has(c.id) && c.status === 'ENABLED' && !zeroRests(c.suppressedFromPlacements, new Date()) && (highest(lanesOf(c.dynamicBidding)) > 0 || (keptOf(c.suppressedFromPlacements).length > 0 && (!zeroArrived(c.suppressedFromPlacements) || lanesTried(c.suppressedFromPlacements))))).sort((a, b) => highest(lanesOf(b.dynamicBidding)) - highest(lanesOf(a.dynamicBidding)))
-    const back = rows.filter((c) => !stops.has(c.id) && !owned.has(c.id) && c.suppressedFromPlacements != null).sort((a, b) => highest(keptPlaces(b.suppressedFromPlacements) ?? []) - highest(keptPlaces(a.suppressedFromPlacements) ?? []))
+    // What a Min-bid hour of the brain had saved before a person pinned the places stays behind the pin, also when the brain has left the campaign.
+    const back = rows.filter((c) => !stops.has(c.id) && !owned.has(c.id) && c.suppressedFromPlacements != null && !(c.pinPlacement && holderOf(c.suppressedFromPlacements) === 'hour')).sort((a, b) => highest(keptPlaces(b.suppressedFromPlacements) ?? []) - highest(keptPlaces(a.suppressedFromPlacements) ?? []))
     if (!zero.length && !back.length) return out
     const { updatePlacementBidding } = await import('./ads-create.service.js'), { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
     // One campaign after the other, one read and one write each. Amazon is busy three times in a row, or it takes long: the rest waits for the next look.

@@ -28,23 +28,23 @@ import prisma from '../../../db.js'
 import { BRAIN_ACTOR } from './live.js'
 import { finalNo } from '../low-bid-memory.js'
 import { gateSaysNo } from '../refused-wish.js'
-import { fullLanes, lanesMemory, lanesTried, lanesWaited, readSavedLanes, savedLanes, stopMemoryOwed, type Placement, type SavedLane } from './stop-recipe.js'
+import { fullLanes, holderOf, lanesMemory, lanesTried, lanesWaited, readSavedLanes, savedLanes, stopMemoryOwed, type Holder, type Placement, type SavedLane } from './stop-recipe.js'
 import type { AdsActor } from '../ads-mutation.service.js'
 
 type Lane = Placement & { before?: number }
 const plain = (lanes: readonly Lane[]) => lanes.map((l) => ({ placement: l.placement, percentage: l.percentage, ...(l.before == null ? {} : { before: l.before }) })) as Prisma.InputJsonArray
 /** Every managed lane (one not listed at 0), with what each was before a person set it, and with what it is now (`left`) where the way back waits. */
-const waiting = (saved: readonly Lane[], live: readonly Placement[], more: Pick<SavedLane, 'refused' | 'closed' | 'owed' | 'stop'> & { since?: string; gone?: string } = {}) =>
+const waiting = (saved: readonly Lane[], live: readonly Placement[], more: Pick<SavedLane, 'refused' | 'closed' | 'owed' | 'held'> & { since?: string; gone?: string } = {}) =>
   fullLanes(saved).map((l) => ({ ...plain([{ ...l, before: saved.find((s) => s.placement === l.placement)?.before }])[0] as object, left: live.find((x) => x.placement === l.placement)?.percentage ?? 0, ...more })) as unknown as Prisma.InputJsonArray
 
 /** Since when the stop held them, and that Amazon has had its 0 % (stop-places.ts): it stays while the way back waits, for the hour that is right then. */
-const sinceOf = (raw: unknown): { since?: string; gone?: string; stop?: true } => {
+const sinceOf = (raw: unknown): { since?: string; gone?: string; held?: Holder } => {
   const l = Array.isArray(raw) ? (raw as Array<{ since?: string; gone?: string } | null>).find((x) => typeof x?.since === 'string') : null
-  return { ...(l ? { since: l.since!, ...(l.gone ? { gone: l.gone } : {}) } : {}), ...ofStop(raw) }
+  return { ...(l ? { since: l.since!, ...(l.gone ? { gone: l.gone } : {}) } : {}), ...heldBy(raw) }
 }
-/** The brain's own note that a stop set these lanes to 0, and not a Min-bid hour of the plan: where a person pins the places since, only a stop's come back past the pin. */
-const ofStop = (raw: unknown): { stop?: true } => (Array.isArray(raw) && (raw as Array<SavedLane | null>).some((l) => l?.stop === true) ? { stop: true } : {})
-const noted = (lanes: readonly Lane[], stop: { stop?: true }) => plain(lanes).map((l) => ({ ...(l as object), ...stop })) as unknown as Prisma.InputJsonArray
+/** The brain's own note of what keeps these lanes at 0, a stop or a Min-bid hour of the plan: where a person pins the places since, only a stop's come back past the pin. */
+const heldBy = (raw: unknown): { held?: Holder } => { const held = holderOf(raw); return held ? { held } : {} }
+const noted = (lanes: readonly Lane[], by: { held?: Holder }) => plain(lanes).map((l) => ({ ...(l as object), ...by })) as unknown as Prisma.InputJsonArray
 /** As long as a bid that Amazon refused for good waits before it is asked again (low-bid-memory.ts), and as often. */
 const AFTER_REFUSAL_MS = 6 * 60 * 60_000, MOST_REFUSALS = 2
 const refusals = (raw: unknown): NonNullable<SavedLane['refused']> | null => (Array.isArray(raw) ? (raw as SavedLane[]).find((l) => l?.refused)?.refused ?? null : null)
@@ -54,20 +54,20 @@ export function lanesRest(raw: unknown, now: Date = new Date()): 'later' | 'over
   return !no ? null : now.getTime() - new Date(no.at).getTime() < AFTER_REFUSAL_MS ? 'later' : no.times >= MOST_REFUSALS ? 'over' : null
 }
 
-/** Save the lanes live when the stop began, unless a memory is kept already. True: saved now. `stop`: for a stop, not for a Min-bid hour of the plan. */
-export async function rememberLanes(campaignId: string, lanes: readonly Placement[], stop = false): Promise<boolean> {
-  const { count } = await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: Prisma.DbNull } }, data: { suppressedFromPlacements: noted(lanes, stop ? { stop } : {}) } })
+/** Save the lanes live when the stop began, unless a memory is kept already. True: saved now. `held`: what sets them to 0 (holderOf). */
+export async function rememberLanes(campaignId: string, lanes: readonly Placement[], held?: Holder): Promise<boolean> {
+  const { count } = await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: Prisma.DbNull } }, data: { suppressedFromPlacements: noted(lanes, held ? { held } : {}) } })
   if (count) return true
   // A new stop over a give-back that waited for a person's change: what they set meanwhile is what comes back.
   const raw = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements
-  if (lanesWaited(raw) || refusals(raw)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: noted(savedLanes(raw, lanes)!, stop ? { stop } : ofStop(raw)) } })
+  if (lanesWaited(raw) || refusals(raw)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: noted(savedLanes(raw, lanes)!, held ? { held } : heldBy(raw)) } })
   return false
 }
-/** A stop came over a Min-bid hour that had set the lanes to 0 already: what was saved then is given back by the end of the stop too. */
-export async function noteStop(campaignId: string): Promise<void> {
+/** Another one keeps the lanes at 0 now: a stop that came over a Min-bid hour, or the hour that is left when the stop has ended. */
+export async function noteHolder(campaignId: string, held: Holder): Promise<void> {
   const raw = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements
-  if (!Array.isArray(raw) || ofStop(raw).stop) return
-  await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: raw as Prisma.InputJsonValue } }, data: { suppressedFromPlacements: (raw as unknown as SavedLane[]).map((l) => ({ ...l, stop: true })) as unknown as Prisma.InputJsonArray } })
+  if (!Array.isArray(raw) || holderOf(raw) === held) return
+  await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: raw as Prisma.InputJsonValue } }, data: { suppressedFromPlacements: (raw as unknown as SavedLane[]).map((l) => ({ ...l, held })) as unknown as Prisma.InputJsonArray } })
 }
 
 /** A closed campaign is told to a person after this. */
@@ -119,14 +119,14 @@ export async function lanesRefused(campaignId: string, live: readonly Placement[
   const saved = savedLanes(c?.suppressedFromPlacements, live), theirs = saved?.filter((l) => l.before != null && l.before !== l.percentage) ?? []
   if (!saved || !(theirs.length || byAmazon)) return false
   const save = (data: Prisma.InputJsonArray) => prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: data } }), why = (answer.reason ?? answer.error ?? 'refused').slice(0, 300)
-  const byStop = lanesMemory(c!.suppressedFromPlacements)?.of === 'stop' ? { stop: true } : {}
+  const held = { held: lanesMemory(c!.suppressedFromPlacements)!.of }
   if (theirs.length) {
-    await save(waiting(saved.map((l) => ({ placement: l.placement, percentage: l.before ?? l.percentage })), live, byStop))
+    await save(waiting(saved.map((l) => ({ placement: l.placement, percentage: l.before ?? l.percentage })), live, held))
     await tell('ads_wish_refused', 'A placement set during a stop was refused: the one from before the stop comes back', `${theirs.map((l) => `${c!.name} · ${wordOf(l)}: ${l.percentage} % refused, ${l.before} % comes back`).join('\n')}\nWhy: ${why}`, campaignId)
     return true
   }
   const refused = { times: (refusals(c!.suppressedFromPlacements)?.times ?? 0) + 1, at: now.toISOString() }
-  if (refused.times < MOST_REFUSALS) { await save(waiting(saved, live, { refused, ...byStop })); return true }
+  if (refused.times < MOST_REFUSALS) { await save(waiting(saved, live, { refused, ...held })); return true }
   await save(plain(saved).map((l) => ({ ...(l as object), ...sinceOf(c!.suppressedFromPlacements), refused })) as unknown as Prisma.InputJsonArray)
   if (refused.times === MOST_REFUSALS) {
     await tell('ads_places_refused', 'Amazon refuses the placements from before a stop: they stay as they are', `${c!.name}: ${saved.filter((l) => l.percentage > 0).map((l) => `${wordOf(l)} ${l.percentage} %`).join(', ')} did not come back; now ${saved.map((l) => `${wordOf(l)} ${live.find((x) => x.placement === l.placement)?.percentage ?? 0} %`).join(', ')}. Set them by hand on the page of the campaign.\nAmazon says: ${why}`, campaignId)
@@ -151,7 +151,7 @@ export async function rememberWish(campaignId: string, wish: readonly Placement[
   if (!saved) return
   const was = (p: string) => { const l = saved.find((x) => x.placement === p); return l?.before ?? l?.percentage ?? 0 }
   const next = [...saved.filter((l) => !wish.some((w) => w.placement === l.placement)), ...wish.map((w) => ({ ...w, before: was(w.placement) }))]
-  await prisma.campaign.updateMany({ where: { id: campaignId, NOT: { suppressedFromPlacements: { equals: Prisma.DbNull } } }, data: { suppressedFromPlacements: noted(next, ofStop(raw)) } })
+  await prisma.campaign.updateMany({ where: { id: campaignId, NOT: { suppressedFromPlacements: { equals: Prisma.DbNull } } }, data: { suppressedFromPlacements: noted(next, heldBy(raw)) } })
 }
 
 /** Is a person's change of the bidding strategy on its way? Nexus shows it already, and it may still be stopped: nothing is concluded from it. */
