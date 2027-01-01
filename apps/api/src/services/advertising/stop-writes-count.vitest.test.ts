@@ -10,7 +10,16 @@ import { DAY, MINUTE, amazonMock, at, bidsOf, clock, cost, limitOf, openAccount,
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
-vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
+/** The percents of the places at Amazon, where a test looks at them; else nobody can read them there, and nothing is sent. */
+const places = vi.hoisted(() => ({ on: false, now: new Map<string, Array<{ placement: string; percentage: number }>>() }))
+vi.mock('./ads-api-client.js', async (original) => {
+  const amazon = await amazonMock(original as never)
+  return {
+    ...amazon,
+    listCampaignsV3: async (_ctx: unknown, q: { campaignIds?: string[] }) => (places.on ? (q.campaignIds ?? []).map((id) => ({ campaignId: id, dynamicBidding: { strategy: 'LEGACY_FOR_SALES', placementBidding: places.now.get(id) ?? [] } })) : []),
+    updateCampaign: async (_ctx: unknown, id: string, patch: { placementBidding?: Array<{ placement: string; percentage: number }> }) => { if (patch.placementBidding) places.now.set(id, patch.placementBidding); return { ok: true, mode: 'live', rawResponse: {}, error: null } },
+  }
+})
 vi.mock('./ads-cache.js', async (original) => ({ ...(await original<object>()), cached: (_key: string, _ttl: number, read: () => Promise<unknown>) => read() }))
 vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: async () => 1 }))
 vi.mock('./ads-sync-integrity.service.js', () => ({ runSyncIntegrityCheck: async () => undefined }))
@@ -29,7 +38,10 @@ const many = (campaigns: number, bids: number) => inside(async () => {
   await d.adTarget.createMany({ data: rows.flatMap((i) => Array.from({ length: bids - 1 }, (_, k) => ({ id: `b${i}-${k}`, adGroupId: `b${i}-g`, kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `word ${i} ${k}`, externalTargetId: ext(i, k + 1), bidCents: 20 + ((i + k) % 60) }))) as never })
   for (const i of rows) { normal.set(ext(i, 0), 30 + (i % 40)); for (let k = 0; k < bids - 1; k++) normal.set(ext(i, k + 1), 20 + ((i + k) % 60)) }
   for (const [id, cents] of normal) shop.bids.set(id, cents)
+  places.now = new Map(rows.map((i) => [ext(i, 99), i % 3 ? [] : [{ placement: 'PLACEMENT_TOP', percentage: 300 }]]))
 })
+/** How many campaigns have a percent at Amazon now. */
+const raised = () => [...places.now.values()].filter((l) => l.some((p) => p.percentage > 0)).length
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `b${i}`)
 const lowNow = () => [...normal.keys()].filter((id) => shop.bids.get(id) === LOW).length, rightNow = () => [...normal].filter(([id, cents]) => shop.bids.get(id) === cents).length
 const send = async () => { for (let i = 0; i < 60; i++) { const before = await inside(() => db().outboundSyncQueue.count({ where: { syncStatus: 'PENDING' } })); if (!before) return; await inside(() => drainAdsSyncOnce(1_000)); if (await inside(() => db().outboundSyncQueue.count({ where: { syncStatus: 'PENDING' } })) === before) return } }
@@ -51,15 +63,15 @@ const overLimit = async () => { await openAccount(db(), '2027-03-28T08:50:00Z');
 vi.setConfig({ testTimeout: 1_500_000 })
 beforeAll(async () => { vi.useFakeTimers({ toFake: ['Date'] }); await openWorld() }, 180_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await closeWorld() }, 30_000)
-beforeEach(async () => { for (const [k, v] of Object.entries({ NEXUS_AMAZON_ADS_MODE: 'live', NEXUS_ENABLE_AMAZON_ADS_CRON: '1', NEXUS_BUDGET_ENFORCE_APPLY: '1' })) vi.stubEnv(k, v); await overLimit() })
+beforeEach(async () => { for (const [k, v] of Object.entries({ NEXUS_AMAZON_ADS_MODE: 'live', NEXUS_ENABLE_AMAZON_ADS_CRON: '1', NEXUS_BUDGET_ENFORCE_APPLY: '1' })) vi.stubEnv(k, v); places.on = false; await overLimit() })
 
 describe('the month limit, from the 28th to the 1st', () => {
   const BIG = process.env.BIG ? process.env.BIG.split(',').map((x) => x.split('x').map(Number) as [number, number]) : [[60, 5], [110, 2]] as Array<[number, number]>
-  it.each(BIG)('🔴 %i campaigns with %i bids: all are stopped, all are back within the hour, and nothing halts', async (n, k) => {
-    await many(n, k); await live('2027-03-28T09:00:00Z', '2027-03-28T11:00:00Z')
-    expect({ low: lowNow(), halt: await halted() }).toEqual({ low: n * k, halt: null }); expect([states('sb', 'sv'), bidsOf('sp'), bidsOf('sc')]).toEqual([['PAUSED', 'PAUSED'], [2, 2], [2, 2]])
+  it.each(BIG)('🔴 %i campaigns with %i bids: all are stopped, all are back within the hour, and nothing halts; the percents of their places too', async (n, k) => {
+    places.on = true; await many(n, k); const withPercent = raised(); expect(withPercent).toBe(Math.ceil(n / 3)); await live('2027-03-28T09:00:00Z', '2027-03-28T11:00:00Z')
+    expect({ low: lowNow(), halt: await halted(), raised: raised() }).toEqual({ low: n * k, halt: null, raised: 0 }); expect([states('sb', 'sv'), bidsOf('sp'), bidsOf('sc')]).toEqual([['PAUSED', 'PAUSED'], [2, 2], [2, 2]])
     await live('2027-03-31T23:30:00Z', '2027-04-01T01:00:00Z')
-    expect({ back: rightNow(), halt: await halted(), kept: await nothingKept() }).toEqual({ back: n * k, halt: null, kept: [0, 0, 0] }); expect([states('sb', 'sv', 'man'), bidsOf('sp'), bidsOf('sc')]).toEqual([['ENABLED', 'ENABLED', 'PAUSED'], [40, 60], [80, 70]])
+    expect({ back: rightNow(), halt: await halted(), kept: await nothingKept(), raised: raised() }).toEqual({ back: n * k, halt: null, kept: [0, 0, 0], raised: withPercent }); expect([states('sb', 'sv', 'man'), bidsOf('sp'), bidsOf('sc')]).toEqual([['ENABLED', 'ENABLED', 'PAUSED'], [40, 60], [80, 70]])
   })
   it('🔴 everything is halted over the 1st: nothing is lost, and after Resume all is back within the hour', async () => {
     await many(60, 5); await live('2027-03-28T09:00:00Z', '2027-03-28T10:30:00Z'); expect(lowNow()).toBe(300); await inside(() => haltAutomation('test', KIM)); await live('2027-03-31T23:30:00Z', '2027-04-01T01:00:00Z'); expect([lowNow(), states('sb', 'sv')]).toEqual([300, ['PAUSED', 'PAUSED']])
@@ -90,6 +102,13 @@ describe('what still halts everything', () => {
   const rows = (n: number, userId: string, payloadAfter: object = { bidCents: 50 }) => inside(() => db().advertisingActionLog.createMany({ data: Array.from({ length: n }, (_, i) => ({ userId, actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: `x${i}`, payloadBefore: { bidCents: 40 }, payloadAfter, amazonResponseStatus: 'SUCCESS' })) as never }))
   it.each([[BUDGET, 200], ['automation:rank-defend-s', 1_200], ['automation:dayparting-s', 600], ['automation:bid-brain', 600]] as const)('🔴 every other write of %s counts as before: %i are in order, one more halts', async (by, limit) => { await rows(limit, by); expect((await brake()).tripped).toBe(false); await rows(1, by); expect((await brake()).tripped).toBe(true) })
   it('🔴 a stop does not make room for other writes, and they do not hide in it', async () => { await many(60, 4); await stop(60); await rows(200, BUDGET); expect([await count('budget-enforce'), await halted()]).toEqual([200, null]); await rows(1, BUDGET); await brake(); expect(await halted()).toMatch(/201/) })
+  it('🔴 the percents of the places go with the bids: the first 0 % and the first way back of a campaign do not count, the second does, and another change of a place always does', async () => {
+    const written = () => inside(() => db().advertisingActionLog.count({ where: { actionType: 'update_placement_bidding' } }))
+    places.on = true; await many(30, 2); await stop(30); expect([await written(), raised()]).toEqual([10, 0]); minutes(20); await back(30)
+    expect([await written(), raised(), await count('budget-enforce')]).toEqual([20, 10, 0]) // ten of the thirty have a percent: once to 0, once back
+    minutes(20); await stop(30); expect(await count('budget-enforce')).toBe(70)
+    await inside(() => db().advertisingActionLog.createMany({ data: Array.from({ length: 5 }, (_, i) => ({ userId: BUDGET, actionType: 'update_placement_bidding', entityType: 'CAMPAIGN', entityId: `y${i}`, payloadBefore: {}, payloadAfter: { adjustments: [] }, amazonResponseStatus: 'SUCCESS' })) as never })); expect(await count('budget-enforce')).toBe(75)
+  })
   it('the day of the engine: a stop leaves its room alone', async () => { await many(60, 4); await stop(60); await rows(7, BUDGET); const guard = await inside(() => openEngineGuard('budget-enforce')); expect(guard.report().todayBefore).toBe(7) })
   it.each(['automation:retail-guard', 'automation:dayparting-s', 'automation:playbook-1', 'automation:rule-9'])('🔴 the stop of %s does not count either', async (by) => { await many(80, 4); await stop(80, by); minutes(20); await back(80, by); expect((await brake()).engineWritesLastHour.filter((e) => e.writes > 0)).toEqual([]) })
 })

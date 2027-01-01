@@ -35,6 +35,7 @@ import { STEP_UP_NEEDS, type StepUp } from '../step-up-approval.js'
 import { approvedRun, notRun } from './ads-change-kit.js'
 import { ADDS_NO_SPEND, addsSpendWords, codeGate, DAY_TO_DAY_NO_CODE, needsCode } from './ads-code-rule.js'
 import { afterTheStopWords, putBack } from './ads-bid-brain-enrollment.tools.js'
+import { PLACES_AFTER_STOP } from '../../advertising/stop-places.js'
 import { giveBackWhatBroke, type GiveBackResult } from '../../advertising/brain/retire-run.js'
 import { updateCampaignWithSync } from '../../advertising/ads-mutation.service.js'
 import type { AgentTool, PlanEntities, ToolContext, ToolResult } from '../tool-types.js'
@@ -223,6 +224,7 @@ const setAdsBrain: AgentTool = {
         gaveBack.push({ campaignId, sent: back.sent, refused: back.refused })
         if (back.refused.length) warnings.push(`campaign ${campaignId}: ${back.refused.length} write${back.refused.length === 1 ? '' : 's'} of its give-back refused (${back.refused.join('; ')}).`)
         if (back.afterTheStop) warnings.push(`campaign ${campaignId}: ${afterTheStopWords(back.afterTheStop)}.`)
+        if (back.placesAfterTheStop) warnings.push(`campaign ${campaignId}: ${PLACES_AFTER_STOP}.`)
         if (back.placementsNotRestored) warnings.push(`campaign ${campaignId}: ${back.placementsNotRestored} (set-bid-brain-enrollment op give-back).`)
       } catch (err) {
         logger.warn('[ads-brain] a give-back after leaving the brain failed', { campaignId, error: err instanceof Error ? err.message : String(err) })
@@ -247,7 +249,8 @@ const setAdsBrain: AgentTool = {
     for (const campaignId of done.toShadow) {
       try {
         const back = await giveBackStopMemory(campaignId, { actor: run.actor, reason: `the product left the brain — ${run.reason}`, changeSetId: run.changeSetId, manual: run.manual, confirmOwnLimits: run.confirmOwnLimits })
-        if (back.owed) warnings.push(`campaign ${campaignId} is back in shadow, but what a stop saved could not all be put back (${back.refused.join('; ')}): the next restore of its stop gives it back.`)
+        if (back.waits) warnings.push(`campaign ${campaignId}: ${PLACES_AFTER_STOP}.`)
+        if (back.refused.length || (back.owed && !back.waits)) warnings.push(`campaign ${campaignId} is back in shadow, but what a stop saved could not all be put back (${back.refused.join('; ')}): the next restore of its stop gives it back.`)
       } catch (err) {
         logger.warn('[ads-brain] a stop\'s saved settings could not be given back after leaving the brain', { campaignId, error: err instanceof Error ? err.message : String(err) })
         warnings.push(`campaign ${campaignId} is back in shadow, but what a stop saved could not be given back (${err instanceof Error ? err.message : String(err)}).`)

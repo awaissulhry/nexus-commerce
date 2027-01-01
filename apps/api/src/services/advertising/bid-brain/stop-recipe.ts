@@ -90,8 +90,9 @@ export function campaignStopOf(items: ReadonlyArray<{ f: Pick<TargetFacts, 'over
 /** A saved lane whose way back waited for a person's change of a place: `left`, the percent it had then (stop-memory.ts lanesWait).
  *  `before`: a person set the lane since the stop began, and this is its percent from before the stop (stop-memory.ts lanesRefused).
  *  `refused`: Amazon refused these saved lanes for good: how often, and when the last time (stop-memory.ts lanesRest).
+ *  `owed`: the way back is due, and nobody has asked Amazon for it yet (stop-places.ts wayBackOwed).
  *  `closed`: the campaign, the connection or ads automation was closed when they were asked for: since when they wait (stop-memory.ts lanesClosed). */
-export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string }; closed?: { since: string; told?: boolean } }
+export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string }; closed?: { since: string; told?: boolean }; owed?: boolean }
 /**
  * The saved lanes as stored (the valid entries); null when no stop holds them (an empty list: none was set). `live`, the lanes
  * now: one that moved since its way back had to wait is the person's (or another writer's), and comes back as it is now.
@@ -106,13 +107,17 @@ export function savedLanes(raw: unknown, live: readonly Placement[] = []): Array
   return raw
     .filter((p): p is SavedLane => typeof (p as { placement?: unknown })?.placement === 'string')
     .map((p) => {
-      const theirs = typeof p.left === 'number' && now(p.placement) !== p.left, before = p.before ?? (theirs ? Number(p.percentage) : undefined)
+      // Where Amazon never said yes to the 0 % of a stop, a 0 in Nexus's copy is that 0 %, and no person's.
+      const unsure = (p as { since?: unknown }).since != null && (p as { gone?: unknown }).gone == null && now(p.placement) === 0
+      const theirs = typeof p.left === 'number' && !unsure && now(p.placement) !== p.left, before = p.before ?? (theirs ? Number(p.percentage) : undefined)
       return { placement: p.placement, percentage: theirs ? now(p.placement) : Number(p.percentage), ...(before == null ? {} : { before }) }
     })
     .filter((p) => Number.isFinite(p.percentage))
 }
 /** Did the way back of these saved lanes wait for a person's change? */
 export const lanesWaited = (raw: unknown): boolean => Array.isArray(raw) && raw.some((p) => typeof (p as SavedLane | null)?.left === 'number')
+/** It waits because Amazon was asked, or something was in the way: whether the percents are there already is not sure. */
+export const lanesTried = (raw: unknown): boolean => lanesWaited(raw) && !(raw as SavedLane[]).some((p) => p?.owed === true)
 
 /** The saved lanes as one full array to give back: every managed lane (one not listed at 0), any other as saved. */
 export function fullLanes(saved: readonly Placement[]): Placement[] {

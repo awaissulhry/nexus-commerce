@@ -536,7 +536,7 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     }
   })
 
-  it('AB-2 B1/B2 — a hand-back in a stop: give-back plans the strategy back; op shadow, approved, puts the lanes and the strategy back and clears them', async () => {
+  it('AB-2 B1/B2 — a hand-back in a stop: give-back plans the strategy back; op shadow, approved, puts the strategy back, and the lanes come when the stop ends', async () => {
     const BUDGET = 'automation:budget-manager-cron'
     const LIVE = [{ placement: 'PLACEMENT_TOP', percentage: 900 }, { placement: 'PLACEMENT_PRODUCT_PAGE', percentage: 50 }]
     const tool = ADS_BID_BRAIN_ENROLLMENT_TOOLS[0]
@@ -549,25 +549,34 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     const back = await inside(() => tool.handler({ campaignId: 'c-it', op: 'give-back' }, {} as never)) as { ok: boolean; preview: { effect: string; reachNote: string } }
     expect(back.preview.effect).toMatch(/and the bidding strategy a stop switched to down only back to up and down, as the person who approves it/)
     expect(back.preview.reachNote).toMatch(/placements and the bidding strategy at Amazon/)
-    // Op shadow: its card says what goes back first; approved, the lanes and the strategy are back and the memory is gone.
+    // Op shadow: its card says what goes back first, and what waits: the stop goes on without the brain, and 900 % on 3 cents would be a click of 30.
     const card = await inside(() => tool.handler({ campaignId: 'c-it', op: 'shadow' }, {} as never)) as { ok: boolean; preview: { effect: string; reachNote: string; raises: string[] } }
-    expect(card.preview.effect).toMatch(/First it puts back what a stop saved, as the person who approves it: the placements it set to 0 % and the bidding strategy, up and down \(it is down only now\)/)
-    expect(card.preview.reachNote).toMatch(/It writes the placements and the bidding strategy a stop saved at Amazon/)
-    expect(card.preview.raises).toEqual(expect.arrayContaining([expect.stringMatching(/placements a stop set to 0 %/), expect.stringMatching(/up and down/)]))
+    expect(card.preview.effect).toMatch(/First it puts back what a stop saved, as the person who approves it: the bidding strategy, up and down \(it is down only now\)\. A stop is on, so the percents of its places stay at 0 % and come back when the stop ends\.$/)
+    expect(card.preview.reachNote).toMatch(/It writes the bidding strategy a stop saved at Amazon/)
+    expect(card.preview.raises).toEqual(expect.arrayContaining([expect.stringMatching(/placements a stop set to 0 % back to their value before it, when the stop ends/), expect.stringMatching(/up and down/)]))
+    const puts = amz.puts.length
     const done = await inside(async () => {
       const run = await database.client.agentRun.create({ data: { agentKey: 'mcp', trigger: 'manual', status: 'done', via: 'claude', userId: 'u-asker' } })
       const asked = await runOrQueueTool('set-bid-brain-enrollment', { campaignId: 'c-it', op: 'shadow', why: 'test hand-back' }, person('u-asker', 'claude'), run.id)
       expect(asked).toMatchObject({ ok: true, mode: 'queued' })
       return decideApproval(asked.approvalId!, 'approve', person('u-approver', 'app'))
     })
-    expect(done).toMatchObject({ ok: true, status: 'executed' })
+    expect(done).toMatchObject({ ok: true, status: 'executed', result: { warnings: ['Italy exact: a stop is on, so the percents of its places stay at 0 % and come back when the stop ends.'] } })
     expect(await rows('SELECT mode FROM "BidBrainEnrollment" WHERE "campaignId" = \'c-it\'')).toEqual([{ mode: 'SHADOW' }])
-    expect(amz.puts.at(-1)!.patch.placementBidding).toEqual(LIVE)
-    expect(await rows('SELECT "biddingStrategy" b, "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ b: 'AUTO_FOR_SALES', p: null, s: null }])
+    expect(amz.puts).toHaveLength(puts)
+    expect(amz.placements.every((l) => l.percentage === 0)).toBe(true)
+    expect(await rows('SELECT "biddingStrategy" b, "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ b: 'AUTO_FOR_SALES', p: LIVE.map((l) => ({ ...l, since: expect.any(String) })), s: null }]) // from now on this stop's own
+    // Nobody can bring them back in the middle of the stop, and the refusal says when they come.
+    expect(await inside(() => tool.handler({ campaignId: 'c-it', op: 'give-back' }, {} as never))).toMatchObject({ ok: false, error: 'Italy exact is in shadow already: a stop is on, so the percents of its places stay at 0 % and come back when the stop ends.' })
+    // The quarter-hourly look in the stop: nothing more goes out, and nothing is forgotten.
+    await inside(async () => (await import('../stop-places.js')).finishPlaces())
+    expect(amz.placements.every((l) => l.percentage === 0)).toBe(true)
     expect(await rows('SELECT "userId" FROM "AdvertisingActionLog" WHERE "entityId" = \'c-it\' AND "actionType" = \'AD_BIDDING_STRATEGY_UPDATE\' ORDER BY "createdAt" DESC LIMIT 1')).toEqual([{ userId: 'user:u-approver' }])
-    // The cap's owner lifts later: the bids come back (nothing of the recipe is left to give).
+    // The cap's owner lifts later: the bids come back, and then the places. Nothing is owed any more.
     await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' }))
     expect(await bidOf('t-it')).toBeGreaterThan(3)
+    expect(amz.puts.at(-1)!.patch.placementBidding).toEqual(LIVE)
+    expect(await rows('SELECT "suppressedFromPlacements" p, "suppressedFromBiddingStrategy" s FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ p: null, s: null }])
     // Until Amazon has them the campaign does not go LIVE; then the ads worker forgets the bids from before (low-bid-memory.ts).
     expect(await inside(() => tool.handler({ campaignId: 'c-it', op: 'live' }, {} as never))).toMatchObject({ ok: false, error: expect.stringMatching(/not back at Amazon yet after a stop/) })
     await database.pool.query('UPDATE "AdTarget" t SET "suppressedFromBidCents" = NULL FROM "AdGroup" g WHERE g.id = t."adGroupId" AND g."campaignId" = \'c-it\'')
@@ -607,6 +616,9 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     await inside(() => suppressCampaignBids('c-it', { actor: BUDGET as never, floorCents: 3, reason: 'monthly cap reached' }))
     await inside(() => runShadowOnce({ now: at(NOW, 64), mode: 'live', onlyOwned: true, clockNow: new Date(NOW.getTime() + 5 * DAY) }))
     expect(await memory()).toEqual({ b: 'LEGACY_FOR_SALES', p: LIVE, s: 'AUTO_FOR_SALES' })
+    // The stop has ended, and the brain has not looked since: the lanes are still at 0 %.
+    await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' }))
+    expect(await memory()).toEqual({ b: 'LEGACY_FOR_SALES', p: LIVE, s: 'AUTO_FOR_SALES' })
     // Amazon's placements cannot be read: the give-back's placement write is refused. The saved lanes stay; it says so.
     amz.readFails = true
     const puts = amz.puts.length
@@ -615,9 +627,8 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
       expect(first).toMatchObject({ ok: true, status: 'executed', result: { mode: 'SHADOW', gaveBack: { placementsNotRestored: expect.stringMatching(/^placements not restored: Amazon's current placement settings .* — the lanes a stop saved are kept; run give-back again$/) } } })
       expect((first.result as { warnings?: string[] }).warnings).toEqual([
         expect.stringMatching(/^Italy exact: placements not restored: .*run give-back again\.$/),
-        expect.stringMatching(/^Italy exact: a stop is on, so \d+ bids of the give-back go out when it has ended\.$/),
       ])
-      expect(await bidOf('t-it')).toBe(3) // the cap's stop holds: no bid goes up in it
+      expect(await bidOf('t-it')).toBeGreaterThan(3) // no stop is on: the bids are back at once
     } finally {
       amz.readFails = false
     }
@@ -632,10 +643,9 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     expect(await memory()).toEqual({ b: 'AUTO_FOR_SALES', p: null, s: null })
     // Nothing owed any more: a third give-back from shadow is refused as before.
     expect(await inside(() => tool.handler({ campaignId: 'c-it', op: 'give-back' }, {} as never))).toMatchObject({ ok: false, error: expect.stringMatching(/in shadow: the brain wrote nothing to give back/) })
-    await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' }))
   })
 
-  it('it leaves the brain in two stops, by the tool: no bid goes up until the second one has ended, then the bids of LIVE time are back', async () => {
+  it('it leaves the brain in two stops, by the tool: no bid and no place goes up until the second one has ended, then those of LIVE time are back', async () => {
     const BUDGET = 'automation:budget-manager-cron', RETAIL = 'automation:retail-guard'
     const tool = ADS_BID_BRAIN_ENROLLMENT_TOOLS[0], day = new Date(NOW.getTime() + 6 * DAY)
     const settled = async () => {
@@ -660,13 +670,19 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
       const asked = await runOrQueueTool('set-bid-brain-enrollment', { campaignId: 'c-it', op: 'give-back', why: 'test two stops' }, person('u-asker', 'claude'), run.id)
       return decideApproval(asked.approvalId!, 'approve', person('u-approver', 'app'))
     })
-    expect(done).toMatchObject({ ok: true, status: 'executed', result: { mode: 'SHADOW', gaveBack: { afterTheStop: expect.any(Number) } } })
-    expect(await raised()).toEqual([])
+    expect(done).toMatchObject({ ok: true, status: 'executed', result: { mode: 'SHADOW', gaveBack: { afterTheStop: expect.any(Number), placesAfterTheStop: true } } })
+    expect((done.result as { warnings?: string[] }).warnings).toEqual([
+      expect.stringMatching(/^Italy exact: a stop is on, so \d+ bids of the give-back go out when it has ended\.$/),
+      'Italy exact: a stop is on, so the percents of its places stay at 0 % and come back when the stop ends.',
+    ])
+    const zero = () => amz.placements.every((l) => l.percentage === 0)
+    expect([await raised(), zero()]).toEqual([[], true])
     // The first stop ends: the other one holds the campaign, and nothing moves.
     await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' }))
     expect(await rows('SELECT "bidsSuppressedBy" FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ bidsSuppressedBy: RETAIL }])
-    expect([await bidOf('t-it'), await bidOf('t-low'), (await raised()).length]).toEqual([2, 2, 0])
+    expect([await bidOf('t-it'), await bidOf('t-low'), (await raised()).length, zero()]).toEqual([2, 2, 0, true])
     await inside(() => restoreCampaignBids('c-it', { actor: RETAIL as never, reason: 'sellable' }))
     expect({ it: await bidOf('t-it'), low: await bidOf('t-low') }).toEqual(before)
+    expect(amz.placements).toEqual([{ placement: 'PLACEMENT_TOP', percentage: 900 }, { placement: 'PLACEMENT_PRODUCT_PAGE', percentage: 50 }])
   })
 })

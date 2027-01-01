@@ -83,6 +83,7 @@ import { STEP_UP_NEEDS, type StepUp } from '../step-up-approval.js'
 import { alsoChangedByOf, budgetEnginesOf } from './ads-budget-kit.js'
 import { floorOriginsOf, floorUntilWords, ownFloorRaiseRefusal } from './ads-ad-groups.tools.js'
 import { ownFloorsOf } from '../../advertising/ad-group-lookup.service.js'
+import { placeStopOf, setPlaces } from '../../advertising/stop-places.js'
 
 /** The flat horizon a change set reverses within (rollbackByChangeSetId). */
 const SET_WINDOW_MS = 24 * 3600 * 1000
@@ -586,7 +587,7 @@ const undoAdChange: AgentTool = {
 
 const CAMPAIGN_FOR_CHANGE = {
   id: true, name: true, type: true, adProduct: true, marketplace: true, dailyBudget: true, dailyBudgetCurrency: true,
-  dynamicBidding: true, minBudgetCents: true, maxBudgetCents: true, pinPlacement: true, pinBids: true, pinBudget: true, pinNote: true,
+  dynamicBidding: true, suppressedFromPlacements: true, minBudgetCents: true, maxBudgetCents: true, pinPlacement: true, pinBids: true, pinBudget: true, pinNote: true,
   liveBidWritesEnabled: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true,
   budgetJson: true, // W4-11 — a Sponsored Brands budget is set only when Nexus has read it is daily
   costType: true, // P2b — a Sponsored Display campaign is stopped with low bids only when it pays per click
@@ -952,9 +953,9 @@ const PLACEMENTS = [
 type PlacementKey = (typeof PLACEMENTS)[number]['key']
 type Placements = Record<PlacementKey, number | null>
 
-/** The campaign's stored adjustments, by our three names (null = not set). */
-function placementsOf(dynamicBidding: unknown): Placements {
-  const list = ((dynamicBidding as { placementBidding?: Array<{ placement?: string; percentage?: number }> } | null)?.placementBidding) ?? []
+/** The campaign's stored adjustments, by our three names (null = not set). While a stop holds them at 0 %: the ones that come back when it ends (stop-places.ts). */
+function placementsOf(c: { dynamicBidding: unknown; suppressedFromPlacements: unknown }, stopOn: boolean): Placements {
+  const list = setPlaces(c.dynamicBidding, c.suppressedFromPlacements, stopOn)
   const out = {} as Placements
   for (const p of PLACEMENTS) {
     const hit = list.find((a) => a.placement === p.placement)
@@ -986,7 +987,7 @@ async function placementPreview(args: Record<string, unknown>, ctx?: Pick<ToolCo
   const refused = campaignRefusal(campaign, campaignId, 'placement')
   if (refused) return { ok: false, error: refused }
   const c = campaign!
-  const current = placementsOf(c.dynamicBidding)
+  const stopOn = (await placeStopOf(c.id)) != null, current = placementsOf(c, stopOn)
   const proposed = { ...current }
   for (const p of asked) proposed[p.key] = Math.round(Number(args[p.key]))
   if (PLACEMENTS.every((p) => (proposed[p.key] ?? 0) === (current[p.key] ?? 0))) {
@@ -1013,12 +1014,13 @@ async function placementPreview(args: Record<string, unknown>, ctx?: Pick<ToolCo
       current,
       proposed,
       reach: stored,
-      reachNote: reachNote(stored),
+      reachNote: stopOn ? 'A stop is on: nothing is sent to Amazon now. What is set here waits in Nexus, and goes to Amazon when the stop ends.' : reachNote(stored),
       alsoChangedBy: bound.automations,
       ...(bound.note ? { alsoChangedByNote: bound.note } : {}),
       ...rule,
       ...sourcePreview(changeSource, held.facts),
-      effect: `Sets the placement adjustments of ${c.name} from ${pctLine(current)} to ${pctLine(proposed)}${raises.length ? `: bids rise on ${raises.join(' and ')}` : ''}.`,
+      ...(stopOn ? { afterStop: true } : {}),
+      effect: `${stopOn ? 'When the stop ends: s' : 'S'}ets the placement adjustments of ${c.name} from ${pctLine(current)} to ${pctLine(proposed)}${raises.length ? `: bids rise on ${raises.join(' and ')}` : ''}.`,
     },
   }
 }
@@ -1027,8 +1029,8 @@ async function placementPreview(args: Record<string, unknown>, ctx?: Pick<ToolCo
 export const SET_PLACEMENTS_UNDO: ToolUndo = {
   async current(change) {
     const campaignId = String((change.after as { campaignId?: unknown } | null)?.campaignId ?? '')
-    const c = await prisma.campaign.findFirst({ where: { id: campaignId }, select: { dynamicBidding: true } })
-    return { campaignId, placements: c ? placementsOf(c.dynamicBidding) : null }
+    const c = await prisma.campaign.findFirst({ where: { id: campaignId }, select: { dynamicBidding: true, suppressedFromPlacements: true } })
+    return { campaignId, placements: c ? placementsOf(c, (await placeStopOf(campaignId)) != null) : null }
   },
   request(change) {
     const before = (change.before ?? {}) as { campaignId?: string; placements?: Placements }
@@ -1087,14 +1089,14 @@ const setPlacementMultipliers: AgentTool = {
     const adjustments = PLACEMENTS.filter((pl) => p.proposed[pl.key] != null).map((pl) => ({ placement: pl.placement, percentage: p.proposed[pl.key] as number }))
     const changeSource = sourceOf(args.source)
     const out = await updatePlacementBidding({
-      campaignId: p.campaign.id, adjustments, actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual,
+      campaignId: p.campaign.id, adjustments, undo: true, actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, // `undo`: under a stop this list stands for all the places
       ...(changeSource ? { evidence: withSource(null, changeSource) } : {}), // W4-9
     })
     if (!out.ok) return notRun(`Not run: ${out.reason ? `Amazon's write gate refused it — ${out.reason}` : 'Amazon did not accept the new adjustments'}. Nothing changed.`)
     await settleSources([changeSource], run.changeSetId, { approvedPreview: ctx.approvedPreview, by: ctx.userId ?? null })
     return {
       ok: true,
-      data: { campaignId: p.campaign.id, placements: p.proposed, reach: p.reach, mode: out.mode, changeSetId: run.changeSetId },
+      data: { campaignId: p.campaign.id, placements: p.proposed, reach: p.reach, mode: out.mode, ...(out.keptForAfterStop ? { note: savedNote([out]) } : {}), changeSetId: run.changeSetId },
       change: {
         before: { campaignId: p.campaign.id, placements: p.current, changeSetId: run.changeSetId, ...sourcesRecord([changeSource]) },
         after: { campaignId: p.campaign.id, placements: p.proposed },
@@ -1630,7 +1632,7 @@ async function suppressPreview(args: Record<string, unknown>, ctx?: Pick<ToolCon
       ...rule,
       ...sourcePreview(changeSource),
       ...(beside ? { keptBeside: campaign.bidsSuppressedBy } : {}),
-      effect: beside ? `${already}. This stop is kept beside it: when that one ends, the bids of ${campaign.name} stay at ${floorWords} until restore-campaign gives them back.` : `Lowers every bid of ${campaign.name} to ${floorWords} — ${targets} target${targets === 1 ? '' : 's'} and ${groups.aboveFloor} ad group default${groups.aboveFloor === 1 ? '' : 's'} — so it stops winning auctions without being paused. Each bid is remembered; restore-campaign puts them back.`,
+      effect: beside ? `${already}. This stop is kept beside it: when that one ends, the bids of ${campaign.name} stay at ${floorWords} until restore-campaign gives them back.` : `Lowers every bid of ${campaign.name} to ${floorWords} — ${targets} target${targets === 1 ? '' : 's'} and ${groups.aboveFloor} ad group default${groups.aboveFloor === 1 ? '' : 's'} — so it stops winning auctions without being paused. Each bid is remembered; restore-campaign puts them back.${isSbSdCampaign(campaign) ? '' : ' The percents of its places go to 0, and come back with the bids.'}`,
     },
   }
 }

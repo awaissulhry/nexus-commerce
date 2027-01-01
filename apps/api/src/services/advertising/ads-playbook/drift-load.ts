@@ -29,6 +29,7 @@ import { loadIsolation } from './isolation-load.js'
 import { loadPlaybookIndex, playbookLinks } from './load.js'
 import { isEnrolled, type PlaybookIndex } from './resolve.js'
 import { canonical } from './rules.js'
+import { setPlaces } from '../stop-places.js'
 
 export const DRIFT_NOTE =
   'Drift: where what is live differs from what this product\'s playbook compiles to. Bids and budgets the engines, '
@@ -59,10 +60,10 @@ export interface LoadedDrift {
   facts: DriftFacts | null
 }
 
-const placementsOf = (dynamicBidding: unknown): DriftCampaign['placements'] => {
+/** Under a stop: the percents that come back with the bids (stop-places.ts), as the bids are read without the stop. */
+const placementsOf = (dynamicBidding: unknown, saved: unknown): DriftCampaign['placements'] => {
   const out = { top: 0, productPage: 0, restOfSearch: 0 }
-  const list = (dynamicBidding as { placementBidding?: Array<{ placement?: string; percentage?: number }> } | null)?.placementBidding
-  for (const p of Array.isArray(list) ? list : []) {
+  for (const p of setPlaces(dynamicBidding, saved)) {
     const field = p?.placement ? PLACEMENT_FIELD[p.placement] : undefined
     if (field && typeof p.percentage === 'number') out[field] = p.percentage
   }
@@ -114,12 +115,12 @@ export async function loadDrift(args: { market: string; productId?: string; sku?
   const campaignRows = linkedIds.length
     ? await prisma.campaign.findMany({
       where: { id: { in: linkedIds } },
-      select: { id: true, name: true, status: true, targetingType: true, portfolioId: true, liveBidWritesEnabled: true, dynamicBidding: true, adGroups: { where: { status: { not: 'ARCHIVED' } }, select: { id: true } } },
+      select: { id: true, name: true, status: true, targetingType: true, portfolioId: true, liveBidWritesEnabled: true, dynamicBidding: true, suppressedFromPlacements: true, adGroups: { where: { status: { not: 'ARCHIVED' } }, select: { id: true } } },
     })
     : []
   const campaigns = new Map<string, DriftCampaign>(campaignRows.map((c) => [c.id, {
     id: c.id, name: c.name, status: String(c.status), targetingType: c.targetingType ?? null, portfolioId: c.portfolioId ?? null,
-    liveWrites: c.liveBidWritesEnabled, placements: placementsOf(c.dynamicBidding),
+    liveWrites: c.liveBidWritesEnabled, placements: placementsOf(c.dynamicBidding, c.suppressedFromPlacements),
   }]))
   // A slot link without its ad group: the campaign's one ad group (a playbook slot is one campaign with one ad group).
   for (const s of slots) {

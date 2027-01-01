@@ -165,7 +165,8 @@ describe('the other papers', () => {
   it('🔴 the list of invoices for the accountant has the name of the paper', async () => {
     const { id } = await order('EBAY', '122.00', LINE, { ...CHANNELS[0][1], fiscalKind: 'B2B', partitaIva: 'IT01234567890' })
     await make(id)
-    const today = new Date().toISOString().slice(0, 10)
+    // The day of the business, not of UTC: between 22:00 or 23:00 and midnight UTC the paper already has the next day.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
     const { invoices } = await inside(() => taxPapers({ firstDay: today, lastDay: today }))
     expect(invoices.find((i) => i.orderId === id)!.name).toBe('Prova Uno')
   })

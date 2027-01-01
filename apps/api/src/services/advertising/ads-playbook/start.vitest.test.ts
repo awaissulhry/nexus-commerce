@@ -60,11 +60,15 @@ vi.mock('../campaign-settings.service.js', async (importOriginal) => ({
 }))
 vi.mock('../ads-create.service.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  updatePlacementBidding: vi.fn(async (input: { campaignId: string; adjustments: Array<{ placement: string; percentage: number }>; actor: string; changeSetId?: string | null; manual?: boolean }) => {
-    writes.log.push({ what: 'placements', id: input.campaignId, value: input.adjustments, actor: input.actor, manual: input.manual, changeSetId: input.changeSetId })
+  updatePlacementBidding: vi.fn(async (input: { campaignId: string; adjustments: Array<{ placement: string; percentage: number }>; placesOf?: 'stop' | 'back'; actor: string; changeSetId?: string | null; manual?: boolean }) => {
     const c = await database.client.campaign.findUniqueOrThrow({ where: { id: input.campaignId }, select: { dynamicBidding: true } })
-    await database.client.campaign.update({ where: { id: input.campaignId }, data: { dynamicBidding: { ...((c.dynamicBidding ?? {}) as object), placementBidding: input.adjustments } } })
-    return { ok: true, adjustments: input.adjustments, mode: 'sandbox' }
+    // The 0 % of a stop names no place: every one that stands goes to 0, and what stood is kept for the way back, as the real write does (stop-places.ts).
+    const now = ((c.dynamicBidding ?? {}) as { placementBidding?: typeof input.adjustments }).placementBidding ?? []
+    const adjustments = input.placesOf === 'stop' ? now.map((p) => ({ ...p, percentage: 0 })) : input.adjustments
+    writes.log.push({ what: 'placements', id: input.campaignId, value: adjustments, actor: input.actor, manual: input.manual, changeSetId: input.changeSetId })
+    if (input.placesOf === 'stop') { const { noteZero, rememberBeforeZero } = await import('../stop-places.js'); await rememberBeforeZero(input.campaignId, now); await noteZero(input.campaignId) }
+    await database.client.campaign.update({ where: { id: input.campaignId }, data: { dynamicBidding: { ...((c.dynamicBidding ?? {}) as object), placementBidding: adjustments } } })
+    return { ok: true, adjustments, mode: 'sandbox' }
   }),
   settleLaunchPortfolios: vi.fn(async (ids: string[]) => { writes.log.push({ what: 'portfolioRepair', id: ids.join(',') }); return null }),
 }))
@@ -127,6 +131,9 @@ const bidsOf = (slot: string) => inA(async () => {
   const c = await db().campaign.findUniqueOrThrow({ where: { id: ids[slot].campaign } })
   return { group: [g.defaultBidCents, g.suppressedFromBidCents], target: [t.bidCents, t.suppressedFromBidCents], liveWrites: c.liveBidWritesEnabled, floorBy: c.bidsSuppressedAt ? c.bidsSuppressedBy : null, status: String(c.status) }
 })
+
+/** The percents above 0 of the Exact Category campaign. */
+const placesNow = () => inA(async () => Object.fromEntries(((await db().campaign.findUniqueOrThrow({ where: { id: ids['exact-category'].campaign } })).dynamicBidding as { placementBidding: Array<{ placement: string; percentage: number }> }).placementBidding.filter((p) => p.percentage > 0).map((p) => [p.placement, p.percentage])))
 
 beforeAll(async () => {
   database = await formulaDatabase()
@@ -236,7 +243,11 @@ describe('STOP', () => {
     expect(whats.at(-1)).toBe('artifactsOff')
     expect(whats.lastIndexOf('targetBid')).toBeLessThan(whats.indexOf('artifactsOff'))
     expect(whats.filter((w) => w === 'allowlistOff')).toHaveLength(4)
-    expect(whats).not.toContain('placements')
+    // A stop also takes the percents of the places to 0, or 2 cents could cost more there (stop-places.ts): only where one stood, after the bids.
+    expect(writes.log.filter((w) => w.what === 'placements').map((w) => w.id)).toEqual([ids['exact-category'].campaign])
+    expect(whats.indexOf('placements')).toBeGreaterThan(whats.indexOf('targetBid'))
+    expect(whats.lastIndexOf('placements')).toBeLessThan(whats.indexOf('artifactsOff'))
+    expect(await placesNow()).toEqual({})
     expect(await bidsOf('exact-category')).toMatchObject({ group: [2, 40], target: [2, 100], liveWrites: false, floorBy: 'user:u-approver', status: 'ENABLED' })
     expect(await bidsOf('broad-category')).toMatchObject({ target: [2, 35], floorBy: 'user:u-approver' })
     // The engine's floor stays the engine's (the test compiler hands nothing over; rank.ts does for its own floors).
@@ -251,8 +262,20 @@ describe('STOP', () => {
     expect(out.state).toBe('RUNNING')
     expect(await bidsOf('exact-category')).toMatchObject({ group: [40, null], target: [100, null], liveWrites: true })
     expect(await bidsOf('broad-category')).toMatchObject({ target: [35, null] })
+    expect(await placesNow()).toEqual({ PLACEMENT_TOP: 25 })
     // An engine's floor is never lifted by START.
     expect(await bidsOf('auto')).toMatchObject({ group: [2, 40], target: [2, 55], floorBy: 'automation:dayparting-test' })
+  })
+
+  it('🔴 a person set top of search to 10 since the build (planned: 25); STOP, then START: theirs is there', async () => {
+    await inA(() => db().campaign.update({ where: { id: ids['exact-category'].campaign }, data: { dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 10 }] } } }))
+    const before = (await plan('start')).campaigns.find((c) => c.slot === 'exact-category')!.placements
+    await inA(async () => runStop(await plan('stop'), run, writer, { compilers }))
+    const p = await plan('start'), then = p.campaigns.find((c) => c.slot === 'exact-category')!.placements
+    writes.log.length = 0; await inA(() => runStart(p, run, writer, { compilers }))
+    const sent = writes.log.filter((w) => w.what === 'placements').map((w) => (w.value as Array<{ percentage: number }>).map((x) => x.percentage).filter(Boolean)), now = await placesNow()
+    await inA(() => db().campaign.update({ where: { id: ids['exact-category'].campaign }, data: { dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 25 }] } } }))
+    expect({ before: before.does, then: then.does, sent, now }).toEqual({ before: 'left', then: 'left', sent: [[10]], now: { PLACEMENT_TOP: 10 } })
   })
 
   it('a stop of some slots leaves the artifacts on while another built campaign still runs; the row stays RUNNING', async () => {

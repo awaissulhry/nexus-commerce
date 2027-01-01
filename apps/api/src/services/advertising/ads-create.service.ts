@@ -48,6 +48,7 @@ import { finalNo } from './low-bid-memory.js'
 import { normalBidCents } from './normal-bid.js'
 import { STOP_ABOVE, keptOf, settleStart, startColumns, startUnderStop, type Start } from './start-under-stop.js'
 import { stopWords } from './press-record.js'
+import { PLACES_WAIT, heldPlaces, keepWish, noteZero, placeStopOf, placesFollow, rememberBeforeZero } from './stop-places.js'
 import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
@@ -1782,6 +1783,10 @@ export interface PlacementBiddingInput {
   stopWindow?: StopWindow
   /** Its 20 seconds are over and it is sent now (waiting-acts.ts). */
   waited?: boolean
+  /** The 0 % of a stop (every place that Amazon names; `adjustments` is not read), or the way back after it (stop-places.ts). */
+  placesOf?: 'stop' | 'back'
+  /** An Undo, or a list made from what comes back after the stop (setPlaces): under a stop it stands for all the places, also those that did not move. */
+  undo?: boolean
 }
 /**
  * PLC.3 — the refused shape, so a refusal can be RENDERED rather than only logged.
@@ -1807,6 +1812,8 @@ export interface PlacementBiddingResult {
   stopUntil?: string | null
   /** Everything it queued: the places, and the bidding type as a change of its own. */
   queued?: QueuedWrite[]
+  /** `mode` 'after_stop' — a stop is on: nothing was sent, and these percents come when it ends. */
+  keptForAfterStop?: Array<{ placement: string; percentage: number }>
 }
 /** The bidding type as the campaign holds it. */
 const STRATEGY_OF = { legacyForSales: 'LEGACY_FOR_SALES', autoForSales: 'AUTO_FOR_SALES', manual: 'MANUAL' } as const
@@ -1851,6 +1858,21 @@ async function waitWithPlaces(input: PlacementBiddingInput, at: { externalCampai
   return { ...result, ...(queued.length ? { queued } : {}), ...(result.outboundQueueId || !queued.length ? {} : queued[0]) }
 }
 
+const toZero = (lanes: readonly LanePct[]): LanePct[] => lanes.map((l) => ({ placement: l.placement, percentage: 0 }))
+/** A stop holds the places at 0 %: a person's percents wait, and come when it ends. Nothing is sent. Their "Take back" puts back what waited before. */
+async function keepForAfterStop(input: PlacementBiddingInput, asked: readonly LanePct[], shown: readonly LanePct[]): Promise<PlacementBiddingResult> {
+  if (input.biddingStrategy) {
+    const { updateCampaignWithSync } = await import('./ads-mutation.service.js')
+    const type = await updateCampaignWithSync({ campaignId: input.campaignId, patch: { biddingStrategy: STRATEGY_OF[input.biddingStrategy] ?? 'LEGACY_FOR_SALES' }, actor: (input.actor ?? input.userId) as never, manual: input.manual, stopWindow: input.stopWindow, reason: input.reason ?? null, changeSetId: input.changeSetId })
+    if (!type.ok && type.error !== 'no_changes') return { ok: false, adjustments: [...shown], mode: 'blocked', reason: type.error ?? 'the bidding type was refused' }
+  }
+  const { before, after } = await keepWish(input.campaignId, input.partial || input.undo ? asked : movedFrom(shown, asked), shown, input.undo === true)
+  if (!input.waited) await replaceWaitingWishes(input.campaignId, input.partial ? asked.map((a) => a.placement) : LANES)
+  await audit('update_placement_bidding', 'CAMPAIGN', input.campaignId, { adjustments: after, mode: 'after_stop' }, input.actor ?? input.userId ?? 'system', { adjustments: before }, 'SUCCESS',
+    { ...(input.evidence ?? {}), targetKey: input.targetKey, metric: 'placementBidding', note: `${input.reason ? `${input.reason} — ` : ''}a stop is on: it waits, and Amazon gets it when the stop ends` }, input.changeSetId ?? null)
+  return { ok: true, adjustments: [...shown], mode: 'after_stop', keptForAfterStop: after }
+}
+
 /** The places a full list moves from what the screen showed; one it leaves out goes to 0. */
 function movedFrom(shown: readonly LanePct[], full: readonly LanePct[]): LanePct[] {
   const pct = (of: readonly LanePct[], p: string) => of.find((a) => a.placement === p)?.percentage ?? 0
@@ -1887,17 +1909,27 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // write that would move one waits as a whole: its places belong together. A plan that goes from Top to Rest of search raised
   // Rest and left Top up; a stop's give-back that left one place out forgot it. A person's own write wins over them.
   const person = isPersonEdit(input.manual, input.actor)
-  const theirs = input.waited ? new Set<string>() : await personsChangeWaits(prisma, 'CAMPAIGN', input.campaignId, [...LANES, ...adjustments.map((a) => a.placement)])
+  const theirs = input.waited || input.placesOf === 'stop' ? new Set<string>() : await personsChangeWaits(prisma, 'CAMPAIGN', input.campaignId, [...LANES, ...adjustments.map((a) => a.placement)])
   if (theirs.size && !person && (input.actor ?? '').startsWith('automation:') && personsWindow()?.act !== true) {
     const now = new Map(priorAdjustments.map((a) => [a.placement, a.percentage])), want = new Map(adjustments.map((a) => [a.placement, a.percentage]))
     const moves = (p: string) => (want.has(p) || !input.partial) && (input.resend ? want.has(p) : (want.get(p) ?? 0) !== (now.get(p) ?? 0))
     if ([...theirs].some(moves)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: PERSONS_TURN, deniedAt: PERSONS_CHANGE }
   }
-  const moved = input.waited ? null : placeMoved(input.campaignId, priorAdjustments) // a yes: from the percent the page showed, or not at all
+  // While a stop is on (stop-places.ts) nothing that raises a percent leaves: a person's waits as their bid does, also that of a launch, which asks once only;
+  // whatever is automatic asks again.
+  const stopBy = await placeStopOf(input.campaignId)
+  if (input.placesOf && (input.placesOf === 'stop') !== (stopBy != null)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: stopBy ? PLACES_WAIT : 'not sent: the stop has ended meanwhile', deniedAt: 'stop_on' }
+  if (stopBy && !input.placesOf && (person || !(input.actor ?? '').startsWith('automation:'))) return keepForAfterStop(input, adjustments, priorAdjustments)
+  if (stopBy && !input.placesOf) {
+    const now = new Map(priorAdjustments.map((a) => [a.placement, a.percentage]))
+    if (input.resend || adjustments.some((a) => a.percentage > (now.get(a.placement) ?? 0))) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: PLACES_WAIT, deniedAt: 'stop_on' }
+  }
+  const moved = input.waited || input.placesOf ? null : placeMoved(input.campaignId, priorAdjustments) // a yes: from the percent the page showed, or not at all
   if (moved) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: moved, deniedAt: 'changed_since' }
   // CM-18 — a partial write: the lanes it leaves out keep the stored value, until a live push merges onto Amazon's instead.
   const requested = adjustments, shown = priorAdjustments
-  if (input.partial) adjustments = mergeOntoAmazonPlacements(requested, priorAdjustments, priorAdjustments, { partial: true }).adjustments
+  if (input.placesOf === 'stop') adjustments = toZero(priorAdjustments)
+  else if (input.partial) adjustments = mergeOntoAmazonPlacements(requested, priorAdjustments, priorAdjustments, { partial: true }).adjustments
   let drift: Array<{ placement: string; local: number; amazon: number }> = []
   let mode = 'local'
   // AR — placement writes go inline (not via the queued+stamped worker path), so a
@@ -1936,12 +1968,12 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
       // Without this the placement pin would be the one pin that never bound anything —
       // and placement bias is the rank engine's primary actuator, running to +900%.
       // BB-6 — and who writes it, so the bid brain's one-writer check can judge a placement change (ads-write-gate.ts).
-      const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: input.campaignId, payloadValueCents: 0, dimension: 'placement', manual: isPersonEdit(input.manual, input.actor), actor: input.actor ?? input.userId ?? null, ...(input.endsFloor ? { endsFloor: true } : {}) })
+      const gate = await checkAdsWriteGate({ marketplace: c.marketplace, campaignId: input.campaignId, payloadValueCents: 0, dimension: 'placement', manual: isPersonEdit(input.manual, input.actor), actor: input.actor ?? input.userId ?? null, ...(input.endsFloor ? { endsFloor: true } : {}), ...(input.placesOf === 'stop' ? { isSuppression: true } : input.placesOf === 'back' ? { givesBack: true } : {}) })
       if (!gate.allowed) {
         gateDenial = (gate as { reason?: string }).reason ?? 'write gate denied'
         gateDeniedAt = (gate as { deniedAt?: string }).deniedAt ?? null
         logger.warn('[AX2.2] placement write gated', { campaignId: input.campaignId, reason: gateDenial, deniedAt: gateDeniedAt })
-      } else if (waitsForPerson(input)) {
+      } else if (!input.placesOf && waitsForPerson(input)) {
         return await waitWithPlaces(input, { externalCampaignId: c.externalCampaignId, marketplace: c.marketplace }, requested, priorAdjustments, theirs)
       } else {
         /**
@@ -1965,7 +1997,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
             // are unknown, not empty. `placementBidding` itself is left out when no lane is set.
             if (cur?.dynamicBidding) {
               const amazonNow = cur.dynamicBidding.placementBidding ?? []
-              const merged = mergeOntoAmazonPlacements(requested, priorAdjustments, amazonNow, { resend: input.resend, partial: input.partial })
+              const merged = input.placesOf === 'stop' ? { adjustments: toZero(amazonNow), drift: [] } : mergeOntoAmazonPlacements(requested, priorAdjustments, amazonNow, { resend: input.resend, partial: input.partial })
               drift = merged.drift
               if (drift.length) logger.warn('[AX2.2] placement drift: Amazon differs from the local copy', { campaignId: input.campaignId, drift })
               adjustments = merged.adjustments
@@ -1986,6 +2018,15 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
           gateDenial = CARD_GONE
           gateDeniedAt = 'card_gone'
         } else {
+          if (input.placesOf === 'stop') {
+            // Every place is at 0 there already: nothing is sent, and Nexus says the same.
+            if (!priorAdjustments.some((a) => a.percentage > 0)) {
+              await patchDynamicBidding(input.campaignId, { set: { placementBidding: priorAdjustments } }, {})
+              await noteZero(input.campaignId)
+              return { ok: true, adjustments: priorAdjustments, mode: 'nothing' }
+            }
+            await rememberBeforeZero(input.campaignId, priorAdjustments)
+          }
           const r = await updateCampaign(ctx, c.externalCampaignId, { placementBidding: adjustments, biddingStrategy: input.biddingStrategy })
           mode = r.mode
           if (r.mode !== 'sandbox') {
@@ -2000,7 +2041,8 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // "PLACEMENT_TOP 100 → 115" beside changes that actually happened. G.4 — an unreadable
   // current array (deniedAt 'placement_read') is refused the same way.
   if (gateDenial) {
-    await audit(
+    // The 0 % of a stop, or its way back, is asked every quarter of an hour: the campaign says that it is not there yet, not a line in the changes each time.
+    if (!input.placesOf) await audit(
       'update_placement_bidding', 'CAMPAIGN', input.campaignId,
       { adjustments, mode: 'blocked', error: gateDenial },
       input.actor ?? input.userId ?? 'system',
@@ -2015,11 +2057,14 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   }
 
   // Amazon's last word on a place that was to be raised while a stop's memory stands behind it (a person's wish, the way back):
-  // Nexus shows what Amazon has. Shown as asked, the way back read as done, and the places stayed at 0 % for good.
+  // Nexus shows what Amazon has. Shown as asked, the way back read as done, and the places stayed at 0 % for good. The same when Amazon is busy or gives no
+  // answer: the memory stays, and its owner asks again (stop-places.ts, the bid brain's next tick).
   const refused = syncStamp?.lastSyncStatus === 'FAILED' ? syncStamp.lastSyncError : null, had = new Map(priorAdjustments.map((a) => [a.placement, a.percentage]))
-  if (refused && c.suppressedFromPlacements != null && finalNo(refused) && adjustments.some((a) => a.percentage > (had.get(a.placement) ?? 0))) {
+  if (refused && (input.placesOf || (c.suppressedFromPlacements != null && adjustments.some((a) => a.percentage > (had.get(a.placement) ?? 0))))) {
     await patchDynamicBidding(input.campaignId, { set: { placementBidding: priorAdjustments } }, syncStamp!)
-    await audit('update_placement_bidding', 'CAMPAIGN', input.campaignId, { adjustments, mode, error: refused }, input.actor ?? input.userId ?? 'system', { adjustments: priorAdjustments }, 'FAILED',
+    // Only busy: what the person asked for stays in the memory, and is sent with the way back.
+    if (person && !input.placesOf && !finalNo(refused)) await keepWish(input.campaignId, input.partial ? requested : movedFrom(shown, requested), priorAdjustments)
+    await audit('update_placement_bidding', 'CAMPAIGN', input.campaignId, { adjustments, mode, error: refused, ...(input.placesOf ? { placesOf: input.placesOf } : {}) }, input.actor ?? input.userId ?? 'system', { adjustments: priorAdjustments }, 'FAILED',
       { targetKey: input.targetKey, metric: 'placementBidding', note: `refused by Amazon: ${refused.slice(0, 300)}` }, input.changeSetId ?? null).catch(() => { /* an audit row must never fail the write it describes */ })
     return { ok: false, adjustments: priorAdjustments, mode, error: refused }
   }
@@ -2028,12 +2073,19 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // CM-6 — and ONLY that key is written, into the row as it is now. The copy read at the top is seconds old here (the
   // gate, Amazon's read and the PUT ran in between); writing it back whole put back a Target ACoS, bid automation,
   // algorithm, guardrail or CPC ceiling saved meanwhile (`patchDynamicBidding`).
+  if (input.placesOf === 'stop' && mode === 'local') await rememberBeforeZero(input.campaignId, priorAdjustments)
   await patchDynamicBidding(input.campaignId, { set: { placementBidding: adjustments } }, { ...(syncStamp ?? {}), ...(input.biddingStrategy ? { biddingStrategy: STRATEGY_OF[input.biddingStrategy] ?? 'LEGACY_FOR_SALES' } : {}) }, (tx) => noteWritten(tx, `place:${input.campaignId}`)) // a yes notes on its card that it is there
+  if (input.placesOf === 'stop') await noteZero(input.campaignId)
   // While a stop holds the places at 0 %, what a person sets is what comes back after it, as with a bid (stop-memory.ts).
   // A full list also names the places as the screen showed them (at 0 % now): only what moved is the wish.
-  if (person) await (await import('./bid-brain/stop-memory.js')).rememberWish(input.campaignId, input.partial ? requested : movedFrom(shown, requested))
+  if (person && !input.placesOf) {
+    const wish = input.partial ? requested : movedFrom(shown, requested), { lanesWait, rememberWish } = await import('./bid-brain/stop-memory.js')
+    if (!heldPlaces(c.suppressedFromPlacements)) await rememberWish(input.campaignId, wish)
+    // The stop has ended and its way back still waits: the person's number is there already, and it is what comes back.
+    else if (wish.length) { await keepWish(input.campaignId, wish, adjustments); await lanesWait(input.campaignId, adjustments) }
+  }
   // It is the person's newest wish: an older one of the same places (or bidding type) that still waits is not sent after it.
-  if (person && !input.waited) await replaceWaitingWishes(input.campaignId, [...(input.partial ? requested.map((a) => a.placement) : LANES), ...(input.biddingStrategy ? ['biddingStrategy'] : [])])
+  if (person && !input.waited && !input.placesOf) await replaceWaitingWishes(input.campaignId, [...(input.partial ? requested.map((a) => a.placement) : LANES), ...(input.biddingStrategy ? ['biddingStrategy'] : [])])
 
   /**
    * HX.2 — placement writes join the audit spine.
@@ -2085,7 +2137,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // attribute. A caller that supplies no actor should still produce a row that says so.
   await audit(
     'update_placement_bidding', 'CAMPAIGN', input.campaignId,
-    { adjustments, mode, ...(syncStamp?.lastSyncError ? { error: syncStamp.lastSyncError } : {}), ...(drift.length ? { drift } : {}) },
+    { adjustments, mode, ...(input.placesOf ? { placesOf: input.placesOf } : {}), ...(syncStamp?.lastSyncError ? { error: syncStamp.lastSyncError } : {}), ...(drift.length ? { drift } : {}) },
     input.actor ?? input.userId ?? 'system',
     { adjustments: priorAdjustments },
     auditStatus,
@@ -2102,6 +2154,8 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
     },
     input.changeSetId ?? null,
   )
+  // A stop that began, or ended, while this one was on its way to Amazon looked before it arrived: what it needs is asked once more.
+  if ((input.placesOf === 'stop' || adjustments.some((a) => a.percentage > 0)) && ((await placeStopOf(input.campaignId)) != null) !== (stopBy != null)) await placesFollow(input.campaignId, { actor: (input.actor ?? 'system') as never })
   logger.info('[AX2.2] updatePlacementBidding', { campaignId: input.campaignId, adjustments, mode, status: auditStatus })
   return { ok: auditStatus !== 'FAILED', adjustments, mode, ...(syncStamp?.lastSyncError ? { error: syncStamp.lastSyncError } : {}) }
 }

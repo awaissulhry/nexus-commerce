@@ -331,6 +331,8 @@ describe('9 — who may see what the stock cost', () => {
     ['OWNER', 200], ['ADMIN', 200], ['FINANCE', 200], ['OPS_MANAGER', 403], ['FULFILLMENT', 403], ['VIEWER', 403],
   ] as const)('%s: %i', async (role, status) => {
     signedIn = { id: `u-${role}`, permissionsVersion: 1, roleKeys: [role] }
+    // Still in 2026: the files are a try of the running year. Once the year is over they are the ones that were kept (9b).
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00Z') })
     try {
       for (const url of ['/stock/year-end-valuation?year=2026', '/stock/layer-check']) {
         const r = await call('GET', url)
@@ -342,7 +344,7 @@ describe('9 — who may see what the stock cost', () => {
       const file = await app.inject({ method: 'GET', url: '/api/stock/year-end-valuation/files?year=2026' })
       expect([file.statusCode, file.headers['content-type']]).toEqual([status, status === 200 ? 'application/zip' : 'application/json; charset=utf-8'])
       if (status === 200) expect(file.headers['content-disposition']).toMatch(/^attachment; filename="year-end_TRY-of-/)
-    } finally { signedIn = { id: PERSON, permissionsVersion: 1, roleKeys: ['OWNER'] } }
+    } finally { vi.useRealTimers(); signedIn = { id: PERSON, permissionsVersion: 1, roleKeys: ['OWNER'] } }
   })
 })
 

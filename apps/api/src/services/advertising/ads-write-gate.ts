@@ -141,6 +141,11 @@ export interface GateContext {
    * bid-brain/live-writer.ts). Its stop switch lets that pass; every other check judges it as the raise that it is.
    */
   endsFloor?: boolean
+  /**
+   * The percents of the places from before a stop go back (stop-places.ts): Nexus had set them to 0 for that stop, and gives back what stood there, no more. So a
+   * pin or the Owner's lock of the places lets it pass, as the lock let the 0 % pass: it is the held value itself. Every other check judges it as the raise it is.
+   */
+  givesBack?: boolean
   marketplace: string | null
   payloadValueCents: number
   // Apex A.2a — when provided, the gate enforces the per-campaign live-write
@@ -438,9 +443,9 @@ export type LeverWriter = 'passes' | 'brain' | 'other'
 const actorMatches = (actor: string, prefixes: readonly string[]) => prefixes.some((p) => actor === p || actor.startsWith(`${p}-`))
 
 /** AB-5 — who this writer is on this lever (see above). Never reads the person from the free-text actor. Pure. */
-export function leverWriterOf(lever: BrainLever, ctx: Pick<GateContext, 'actor' | 'manual' | 'isSuppression'>): LeverWriter {
+export function leverWriterOf(lever: BrainLever, ctx: Pick<GateContext, 'actor' | 'manual' | 'isSuppression' | 'givesBack'>): LeverWriter {
   const actor = ctx.actor ?? ''
-  if (ctx.manual === true) return 'passes'
+  if (ctx.manual === true || (lever === 'placements' && ctx.givesBack === true)) return 'passes'
   if (lever === 'biddingStrategy' ? actorMatches(actor, BRAIN_STRATEGY_REPAIR_PREFIXES) : ctx.isSuppression === true || actorMatches(actor, BRAIN_SAFETY_ACTOR_PREFIXES)) return 'passes'
   const brain = actorMatches(actor, [PRODUCT_BRAIN_ACTOR]) || (actor === BRAIN_ACTOR && BID_BRAIN_LEVERS.has(lever))
   if (!brain) return 'other'
@@ -841,7 +846,7 @@ export async function checkAdsWriteGate(ctx: GateContext): Promise<GateDecision>
       fields: fieldList,
       dimension: ctx.dimension ?? null,
     })
-    const pinned = person ? null : pinDenial(campaign, {
+    const pinned = person || (ctx.givesBack === true && dimensions.every((d) => d === 'placement')) ? null : pinDenial(campaign, {
       dimensions,
       isSuppression: ctx.isSuppression,
       campaignId: ctx.campaignId,

@@ -35,6 +35,7 @@ import { brainLiveCeiling } from './live.js'
 import { bidBrainMode } from './shadow.js'
 import { DOWN_ONLY, readSavedLanes, stopMemoryOwed, UP_AND_DOWN } from './stop-recipe.js'
 import { owedWords } from './stop-memory.js'
+import { PLACES_AFTER_STOP, placeStopOf } from '../stop-places.js'
 
 export const ENROLL_OPS = ['live', 'shadow', 'give-back', 'hold', 'release'] as const
 export type EnrollOp = (typeof ENROLL_OPS)[number]
@@ -66,6 +67,8 @@ export interface EnrollmentFacts {
   ownerBrake?: string | null
   /** AB-2 — what a stop's memory still owes the campaign (stop-recipe.ts stopMemoryOwed), in words; null: nothing owed. */
   stopMemory?: { lanes: boolean; strategy: boolean; savedStrategy: string | null; words: string } | null
+  /** A stop holds it now, so without the brain its bids and the percents of its places wait for the end of that stop (stop-places.ts). */
+  stopOn?: boolean
 }
 
 const placementsOf = (dynamicBidding: unknown): Array<{ placement: string; percentage: number }> =>
@@ -161,6 +164,7 @@ export async function enrollmentFacts(campaignId: string, opts: { plansJoin?: bo
     // way of the way back out (shadow, give-back, hold). The product's brain resolves them itself, on the state after its change.
     ownerBrake: opts.checkOwnerBrake ? (await ownerBrakes([c.id])).get(c.id) ?? null : null,
     stopMemory: stopMemoryOf(c),
+    stopOn: (await placeStopOf(c.id, true)) != null,
   }
 }
 
@@ -186,6 +190,7 @@ export function enrollRefusal(f: EnrollmentFacts, op: EnrollOp): string | null {
   if (c.adProduct && c.adProduct !== 'SPONSORED_PRODUCTS') return `${c.name} is not a Sponsored Products campaign: the bid brain decides Sponsored Products keyword bids only.`
   // AB-2 follow-up — a give-back whose placement write was refused kept a stop's saved lanes: it may run again from shadow.
   if (op === 'give-back' && giveBackAgain(f)) return null
+  if (op === 'give-back' && f.enrollment?.mode === 'SHADOW' && f.stopOn && f.stopMemory?.lanes) return `${c.name} is in shadow already: ${PLACES_AFTER_STOP}.`
   const next = nextMode(op, f.enrollment?.mode ?? null)
   if ('refusal' in next) return `${c.name}: ${next.refusal}.`
   if (op === 'live' || op === 'release') {
@@ -202,10 +207,11 @@ export function enrollRefusal(f: EnrollmentFacts, op: EnrollOp): string | null {
 
 /**
  * AB-2 follow-up — a give-back may run again on a campaign already back in shadow while a stop's saved lanes are still
- * owed (its placement write was refused: the lanes kept at 0 %, their memory kept) and the LIVE-time snapshot is there.
+ * owed (its placement write was refused: the lanes kept at 0 %, their memory kept) and the LIVE-time snapshot is there. Not
+ * while a stop is on: then the lanes were not refused, they wait for its end.
  */
-export function giveBackAgain(f: Pick<EnrollmentFacts, 'enrollment' | 'stopMemory'>): boolean {
-  return f.enrollment?.mode === 'SHADOW' && !!f.enrollment.snapshot && !!f.stopMemory?.lanes
+export function giveBackAgain(f: Pick<EnrollmentFacts, 'enrollment' | 'stopMemory' | 'stopOn'>): boolean {
+  return f.enrollment?.mode === 'SHADOW' && !!f.enrollment.snapshot && !!f.stopMemory?.lanes && !f.stopOn
 }
 
 /** The mode an op leads to, or why it cannot from here. */
@@ -240,6 +246,8 @@ export async function giveBackPlan(campaignId: string, snapshot: EnrollmentSnaps
   adGroups: Array<{ id: string; fromCents: number; toCents: number }>
   placements: { from: Array<{ placement: string; percentage: number }>; to: Array<{ placement: string; percentage: number }> } | null
   biddingStrategy?: { from: string; to: string } | null
+  /** The percents of the places when the campaign went LIVE, all of them, also those that stand like that now. */
+  placesThen: Array<{ placement: string; percentage: number }>
   raises: number
 }> {
   const now = await takeSnapshot(campaignId)
@@ -263,7 +271,7 @@ export async function giveBackPlan(campaignId: string, snapshot: EnrollmentSnaps
   const raises = targets.filter((t) => t.toCents > t.fromCents).length + adGroups.filter((g) => g.toCents > g.fromCents).length
     + (placements && placements.to.some((p) => p.percentage > (placements.from.find((f) => f.placement === p.placement)?.percentage ?? 0)) ? 1 : 0)
     + (biddingStrategy?.to === UP_AND_DOWN ? 1 : 0)
-  return { targets, adGroups, placements, biddingStrategy, raises }
+  return { targets, adGroups, placements, biddingStrategy, placesThen: snapshot.placements, raises }
 }
 
 /** A short fingerprint of the enrollment row: an approval made on another state of it does not run. */

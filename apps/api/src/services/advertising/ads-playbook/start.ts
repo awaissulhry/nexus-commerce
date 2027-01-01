@@ -44,6 +44,7 @@ import { STOP_FLOOR_KIND } from './held.js'
 import { rankOffEffect } from './rank.js'
 import { PHASE_FLOOR_KIND, phaseNow, recordPhaseFloor } from './phase.js'
 import { recordPlaybookApply, type PlaybookApplyWriter } from './write.js'
+import { setPlaces } from '../stop-places.js'
 
 export type ApplyOp = 'start' | 'stop'
 
@@ -124,9 +125,6 @@ export interface StartPlan {
 const isPersonFloor = (by: string | null | undefined) => !!by && by.startsWith('user:')
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const cents = (value: unknown) => Math.round(Number(value ?? 0) * 100)
-const placementsOf = (dynamicBidding: unknown): Placement[] =>
-  (((dynamicBidding as { placementBidding?: unknown } | null)?.placementBidding ?? []) as Placement[])
-    .filter((p) => p && typeof p.placement === 'string' && Number(p.percentage) > 0)
 const samePlacements = (a: readonly Placement[], b: readonly Placement[]) => {
   const key = (l: readonly Placement[]) => l.filter((p) => p.percentage > 0).map((p) => `${p.placement}:${Math.round(p.percentage)}`).sort().join('|')
   return key(a) === key(b)
@@ -134,7 +132,7 @@ const samePlacements = (a: readonly Placement[], b: readonly Placement[]) => {
 
 const CAMPAIGN_SELECT = {
   id: true, name: true, status: true, marketplace: true, externalCampaignId: true, liveBidWritesEnabled: true, bidsSuppressedAt: true, bidsGiveBackAt: true,
-  bidsSuppressedBy: true, bidsSuppressedFloorCents: true, dailyBudget: true, dailyBudgetCurrency: true, dynamicBidding: true,
+  bidsSuppressedBy: true, bidsSuppressedFloorCents: true, dailyBudget: true, dailyBudgetCurrency: true, dynamicBidding: true, suppressedFromPlacements: true,
 } as const
 
 /** The placements each built campaign's build deferred to START, by campaign. */
@@ -274,7 +272,8 @@ export async function planStart(args: { op: ApplyOp; market: string; productId?:
       else if (phaseFloors.has(link.key)) bids = { does: 'held', by: heldByPhase }
       else bids = await restoreOf(c.id, c.bidsSuppressedFloorCents ?? SUPPRESSION_FLOOR_CENTS)
       const planned = deferred.get(c.id) ?? []
-      const now = placementsOf(c.dynamicBidding)
+      // Under a stop every place stands at 0 %: what counts is what comes back with the bids (stop-places.ts).
+      const now = setPlaces(c.dynamicBidding, c.suppressedFromPlacements).filter((p) => p.percentage > 0)
       const placements: StartCampaign['placements'] = !planned.length ? { does: 'none', why: 'none planned' }
         : !now.length ? { does: 'apply', adjustments: planned.map((p) => ({ placement: p.placement, percentage: p.percentage })) }
           : samePlacements(now, planned) ? { does: 'already', why: 'set as planned' }
@@ -303,7 +302,7 @@ export async function planStart(args: { op: ApplyOp; market: string; productId?:
       const floors = (bids.does === 'floor' || bids.does === 'refloor') && (bids.adGroups > 0 || bids.targets > 0)
       if (bids.does === 'refloor') warnings.push(`"${c.name}" is at the floor with ${plural(bids.adGroups + bids.targets, 'bid')} above it (a start that did not finish): the stop floors ${bids.adGroups + bids.targets === 1 ? 'it' : 'them'} again first.`)
       campaigns.push({
-        ...base, allowlist: c.liveBidWritesEnabled ? 'off' : 'already', bids, placements: { does: 'none', why: 'a stop leaves placements as they are (they multiply 2¢ bids)' },
+        ...base, allowlist: c.liveBidWritesEnabled ? 'off' : 'already', bids, placements: { does: 'none', why: 'a stop sets the percents of the places to 0 with the bids, and they come back with them' },
         spends: status === 'ENABLED' && (floors || c.liveBidWritesEnabled),
       })
     }

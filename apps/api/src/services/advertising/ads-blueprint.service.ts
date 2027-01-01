@@ -14,6 +14,7 @@ import {
   extractBlueprint, diffBlueprint,
   type BlueprintDoc, type BlueprintDiff, type SourceCampaign,
 } from '../ads-core/ads-blueprint.js'
+import { setPlaces } from './stop-places.js'
 
 export interface CampaignSelector {
   campaignIds?: string[]
@@ -65,7 +66,7 @@ export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ camp
     where,
     orderBy: { name: 'asc' },
     select: {
-      id: true, name: true, marketplace: true, dailyBudget: true, biddingStrategy: true, dynamicBidding: true,
+      id: true, name: true, marketplace: true, dailyBudget: true, biddingStrategy: true, dynamicBidding: true, suppressedFromPlacements: true,
       // AX3.0 — Amazon's real targeting type. Without it every replica was created
       // MANUAL, so an Auto campaign came back as a manual campaign with no targets.
       targetingType: true,
@@ -110,7 +111,8 @@ export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ camp
     dailyBudget: c.dailyBudget != null ? Number(c.dailyBudget) : null,
     biddingStrategy: c.biddingStrategy ?? null,
     targetingType: c.targetingType ?? null,
-    placementBidding: (((c.dynamicBidding ?? {}) as { placementBidding?: Array<{ placement: string; percentage: number }> }).placementBidding) ?? [],
+    // Under a stop: the percents that come back with the bids, as the bids below.
+    placementBidding: setPlaces(c.dynamicBidding, c.suppressedFromPlacements),
     ...(memory ? { floor: floorOf(c) } : {}),
     adGroups: c.adGroups.map((g) => ({
       name: g.name,
