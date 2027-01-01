@@ -97,7 +97,9 @@ describe('while a stop is on', () => {
   it('🔴 nothing automatic raises a percent: a rule, a goal, the position, the sweep of failed writes; it hears why, and a lower one may go', async () => {
     world.lanesAnswer = BUSY; await stop(); world.lanesAnswer = null; const sent = world.sentLanes.length
     for (const l of [{ [T]: 900, [P]: 50 }, { [T]: 900, [P]: 40, [R]: 5 }]) expect(await door(l)).toMatchObject({ ok: false, mode: 'blocked', deniedAt: 'stop_on', reason: PLACES_WAIT }); expect(await door(HAD, { resend: true })).toMatchObject({ ok: false, deniedAt: 'stop_on' }); expect(world.sentLanes.length).toBe(sent)
-    expect(await door({ [T]: 100, [P]: 40 })).toMatchObject({ ok: true }); expect(amazon()).toEqual({ [T]: 100, [P]: 40 }); await watch(); expect(amazon()).toEqual({}); expect(await door({ [T]: 10 })).toMatchObject({ ok: false, deniedAt: 'stop_on' }); await end(); expect(amazon()).toEqual(HAD)
+    expect(await door({ [T]: 100, [P]: 40 })).toMatchObject({ ok: true }); expect(amazon()).toEqual({ [T]: 100, [P]: 40 }); await watch(); expect(amazon()).toEqual({}); expect(await door({ [T]: 10 })).toMatchObject({ ok: false, deniedAt: 'stop_on' })
+    // What the rule had lowered at Amazon is not raised again by the end of the stop: it stands as it would without one.
+    await end(); expect(amazon()).toEqual({ [T]: 100, [P]: 40 })
   })
   it('🔴 a person sets a percent: it waits, comes after the stop, and "Take back" puts back what waited before', async () => {
     await stop(); const r = await person({ [T]: 200 }); expect([r, amazon()]).toMatchObject([{ ok: true, mode: 'after_stop' }, {}]); expect(map(r.keptForAfterStop)).toEqual({ [T]: 200, [P]: 40 }); await watch(); expect(amazon()).toEqual({})

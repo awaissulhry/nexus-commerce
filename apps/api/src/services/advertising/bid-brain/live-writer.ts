@@ -31,8 +31,8 @@
  *            ends the lanes come back in one write (the plan's own lanes over the saved ones) and so does the strategy —
  *            through the campaign write every bidding-strategy change takes (updateCampaignWithSync with askGate: the
  *            gate before Nexus's copy, the 5-minute queue, the gate at dispatch, the channel gateway). A stop lowers past
- *            the Owner's lock (AB-1), as it beats a pinned bid; its give-back puts his value back. The campaign's own pins
- *            hold every write; unreadable locks hold the give-back a tick — each said in the report, no memory dropped
+ *            the Owner's lock (AB-1) and the placements pin, as it beats a pinned bid; its give-back puts the held value back.
+ *            The bids pin holds the strategy; unreadable locks hold the give-back a tick — each said in the report, no memory dropped
  */
 import type { AdWriteEvidence } from '../ads-evidence.js'
 import { allowChange, nothingHeld, type ChangeKind, type EngineGuard } from '../ads-engine-guard.js'
@@ -44,8 +44,8 @@ import type { Decision } from './decide.js'
 import { BRAIN_ACTOR } from './live.js'
 import { laneOf, placementOf } from './plan-hour.js'
 import { ENGINE_FLOOR_CENTS, laneWords, placementsFor, type Lane } from './recipe.js'
-import { forgetLanes, forgetStrategy, lanesRefused, lanesRestOf, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
-import type { StrategyStep } from './stop-recipe.js'
+import { forgetLanes, forgetStrategy, lanesRefused, lanesRestOf, lanesWait, noteHolder, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
+import type { Holder, LanesMemory, StrategyStep } from './stop-recipe.js'
 import { asOne } from '../stop-writes-count.js'
 
 export interface BrainWrite {
@@ -260,8 +260,17 @@ export interface PlacementWrite {
    * locked lane keeps its %. (A stop passes them; its give-back carries his value in `base`.)
    */
   locks?: LeverLocks | null
-  /** AB-2 — the campaign's placements pin, in words: no lane is written (the gate would refuse it); a memory is kept. */
+  /** AB-2 — the campaign's placements pin, in words: no lane is written (the gate would refuse it); a memory is kept. Not set where a stop or its end passes it. */
   pinned?: string | null
+  /**
+   * Written as those of a campaign outside of the brain (stop-places.ts): pinned places that a stop (`recipe: 'stop'`) or its end passes, and a stop whose places that
+   * writer had saved. `drop`: the memory is a Min-bid hour's from before the pin, and not what the person pinned.
+   */
+  outside?: { memory: LanesMemory | null; drop?: boolean }
+  /** What sets the lanes to 0 (stop-memory.ts rememberLanes). `note`: the memory names another one. */
+  by?: { held: Holder; note: boolean }
+  /** `restore`: the memory holds every place that Amazon names, and all of them were set to 0: those that the brain does not manage come back too. */
+  every?: boolean
   /** AB-2 — why this write waits this tick (the Owner's locks could not be read): nothing written, nothing dropped. */
   wait?: string | null
   /** AB-2 — the stop recipe's words for the why of the campaign's decisions (shadow.ts recipeWords). */
@@ -275,7 +284,7 @@ export interface PlacementWrite {
  * AB-2 — `base`: what the lanes the hour does not set go back to (the lanes saved when a stop began; else the live ones),
  * and what the raise cap measures a raise from (a give-back is no raise); `locks`: a lane the Owner locked keeps its %.
  */
-export function placementPlan(w: Pick<PlacementWrite, 'lanes' | 'current' | 'maxBidCents' | 'raiseCap'> & Partial<Pick<PlacementWrite, 'base' | 'locks' | 'fixedLanes'>>): { adjustments: Array<{ placement: string; percentage: number }>; changes: Array<{ lane: string; from: number; to: number; held: string | null }>; kept: Array<{ lane: string; pct: number }>; locked: Array<{ lane: string; pct: number; by: string }> } | null {
+export function placementPlan(w: Pick<PlacementWrite, 'lanes' | 'current' | 'maxBidCents' | 'raiseCap'> & Partial<Pick<PlacementWrite, 'base' | 'locks' | 'fixedLanes' | 'every'>>): { adjustments: Array<{ placement: string; percentage: number }>; changes: Array<{ lane: string; from: number; to: number; held: string | null }>; kept: Array<{ lane: string; pct: number }>; locked: Array<{ lane: string; pct: number; by: string }> } | null {
   const base = w.base ?? w.current
   if (!w.lanes.length && !w.base) return null
   // The CR cap of placementsFor waits for the placement report (crRatio null): only the CPC ceilings hold here.
@@ -316,6 +325,7 @@ export function placementPlan(w: Pick<PlacementWrite, 'lanes' | 'current' | 'max
     const d = decided.find((x) => placementOf(x.lane) === p)
     return [{ lane: laneWords(d?.lane ?? laneOf(p)), from, to, held: d?.held ?? null }]
   })
+  if (w.every) for (const b of base) if (!(MANAGED_PLACEMENTS as readonly string[]).includes(b.placement) && valueOf(w.current, b.placement) !== b.percentage) changes.push({ lane: 'Amazon Business', from: valueOf(w.current, b.placement), to: b.percentage, held: null })
   const isLocked = (p: string) => !!w.locks?.lanes.get(laneOf(p))
   const kept = blended || w.base ? [] : MANAGED_PLACEMENTS.filter((p) => !requested.some((r) => r.placement === p) && !isLocked(p)).map((p) => ({ lane: laneWords(laneOf(p)), pct: valueOf(adjustments, p) }))
   return changes.length ? { adjustments, changes, kept, locked } : null
@@ -325,7 +335,7 @@ export interface PlacementReport {
   written: number
   refused: number
   deferred: number
-  /** AB-2 — campaigns whose placements are held (the placements pin; the Owner's lock on the hour's plan): nothing written. */
+  /** AB-2 — campaigns whose placements are held (the placements pin or the Owner's lock, on the hour's plan): nothing written. */
   locked: number
   /** AB-2 — writes that wait this tick (the Owner's locks could not be read): nothing written, nothing dropped. */
   waiting: number
@@ -341,8 +351,8 @@ const noteReason = (out: { reasons: string[] }, reason: string) => { if (out.rea
  * stop recipe's lanes too: a stop's zeroing saves the lanes live first (no zeroing without that memory) and is a floor;
  * the give-back after it is a restore (no cap holds it; it lands under SUGGEST), or a forward move where the hour's own
  * lanes go above the saved ones (a lane the Owner locked goes back to his value: shadow.ts puts it in `base`); once it is
- * written — or nothing is left to give back — the memory goes. The placements pin holds every write, and the Owner's lock
- * the hour's own plan; locks that cannot be read hold the write for a tick. None of these drops a memory.
+ * written — or nothing is left to give back — the memory goes. A stop and its end pass the placements pin and the Owner's
+ * lock; both hold the hour's own plan; locks that cannot be read hold the write for a tick. None of these drops a memory.
  */
 export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx: { runId: string; guard: EngineGuard }): Promise<PlacementReport> {
   const out: PlacementReport = { written: 0, refused: 0, deferred: 0, locked: 0, waiting: 0, reasons: [], byCampaign: new Map() }
@@ -351,6 +361,8 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
     try { await forgetLanes(campaignId) } catch (err) { logger.warn('[bid-brain] could not drop the stop\'s saved placements — the next tick tries again', { campaignId, error: err instanceof Error ? err.message : String(err) }) }
   }
   for (const w of list) {
+    if (w.by?.note) await noteHolder(w.campaignId, w.by.held)
+    if (w.outside) { await writeOutside(w, out, ctx); continue }
     // AB-2 — held, never dropped: the pin (the gate would refuse), and the Owner's lock on the hour's own plan.
     const holder = w.pinned ?? (!w.recipe && w.locks?.placements ? w.locks.placements.words : null)
     if (holder) {
@@ -390,7 +402,7 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
     let remembered = false
     if (w.recipe === 'stop') {
       try {
-        remembered = await rememberLanes(w.campaignId, w.current)
+        remembered = await rememberLanes(w.campaignId, w.current, w.by?.held)
       } catch (err) {
         const reason = `the placements before the stop could not be kept (${err instanceof Error ? err.message : String(err)}): nothing zeroed, the next tick tries again`
         out.refused++
@@ -436,6 +448,30 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
     }
   }
   return out
+}
+
+/**
+ * A stop, or its end, on a campaign whose places a person pinned. The brain only says which (and its guard, whether this tick may write); what is missing is done
+ * as for every campaign outside of the brain: Amazon's percents are read and saved before the 0 %, which counts only with Amazon's yes; the way back the same.
+ * When the pin is lifted in the stop, the stop goes on so, and the end is the brain's again.
+ */
+async function writeOutside(w: PlacementWrite, out: PlacementReport, ctx: { guard: EngineGuard }): Promise<void> {
+  const stop = w.recipe === 'stop', { memory, drop } = w.outside!, changes = placementPlan(w)?.changes ?? []
+  if (stop && memory?.done && !w.current.some((l) => l.percentage > 0)) return
+  if (!stop && (await lanesRestOf(w.campaignId))) { out.byCampaign.set(w.campaignId, { sent: 'waiting', changes, reason: 'Amazon refused the placements from before the stop' }); return }
+  const permit = ctx.guard.permit({ market: w.market }), held = nothingHeld()
+  let sent: 'written' | 'refused' | 'deferred' | 'would-apply' | null = null, reason: string | undefined
+  if (!allowChange(true, permit, held, stop ? 'floor' : 'restore')) {
+    sent = ctx.guard.posture === 'suggest' ? 'would-apply' : 'deferred'
+    if (sent === 'deferred') out.deferred++
+  } else {
+    const { settlePlaces } = await import('../stop-places.js')
+    if (drop) await forgetLanes(w.campaignId)
+    const r = await settlePlaces([w.campaignId], new Map([[w.campaignId, { actor: BRAIN_ACTOR, reason: `bid brain — ${w.note}`.slice(0, 300) }]]), new Map([[w.campaignId, stop]]))
+    if (r.zeroed || r.back) { sent = 'written'; out.written++ } else if (r.waiting) { sent = 'refused'; reason = r.refused[0] ?? 'the places wait for the next tick'; out.refused++; noteReason(out, reason) }
+  }
+  ctx.guard.settle(permit, sent === 'written' ? 1 : 0, held)
+  if (sent) out.byCampaign.set(w.campaignId, { sent, changes, ...(reason ? { reason } : {}) })
 }
 
 /** "placements=2 placements-refused=1 (…)" — the run line's placement part; '' when none moved. */

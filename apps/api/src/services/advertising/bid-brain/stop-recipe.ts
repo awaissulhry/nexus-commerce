@@ -19,8 +19,12 @@
  *   Owner locks AB-1 (brain/settings.ts) — a stop LOWERS past them (lanes to 0 %, down only), as a stop beats a pinned
  *               bid; only the give-back obeys them: a locked lever goes back to the Owner's value (the lock's, else what it
  *               held before the stop), never to the brain's plan. Locks that cannot be read hold the give-back (nothing is
- *               dropped; the next tick tries again). The campaign's own pins (pinPlacement; pinBids, the strategy being a bids
- *               setting) hold both ways: the gate refuses those writes, so none is asked. The why says each
+ *               dropped; the next tick tries again). The why says each
+ *   pins        the campaign's pin of the places (pinPlacement) is passed by a stop and its end only, and the pinned % come back,
+ *               never the plan's. The plan's hours leave pinned places alone, its Min-bid hour too, and what such an hour had saved
+ *               before the pin waits until it is lifted. The brain only says whether a stop is on; the 0 % and the way back are
+ *               those of every other campaign (stop-places.ts settlePlaces: Amazon read first, its yes awaited). Its bids pin
+ *               (pinBids, the strategy being a bids setting) holds the strategy both ways: the gate refuses it, so none is asked
  *   a person    a person's own strategy (his edit or a request he approved) is a STRATEGY hold for 60 days, like his bid
  *               (design §2.10): the brain leaves the strategy alone — no switch down — until it ends; then the recipe
  *               applies again if the stop still runs. A stop that ends under his hold drops its saved strategy
@@ -51,14 +55,14 @@ export const MAX_STRATEGY_SWITCHES_PER_DAY = 2
 export type Placement = { placement: string; percentage: number }
 export type StopKind = 'stop' | 'stock' | 'min_bid_hour'
 /** What holds the whole campaign at its floor this tick, in words for the why. */
-export interface CampaignStop { kind: StopKind; words: string }
+export interface CampaignStop { kind: StopKind; words: string; /** Only bids remembered under an hour of the plan say so (facts.ts). */ guessed?: true }
 
 const STOP_RANK: Record<StopKind, number> = { stop: 3, stock: 2, min_bid_hour: 1 }
 
 /** One keyword's stop this tick (its overrides, and a Min-bid hour that decided it); null: it serves. */
 export function keywordStop(f: Pick<TargetFacts, 'overrides'>, d: Pick<Decision, 'layer'>): CampaignStop | null {
   const o = f.overrides ?? {}
-  if (o.stop) return { kind: 'stop', words: `stop by ${o.stop.by}` }
+  if (o.stop) return { kind: 'stop', words: `stop by ${o.stop.by}`, ...(o.stop.guessed ? { guessed: true as const } : {}) }
   if (o.stock && 'notBuyable' in o.stock) return { kind: 'stock', words: `not buyable (${o.stock.by})` }
   if (o.minBidHour || d.layer === 'min_bid_hour') return { kind: 'min_bid_hour', words: 'Min-bid hour' }
   return null
@@ -80,7 +84,7 @@ export function campaignStopOf(items: ReadonlyArray<{ f: Pick<TargetFacts, 'over
     const s = keywordStop(f, d)
     if (!s) return null
     counts[s.kind]++
-    first[s.kind] ??= s
+    if (!first[s.kind] || (first[s.kind]!.guessed && !s.guessed)) first[s.kind] = s
   }
   if (!any || (!counts.stop && !counts.stock && !planHour)) return null
   const kind = (Object.keys(counts) as StopKind[]).filter((k) => counts[k] > 0).sort((a, b) => counts[b] - counts[a] || STOP_RANK[b] - STOP_RANK[a])[0]
@@ -90,9 +94,11 @@ export function campaignStopOf(items: ReadonlyArray<{ f: Pick<TargetFacts, 'over
 /** A saved lane whose way back waited for a person's change of a place: `left`, the percent it had then (stop-memory.ts lanesWait).
  *  `before`: a person set the lane since the stop began, and this is its percent from before the stop (stop-memory.ts lanesRefused).
  *  `refused`: Amazon refused these saved lanes for good: how often, and when the last time (stop-memory.ts lanesRest).
+ *  `held`: what keeps the lanes at 0 in a campaign of the brain now: a stop, or a Min-bid hour of the plan (stop-memory.ts rememberLanes, noteHolder).
+ *  `wish`: a person set it in Nexus since the stop began: their word goes before an older change at Amazon (stop-places.ts keepByHand).
  *  `owed`: the way back is due, and nobody has asked Amazon for it yet (stop-places.ts wayBackOwed).
  *  `closed`: the campaign, the connection or ads automation was closed when they were asked for: since when they wait (stop-memory.ts lanesClosed). */
-export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string }; closed?: { since: string; told?: boolean }; owed?: boolean }
+export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string }; closed?: { since: string; told?: boolean }; owed?: boolean; held?: Holder; wish?: true }
 /**
  * The saved lanes as stored (the valid entries); null when no stop holds them (an empty list: none was set). `live`, the lanes
  * now: one that moved since its way back had to wait is the person's (or another writer's), and comes back as it is now.
@@ -101,7 +107,7 @@ export function readSavedLanes(raw: unknown, live: readonly Placement[] = []): P
   return savedLanes(raw, live)?.map(({ placement, percentage }) => ({ placement, percentage })) ?? null
 }
 /** The same, and for a lane a person set since the stop began: what it was before it (`before`). */
-export function savedLanes(raw: unknown, live: readonly Placement[] = []): Array<Placement & { before?: number }> | null {
+export function savedLanes(raw: unknown, live: readonly Placement[] = []): Array<Placement & { before?: number; wish?: true }> | null {
   if (!Array.isArray(raw)) return null
   const now = (p: string) => live.find((l) => l.placement === p)?.percentage ?? 0
   return raw
@@ -110,9 +116,21 @@ export function savedLanes(raw: unknown, live: readonly Placement[] = []): Array
       // Where Amazon never said yes to the 0 % of a stop, a 0 in Nexus's copy is that 0 %, and no person's.
       const unsure = (p as { since?: unknown }).since != null && (p as { gone?: unknown }).gone == null && now(p.placement) === 0
       const theirs = typeof p.left === 'number' && !unsure && now(p.placement) !== p.left, before = p.before ?? (theirs ? Number(p.percentage) : undefined)
-      return { placement: p.placement, percentage: theirs ? now(p.placement) : Number(p.percentage), ...(before == null ? {} : { before }) }
+      return { placement: p.placement, percentage: theirs ? now(p.placement) : Number(p.percentage), ...(before == null ? {} : { before }), ...(p.wish && !theirs ? { wish: p.wish } : {}) }
     })
     .filter((p) => Number.isFinite(p.percentage))
+}
+export type Holder = 'stop' | 'hour'
+/**
+ * What keeps the lanes at 0, as far as the memory says: a stop, or (`hour`) a Min-bid hour of the plan; a version that did not note it counts as an hour. `since`: the
+ * writer of the campaigns outside of the brain saved them (stop-places.ts: every place that Amazon names). `done`: nothing is left to do while the stop lasts. Null: no memory.
+ */
+export type LanesMemory = { of: Holder; since: boolean; done: boolean }
+export const holderOf = (raw: unknown): Holder | null => (Array.isArray(raw) ? (raw as Array<SavedLane | null>).find((l) => l?.held)?.held ?? null : null)
+export function lanesMemory(raw: unknown): LanesMemory | null {
+  if (!Array.isArray(raw)) return null
+  const list = raw as Array<{ since?: string; gone?: string } | null>, since = list.some((l) => l?.since != null)
+  return { of: holderOf(raw) ?? (since ? 'stop' : 'hour'), since, done: since && list.some((l) => l?.gone != null) && !lanesTried(raw) }
 }
 /** Did the way back of these saved lanes wait for a person's change? */
 export const lanesWaited = (raw: unknown): boolean => Array.isArray(raw) && raw.some((p) => typeof (p as SavedLane | null)?.left === 'number')

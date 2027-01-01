@@ -31,6 +31,7 @@
  *              every layer under it); a LOCK of the bids lever naming the keyword or its ad group pins it (the brain leaves
  *              it; a stop still comes first). A keyword with none of them has exactly the facts it had before
  */
+import type { LanesMemory } from './stop-recipe.js'
 import type { TargetFacts, Overrides, DecisionLayer, GiveBack } from './decide.js'
 import type { Directive, LaneDirective, LaneName } from './recipe.js'
 import { NO_EVIDENCE, type Evidence, type PoolNode } from './estimator.js'
@@ -47,7 +48,7 @@ export interface CampaignRow {
   id: string
   status: string
   pinBids: boolean
-  /** AB-2 — "hands off the placements" (Campaign.pinPlacement): the brain writes no lane there. Absent: false. */
+  /** AB-2 — "hands off the placements" (Campaign.pinPlacement): only a stop and its end write a lane there. Absent: false. */
   pinPlacement?: boolean
   pinnedBy: string | null
   bidsSuppressedAt: Date | null
@@ -65,6 +66,8 @@ export interface CampaignRow {
   placements?: ReadonlyArray<{ placement: string; percentage: number }>
   /** AB-2 — the lanes a stop saved when it set them to 0 % (Campaign.suppressedFromPlacements); null: no stop holds them. */
   savedPlacements?: ReadonlyArray<{ placement: string; percentage: number }> | null
+  /** Who set them to 0, as the memory says it (stop-recipe.ts lanesMemory). Absent: not known. */
+  placesMemory?: LanesMemory | null
   /** AB-2 — the bidding strategy a stop switched from (Campaign.suppressedFromBiddingStrategy); null: none. */
   savedStrategy?: string | null
 }
@@ -349,6 +352,9 @@ export function mergeFloors(campaign: Partial<Overrides> | null, group: Partial<
   return out
 }
 
+/** Another stop says it too: it is no guess any more. Pure. */
+const certain = (stop: Overrides['stop']): Overrides['stop'] => (stop?.guessed ? { bidCents: stop.bidCents, by: stop.by } : stop)
+
 /** The target as the goal resolver reads it: the campaign's own, else the strategy's as written, else the account default. */
 export function goalTarget(campaign: CampaignRow, s: StrategyRead | undefined, accountDefaultPct: number | null): Pick<GoalInputs, 'target' | 'acosFallbackPct'> {
   const own = campaign.ownTargetAcos
@@ -453,7 +459,7 @@ export function buildFacts(m: MarketRows, run: RunRows): TargetFacts[] {
     // look had counted on it left the bid low for good.
     const brainMemory = low?.wrote === true || run.brainWroteLast?.has(t.id) === true
     if (!brainMemory && !overrides.stop && !overrides.stock && !overrides.minBidHour && t.suppressedFromBidCents != null) {
-      overrides.stop = { bidCents: t.bidCents, by: `a stop (its ${t.suppressedFromBidCents}¢ bid remembered)` }
+      overrides.stop = { bidCents: t.bidCents, by: `a stop (its ${t.suppressedFromBidCents}¢ bid remembered)`, ...(planFloor ? { guessed: true as const } : {}) }
     }
     // BB-8 — stock from its source (an ad group's products), unless a retail-guard floor already says so.
     const stock = run.stock?.get(group.id)
@@ -463,7 +469,7 @@ export function buildFacts(m: MarketRows, run: RunRows): TargetFacts[] {
     if (pb) {
       const o = playbookOverride(pb)
       // A stop already in force and a playbook STOP: the lower floor wins (mergeFloors), as for any two stops.
-      if (o.stop) overrides.stop = mergeFloors({ stop: overrides.stop }, { stop: o.stop }).stop
+      if (o.stop) overrides.stop = certain(mergeFloors({ stop: overrides.stop }, { stop: o.stop }).stop)
       if (o.phase) overrides.phase = o.phase
     }
     // AB-2 — a STRATEGY hold holds the bidding strategy, not the bids (shadow.ts strategyHolds reads it).
@@ -477,7 +483,7 @@ export function buildFacts(m: MarketRows, run: RunRows): TargetFacts[] {
     for (const h of holds) {
       if (h.kind !== STOP_HOLD_KIND || h.targetId != null) continue
       const cents = declaredStopFloor(h) ?? s?.stopBidCents ?? 2
-      if (!overrides.stop || cents < overrides.stop.bidCents) overrides.stop = { bidCents: cents, by: `a stop by ${h.by}` }
+      overrides.stop = !overrides.stop || cents < overrides.stop.bidCents ? { bidCents: cents, by: `a stop by ${h.by}` } : certain(overrides.stop)
     }
     const undoHold = holds.find((h) => h.kind === 'AUTO_UNDO')
     if (campaign.pinBids) overrides.pin = { by: campaign.pinnedBy ? `bids pinned by ${campaign.pinnedBy}` : 'pinned bids' }
@@ -496,7 +502,7 @@ export function buildFacts(m: MarketRows, run: RunRows): TargetFacts[] {
     const brake = run.moneyBrakes?.get(campaign.id)
     if (brake && brake.level !== 'hold_raises') {
       if (brake.floor && (!overrides.pin || overrides.pin.soft)) {
-        overrides.stop = mergeFloors({ stop: overrides.stop }, { stop: { bidCents: s?.stopBidCents ?? 2, by: `${brake.why}: one of its weakest campaigns stops until back on pace` } }).stop
+        overrides.stop = certain(mergeFloors({ stop: overrides.stop }, { stop: { bidCents: s?.stopBidCents ?? 2, by: `${brake.why}: one of its weakest campaigns stops until back on pace` } }).stop)
       } else overrides.money = { stepPct: brake.stepPct, by: brake.why }
     }
     const moneyHold = brake?.level === 'hold_raises' ? `${brake.why}: no raises` : null

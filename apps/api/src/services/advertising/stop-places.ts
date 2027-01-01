@@ -6,7 +6,8 @@
  *
  *   whose stops   the budget and the month limit, the stock, a closed window of a schedule, a rule, a playbook, a person, Claude; also as the second stop
  *                 beside an hour. Not the hours of an hourly plan (a Min-bid hour, a base bid as low as possible): there a person chose the low bid and the
- *                 percents beside it. Not a campaign that the bid brain runs: it does the same by its own recipe (bid-brain/stop-recipe.ts)
+ *                 percents beside it. Not a campaign that the bid brain runs: it does the same by its own recipe (bid-brain/stop-recipe.ts), but for one
+ *                 whose places a person pinned: there the brain says whether a stop is on, and the rest happens here (settlePlaces)
  *   the memory    the one the brain has (Campaign.suppressedFromPlacements, bid-brain/stop-memory.ts): what Amazon had before, saved before the first 0 is
  *                 sent, never over an older one, and gone only when Amazon has said yes to the way back
  *   during it     nothing that raises a percent leaves (updatePlacementBidding asks here). What a person sets waits in the memory, as their bid does
@@ -21,8 +22,8 @@ import { SPONSORED_PRODUCTS, adProductOf } from '@nexus/shared/ads-ad-product'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdsActor } from './ads-mutation.service.js'
-import { brainOwnedCampaignIds } from './bid-brain/live.js'
-import { fullLanes, lanesTried, lanesWaited, savedLanes, type Placement } from './bid-brain/stop-recipe.js'
+import { BRAIN_ACTOR, brainOwnedCampaignIds } from './bid-brain/live.js'
+import { fullLanes, holderOf, lanesTried, lanesWaited, savedLanes, type Holder, type Placement } from './bid-brain/stop-recipe.js'
 import { STOP_HOLD_KIND } from './bid-brain/facts.js'
 import { finalNo } from './low-bid-memory.js'
 import { personsWindow } from './person-window.js'
@@ -37,14 +38,14 @@ export const lanesOf = (dynamicBidding: unknown): Placement[] => {
 const highest = (lanes: readonly Placement[]): number => Math.max(0, ...lanes.map((l) => l.percentage))
 
 /** What a saved place also says here: since when the stop holds it, that Amazon has had the 0 % (`gone`), or that it refused it for good (`no`). An older version reads the place and its percent only. */
-type Kept = Placement & { before?: number; since?: string; gone?: string; no?: string }
+type Kept = Placement & { before?: number; since?: string; gone?: string; no?: string; held?: Holder; wish?: true }
 const keptOf = (raw: unknown): Kept[] => (Array.isArray(raw) ? (raw as Kept[]).filter((l) => typeof l?.placement === 'string') : [])
 /** A stop outside of the bid brain holds these places, or its way back still waits. */
 export const heldPlaces = (raw: unknown): boolean => keptOf(raw).some((l) => l.since != null)
 /** Amazon has had the 0 % of this stop. */
 export const zeroArrived = (raw: unknown): boolean => keptOf(raw).some((l) => l.gone != null)
 
-const SELECT = { id: true, name: true, status: true, type: true, adProduct: true, dynamicBidding: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsGiveBackAt: true, suppressedFromPlacements: true } as const
+const SELECT = { id: true, pinPlacement: true, name: true, status: true, type: true, adProduct: true, dynamicBidding: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsGiveBackAt: true, suppressedFromPlacements: true } as const
 type Row = Prisma.CampaignGetPayload<{ select: typeof SELECT }>
 
 /** Of these campaigns: those whose places a stop holds at 0 % now, and whose stop it is. */
@@ -75,7 +76,8 @@ async function change(campaignId: string, next: (raw: unknown) => Kept[] | null)
   for (let i = 0; i < 6; i++) {
     const raw = await rawOf(campaignId), lanes = next(raw)
     if (!lanes) return
-    const data = lanes.map(({ placement, percentage, before, since, gone, no }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}), ...(no ? { no } : {}) })) as unknown as Prisma.InputJsonArray
+    const noted = holderOf(raw)
+    const data = lanes.map(({ placement, percentage, before, since, gone, no, held = noted ?? undefined, wish }) => ({ placement, percentage, ...(before == null ? {} : { before }), ...(since ? { since } : {}), ...(gone ? { gone } : {}), ...(no ? { no } : {}), ...(held ? { held } : {}), ...(wish ? { wish } : {}) })) as unknown as Prisma.InputJsonArray
     if ((await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: raw == null ? Prisma.DbNull : (raw as Prisma.InputJsonValue) } }, data: { suppressedFromPlacements: data } })).count) return
   }
   throw new Error('the percents from before the stop could not be saved')
@@ -83,22 +85,37 @@ async function change(campaignId: string, next: (raw: unknown) => Kept[] | null)
 
 /**
  * Before the 0 % is sent: what Amazon has now is saved, unless an older memory stands. Amazon has a percent again although it had the 0 %: somebody set it
- * there during the stop, so it is what comes back, as with a bid (low-bid-memory.ts). A way back that was still waiting joins this stop.
+ * there during the stop, so it is what comes back, as with a bid (low-bid-memory.ts). A way back that was still waiting joins this stop, and what a Min-bid hour of
+ * the brain had saved is this stop's from now on.
  */
 export const rememberBeforeZero = (campaignId: string, atAmazon: readonly Placement[], now: Date = new Date()): Promise<void> => change(campaignId, (raw) => {
+  const next = beforeZero(raw, atAmazon, now)
+  return holderOf(raw) === 'hour' ? (next ?? keptOf(raw)).map((l) => ({ ...l, held: 'stop' as const })) : next
+})
+function beforeZero(raw: unknown, atAmazon: readonly Placement[], now: Date): Kept[] | null {
   const old = keptOf(raw), since = old.find((l) => l.since)?.since ?? now.toISOString(), saved = savedLanes(raw, atAmazon) ?? []
   if (!Array.isArray(raw)) return atAmazon.map((l) => ({ ...l, since }))
   if (lanesWaited(raw)) return saved.map((l) => ({ ...l, since }))
-  // An old list, or a way back that arrived without an answer, shows the percent from before once more: that is nobody's wish.
-  const theirs = old.some((l) => l.gone) ? atAmazon.filter((l) => { const s = saved.find((x) => x.placement === l.placement); return l.percentage > 0 && l.percentage !== (s?.before ?? s?.percentage) }) : []
+  // Another percent than the one that was saved for this stop, and not 0: somebody set it at Amazon since, whether the 0 % had arrived there or not. An old list, or a
+  // way back that arrived without an answer, shows the percent from before once more: that is nobody's wish.
+  const theirs = old.some((l) => l.gone) || heldPlaces(raw) || holderOf(raw) === 'stop' ? atAmazon.filter((l) => { const s = saved.find((x) => x.placement === l.placement); return l.percentage > 0 && l.percentage !== (s?.before ?? s?.percentage) }) : []
   if (theirs.length) return merge(saved, theirs).map((l) => ({ ...l, since }))
   return heldPlaces(raw) ? null : old.map((l) => ({ ...l, since }))
-})
+}
 /** The saved places with these set over them; each says what it was before the stop. */
 function merge(saved: ReadonlyArray<Placement & { before?: number }>, wish: readonly Placement[]): Kept[] {
   const was = (p: string) => { const l = saved.find((x) => x.placement === p); return l?.before ?? l?.percentage ?? 0 }
   return [...saved.filter((l) => !wish.some((w) => w.placement === l.placement)), ...wish.map((w) => ({ ...w, before: was(w.placement) }))]
 }
+/**
+ * The way back over what Amazon has now: it had the 0 % of this stop, and nobody in Nexus has asked for more since, so a percent above 0 there was set by hand at
+ * Amazon, and stays. Not where a way back was tried already: then it can be that one, whose answer was lost. Nor over what a person set in Nexus in the stop (`wish`).
+ */
+export const keepByHand = (raw: unknown, back: readonly Placement[], atAmazon: readonly Placement[]): Placement[] =>
+  !zeroArrived(raw) || lanesTried(raw) ? [...back] : [
+    ...back.map((l) => { const now = pctOf(atAmazon, l.placement); return now > 0 && !keptOf(raw).some((k) => k.placement === l.placement && k.wish) ? { placement: l.placement, percentage: now } : l }),
+    ...atAmazon.filter((a) => a.percentage > 0 && !back.some((l) => l.placement === a.placement)),
+  ]
 /** Amazon said yes to the 0 %. */
 export const noteZero = (campaignId: string, now: Date = new Date()): Promise<void> => change(campaignId, (raw) => (keptOf(raw).length ? keptOf(raw).map(({ no: _over, ...l }) => ({ ...l, gone: now.toISOString() })) : null))
 /** As long as the way back waits after such an answer (stop-memory.ts). */
@@ -119,7 +136,7 @@ export async function keepWish(campaignId: string, wish: readonly Placement[], l
   const plain = (l: readonly Placement[]) => l.map(({ placement, percentage }) => ({ placement, percentage })); let before: Placement[] = [], after: Placement[] = []
   await change(campaignId, (raw) => {
     const old = keptOf(raw), since = old.length ? old.find((l) => l.since)?.since : new Date().toISOString(), gone = old.find((l) => l.gone)?.gone, saved = savedLanes(raw, live) ?? live.map((l) => ({ ...l }))
-    const out = all ? saved.filter((l) => !wish.some((w) => w.placement === l.placement)).map((l) => ({ placement: l.placement, percentage: 0 })) : [], next = merge(saved, [...wish, ...out])
+    const out = all ? saved.filter((l) => !wish.some((w) => w.placement === l.placement)).map((l) => ({ placement: l.placement, percentage: 0 })) : [], next: Kept[] = merge(saved, [...wish, ...out]).map((l) => (wish.some((w) => w.placement === l.placement) ? { ...l, wish: true as const } : l))
     before = plain(saved); after = plain(next)
     return next.map((l) => ({ ...l, ...(since ? { since } : {}), ...(gone ? { gone } : {}) }))
   })
@@ -226,25 +243,32 @@ async function wayBackOwed(campaignId: string): Promise<void> {
 /** The run that asks holds a lock, and the watch looks again in a quarter of an hour. */
 const LONGEST_MS = 8 * 60_000
 const WATCH: Who = { actor: 'automation:low-bid-watch' as AdsActor }
-/** Looks at these campaigns and does what is missing: 0 % under a stop, the way back without one. */
-export async function settlePlaces(campaignIds: readonly string[], who?: ReadonlyMap<string, Who>): Promise<PlacesReport> {
+/**
+ * Looks at these campaigns and does what is missing: 0 % under a stop, the way back without one. `brain`: campaigns that the bid brain runs, whose places a person
+ * pinned, and whether the brain sees a stop there now; every other campaign of the brain is left to the brain.
+ */
+export async function settlePlaces(campaignIds: readonly string[], who?: ReadonlyMap<string, Who>, brain: ReadonlyMap<string, boolean> = new Map()): Promise<PlacesReport> {
   const out: PlacesReport = { zeroed: 0, back: 0, waiting: 0, refused: [] }
   try {
-    const rows = await prisma.campaign.findMany({ where: { id: { in: [...campaignIds] }, status: { not: 'ARCHIVED' } }, select: SELECT }), stops = await stopsOf(rows), owned = await brainOwnedCampaignIds(rows.map((c) => c.id))
+    const rows = await prisma.campaign.findMany({ where: { id: { in: [...campaignIds] }, status: { not: 'ARCHIVED' } }, select: SELECT }), stops = await stopsOf(rows), owned = new Set(await brainOwnedCampaignIds(rows.map((c) => c.id)))
+    for (const [id, on] of brain) if (owned.delete(id) && on) stops.set(id, BRAIN_ACTOR)
     // Also where a way back was tried in between and its answer was lost: Amazon may have the percents again, while Nexus still shows 0.
     const zero = rows.filter((c) => stops.has(c.id) && c.status === 'ENABLED' && !zeroRests(c.suppressedFromPlacements, new Date()) && (highest(lanesOf(c.dynamicBidding)) > 0 || (keptOf(c.suppressedFromPlacements).length > 0 && (!zeroArrived(c.suppressedFromPlacements) || lanesTried(c.suppressedFromPlacements))))).sort((a, b) => highest(lanesOf(b.dynamicBidding)) - highest(lanesOf(a.dynamicBidding)))
-    const back = rows.filter((c) => !stops.has(c.id) && !owned.has(c.id) && c.suppressedFromPlacements != null).sort((a, b) => highest(keptPlaces(b.suppressedFromPlacements) ?? []) - highest(keptPlaces(a.suppressedFromPlacements) ?? []))
+    // What a Min-bid hour of the brain had saved before a person pinned the places stays behind the pin, also when the brain has left the campaign.
+    const back = rows.filter((c) => !stops.has(c.id) && !owned.has(c.id) && c.suppressedFromPlacements != null && !(c.pinPlacement && holderOf(c.suppressedFromPlacements) === 'hour')).sort((a, b) => highest(keptPlaces(b.suppressedFromPlacements) ?? []) - highest(keptPlaces(a.suppressedFromPlacements) ?? []))
     if (!zero.length && !back.length) return out
     const { updatePlacementBidding } = await import('./ads-create.service.js'), { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
     // One campaign after the other, one read and one write each. Amazon is busy three times in a row, or it takes long: the rest waits for the next look.
     let busy = 0; const until = Date.now() + LONGEST_MS, enough = () => busy >= 3 || Date.now() > until, said = (r: { mode?: string; ok?: boolean; error?: string }) => { busy = r.mode !== 'blocked' && r.ok === false && !finalNo(r.error) ? busy + 1 : 0 }
     for (const c of zero) if (enough()) out.waiting++; else await one(c.id, async () => {
-      const w = who?.get(c.id), r = await updatePlacementBidding({ campaignId: c.id, adjustments: [], placesOf: 'stop', actor: w?.actor ?? stops.get(c.id)!, reason: ZERO_WORDS, changeSetId: w?.changeSetId ?? null, manual: w?.manual })
+      // A Min-bid hour of the brain had set them to 0, and the brain is away: from now on this stop keeps them there.
+      if (!c.pinPlacement && holderOf(c.suppressedFromPlacements) === 'hour') await (await import('./bid-brain/stop-memory.js')).noteHolder(c.id, 'stop')
+      const w = who?.get(c.id), r = await updatePlacementBidding({ campaignId: c.id, adjustments: [], placesOf: 'stop', actor: w?.actor ?? stops.get(c.id)!, reason: ZERO_WORDS, changeSetId: w?.changeSetId ?? null, manual: w?.manual, ...(brain.get(c.id) && stops.get(c.id) === BRAIN_ACTOR ? { brainStop: true } : {}) })
       said(r); if (r.mode !== 'blocked' && r.ok === false && finalNo(r.error)) await zeroRefused(c, r.error!)
       if (r.ok) out.zeroed++; else { out.waiting++; out.refused.push(r.reason ?? r.error ?? 'refused') }
     })
     for (const c of back) if (enough()) out.waiting++; else await one(c.id, async () => {
-      const w = who?.get(c.id) ?? WATCH, r = await giveBackStopMemory(c.id, { actor: w.actor, reason: w.reason ?? 'the stop has ended', changeSetId: w.changeSetId ?? null, manual: w.manual })
+      const w = who?.get(c.id) ?? WATCH, r = await giveBackStopMemory(c.id, { actor: w.actor, reason: w.reason ?? 'the stop has ended', changeSetId: w.changeSetId ?? null, manual: w.manual, ...(brain.has(c.id) ? { placesOnly: true } : {}) })
       busy = r.busy ? busy + 1 : 0; out.back += r.sent; if (r.owed) out.waiting++; out.refused.push(...r.refused)
     })
   } catch (error) { logger.warn('[stop-places] the percents could not be looked at — the watch looks again', { error: error instanceof Error ? error.message : String(error) }) }

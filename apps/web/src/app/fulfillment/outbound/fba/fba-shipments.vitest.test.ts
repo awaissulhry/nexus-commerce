@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { FbaPlanShippedAnswer, FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 
@@ -51,6 +51,10 @@ const draftPlan = () => plan({
 })
 
 const UTC = { timeZone: 'UTC', now: Date.parse('2026-12-11T12:00:00Z') }
+
+// The day is held still: a date of another year is written with its year, so these words changed on 1 January.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('the links: R-4, FNSKU labels', () => {
   it('R-4 goes to FBA stock and FBA restock (the cross links)', () => {

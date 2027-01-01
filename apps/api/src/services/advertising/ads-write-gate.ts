@@ -203,7 +203,8 @@ export interface GateContext {
   negativeMatchType?: string | null
   /**
    * ADX G1 — a deliberate bid suppression or restore (`force` in the mutation layer),
-   * not an optimisation. Exempts the write from the MINIMUM bid bound only.
+   * not an optimisation. Exempts the write from the MINIMUM bid bound only, of the bounds.
+   * The 0 % of a stop for the places carries it too (ads-create.service.ts updatePlacementBidding).
    *
    * suppressCampaignBids drives bids to ~2¢, which is how the retail guard, budget
    * stop-over-spend and Min-bid dayparting windows all suppress delivery under the
@@ -579,14 +580,14 @@ export async function automationHaltRefusal(): Promise<Extract<GateDecision, { a
  * (BRAIN_ACTOR) on the levers it writes (keyword bids, ad group bids, placements, bidding strategy), every writer of the
  * product brain's family (PRODUCT_BRAIN_ACTOR, exactly or `-<what>`: money, state, negatives, harvest) on every lever it
  * names. A person (`manual`) and every other actor — the safety owners, auto-undo, the repairs, the other engines — write
- * none here. Nor does the bid brain where it only ends a floor of its own (`endsFloor`): stopped in the middle of its work, it left the
+ * none here. Nor does the bid brain where it only ends a floor of its own (`endsFloor`; `givesBack` for pinned places): stopped in the middle of its work, it left the
  * bids it had lowered at 2 cents until somebody started it again. Pure.
  */
 const GIVEN_BACK: ReadonlySet<BrainLever> = new Set(['bids', 'placements'])
-export function brainKillLevers(levers: readonly BrainLever[], ctx: Pick<GateContext, 'actor' | 'manual' | 'endsFloor'>): BrainLever[] {
+export function brainKillLevers(levers: readonly BrainLever[], ctx: Pick<GateContext, 'actor' | 'manual' | 'endsFloor' | 'givesBack'>): BrainLever[] {
   const actor = ctx.actor ?? ''
   if (!actor || ctx.manual === true) return []
-  if (actor === BRAIN_ACTOR) return levers.filter((l) => BID_BRAIN_LEVERS.has(l) && !(ctx.endsFloor === true && GIVEN_BACK.has(l)))
+  if (actor === BRAIN_ACTOR) return levers.filter((l) => BID_BRAIN_LEVERS.has(l) && !((ctx.endsFloor === true && GIVEN_BACK.has(l)) || (ctx.givesBack === true && l === 'placements')))
   return actorMatches(actor, [PRODUCT_BRAIN_ACTOR]) ? [...levers] : []
 }
 

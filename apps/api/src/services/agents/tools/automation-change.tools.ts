@@ -812,7 +812,7 @@ const setAdGuardrail: AgentTool = {
     note: z.string().max(300).nullable().optional().describe('why, kept on the row (pin: on the campaign, at most 280 characters)'),
     pinBids: z.boolean().optional().describe('pin: true pins the campaign\'s bids (no engine, rule or schedule writes them), false lifts the pin'),
     pinBudget: z.boolean().optional().describe('pin: true pins its daily budget, false lifts the pin'),
-    pinPlacement: z.boolean().optional().describe('pin: true pins its placement adjustments, false lifts the pin'),
+    pinPlacement: z.boolean().optional().describe('pin: true pins its placement adjustments (a stop still sets them to 0 % and gives them back), false lifts the pin'),
     term: z.string().trim().min(1).max(200).optional().describe('protected-term: the term no rule may negate'),
     matchType: z.enum(['EXACT', 'PREFIX', 'CONTAINS']).optional().describe('protected-term: how the term matches (default EXACT)'),
     marketplace: z.string().trim().min(1).max(20).optional().describe('protected-term: only in this market'),

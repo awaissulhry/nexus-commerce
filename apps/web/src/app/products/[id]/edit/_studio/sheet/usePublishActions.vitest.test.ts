@@ -3,7 +3,7 @@
  * compare-and-set from what was READ, refusals and conflicts back to the stored value, one re-read that settles the
  * rest; the one toast of an operation; the waiting mark and its filter.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PublishActionCell, PublishActionChange, PublishActionWriteResult } from '@nexus/shared/publish-actions'
 import {
   PUBLISH_ACTION_EVENT, PublishActionFence, PublishActionsStore, SHOW_ALL_ROWS, SHOW_THESE_ROWS, SKIP_CELL, groupStaged, inactiveStatusMark, isLocalPublishActionWrite, isWaitingCell, newChoiceOf, operationToast,
@@ -59,6 +59,8 @@ function server(rows: PublishActionCell[]) {
   }
 }
 
+// The day is held still: a date of another year is written with its year, so these words changed on 1 January.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-10T10:00:00Z') }) })
 afterEach(() => vi.useRealTimers())
 
 describe('usePublishActions store — the shared read (review 2026-10-05, m2)', () => {

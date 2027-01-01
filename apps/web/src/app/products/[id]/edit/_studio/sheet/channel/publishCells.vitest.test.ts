@@ -3,7 +3,7 @@
  * pasted, filled, typed or deleted value means (and the refusals: "Pause is a Status: use the Status column"), the
  * editors' options, and the Last publish card's link into the history.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PublishActionCell } from '@nexus/shared/publish-actions'
 import { parseHistoryDeepLink } from '@/app/products/_publication/history/runActions'
 import {
@@ -39,6 +39,10 @@ function cell(over: Partial<PublishActionCell> = {}): PublishActionCell {
     ...over,
   }
 }
+
+// The day is held still: a date of another year is written with its year, so these words changed on 1 January.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-10T10:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('paste, fill, type and Delete — what a cell received', () => {
   it('Status: the words a person types or pastes, the editor\'s keys, another Status cell (fill), Delete = no change', () => {

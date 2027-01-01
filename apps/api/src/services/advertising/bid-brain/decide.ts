@@ -63,8 +63,8 @@ import {
 
 /** The overrides in force for one target. Each is absent when it does not apply. */
 export interface Overrides {
-  /** suppress-campaign, a monthly cap reached, a playbook STOP: the stop bid. */
-  stop?: { bidCents: number; by: string } | null
+  /** suppress-campaign, a monthly cap reached, a playbook STOP: the stop bid. `guessed`: only a bid remembered under an hour of the plan says so (facts.ts): no reason to pass a pin of the places. */
+  stop?: { bidCents: number; by: string; guessed?: true } | null
   /** pinBids, a person's own bid, a Claude request a person approved: left alone until `until`. */
   /**
    * BB-10 re-review — `soft`: auto-undo's 7-day pin after it put back a brain change. A floor (stop, stock, phase, Min-bid

@@ -48,7 +48,7 @@ import { finalNo } from './low-bid-memory.js'
 import { normalBidCents } from './normal-bid.js'
 import { STOP_ABOVE, keptOf, settleStart, startColumns, startUnderStop, type Start } from './start-under-stop.js'
 import { stopWords } from './press-record.js'
-import { PLACES_WAIT, heldPlaces, keepWish, noteZero, placeStopOf, placesFollow, rememberBeforeZero } from './stop-places.js'
+import { PLACES_WAIT, heldPlaces, keepByHand, keepWish, noteZero, placeStopOf, placesFollow, rememberBeforeZero } from './stop-places.js'
 import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
@@ -1757,6 +1757,8 @@ export interface PlacementBiddingInput {
   actor?: string
   /** The bid brain only gives a stop's saved places back (ads-write-gate.ts GateContext.endsFloor). */
   endsFloor?: boolean
+  /** With `placesOf: 'stop'`: the bid brain says that a stop is on in a campaign that it runs (stop-places.ts settlePlaces). Only it knows of stock and of its own brake. */
+  brainStop?: boolean
   reason?: string
   // ADX A2 — the RankTarget key this write was serving ('own-top', 'defend-top', …),
   // recorded as structured evidence so a placement move can be traced back to the
@@ -1917,7 +1919,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   }
   // While a stop is on (stop-places.ts) nothing that raises a percent leaves: a person's waits as their bid does, also that of a launch, which asks once only;
   // whatever is automatic asks again.
-  const stopBy = await placeStopOf(input.campaignId)
+  const stopBy = input.brainStop && input.placesOf === 'stop' ? input.actor ?? 'automation:bid-brain' : await placeStopOf(input.campaignId)
   if (input.placesOf && (input.placesOf === 'stop') !== (stopBy != null)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: stopBy ? PLACES_WAIT : 'not sent: the stop has ended meanwhile', deniedAt: 'stop_on' }
   if (stopBy && !input.placesOf && (person || !(input.actor ?? '').startsWith('automation:'))) return keepForAfterStop(input, adjustments, priorAdjustments)
   if (stopBy && !input.placesOf) {
@@ -1997,7 +1999,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
             // are unknown, not empty. `placementBidding` itself is left out when no lane is set.
             if (cur?.dynamicBidding) {
               const amazonNow = cur.dynamicBidding.placementBidding ?? []
-              const merged = input.placesOf === 'stop' ? { adjustments: toZero(amazonNow), drift: [] } : mergeOntoAmazonPlacements(requested, priorAdjustments, amazonNow, { resend: input.resend, partial: input.partial })
+              const merged = input.placesOf === 'stop' ? { adjustments: toZero(amazonNow), drift: [] } : mergeOntoAmazonPlacements(input.placesOf === 'back' ? keepByHand(c.suppressedFromPlacements, requested, amazonNow) : requested, priorAdjustments, amazonNow, { resend: input.resend, partial: input.partial })
               drift = merged.drift
               if (drift.length) logger.warn('[AX2.2] placement drift: Amazon differs from the local copy', { campaignId: input.campaignId, drift })
               adjustments = merged.adjustments
@@ -2022,6 +2024,8 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
             // Every place is at 0 there already: nothing is sent, and Nexus says the same.
             if (!priorAdjustments.some((a) => a.percentage > 0)) {
               await patchDynamicBidding(input.campaignId, { set: { placementBidding: priorAdjustments } }, {})
+              // What the brain had saved for this stop is kept as every other memory from now on.
+              if (c.suppressedFromPlacements != null && !heldPlaces(c.suppressedFromPlacements)) await rememberBeforeZero(input.campaignId, priorAdjustments)
               await noteZero(input.campaignId)
               return { ok: true, adjustments: priorAdjustments, mode: 'nothing' }
             }
@@ -2155,7 +2159,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
     input.changeSetId ?? null,
   )
   // A stop that began, or ended, while this one was on its way to Amazon looked before it arrived: what it needs is asked once more.
-  if ((input.placesOf === 'stop' || adjustments.some((a) => a.percentage > 0)) && ((await placeStopOf(input.campaignId)) != null) !== (stopBy != null)) await placesFollow(input.campaignId, { actor: (input.actor ?? 'system') as never })
+  if (!input.brainStop && (input.placesOf === 'stop' || adjustments.some((a) => a.percentage > 0)) && ((await placeStopOf(input.campaignId)) != null) !== (stopBy != null)) await placesFollow(input.campaignId, { actor: (input.actor ?? 'system') as never })
   logger.info('[AX2.2] updatePlacementBidding', { campaignId: input.campaignId, adjustments, mode, status: auditStatus })
   return { ok: auditStatus !== 'FAILED', adjustments, mode, ...(syncStamp?.lastSyncError ? { error: syncStamp.lastSyncError } : {}) }
 }

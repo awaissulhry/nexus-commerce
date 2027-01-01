@@ -26,6 +26,10 @@
  *    moment we have most reason to want them low. The same asymmetry the halt has: a pin
  *    stops the machine reaching for more, never from letting go.
  *
+ *    THE PLACES TOO, since 1 January 2027: a stop also sets the percents of the places to 0, for the same reason (2 cents with a
+ *    pinned +900 % is a click of up to 20 cents), and gives the pinned percents back when it ends (stop-places.ts, for the
+ *    bid brain too). Only that writer is marked so: an hour of a plan, a rule or an engine that asks for less is refused.
+ *
  *    pinBudget gets NO such exemption. Budget pacing writes `dailyBudget`, which is an
  *    optimisation, not a safety action — stop-over-spend suppresses BIDS, not budgets.
  */
@@ -200,7 +204,7 @@ const PIN_LABEL: Record<PinDimension, { noun: string; verb: string }> = {
  * Decide whether the pins refuse this write. Returns the first offending dimension, or
  * null to allow.
  *
- * `isSuppression` exempts the BIDS pin only — see the header. It is the same flag the min
+ * `isSuppression` exempts the pins of the BIDS and of the PLACES only — see the header. It is the same flag the min
  * bound and the account halt already honour, so a suppression behaves identically at all
  * three checks rather than passing two and failing the third.
  */
@@ -216,7 +220,7 @@ export function pinDenial(
   for (const d of write.dimensions) {
     // AB-5 — a dimension no pin holds (a state change, a create, a negative…) is never pinned: see property 1 above.
     if (!isPinDimension(d) || !pinned[d]) continue
-    if (d === 'bids' && write.isSuppression) continue
+    if ((d === 'bids' || d === 'placement') && write.isSuppression) continue
     const where = write.campaignId ? ` on ${write.campaignId}` : ''
     const note = pins.pinNote ? ` (${pins.pinNote})` : ''
     const { noun, verb } = PIN_LABEL[d]
