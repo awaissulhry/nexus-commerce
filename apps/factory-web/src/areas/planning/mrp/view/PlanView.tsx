@@ -32,6 +32,10 @@ export type { PlanActions, PlanModel } from '../model'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
+import { Place } from '../../../../lib/stand-still/Place'
+
+/** A run as long in words as the real one: its place until the plan is read. */
+const LIKELY_RUN = '2026-11-16T06:00:00.000Z'
 
 /**
  * SCR-055 — What to buy & make (Planning; design planning.mrp, 00 §2.1 list frame): the band (the plan's state and
@@ -341,6 +345,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
     },
   })
 
+  const joins = useFirstReads(model.live === 'connecting')
   const firstReads = useFirstReads(model.sites.status === 'loading' || (model.sites.status === 'ready' && sites.length > 0 && (model.plan.status === 'loading' || model.depth?.messages?.status === 'loading')))
 
   return (
@@ -350,13 +355,23 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           {plan?.run ? (
             <Pill tone={state === 'failed' ? 'danger' : state === 'running' ? 'info' : 'success'}>{t(`plan.state.${state}`)}</Pill>
           ) : model.plan.status === 'loading' ? (
-            <Skeleton width={80} height={20} />
+            <>
+              <Skeleton width={56} height={20} />
+              <Place>{t('plan.asOf', { time: formatDateTime(LIKELY_RUN, { locale, timeZone: 'UTC' }), trigger: t('plan.trigger.SCHEDULED') })}</Place>
+            </>
           ) : (
             <Pill tone="neutral">{t('plan.state.none')}</Pill>
           )}
           {plan?.run ? t('plan.asOf', { time: formatDateTime(plan.run.finishedAt ?? plan.run.startedAt, place), trigger: t(`plan.trigger.${plan.run.trigger}`) }) : null}
-          {' · '}
-          {t(`live.${model.live}`)}
+          {/* The page joins the live news as it opens: until then the place of "Live", not the longer words, for which the buttons would take a second line. */}
+          {joins ? (
+            <Place>
+              {' · '}
+              {t('live.live')}
+            </Place>
+          ) : (
+            ` · ${t(`live.${model.live}`)}`
+          )}
         </span>
         <span className="fw-by-actions">
           {sites.length > 1 && (
@@ -368,11 +383,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
               ))}
             </Select>
           )}
-          {model.sites.status === 'loading' && (
-            <span className="fw-mrp-site-comes">
-              <Skeleton width={150} height={14} />
-            </span>
-          )}
+          {model.sites.status === 'loading' && <Skeleton width={150} height={14} />}
           {sites.length === 1 && site && <span className="fw-by-hint">{t('plan.siteOne', { site: `${site.code} · ${site.name}` })}</span>}
           <Button size="sm" heldReason={runHeld} onClick={() => actions?.onRun?.()} aria-keyshortcuts="Shift+R">
             {model.running ? <Spinner size={12} /> : <Play size={13} aria-hidden />} {model.running ? t('plan.running') : t('plan.run')}

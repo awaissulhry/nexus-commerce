@@ -427,6 +427,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       departments,
       baskets,
       basketsProblem, // FR-10 (R2 #10): a failed first read, said
+      basketsAsked: !!status && FLOOR_STATUSES.has(status) && reads.baskets,
       basketPeople, // owr-ord-fin1
       solve: { may: maySolve, busy: solve.busy, problem: solve.problem }, // owr-a-f8b (row 30)
       log,

@@ -10,6 +10,7 @@ import { RequestCompose, type RequestComposeActions, type RequestComposeModel } 
 import { ComposeFiles, ComposeFilesOutcome, type ComposeFilesActions, type ComposeFilesModel } from '../../../../lib/request-compose/view/ComposeFiles'
 import type { HeldFile } from '../../../../lib/request-compose/files'
 import { useOrderingWords } from '../words'
+import { FootWaits } from '../../../shell/FootWaits'
 // B-TH-304: the catalogue door in the side column.
 import '../neworder.css'
 
@@ -92,6 +93,7 @@ export function RequestPageView({ model, actions, day }: { model: RequestPageMod
   if (model.phase === 'loading') {
     return (
       <div className="fw-pno" role="status" aria-busy="true" aria-label={t('state.loading')}>
+        <FootWaits />
         <Skeleton height={56} />
         <Skeleton height={320} />
       </div>

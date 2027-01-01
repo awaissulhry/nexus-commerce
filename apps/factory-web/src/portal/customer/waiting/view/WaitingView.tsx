@@ -11,6 +11,7 @@ import { formatDate, formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ApproveDialog, type ApproveActions, type ApproveDialogModel } from '../../home/view/ApproveDialog'
 import { doneWordsOf, NS, type WaitingGroupRows, type WaitingRow } from '../model'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../waiting.css'
 
 /**
@@ -102,6 +103,7 @@ export function WaitingView({ model, actions }: { model: WaitingViewModel; actio
       ) : null}
       {model.state === 'loading' ? (
         <div className="fw-pwait-loading" role="status" aria-label={t('loading')}>
+          <FootWaits />
           {[0, 1, 2].map((row) => (
             <Skeleton key={row} height={64} />
           ))}

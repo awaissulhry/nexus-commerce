@@ -136,6 +136,17 @@ export function readyOfBaskets(baskets: Baskets): { readonly ready: number; read
   return { ready: baskets.filter((entry) => entry.dept === null && entry.outside !== true).length, of: baskets.length }
 }
 
+/** What stands under more rows than these is out of sight. */
+const PLACES_MOST = 6
+
+/**
+ * How many baskets the board names at the least: one for each line of which a piece is on a work order and did not leave. Only for the place of what is
+ * not read yet, so the real rows never leave a hole; 0: not printed, so most likely none.
+ */
+export function basketsLikely(lines: readonly { readonly feeKind?: string | null | undefined; readonly takenOut?: boolean | undefined; readonly progress: { readonly inWorkOrders: number; readonly shipped: number } }[]): number {
+  return Math.min(PLACES_MOST, lines.filter((line) => !line.feeKind && !line.takenOut && line.progress.inWorkOrders > line.progress.shipped).length)
+}
+
 /** "On it:" the workers S5's office read names on the open baskets, once each, in the board's order (none named: none drawn). */
 export function onItOf(baskets: Baskets): string[] {
   return [...new Set((baskets ?? []).filter((entry) => entry.dept !== null).map((entry) => entry.card.worker?.name ?? null).filter((name): name is string => !!name))]

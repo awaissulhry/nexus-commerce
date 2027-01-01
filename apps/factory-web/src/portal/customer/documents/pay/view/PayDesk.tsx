@@ -9,6 +9,7 @@ import { dueWords, isLive, type PayRow } from '../../model'
 import { useDocumentWords } from '../../words'
 import { isOwed, isTold, type DeskSums, type Transfer } from '../desk'
 import { PayFacts } from './PayFacts'
+import { FootWaits } from '../../../../shell/FootWaits'
 import '../pay-desk.css'
 
 /**
@@ -57,6 +58,7 @@ export function PayDesk({ model, actions }: { readonly model: PayDeskModel; read
   if (model.state === 'loading')
     return (
       <div className="fw-pdesk" role="status" aria-label={t('state.loading')}>
+        <FootWaits />
         <Skeleton height={76} />
         <Skeleton height={220} />
       </div>

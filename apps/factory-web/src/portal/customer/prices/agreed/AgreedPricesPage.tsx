@@ -21,6 +21,7 @@ import { pricesBandOf } from '../band'
 import { readPortalAgreed, runPortalAct, takeAsksBack, undoYes, yesKeys, type PortalAgreedRead } from './api'
 import { AGREED_EVENT, asksIn, portalDoorOf, portalMayOf, shownSheet } from './model'
 import { pageYear } from '../../../../lib/i18n/clock'
+import { FootWaits } from '../../../shell/FootWaits'
 
 /**
  * owr-s4-3 step 3.3 — the customer's Orders › Agreed prices (`/p/<party>/agreed-prices`; design § 5d; prototype sheet.js
@@ -33,7 +34,7 @@ import { pageYear } from '../../../../lib/i18n/clock'
  */
 export function PortalAgreedPricesPage() {
   return (
-    <WithMessages namespaces={[NS, 'lists']}>
+    <WithMessages namespaces={[NS, 'lists', 'list-filters' /* the bar over the list comes with it */]}>
       <Door />
     </WithMessages>
   )
@@ -68,6 +69,7 @@ function Waiting() {
   usePortalBand(pricesBandOf(t, 'agreed', prefix, dayYear()))
   return (
     <div className="fw-agr-page">
+      <FootWaits />
       <p className="fw-agr-loading" role="status">
         <Spinner size={14} />
         {t('page.reading')}
@@ -205,6 +207,7 @@ function Open() {
     <div className="fw-agr-page">
       <ListFilterBar filter={bar} />
       <AgreedNote door="portal" readOnly={!(value?.may.yes || value?.may.ask)} />
+      {read.status === 'loading' && <FootWaits />}
       {read.status === 'loading' && (
         <p className="fw-agr-loading" role="status">
           <Spinner size={14} />

@@ -404,7 +404,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
   const version = () => current.current?.version ?? 1
 
   // B-W2a-72: the Labour & cost tab reads the work order's cost while it is open.
-  const labour = useLabourCost(api, workOrderId, tab === 'labour', session.permissions, workOrder.status === 'ready' ? { status: workOrder.value.status, version: workOrder.value.version } : null)
+  const labour = useLabourCost(api, workOrderId, tab === 'labour', session.permissions, workOrder.status === 'ready' ? workOrder.value : null)
 
   // B-W2b-59: Split work order: done, the new draft opens.
   const split = useSplit(api, workOrder.status === 'ready' ? workOrder.value : null, (child) => router.push(`${prefix}/production/work-orders/${child.id}`))

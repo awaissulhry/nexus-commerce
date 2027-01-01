@@ -40,6 +40,9 @@ function TileLink({ href, className, title, children }: { href: string; classNam
 /** The words of a section a need scrolls to ("To collect ↓"); a section not drawn yet has none (its need takes its address). */
 const DOWN_TITLE: Readonly<Record<string, string>> = { collect: 'cm.collect.title', invoices: 'orders:moneyTab.invoices.title' /* F-CM-202 */, received: 'cm.received.title', 'on-account': 'cm.received.title', 'give-back': 'cm.balance.giveBack' /* F-CM-203 */, credit: 'cm.credit.title', statement: 'cm.chase.title', 'price-check': 'orders:moneyTab.price.title' /* F-CM-301…303 (Z31) */ }
 
+/** In work, Delivered, Orders: a customer with one currency has exactly these. */
+const WORTH_FACTS = ['cm.balance.inWork', 'cm.balance.delivered', 'cm.balance.worthOrders'] as const
+
 export interface BalanceSectionProps {
   readonly model: BalanceModel
   /** The ids of the sections (and boxes) drawn on the tab: a door ↓ only to one of them. */
@@ -138,7 +141,15 @@ export function BalanceSection({ model, present, sayIn, unit, asOf, menu, failed
         {model.worth?.problem ? (
           <PartFailed part={say(word('cm.balance.worthPart'))} problem={model.worth.problem} {...(onRetryWorth ? { onRetry: onRetryWorth } : {})} />
         ) : model.worth?.reading ? (
-          <PartReading rows={1} />
+          // The three facts stand there from the first moment and only their numbers come: what is under them stays where it is.
+          <dl className="fw-cm-kv" aria-busy="true">
+            {WORTH_FACTS.map((key) => (
+              <div key={key}>
+                <dt>{say(word(key))}</dt>
+                <dd>…</dd>
+              </div>
+            ))}
+          </dl>
         ) : model.worth && model.worth.rows.length > 0 ? (
           <dl className="fw-cm-kv">
             {model.worth.rows.map((row) => (

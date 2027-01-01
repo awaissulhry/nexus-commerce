@@ -18,12 +18,15 @@ export function useOrderGates(api: ApiClient, workOrder: WorkOrder | null, permi
   const can = permissions.includes('planning.view')
   const [part, setPart] = useState<GatesPart>({ value: null, problem: null })
   const turn = useRef(0)
+  const shownFor = useRef<string | null>(null)
   const orderIds = [...new Set((workOrder?.orders ?? []).map((order) => order.id))].join(',')
   const read = useCallback(() => {
     if (!can || !enabled) return
     const mine = ++turn.current
     const ids = orderIds ? orderIds.split(',') : []
-    setPart({ value: null, problem: null })
+    // The same orders read again: what the card says stays until the answer, so nothing under it goes away meanwhile.
+    setPart((now) => ({ value: shownFor.current === orderIds ? now.value : null, problem: null }))
+    shownFor.current = orderIds
     Promise.all(ids.map((id) => getOrderGates(api, id)))
       .then((value) => mine === turn.current && setPart({ value, problem: null }))
       .catch((error: unknown) => mine === turn.current && setPart({ value: null, problem: readProblem(error) }))

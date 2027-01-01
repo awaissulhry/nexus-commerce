@@ -1,12 +1,14 @@
 'use client'
 
 import Link from 'next/link'
+import { Info } from 'lucide-react'
 import { GROUP_WAITS_ON, type BeforeOrderGroup } from '@nexus/factory-domain/sales/before-order/groups'
-import { Button } from '@nexus/ui/primitives'
+import { Button, FilterChip } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { CustomerBand } from '../../../../../../lib/customer-band/CustomerBand' // F-CQ-B: the customer page's ONE band part (pg-w1: in lib/customer-band, the portal draws it too)
 import type { BandTile } from '../../../../../../lib/customer-band/customer-band'
+import { Place } from '../../../../../../lib/stand-still/Place'
 // F-CQ-B fx1 (walk B-02, B-03): the open door is drawn by the Orders sheet's own chips part (the same chip + why as the Work tab's).
 import { SheetChips } from '../../../../orders/list/sheet/parts'
 import { NAMESPACE as SHEET_NS } from '../../../../orders/list/sheet/model'
@@ -35,6 +37,8 @@ export interface BeforeOrderBandModel {
   /** The head's New buttons, each only with its right (and not for a customer with nothing yet: the empty card holds them). */
   readonly newRequest: boolean
   readonly newQuote: boolean
+  /** The closed groups that come with the counts: their row has its place until then. */
+  readonly closedComes?: readonly BeforeOrderGroup[]
 }
 
 export interface BeforeOrderBandActions {
@@ -122,6 +126,25 @@ function BandView({ model, actions }: { model: BeforeOrderBandModel; actions?: B
         {b('band.samples', { count: band.samples })}
       </Link>
     ) : null
+  const comes = model.closedComes ?? []
+  const closedPlace =
+    comes.length > 0 ? (
+      <Place>
+        <span className="fw-cb-closed">
+          <span className="fw-cb-closed-w">{b('band.closed')}</span>
+          {comes.map((group) => (
+            <FilterChip key={group} count={<span className="fw-bo-count">0</span>}>
+              {label(group)}
+            </FilterChip>
+          ))}
+          <span className="fw-cb-info">
+            <Button size="sm" variant="quiet" className="icon" aria-label={p('customers.work.band.info')}>
+              <Info size={15} aria-hidden />
+            </Button>
+          </span>
+        </span>
+      </Place>
+    ) : null
   // F-CQ-B fx1 (walk B-02, B-03): the open door as the Orders sheet draws an open view — its pressed chip with ✕ (everything again)
   // and, beside it in quiet words, why it holds what it holds. ONE part (the sheet's SheetChips), so the ✕ never stands alone.
   const status = model.door ? <SheetChips chips={[{ id: model.door, label: label(model.door), onClear: () => actions?.onCloseDoor?.(), note: b(`door.why.${model.door}`) }]} t={s} onClearAll={() => actions?.onCloseDoor?.()} /> : null
@@ -148,7 +171,7 @@ function BandView({ model, actions }: { model: BeforeOrderBandModel; actions?: B
         state: band ? 'ready' : model.failed ? 'failed' : 'reading',
         failed,
         closed: { word: b('band.closed'), groups: band ? band.closed.map(tileOf) : [] },
-        notes: samples,
+        notes: samples ?? closedPlace,
         status,
         info: p('customers.work.band.info'), // F-CQ-B fx1 (walk B-06): the ONE ⓘ of both tabs — it opens the groups' window
         everything,

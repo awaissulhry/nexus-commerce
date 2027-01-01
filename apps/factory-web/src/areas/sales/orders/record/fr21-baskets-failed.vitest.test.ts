@@ -84,7 +84,7 @@ describe('FR-10 R2 #10 — the baskets read: one quiet retry, then a failure tha
     expect(textOf(render(createElement(FlowNow, { order: value, model: shown, actions }), 'en'))).not.toContain("Couldn't load")
     // Try again is the baskets' own re-read (actions.flow.onBaskets), and NowSection hands the actions on
     expect(read('areas/sales/orders/record/view/production/FlowNow.tsx')).toContain("<PartFailed part={f('owr.baskets.title')} problem={basketsFailed} onRetry={() => actions?.flow?.onBaskets?.()} />")
-    expect(read('areas/sales/orders/record/view/production/NowSection.tsx')).toContain('<FlowNow order={order} model={model} actions={actions} />')
+    expect(read('areas/sales/orders/record/view/production/NowSection.tsx')).toContain('<FlowNow order={order} model={model} actions={actions} reading={reading} comes={comes} />')
   })
 
   it('the words exist in both languages (no new key: the part kit\'s and the flow\'s own)', () => {

@@ -362,6 +362,7 @@ function DocumentsContainer() {
   useEffect(() => {
     const kind = address.invoice ? 'invoice' : 'deposit'
     const id = address.invoice ?? address.deposit
+    if (!id) handled.current = null // the same paper's link, pressed again later, is a new wish
     if (!id || handled.current === id) return
     // ---- B-TH-276 (P-CUS-DOCS [P10]): an old address of the invoice's conversation goes to the conversation's own page (the portal's
     // generic page: its summary and its thread as the main column), replacing this address — no pop-up, Back does not bounce.

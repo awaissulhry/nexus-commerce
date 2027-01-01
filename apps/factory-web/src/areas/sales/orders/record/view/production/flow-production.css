@@ -93,3 +93,18 @@
 .fw-pt-flowmat-pic img { width: 100%; height: 100%; object-fit: contain; }
 .fw-pt-flowmat-said { flex: 1 1 190px; min-width: 0; overflow-wrap: anywhere; }
 .fw-pt-flowmat-said small { display: block; color: var(--nds-text-2); }
+
+/* Until the board is read: the place of the departments' tiles, of the line under them and of the baskets' rows, each as high as it will be (a tile with
+   a picture is 104 px, one without 89; a row of the table 45 px under its 26 px head, on a phone a card of 194 px). */
+.fw-pt-tile-comes { display: block; height: 104px; }
+.fw-pt-passed-comes { display: block; height: 15px; }
+.fw-flow-rows-come { display: flex; flex-direction: column; gap: var(--nds-space-8); padding-top: 34px; }
+.fw-flow-rows-come > span { display: block; height: 37px; }
+@container fw-dept-strip (max-width: 479.98px) {
+  .fw-pt-tile-comes:nth-child(n + 3) { height: 89px; }
+}
+@container pt (max-width: 719px) {
+  .fw-pt-passed-comes { height: 30px; }
+  .fw-flow-rows-come { padding-top: 0; }
+  .fw-flow-rows-come > span { height: 194px; }
+}

@@ -8,6 +8,7 @@ import { hasLeather, hideCounts, hidesOfNotice, lineChecksOf, listHref, type Pro
 import { useDeliveryWords } from '../words'
 import { CancelDialog, type CancelModel } from './Dialogs'
 import { HidesTable, LineChecks, TermsFacts } from './parts'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../deliveries.css'
 
 /**
@@ -40,6 +41,7 @@ export function NoticeView({ model, actions }: { model: NoticeViewModel; actions
   if (model.state === 'loading') {
     return (
       <div className="fw-psn" role="status" aria-busy="true" aria-label={t('state.loading')}>
+        <FootWaits />
         <Skeleton height={28} width="40%" />
         <Skeleton height={96} />
         <Skeleton height={140} />

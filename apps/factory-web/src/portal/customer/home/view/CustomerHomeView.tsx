@@ -16,6 +16,9 @@ import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { TaskRowState } from '../../../shell/view/TasksView'
+import { StandStill } from '../../../../lib/stand-still/FirstRead'
+import { FootWaits } from '../../../shell/FootWaits'
+import { SlowLine } from '../../../shared/SlowLine'
 import { taskWordsOf, type DepartmentStep, type HomeTile, type PictureRef, type TileId, type WaitingRow, type WorkCard } from '../model'
 import { useHomeWords } from '../words'
 import { ApproveDialog, type ApproveActions, type ApproveDialogModel } from './ApproveDialog'
@@ -70,6 +73,9 @@ export interface CustomerHomeActions {
   approve?: ApproveActions
 }
 
+/** What stands under "Waiting for you" is shown this long after the page at the latest (customer-home.css names the same time). */
+const WAITS_MS = 2500
+
 const TILE_ICON: Readonly<Record<TileId, LucideIcon>> = { work: Factory, shipped: Truck, delivered: CheckCheck }
 
 /** `packages`: what waits for the customer's word on its packages (rows of the card); `answers`: the window and the pictures of a yes. */
@@ -78,8 +84,14 @@ export function CustomerHomeView({ model, actions, packages, answers }: { model:
     <div className="fw-pch">
       {model.newest && !model.start ? <Newest card={model.newest} pictures={model.pictures ?? null} /> : null}
       {model.start ? <Start model={model.start} onChat={actions?.onChat} /> : <Waiting model={model.waiting} packages={packages} answers={answers} pictures={model.pictures ?? null} slow={model.slow ?? false} actions={actions} />}
-      {model.start || !model.tiles ? null : <Tiles model={model.tiles} />}
-      {model.work ? <Work model={model.work} first={!!model.start} pictures={model.pictures ?? null} slow={model.slow ?? false} onRetry={actions?.onRetryOrders} /> : null}
+      {model.waiting.state === 'loading' ? <FootWaits /> : null}
+      {/* Nobody knows before how high the card above will be: what stands under it comes with it, and grey rows until then. */}
+      {model.tiles || model.work ? (
+        <StandStill reading={model.waiting.state === 'loading'} most={WAITS_MS}>
+          {model.start || !model.tiles ? null : <Tiles model={model.tiles} />}
+          {model.work ? <Work model={model.work} first={!!model.start} pictures={model.pictures ?? null} slow={model.slow ?? false} onRetry={actions?.onRetryOrders} /> : null}
+        </StandStill>
+      ) : null}
       {answers?.window}
       {model.approve ? <ApproveDialog model={model.approve} actions={actions?.approve} /> : null}
     </div>
@@ -195,7 +207,9 @@ function Reading({ rows, height, slow }: { rows: number; height: number; slow: b
       {Array.from({ length: rows }, (_, row) => (
         <Skeleton key={row} height={height} />
       ))}
-      {slow ? <span className="fw-pch-sub">{t('state.slow')}</span> : null}
+      <span className="fw-pch-sub">
+        <SlowLine slow={slow}>{t('state.slow')}</SlowLine>
+      </span>
     </div>
   )
 }
@@ -366,7 +380,6 @@ function Waiting({ model, packages, answers, pictures, slow, actions }: { model:
           {model.state === 'error' ? <Failed text={t('waiting.failed')} onRetry={actions?.onRetryWaiting} /> : null}
         </>
       )}
-      {nothing ? packages : null}
     </Card>
   )
 }

@@ -77,6 +77,7 @@ import { tileOf } from './use-customer-work' // owr-b-5a: the band's need chips 
 import { takesOrders, type CustomerNeeds } from './band-status'
 import Link from 'next/link'
 import { useUndo } from '../../../../lib/undo/use-undo'
+import { useTabWords } from './tab-words'
 
 /**
  * `/w/<company>/sales/customers/<id>` (SCR-033): the customer's record. F-SA-270: its own view (./view/CustomerRecordView), split
@@ -129,6 +130,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // ---- F-CQ-301 (P0-B2): the tab the page SHOWS (the asked one when the reader sees it, else the first) — the view marks the same tab,
   // so the slots below are built for it (a Warehouse reader asking ?tab=quotes gets the Work tab and its body).
   const tab = shownTab(recordTabs(SIDES.customers, can), record.model.tab)
+  useTabWords(tab)
   // ---- end F-CQ-301
   // ---- F-CQ-306 (cq fx3 W2-1b): asked for Quotes & incoming without its right — the Work tab shows (its entry rewrites the address to
   // tab=work), and one line says why until the reader leaves Work.

@@ -16,6 +16,8 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { healthInputOf, rowHref, rowName, stylesText } from '../../model'
 import { useProductionPageWords } from '../../words'
 import type { CountedOrder } from '../whole'
+import { Place } from '../../../../../lib/stand-still/Place'
+import { useSentLane } from '../use-sent-lane'
 import { holdChipsOf, lanesOf, nothingBegun, pickedLane, unplacedOf, urgentChipOf, type BoardCard, type BoardLane } from '../model'
 import '../../../../../lib/department/department.css'
 import '../../../../../lib/dept-solid/dept-solid.css'
@@ -41,6 +43,8 @@ export interface ProductionBoardModel {
   /** The orders sent and not confirmed yet (a lane of their own), and all the factory's answer does not have (../whole.ts). */
   readonly sent?: ReadonlySet<string>
   readonly others?: ReadonlyMap<string, CountedOrder>
+  /** The page still reads its orders: what was sent is not known yet. */
+  readonly ordersReading?: boolean
   /** Where what is ready is sent from (the packages page); null: not switched on. */
   readonly packagesHref?: string | null
 }
@@ -64,7 +68,8 @@ export function ProductionBoardView({ model, actions, menuOf }: { model: Product
   const { ref, value: narrow } = useRoomWidth(isNarrowRoom, false)
   const [picked, setPicked] = useState<string | null>(null)
   const { board } = model
-  const lanes = board ? lanesOf(board, locale, t, tb, model.sent) : []
+  const coming = useSentLane(model.ordersReading ?? false, model.sent)
+  const lanes = board ? lanesOf(board, locale, t, tb, model.sent, coming) : []
   const lane = pickedLane(lanes, picked)
   const unplaced = board ? unplacedOf(board, model.sent) : { notStarted: [], elsewhere: [] }
   const card = (one: BoardCard) => <OrderCard key={one.row.id} card={one} model={model} actions={actions} menuOf={menuOf} row={narrow} />
@@ -110,16 +115,17 @@ export function ProductionBoardView({ model, actions, menuOf }: { model: Product
                 icon: <LaneIcon lane={one} />,
                 label: (
                   <>
-                    {one.name} <span className="fw-pboard-deptn">{one.cards.length}</span>
+                    {one.name} <span className="fw-pboard-deptn">{one.coming ? <Place>0</Place> : one.cards.length}</span>
                   </>
                 ),
               }))}
             />
             <section className={departmentToneClass(lane.tone)} aria-label={lane.name}>
               <p className="fw-pboard-picked" title={lane.hint ?? undefined}>
-                <LaneIcon lane={lane} /> <b>{lane.name}</b> · {lane.count}
+                <LaneIcon lane={lane} /> <b>{lane.name}</b>
+                {lane.coming ? null : ` · ${lane.count}`}
               </p>
-              {lane.cards.length > 0 ? <div className="fw-pboard-rows">{lane.cards.map(card)}</div> : <p className="fw-pboard-none">{t('board.none')}</p>}
+              {lane.coming ? <Skeleton height={72} /> : lane.cards.length > 0 ? <div className="fw-pboard-rows">{lane.cards.map(card)}</div> : <p className="fw-pboard-none">{t('board.none')}</p>}
               <SendPackage lane={lane} href={model.packagesHref ?? null} words={tb('board.package')} />
             </section>
           </>
@@ -127,7 +133,7 @@ export function ProductionBoardView({ model, actions, menuOf }: { model: Product
       ) : lanes.length > 0 ? (
         <div className="fw-pboard-lanes" role="list" aria-label={t('board.label')} style={{ '--fw-pboard-cols': lanes.length } as CSSProperties}>
           {lanes.map((one) => (
-            <section key={one.key} className={`fw-pboard-lane ${departmentToneClass(one.tone)}`} role="listitem" aria-label={`${one.name}: ${one.count}`}>
+            <section key={one.key} className={`fw-pboard-lane ${departmentToneClass(one.tone)}`} role="listitem" aria-label={one.coming ? one.name : `${one.name}: ${one.count}`} aria-busy={one.coming}>
               <header className="fw-pboard-head" title={one.hint ?? undefined}>
                 <LaneIcon lane={one} />
                 <span className="fw-pboard-headname">{one.name}</span>
@@ -135,7 +141,13 @@ export function ProductionBoardView({ model, actions, menuOf }: { model: Product
                   {one.short}
                 </span>
               </header>
-              {one.cards.length > 0 ? <div className="fw-pboard-cards">{one.cards.map(card)}</div> : null}
+              {one.coming ? (
+                <div className="fw-pboard-cards">
+                  <Skeleton height={110} />
+                </div>
+              ) : one.cards.length > 0 ? (
+                <div className="fw-pboard-cards">{one.cards.map(card)}</div>
+              ) : null}
               <SendPackage lane={one} href={model.packagesHref ?? null} words={tb('board.package')} />
             </section>
           ))}

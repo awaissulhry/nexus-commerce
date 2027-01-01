@@ -6,6 +6,8 @@
  */
 
 .fw-pch {
+  /* how long what stands under "Waiting for you" may wait for it (CustomerHomeView.tsx WAITS_MS) */
+  --fw-still: 2.5s;
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);

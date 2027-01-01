@@ -148,7 +148,7 @@ import type { OwnColumn, OwnColumnKind } from '../../../lib/order-lines/schema'
 import type { Typed } from '../../../lib/lines-grid/order/typed'
 import { laterPart } from '../../../lib/ahead/later-part'
 import { useLater } from '../../../lib/ahead/use-later'
-import { Loading } from './view/parts'
+import { PageLoading } from './view/parts'
 // ---- end owb-po6.1
 // ---- owr-s2-19 step 2 ("Open big"): a line's design file in the ONE file viewer (S1's: called, never copied)
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
@@ -199,7 +199,7 @@ import { pageDayOf } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
 
 /** The Lines tab's table is the largest program of this page; whoever opens an order from a mail begins on its Overview. */
-const lines = laterPart(() => import('./lines/PortalLines').then((module) => module.PortalLines), () => createElement(Loading, { rows: 4 }))
+const lines = laterPart(() => import('./lines/PortalLines').then((module) => module.PortalLines), () => createElement(PageLoading, { rows: 4 }))
 
 /**
  * `/p/<party>/orders/<id>?tab=overview|lines|shipments|files&line=` for a customer (B-W2b-191; design portal.customer.orders rec

@@ -18,6 +18,7 @@ import type { PortalDockWidth, PortalFrameMode } from '../../../shell/record/mod
 // ---- end B-TH-275
 import { CancelDialog, PhotosDialog, PhotoViewer, type CancelModel, type PhotosActions, type PhotosModel, type PhotoViewerModel } from './Dialogs'
 import { Loading, OfflineBanner, RecordGone } from './parts'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../returns.css'
 
 /**
@@ -80,7 +81,13 @@ export interface CaseRecordActions {
 export function CaseRecordView({ model, actions, children }: { model: CaseRecordViewModel; actions?: CaseRecordActions; children?: ReactNode }) {
   const { t } = useReturnWords()
   const listHref = `${model.prefix}/returns`
-  if (model.state === 'loading') return <Loading rows={4} height={80} />
+  if (model.state === 'loading')
+    return (
+      <>
+        <FootWaits />
+        <Loading rows={4} height={80} />
+      </>
+    )
   if (model.state === 'missing') return <RecordGone kind="missing" listHref={listHref} />
   if (model.state === 'error' || !model.case) return <RecordGone kind="error" listHref={listHref} onRetry={actions?.onRetry} />
   const current = model.case

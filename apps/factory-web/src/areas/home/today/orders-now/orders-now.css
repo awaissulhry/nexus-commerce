@@ -31,6 +31,11 @@
 :is(.fw-oc-rows, .fw-oc-empty, .fw-onow-later) + .fw-onow-quiet {
   margin-top: var(--nds-space-10);
 }
+/* The rows of "Needs you" until they are read. */
+.fw-onow-comes {
+  display: grid;
+  gap: var(--nds-space-10);
+}
 .fw-onow-red {
   color: var(--nds-danger-text);
 }

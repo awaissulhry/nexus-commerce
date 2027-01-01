@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   GridCard,
   GridFooterSpacer,
@@ -34,7 +34,7 @@ import { WithMessages } from '../record-panels/i18n'
 import { ListKeysInfo } from './ListKeysInfo'
 import { clickedColumn, FIT_ROWS, gridLayout, isListKey, listKeys, nextRowIndex, onOwnControl, ownsKeys, sameIds, toggleId, type ListKey } from './model'
 import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey } from './model' // F-SA-279
-import { ListToolsBar, type ExportAbout, type ListBuiltInViews, type WithheldColumn } from './tools/ListToolsBar'
+import { ListToolsBar, ListToolsPlace, type ExportAbout, type ListBuiltInViews, type WithheldColumn } from './tools/ListToolsBar'
 import { useListTools } from './tools/useListTools'
 import { BulkEditButton, BulkEditFlow, ExportSelected } from './w2b/bulk'
 import { useTheirsInGrid, type EditRequest } from './theirs'
@@ -45,6 +45,7 @@ import { offeredModes, type ListCards, type ListEdit, type ListModes, type ListQ
 import { QuickChips, QuickMenu } from './w2b/quick'
 import { MODE_NAMESPACES, useModeWords } from './w2b/words'
 import { FirstDraw } from '../lib/stand-still/FirstDraw'
+import { readsLists } from '../lib/i18n/program-lists'
 import type { BulkValue } from '@nexus/factory-domain/views/bulk/rules'
 // ---- B-TH-241 (threads plan TH-4: custom columns and group rows) ----
 import { useListToolsTransport } from './tools/transport'
@@ -62,6 +63,10 @@ import './list-frame.css'
 import './tools/tools.css'
 import { pageDayOf } from '../lib/i18n/clock'
 import './w2b/w2b.css'
+
+// Its words come with the page's own, not once the list is drawn: a record draws its list when it is read, and the list came only after its words, over what
+// stood there already.
+readsLists('lists', 'boardview-kit', 'calendar-kit', 'ds-words')
 
 /** AG's own selection column (the row checkboxes and the header's select-all). */
 const SELECTION_COLUMN = 'ag-Grid-SelectionColumn'
@@ -730,6 +735,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const frameTools = toolsShown === false ? null : (
     <>
       {quick && quick.filters.length > 0 && <QuickMenu quick={quick} t={t} />}
+      {listTools.awaited && <ListToolsPlace builtIns={builtInViews} />}
       {listTools.transport && <ListToolsBar state={listTools} withheld={withheld} about={exportAbout} builtIns={builtInViews} suggested={viewName} /* B-TH-243 */ customise={customiseAbout} /* F-CL-301 */ />}
       {modes && <ModeSwitch modes={offered} mode={mode} onMode={modes.onMode} t={t} />}
     </>
@@ -758,7 +764,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
       <X size={13} aria-hidden /> {t('clearShort')}
     </Button>
   )
-  const cardTools = bare && toolsShown === true && !!listTools.transport // N33
+  const cardTools = bare && toolsShown === true && (!!listTools.transport || listTools.awaited) // N33
   const barSays = picked > 0 || (!!updates && updates.count > 0) || saveStatus !== null || right != null || cardTools
   // Straight into the card (no wrapper): the DS toolbar's wrap rules match only `.nds-grid-card > .nds-toolbar`, so a
   // phone's card takes a second line instead of pushing tools past its clipped edge.
@@ -887,6 +893,8 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
         className={long ? 'fw-list-grid endless' : layout.fit ? 'fw-list-grid fit' : 'fw-list-grid'}
         role="region"
         aria-label={label}
+        // Until its first rows are drawn a short list has their room (list-frame.css): the table grows by its rows, and what stands under it would jump.
+        {...(layout.fit ? { style: { '--fw-first-rows': gridRows.length } as CSSProperties } : {})}
         // F-SA-279: a pointer press in the grid: the focus it moves is the click's, never reported as the keys'.
         {...(active ? { onPointerDownCapture: () => (pointerAt.current = Date.now()) } : {})}
       >

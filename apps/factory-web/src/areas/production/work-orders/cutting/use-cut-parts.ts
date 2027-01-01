@@ -67,11 +67,12 @@ export function useCutParts(api: ApiClient, workOrder: Pick<WorkOrder, 'id' | 'n
       .catch((error: unknown) => mine === turn.current.orders && setOrders({ value: null, problem: readProblem(error) }))
   }, [api, id, number, can.view])
 
+  // With every read of the work order (`workOrder` is a new one then), not only with a new version: a recut that is asked for, or cut, moves none.
   useEffect(() => {
     if (!asks) return
     readRecuts()
     readOrders()
-  }, [asks, readRecuts, readOrders, workOrder?.version])
+  }, [asks, readRecuts, readOrders, workOrder])
 
   const done = useCallback(
     async (replacementId: string, cutLogId: string) => {

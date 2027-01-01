@@ -5,12 +5,15 @@ import { AlertCircle } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
+import { FirstRead } from '../../../../lib/stand-still/FirstRead'
+import { FootWaits } from '../../../shell/FootWaits'
+import { SlowLine } from '../../SlowLine'
 import '../account.css'
 
 /**
  * One card of an account page (the customer's Account, B-W2b-196; the supplier's Profile, B-W2b-193): its head, a skeleton
  * in its shape while it loads ("Still loading…" after about a second), the problem in our words with Try again when it
- * failed (a failed read is never drawn as empty). Words: `portal-account`.
+ * failed (a failed read is never drawn as empty). Words: `portal-account`. On a page that is a `fw-stand-still` the cards under it come when it is read.
  */
 
 export type CardState = 'loading' | 'error' | 'ready'
@@ -22,10 +25,14 @@ export function AccountCard({ id, title, description, state, slow, failed, onRet
       <Card header={<span id={`${id}-title`}>{title}</span>} headingLevel={2} description={description} headerAction={action}>
         {state === 'loading' ? (
           <div className="fw-pacc-loading" role="status" aria-label={t('state.loading')}>
+            <FirstRead />
+            <FootWaits />
             {[0, 1, 2].map((row) => (
               <Skeleton key={row} height={36} />
             ))}
-            {slow ? <span className="fw-pacc-muted">{t('state.slow')}</span> : null}
+            <span className="fw-pacc-muted">
+              <SlowLine slow={slow}>{t('state.slow')}</SlowLine>
+            </span>
           </div>
         ) : state === 'error' ? (
           <div className="fw-pacc-failed" role="alert">

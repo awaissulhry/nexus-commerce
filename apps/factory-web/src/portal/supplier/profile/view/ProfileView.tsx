@@ -86,7 +86,7 @@ function ProfileBody({ model, actions, bank }: { model: ProfileViewModel; action
           </Banner>
         </div>
       ) : null}
-      <div className="fw-pacc-grid">
+      <div className="fw-pacc-grid fw-stand-still">
         <div className="fw-pacc-wide">
           <CompanyCard model={model.company} slow={model.slow} actions={actions?.company} />
         </div>

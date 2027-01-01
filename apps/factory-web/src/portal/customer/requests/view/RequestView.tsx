@@ -12,6 +12,7 @@ import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6
 import { quoteText, shipToText, stateTone, type StateLinks } from '../model'
 import { useRequestWords } from '../words'
 import { sized } from '../../../../lib/size'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../requests.css'
 
 /**
@@ -92,6 +93,7 @@ export function RequestRecordView({ model, actions, thread }: { model: RequestRe
   if (!model.request) {
     return (
       <div className="fw-preq" role="status" aria-busy="true" aria-label={t('loading')}>
+        <FootWaits />
         <Skeleton height={88} />
         <div className="fw-preq-layout">
           <div className="fw-preq-main">

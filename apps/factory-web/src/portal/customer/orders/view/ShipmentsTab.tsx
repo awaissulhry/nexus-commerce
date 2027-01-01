@@ -14,7 +14,7 @@ import { usePageWords } from '../page-words'
 import { piecesOfShipment, shipAnswerOf, shipmentPlaceOf, shipmentsShownOf, whereOf, WHERE_SHADE, WHERE_TONE, type Where, type WherePlace } from '../shipments-where'
 import { useOrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
-import { Loading, ReadFailed } from './parts'
+import { PageLoading, ReadFailed } from './parts'
 import { AnswerLine, rich, Row, RowGroup, Section } from './sections'
 import './order-tabs.css'
 
@@ -30,7 +30,7 @@ export function ShipmentsTab({ model, actions }: { model: OrderRecordViewModel; 
   const { t } = useOrderWords()
   const shipments = model.shipments
   const record = model.record
-  if (!record || shipments.state === 'loading' || (shipments.state === 'ready' && !shipments.read)) return <Loading rows={3} height={96} />
+  if (!record || shipments.state === 'loading' || (shipments.state === 'ready' && !shipments.read)) return <PageLoading rows={3} height={96} />
   if (shipments.state === 'error' || !shipments.read) return <ReadFailed title={t('shipments.failed')} onRetry={actions?.onRetryShipments} />
   return <ShipmentsBody model={model} record={record} read={shipments.read} actions={actions} />
 }

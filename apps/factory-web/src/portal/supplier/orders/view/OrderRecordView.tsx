@@ -29,6 +29,7 @@ import {
 import { countryName } from '../../../../lib/countries'
 import { useOrderWords } from '../words'
 import { ChangesList, ConfirmAllDialog, DeclineDialog, VersionDialog, type ConfirmAllModel, type DeclineModel, type VersionModel } from './Dialogs'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../supplier-orders.css'
 
 /**
@@ -97,6 +98,7 @@ export function OrderRecordView({ model, actions }: { model: OrderRecordViewMode
   if (model.state === 'loading') {
     return (
       <div className="fw-pso-record" role="status" aria-busy="true" aria-label={t('state.loading')}>
+        <FootWaits />
         <Skeleton height={28} width="40%" />
         <Skeleton height={72} />
         <Skeleton height={72} />

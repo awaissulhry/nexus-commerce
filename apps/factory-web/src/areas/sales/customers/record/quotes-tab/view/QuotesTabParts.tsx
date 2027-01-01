@@ -4,7 +4,9 @@ import type { ReactNode, RefObject } from 'react'
 import Link from 'next/link'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
-import { closedDoorsOf, doorCount, emptyTab, incomingCountsOf, kindDoorCount, quoteCountsOf, sectionCountOf, sectionStateIn, type Band, type Door, type TabFacts } from '../band'
+import { FirstRead } from '../../../../../../lib/stand-still/FirstRead'
+import { Place } from '../../../../../../lib/stand-still/Place'
+import { closedDoorsOf, closedToCome, doorCount, emptyTab, incomingCountsOf, kindDoorCount, quoteCountsOf, sectionCountOf, sectionStateIn, type Band, type Door, type TabFacts } from '../band'
 import { BEFORE_ORDER_NS, BeforeOrderBand, type BeforeOrderBandActions } from './BeforeOrderBand'
 
 /**
@@ -35,9 +37,10 @@ export function QuotesTabFrame({ model, actions, rootRef, incoming, quotes, draf
   const newRequest = tab.rights.requests && tab.rights.newRequest
   const newQuote = tab.rights.quotes && tab.rights.newQuote
   return (
-    <div className="fw-qt" ref={rootRef}>
+    // A section without its size yet (FirstRead in it) keeps what stands under it unseen for a moment, so nothing is pushed away under a finger.
+    <div className="fw-qt fw-stand-still" ref={rootRef}>
       <BeforeOrderBand
-        model={{ customer, band, failed: tab.failed, door: tab.door, doorCount: tab.door ? doorCount(tab.counts, tab.door) : null, samplesHref, room: tab.room, newRequest: newRequest && !empty, newQuote: newQuote && !empty /* F-CQ-B: the doors are buttons (the host's onDoor), no hrefs */ }}
+        model={{ customer, band, failed: tab.failed, door: tab.door, doorCount: tab.door ? doorCount(tab.counts, tab.door) : null, samplesHref, room: tab.room, newRequest: newRequest && !empty, newQuote: newQuote && !empty /* F-CQ-B: the doors are buttons (the host's onDoor), no hrefs */, closedComes: closedToCome(tab) }}
         actions={actions}
       />
       {empty && (
@@ -75,19 +78,29 @@ export function QuotesTabFrame({ model, actions, rootRef, incoming, quotes, draf
  * One list's section: its head, its state under the door, the list (the host's own container renders it), the closed groups as doors
  * under it when no door is open. `aside`: what still opens while a line stands in for the list (the section's New window).
  */
-export function TabSection({ kind, customer, tab, children, aside, every = false }: { kind: 'quotes' | 'incoming'; customer: string; tab: TabFacts; children?: ReactNode; aside?: ReactNode; /** cq fx2 W-08: the list shows every state now (Rows: All) — nothing is left out. */ every?: boolean }) {
+export function TabSection({ kind, customer, tab, children, aside, every = false, reads = false }: { kind: 'quotes' | 'incoming'; customer: string; tab: TabFacts; children?: ReactNode; aside?: ReactNode; /** cq fx2 W-08: the list shows every state now (Rows: All) — nothing is left out. */ every?: boolean; /** It is read for the first time and has no size yet: what stands under it waits. */ reads?: boolean }) {
   const t = useT('parties')
   const b = useT(BEFORE_ORDER_NS)
   const counts = kind === 'quotes' ? quoteCountsOf(tab.counts) : incomingCountsOf(tab.counts)
   const state = sectionStateIn(tab, kind)
   const title = kind === 'quotes' ? t('customers.quotesTab.quotes') : b('sec.incoming')
   const all = every && tab.door === null ? counts : null
-  const count = all ? { key: 'sec.countAll', params: { count: all.open + all.closed } } : sectionCountOf(counts, kind, tab.door, tab.door ? kindDoorCount(tab.counts, kind, tab.door) : null, tab.door ? b(`group.${tab.door}`, { customer }) : null)
+  const group = tab.door ? b(`group.${tab.door}`, { customer }) : null
+  const count = all ? { key: 'sec.countAll', params: { count: all.open + all.closed } } : sectionCountOf(counts, kind, tab.door, tab.door ? kindDoorCount(tab.counts, kind, tab.door) : null, group)
+  // On a phone the count is a line of its own: its place is there before it is read.
+  const countComes = tab.counts === null && !tab.failed ? sectionCountOf({ open: 1, closed: 1 }, kind, tab.door, 1, group) : null
   return (
     <section className="fw-qt-section" aria-label={title}>
+      {reads && <FirstRead />}
       <div className="fw-qt-sechead">
         <h3 className="fw-qt-sectitle">{title}</h3>
-        {count && <p className="fw-qt-quiet">{b(count.key, count.params)}</p>}
+        {count ? (
+          <p className="fw-qt-quiet">{b(count.key, count.params)}</p>
+        ) : countComes ? (
+          <p className="fw-qt-quiet">
+            <Place>{b(countComes.key, countComes.params)}</Place>
+          </p>
+        ) : null}
       </div>
       {state === 'folded' ? (
         <p className="fw-qt-quiet">{b(kind === 'quotes' ? 'fold.quotes' : 'fold.incoming')}</p>

@@ -12,6 +12,8 @@
 }
 
 .fw-pacc-grid {
+  /* how long a card may wait for the ones over it (lib/stand-still) */
+  --fw-still: 2.5s;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-16);

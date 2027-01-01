@@ -13,6 +13,7 @@ import type { ColleaguesActions, ColleaguesModel } from '../../../shared/account
 import { PeopleDialogs, type PeopleDialog, type PeopleDialogActions } from '../../../shared/account/view/PeopleDialogs'
 import { lettersOf, type FactoryPersonRow } from '../model'
 import { ChangePersonWindow } from './ChangePersonWindow'
+import { FootWaits } from '../../../shell/FootWaits'
 import { PeopleTable, type ColleagueLine } from './PeopleTable'
 import '../../../shared/account/account.css'
 import '../people.css'
@@ -30,6 +31,8 @@ import '../people.css'
 export interface PeopleViewModel {
   /** Still loading after about a second: the cards say so. */
   slow: boolean
+  /** One of its cards is still read; absent: the colleagues are all there is. */
+  reading?: boolean
   colleagues: ColleaguesModel
   /** Why "Invite a person" waits (seats, a preview, not the admin), or null. */
   inviteHeld: string | null
@@ -79,6 +82,7 @@ function PeopleBody({ model, actions }: { model: PeopleViewModel; actions?: Peop
   const changing = model.change ? (model.colleagues.rows.find((row) => row.id === model.change) ?? null) : null
   return (
     <div className="fw-pacc fw-ppeople">
+      {(model.reading ?? model.colleagues.state === 'loading') ? <FootWaits /> : null}
       {model.receipt ? (
         <div role="status">
           <Banner

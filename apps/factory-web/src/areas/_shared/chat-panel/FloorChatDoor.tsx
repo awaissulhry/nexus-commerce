@@ -7,11 +7,15 @@ import { NewBridge } from '../../../lib/chat-panel/bridge/containers'
 import { CHAT_BRIDGE_NS } from '../../../lib/chat-panel/bridge/model'
 import { useChatPeopleHost } from '../../../lib/chat-panel/profile'
 import { useListsHere } from '../../../lib/i18n/lists'
+import { readsLists } from '../../../lib/i18n/program-lists'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useChatPanel } from '../../../lib/record-frame/chat-panel'
 import { FirstRead } from '../../../lib/stand-still/FirstRead'
 import { WithMessages } from '../../../record-panels/i18n'
 import { OfficeChatStateContext } from './state'
+
+// The button's words come with the page: it stands in the head of an order from the first moment, else the head took a line more for it later.
+readsLists('chat-bridge')
 
 /**
  * Session 5 of the Owner round 2026-12-17 (N23; pictures office-bridge-new, office-bridge) — "Chat with the floor" on an order's page: the

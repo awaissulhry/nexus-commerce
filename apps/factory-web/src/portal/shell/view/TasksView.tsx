@@ -4,8 +4,10 @@ import { AlertCircle } from 'lucide-react'
 import { ActionList, type ActionGroup } from '@nexus/ui/patterns/ActionList/index'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../lib/i18n/ds-parts'
+import { FirstRead } from '../../../lib/stand-still/FirstRead'
 import { useT } from '../../../lib/i18n/provider'
 import type { TaskGroup, TaskRow } from '../model'
+import { FootWaits } from '../FootWaits'
 
 /**
  * "What waits for you" (design portal.frame › action-needed; COL-043): every request we make of the partner, in ONE model,
@@ -59,6 +61,8 @@ export function TasksView({ model, onDone, onUndo, onRetry, headingLevel = 2, ve
       <section className="fw-ptasks" aria-busy="true" aria-label={t('tasks.title')}>
         <H className="fw-ptasks-title">{t('tasks.title')}</H>
         <div className="fw-ptasks-loading" role="status" aria-label={t('state.loading')}>
+          <FirstRead />
+          <FootWaits />
           {[0, 1, 2].map((row) => (
             <Skeleton key={row} height={64} />
           ))}

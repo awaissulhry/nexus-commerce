@@ -1,11 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { useLiveBus } from '../../../../shell/live/use-live'
+import { useCoalesced } from '../../_shared/hooks'
 import { changePromise, getOrder } from '../../../sales/orders/api'
 import { answerLate, keepPhoto, readFromTheFloor, sharePhoto, type FromTheFloor } from '../api'
 import { BASKETS_NAMESPACE, BASKETS_NAMESPACES } from '../model'
@@ -64,16 +66,23 @@ function Part({ orderId }: FromTheFloorPartProps) {
   const [problem, setProblem] = useState<string | null>(null)
   const [promise, setPromise] = useState<(PromiseWindowModel & { lateId: string; version: number | null }) | null>(null)
 
+  const turn = useRef(0)
   const load = useCallback(() => {
+    // Asked again meanwhile: the older answer says nothing any more. One that did not come leaves what is shown.
+    const mine = ++turn.current
     readFromTheFloor(api, orderId)
       .then((value) => {
+        if (mine !== turn.current) return
         setRead(value)
         setState('ready')
       })
-      .catch(() => setState('failed'))
+      .catch(() => mine === turn.current && setState((now) => (now === 'ready' ? now : 'failed')))
   }, [api, orderId])
 
   useEffect(() => load(), [load])
+  // A leader says "it will be late" or takes it back, a colleague answers it elsewhere: no version of the order says so.
+  const again = useCoalesced(load)
+  useLiveBus({ onChange: (change) => void (change.type === 'production.basket_late_changed' && again()), onReconnect: load })
 
   const run = async (key: string, work: () => Promise<unknown>) => {
     if (busy) return

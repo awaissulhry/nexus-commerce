@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { useListsHere } from '../../../../lib/i18n/lists'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useFirstReads } from '../../../../lib/stand-still/FirstRead'
 import { formatDate } from '../../../../lib/i18n/format'
 import { DRAFT_NS } from '../../../../lib/order-draft/words'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -18,11 +20,13 @@ import { NewRequestDialog } from '../../inquiries/view/NewRequestDialog'
 import { InquiriesMessages } from '../../inquiries/parts'
 import { HOME_ADDRESS, PAGE_PATH, THREAD_TYPE, type ListAddress } from '../../inquiries/model'
 // ---- F-CQ-101 / F-CQ-104 (customer page › Quotes & incoming): the band, its doors, the sections' states, the tab's own room
-import { bandOf, emptyTab, INQUIRIES_LAYOUT_KEY, QUOTES_LAYOUT_KEY, sectionStateIn, TAB_KINDS, type Band } from './quotes-tab/band'
+import { bandOf, emptyTab, INQUIRIES_LAYOUT_KEY, QUOTES_LAYOUT_KEY, sectionReads, sectionStateIn, TAB_KINDS, type Band, type SectionState } from './quotes-tab/band'
 import { useQuotesTab, type QuotesTab } from './quotes-tab/use-quotes-tab'
 import type { PageCounts } from './quotes-tab/use-before-order-counts' // F-CQ-302
 import { incomingLinksOf, quoteLinksOf } from './quotes-tab/links' // F-CQ-305: the dock's door line
+import { INCOMING_LIST_WORDS, QUOTES_LIST_WORDS } from './quotes-tab/words'
 import { BEFORE_ORDER_NS } from './quotes-tab/view/BeforeOrderBand'
+import { NAMESPACE as SHEET_NS } from '../../orders/list/sheet/model'
 // cq T: the tab's own parts, pure (the live tab and the design gallery draw the same ones)
 import { DraftsFrame, QuotesTabFrame, SectionFoot, TabSection } from './quotes-tab/view/QuotesTabParts'
 import './quotes-tab/quotes-tab.css'
@@ -60,7 +64,7 @@ import type { DockPick } from './view/WorkTab'
 
 export function QuotesIncomingTab({ party, counts, onPick, onFocus, shown }: { party: { id: string; name: string }; /** F-CQ-302: the page's one count read. */ counts: PageCounts; onPick?: (pick: DockPick) => void; /* F-SA-279 */ onFocus?: (pick: DockPick) => void; shown?: DockPick | null }) {
   return (
-    <WithMessages namespaces={['parties', BEFORE_ORDER_NS, DRAFT_NS /* od-fx8 W-03: the drafts list's "N still open" and names */]}>
+    <WithMessages namespaces={['parties', BEFORE_ORDER_NS, DRAFT_NS /* od-fx8 W-03: the drafts list's "N still open" and names */, SHEET_NS /* the band draws with it: it comes with the tab, never over the sections */]}>
       <Tab party={party} counts={counts} onPick={onPick} onFocus={onFocus} shown={shown ?? null} />
     </WithMessages>
   )
@@ -68,6 +72,12 @@ export function QuotesIncomingTab({ party, counts, onPick, onFocus, shown }: { p
 
 // F-SA-279: `onFocus` — the keys moved the focus to a row (the page's dock follows after its rest); `shown` — the record docked (its row marked).
 type SectionProps = { party: { id: string; name: string }; onPick?: ((pick: DockPick) => void) | undefined; onFocus?: ((pick: DockPick) => void) | undefined; shown?: DockPick | null }
+
+/** True until a list of the tab has its size for the first time: its counts, its rows (or that they cannot be read) and its words are here. */
+function useListReads(tab: QuotesTab, state: SectionState, answered: boolean, words: readonly string[]): boolean {
+  const wordsHere = useListsHere(useLocale(), words, { alone: true })
+  return useFirstReads(sectionReads(tab, state, answered && wordsHere))
+}
 
 /** F-CQ-104: what a section is asked by the band's head (a New window), counted so the same ask twice opens twice. */
 type Ask = { readonly what: 'quote' | 'request'; readonly at: number }
@@ -127,7 +137,7 @@ function Body({ party, counts, onPick, onFocus, shown, quotes, incoming }: Secti
       incoming={<IncomingSection {...sections} />}
       quotes={<QuotesSection {...sections} />}
       drafts={tab.rights.drafts && <DraftsSection {...sections} />}
-      priceAsks={<PriceAsksSection hook={priceAsks} mayAccept={askRights.accept} agreedHref={agreedHref} />}
+      priceAsks={<PriceAsksSection hook={priceAsks} mayAccept={askRights.accept} agreedHref={agreedHref} expected={tab.counts?.priceAsks ?? null} />}
     />
   )
 }
@@ -167,6 +177,7 @@ function QuotesSection({ party, onPick, onFocus, shown, tab, ask, hidden, replyP
   // F-CQ-104: the band's head asks for a New quote (the customer set: the list's own rule under a lock).
   useAsked(ask, 'quote', () => actions.onNewQuote?.(true))
   const state = sectionStateIn(tab, 'quotes')
+  const reads = useListReads(tab, state, model.rows.items !== null || model.rows.problem !== null, QUOTES_LIST_WORDS)
   // ---- cq fx2 W-08 / W-14: every state shown (no "left out" words); the closed groups as doors in the list's own foot.
   const quotesEvery = model.filters.group === null && !model.filters.status
   const quotesFoot = <SectionFoot kind="quotes" customer={party.name} tab={tab} every={quotesEvery} />
@@ -180,7 +191,7 @@ function QuotesSection({ party, onPick, onFocus, shown, tab, ask, hidden, replyP
   ) : null
   if (hidden) return dialog
   return (
-    <TabSection kind="quotes" customer={party.name} tab={tab} aside={dialog} every={quotesEvery}>
+    <TabSection kind="quotes" customer={party.name} tab={tab} aside={dialog} every={quotesEvery} reads={reads}>
       <ScopedListTools listKey={QUOTES_LIST_KEY} layoutKey={QUOTES_LAYOUT_KEY} page={`${prefix}${QUOTES_PATH}`} scope={scope}>
         <QuotesListView
           // F-SA-279: the docked quote's row marked; the keys' row docks after the rest. F-CQ-104: a phone card's door to the thread.
@@ -228,6 +239,7 @@ function IncomingSection({ party, onPick, onFocus, shown, tab, ask, hidden, repl
   // F-CQ-104: the band's head asks for a New request (the customer set).
   useAsked(ask, 'request', () => actions.onNew?.())
   const state = sectionStateIn(tab, 'incoming')
+  const reads = useListReads(tab, state, model.list !== null || !!model.problem, INCOMING_LIST_WORDS)
   // ---- cq fx2 W-08 / W-14: Rows: All shows every state (no "left out" words); the closed groups as doors in the list's own foot.
   const incomingEvery = model.address.tile === 'ALL'
   const incomingFoot = <SectionFoot kind="incoming" customer={party.name} tab={tab} every={incomingEvery} />
@@ -240,7 +252,7 @@ function IncomingSection({ party, onPick, onFocus, shown, tab, ask, hidden, repl
   ) : null
   if (hidden) return dialog
   return (
-    <TabSection kind="incoming" customer={party.name} tab={tab} aside={dialog} every={incomingEvery}>
+    <TabSection kind="incoming" customer={party.name} tab={tab} aside={dialog} every={incomingEvery} reads={reads}>
       <ScopedListTools listKey={INQUIRIES_LIST_KEY} layoutKey={INQUIRIES_LAYOUT_KEY} page={`${prefix}${PAGE_PATH}`} scope={scope}>
         <InquiriesView
           // F-SA-279: the docked request's row marked; the keys' row docks after the rest (a change request never: its talk is its order's).

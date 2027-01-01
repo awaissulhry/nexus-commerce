@@ -4,7 +4,7 @@ import { useMemo, useRef, type ReactNode } from 'react'
 import { CheckCheck, Download, FileText, Scissors } from 'lucide-react'
 import { Banner, EmptyState, ProgressBar } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { JOBS_LIST_MAX } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
+import { JOB_CHIPS, JOBS_LIST_MAX } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { Countdown } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -14,6 +14,8 @@ import type { JobChip, JobRow, JobsRead } from '../api'
 import { acceptableOf, cardStepOf, dueOf, jobHref, operationsOf, personHeld, sheetHref, STATE_TONE, type PersonFacts, type Words } from '../model'
 import { useJobWords } from '../words'
 import { AcceptDialog, BulkAcceptDialog, DeclineDialog, type AcceptModel, type BulkAcceptModel, type DeclineModel } from './Dialogs'
+import { FootWaits } from '../../../shell/FootWaits'
+import { Place } from '../../../../lib/stand-still/Place'
 import '../jobs.css'
 
 /**
@@ -205,6 +207,7 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
 
   return (
     <div className="fw-pjob">
+      {model.state === 'loading' ? <FootWaits /> : null}
       {model.offlineSince ? <Banner tone="warning" title={t('offline.since', { time: words.at(model.offlineSince) })}>{t('offline.held')}</Banner> : null}
       {model.notice ? (
         <Banner
@@ -224,7 +227,16 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
                 {t(`chip.${entry.chip}`)} <span className="fw-pjob-chip-count">{entry.count}</span>
               </FilterChip>
             ))
-          : null}
+          : model.state === 'loading'
+            ? // The list under them stays where it is: the chips are always these, only their numbers are read.
+              JOB_CHIPS.map((id) => (
+                <Place key={id}>
+                  <FilterChip pressed={id === chip}>
+                    {t(`chip.${id}`)} <span className="fw-pjob-chip-count">0</span>
+                  </FilterChip>
+                </Place>
+              ))
+            : null}
       </div>
       {/* N33 F3: the read was cut (the bar's term is already in it): only the newest are here, the filters find older ones. */}
       {read && !read.complete ? <Banner tone="warning" title={t('list.capped', { count: JOBS_LIST_MAX })} /> : null}

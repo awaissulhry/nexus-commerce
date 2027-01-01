@@ -31,7 +31,8 @@ describe('F-OC-101: four sections, top to bottom, each its own file and address'
   it('the Production kit is reused in place (L6): Waiting draws with its Section, reading and failed parts; no copy of the kit', () => {
     const waiting = source('./view/WaitingSection.tsx')
     expect(waiting).toContain("from '../../../../../../lib/record-sections/Kit'") // owb-b5 (w5.1): the kit moved to lib, unchanged
-    expect(waiting).toContain('<PartReading rows={3} height={44} />')
+    // While it is read: the rows that are known have their place (waiting-comes.vitest.test.ts).
+    expect(waiting).toContain('<WaitingCome order={order} model={model} card={known} />')
     expect(waiting).toContain('<PartFailed part={title} problem={waiting.problem} onRetry={() => actions?.onRetryProduction?.()} />')
     // owb-b5 (w5.1): the kit takes the tab's own address (a shared part names no office type); no copy is left at the old place.
     // owb-of-lm2 (LOOK MATCH, pin moved): the kit's Section takes the prototype's mark (icon, tone, count).

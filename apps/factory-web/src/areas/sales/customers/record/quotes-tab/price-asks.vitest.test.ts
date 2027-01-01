@@ -30,7 +30,7 @@ const ask = (over: Partial<PriceAsk> = {}): PriceAsk => ({
 })
 
 const hook = (model: PriceAsksHook['model'], over: Partial<PriceAsksHook> = {}): PriceAsksHook => ({ model, busy: null, said: null, onAccept: () => undefined, onRetry: () => undefined, ...over })
-const draw = (h: PriceAsksHook, mayAccept: boolean, agreedHref: string | null, locale: 'en' | 'it' = 'en') => render(createElement(PriceAsksSection, { hook: h, mayAccept, agreedHref }), locale)
+const draw = (h: PriceAsksHook, mayAccept: boolean, agreedHref: string | null, locale: 'en' | 'it' = 'en', expected: number | null = null) => render(createElement(PriceAsksSection, { hook: h, mayAccept, agreedHref, expected }), locale)
 
 describe('owr-s2-7 step 2 — Price asks: who reads, who answers (the money grain)', () => {
   it('the owner reads and accepts; a reader with the grain reads only; Sales (pricelists.view, no grain), the designer and the floor read nothing', () => {
@@ -102,6 +102,19 @@ describe('owr-s2-7 step 2 — Price asks: the rows as the design (rec.js:209)', 
     expect(withheld).not.toContain('href=')
     expect(textOf(draw(hook({ state: 'failed' }), true, '/x'))).toContain('The price asks could not be read.')
     expect(textOf(draw(hook({ state: 'ready', asks: [ask()] }, { said: { tone: 'success', key: 'priceAsks.agreed' } }), true, '/x'))).toContain('Agreed.')
+  })
+
+  it('while it is read: as many grey rows as the counts say, one line for who asks nothing; the drafts under it wait for it', () => {
+    const rows = (html: string) => html.match(/nds-skeleton/g)?.length ?? 0
+    const first = '<span hidden="" class="fw-first-read"></span>'
+    const reading = (expected: number | null) => draw(hook({ state: 'reading' }), true, '/x', 'en', expected)
+    expect(reading(null)).toContain(first)
+    expect(rows(reading(null))).toBe(1)
+    expect(rows(reading(0))).toBe(1)
+    expect(rows(reading(3))).toBe(3)
+    expect(rows(reading(200))).toBe(8)
+    for (const model of [{ state: 'ready', asks: [] }, { state: 'failed' }, { state: 'withheld' }] as const) expect(draw(hook(model), true, '/x')).not.toContain(first)
+    expect(read('../QuotesIncomingTab.tsx')).toContain('expected={tab.counts?.priceAsks ?? null}')
   })
 
   it('Italian (the office says "tu")', () => {

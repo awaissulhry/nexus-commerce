@@ -243,6 +243,15 @@ export function sectionStateIn(tab: Pick<TabFacts, 'counts' | 'door' | 'terms'>,
   return section === 'quotes' ? sectionStateOf(quoteCountsOf(tab.counts), tab.terms.quotes === null || empty, tab.door) : sectionStateOf(incomingCountsOf(tab.counts), tab.terms.incoming === null || empty, tab.door)
 }
 
+/**
+ * Whether a section has no size yet: the counts may still fold it to one line, or its list is still to come (`drawn`: its rows are read, or the read failed,
+ * and its words are here). Counts that failed fold nothing.
+ */
+export const sectionReads = (tab: Pick<TabFacts, 'counts' | 'failed'>, state: SectionState, drawn: boolean): boolean => (tab.counts === null && !tab.failed) || (state === 'list' && !drawn)
+
+/** The closed groups the band will draw once the counts are read: a 0 is drawn too, so their row is known before. */
+export const closedToCome = (tab: Pick<TabFacts, 'counts' | 'failed' | 'rights'>): readonly BeforeOrderGroup[] => (tab.counts === null && !tab.failed ? CLOSED_GROUPS.filter((group) => groupShown(group, tab.rights)) : [])
+
 /** A customer with nothing before an order (and no door open): ONE card stands in for the sections (10-design §3.6). */
 export const emptyTab = (band: Band | null, door: Door | null): boolean => band !== null && band.total === 0 && door === null
 

@@ -557,11 +557,13 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     // Only the leg's arrival, the live DDT and the form's reason change the reason (the form's other fields are the person's).
   }, [leg?.shipmentId, leg?.arrivedAt, liveId, ddtForm?.reason])
 
+  const onItsWay = value?.status === 'SHIPPED' && can.manage
   const model: ShipmentRecordModel = {
     prefix,
     can,
     // Not while it goes to our warehouse, or lies there: from there it is sent on first.
-    arrives: value?.status === 'SHIPPED' && can.manage && legs.legs !== null && (leg === null || (leg.state === 'SENT_ON' && (leg.gone ?? 0) === 0)),
+    arrives: onItsWay && legs.legs !== null && (leg === null || (leg.state === 'SENT_ON' && (leg.gone ?? 0) === 0)),
+    mayArrive: onItsWay && legs.legs === null && legs.problem === null,
     tab,
     shipment,
     ddts,

@@ -26,6 +26,9 @@ export function stepsOf(shipment: Pick<Shipment, 'status' | 'createdAt' | 'packe
   }))
 }
 
+/** How many papers it most likely has, until they are read: its delivery note, and the two papers of the law of one product. */
+export const papersLikely = (shipment: Pick<Shipment, 'ddtRequired'>): number => (shipment.ddtRequired ? 3 : 2)
+
 export interface PageBox {
   readonly id: string | null
   readonly seq: number | null

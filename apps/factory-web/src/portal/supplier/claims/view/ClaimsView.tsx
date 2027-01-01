@@ -8,6 +8,7 @@ import { PORTAL_CLAIM_SHOWS } from '@nexus/factory-domain/purchasing/claims/port
 import type { ClaimCard, ClaimShow, ClaimsRead } from '../api'
 import { claimHref, stateTone } from '../model'
 import { useClaimWords } from '../words'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../claims.css'
 
 /** The supplier's claims, newest first: what is wrong, with which goods, what we ask for and where it stands. One press opens one. */
@@ -29,6 +30,7 @@ export function ClaimsView({ model, actions }: { readonly model: ClaimsViewModel
   if (model.state === 'loading' && !read)
     return (
       <div className="fw-psc" role="status" aria-busy="true" aria-label={t('state.loading')}>
+        <FootWaits />
         <Skeleton height={32} width="50%" />
         <Skeleton height={76} />
         <Skeleton height={76} />

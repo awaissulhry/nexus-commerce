@@ -11,6 +11,7 @@ import { PhotosDialog, PhotoViewer, type PhotosActions, type PhotosModel, type P
 import { useReturnWords } from '../words'
 import type { Repair } from './api'
 import { garmentLine, LIMITS, moneyText, NS, repairSteps, unitPriceText, type RepairTab } from './model'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../returns.css'
 import './repair.css'
 
@@ -81,7 +82,13 @@ export interface RepairRecordActions {
 export function RepairRecordView({ model, actions, children }: { model: RepairRecordViewModel; actions?: RepairRecordActions; children?: ReactNode }) {
   const r = useT(NS)
   const listHref = `${model.prefix}/returns`
-  if (model.state === 'loading') return <Loading rows={4} height={80} />
+  if (model.state === 'loading')
+    return (
+      <>
+        <FootWaits />
+        <Loading rows={4} height={80} />
+      </>
+    )
   if (model.state === 'missing') return <RecordGone kind="missing" listHref={listHref} />
   if (model.state === 'error' || !model.repair) return <RecordGone kind="error" listHref={listHref} onRetry={actions?.onRetry} />
   const repair = model.repair

@@ -5,7 +5,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { COMPANIES, PREFIX, SITES } from '../shared/fixtures'
-import { loaded, loading } from '../shared/model'
+import { failed, loaded, loading } from '../shared/model'
 import type { CompanyWithSites } from '../shared/api'
 import { designScreen as sitesScreen } from '../sites/fixtures'
 import * as model from './model'
@@ -193,5 +193,19 @@ describe('a site that says Italy while its company is elsewhere', () => {
     expect(model.siteCountryDoubt({ ...site, address: { ...site.address, country: 'PK' } }, 'PK')).toBeNull()
     expect(model.siteMovedTo({ ...site, timezone: 'Europe/Rome' }, 'PK')).toEqual({ address: { ...site.address, country: 'PK' }, timezone: 'Asia/Karachi' })
     expect(model.siteMovedTo({ ...site, timezone: 'Asia/Karachi' }, 'PK')).toEqual({ address: { ...site.address, country: 'PK' } })
+  })
+})
+
+describe('the list of companies while it is read', () => {
+  const count = (companies: model.CompaniesViewModel['companies'], locale: (typeof LOCALES)[number] = 'en') => {
+    const view: model.CompaniesViewModel = { prefix: PREFIX, companies, asOf: null, can: { manageCompanies: true, viewSites: true, manageSites: true, viewCalendars: false }, currentCompanyId: null, query: '', showArchived: false, collapsed: [], pages: 1, notice: null }
+    const html = renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'admin', 'lists', 'records', 'ds-words']) }, createElement(CompaniesView, { model: view })))
+    return /<span class="cnt">(.*?)<\/span><(?!\/)/.exec(html)![1]!
+  }
+  it('its count has the room of the words that come, so the search beside it stands still; a read that failed says a dash', () => {
+    expect(count(loading())).toContain('<span class="fw-kept-place" aria-hidden="true" inert="">Companies: 2 · sites: 2</span>')
+    expect(count(loading(), 'it')).toContain('Società: 2 · stabilimenti: 2')
+    expect(count(loaded([...COMPANIES]))).toBe(`Companies: ${COMPANIES.length} · sites: ${COMPANIES.reduce((sum, company) => sum + company.sites.length, 0)}`)
+    expect(count(failed('problem.unavailable'))).toContain('—')
   })
 })

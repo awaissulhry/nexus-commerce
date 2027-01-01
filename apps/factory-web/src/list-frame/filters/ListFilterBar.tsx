@@ -9,6 +9,7 @@ import { withAsk, type Ask, type ChoiceAsk, type ChoiceField, type DayAsk, type 
 import { sameTerm } from '@nexus/factory-domain/views/filters/term'
 import { useDsLabels } from '../../lib/i18n/ds-labels'
 import { formatMoney } from '../../lib/i18n/format'
+import { readsLists } from '../../lib/i18n/program-lists'
 import { useLocale, useT } from '../../lib/i18n/provider'
 import { WithMessages } from '../../record-panels/i18n'
 import { useListFilterHost, type FilterChoice, type ListFilterHost } from './host'
@@ -29,6 +30,8 @@ const TYPED_MS = 500
 const SEARCH_MS = 250
 
 export const FILTER_NAMESPACES = ['list-filters', 'ds-words'] as const
+// With the page's own words, as the list's (ListFrame.tsx): else the bar comes over a list that stands already.
+readsLists('list-filters', 'ds-words')
 
 export function ListFilterBar({ filter }: { filter: ListFilter }) {
   const host = useListFilterHost()

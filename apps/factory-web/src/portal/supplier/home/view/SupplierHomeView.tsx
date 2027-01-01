@@ -11,6 +11,8 @@ import { ConfirmAllDialog, type ConfirmAllModel } from '../../orders/view/Dialog
 import { useOrderWords } from '../../orders/words'
 import type { Conversation } from '../api'
 import { upcomingHref, type Tile, type UpcomingLine } from '../model'
+import { FirstRead } from '../../../../lib/stand-still/FirstRead'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../../orders/supplier-orders.css'
 
 /**
@@ -60,6 +62,8 @@ export function SupplierHomeView({ model, actions, tasks }: { model: SupplierHom
   )
   const loading = (height: number) => (
     <div className="fw-pso-stack" role="status" aria-label={t('state.loading')}>
+      <FirstRead />
+      <FootWaits />
       {[0, 1, 2].map((row) => (
         <Skeleton key={row} height={height} />
       ))}
@@ -73,7 +77,7 @@ export function SupplierHomeView({ model, actions, tasks }: { model: SupplierHom
   })
 
   return (
-    <div className="fw-psh">
+    <div className="fw-psh fw-stand-still">
       {model.confirmed ? (
         <Banner
           tone="success"
@@ -85,7 +89,7 @@ export function SupplierHomeView({ model, actions, tasks }: { model: SupplierHom
           }
         />
       ) : null}
-      <div className="fw-psh-grid">
+      <div className="fw-psh-grid fw-stand-still">
         <div className="fw-psh-main">
           {model.waiting ? (
             <section className="fw-psh-section" aria-labelledby="fw-psh-waiting">

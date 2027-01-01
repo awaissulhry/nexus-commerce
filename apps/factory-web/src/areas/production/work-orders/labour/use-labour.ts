@@ -49,12 +49,13 @@ export function useLabourCost(api: ApiClient, workOrderId: string, open: boolean
       .then((value) => mine === offSeq.current && setOff({ value, problem: null }))
       .catch((error: unknown) => mine === offSeq.current && setOff({ value: null, problem: readProblem(error) }))
   }, [api, workOrderId])
+  // With every read of the work order (`workOrder` is a new one then), not only with a new version: a scan, a scrap or minutes off the standard move none.
   useEffect(() => {
     if (asks) read()
-  }, [asks, read, workOrder?.version])
+  }, [asks, read, workOrder])
   useEffect(() => {
     if (asksOff) readOff()
-  }, [asksOff, readOff, workOrder?.version])
+  }, [asksOff, readOff, workOrder])
   const retry = useCallback(() => {
     if (asks) read()
     if (asksOff) readOff()

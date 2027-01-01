@@ -40,6 +40,8 @@ export interface BoardLane {
   /** "3 orders · 23 pcs". */
   readonly count: string
   readonly cards: readonly BoardCard[]
+  /** Its place is kept: nobody knows yet what is in it. */
+  readonly coming?: true
 }
 
 /** The board of an answer, or null (the list's answer: the board is still being read). */
@@ -62,8 +64,9 @@ export const SENT = 'SENT'
 /**
  * The lanes in their order: the ones of the answer (the fixed departments, then what is ready to send), with "Not started" before them. At
  * the level Status the answer's five plain stages, whose first one holds what is not started. `t`: the production words · `tb`: the board's.
+ * `coming`: the orders that were sent are still read, and their lane has its place.
  */
-export function lanesOf(board: ProductionBoard, locale: Locale, t: Translate, tb: Translate, sent: ReadonlySet<string> = NONE): BoardLane[] {
+export function lanesOf(board: ProductionBoard, locale: Locale, t: Translate, tb: Translate, sent: ReadonlySet<string> = NONE, coming = false): BoardLane[] {
   const rows = new Map(board.items.map((row) => [row.id, row]))
   const cardOf = (row: ProductionRow, count: number | null): BoardCard => ({
     row,
@@ -93,7 +96,7 @@ export function lanesOf(board: ProductionBoard, locale: Locale, t: Translate, tb
   })
   const simple = (key: string, name: string, held: readonly ProductionRow[]): BoardLane => ({ key, name, hint: null, tone: 'slate', icon: { stage: 'PREPARING' }, short: String(held.length), count: countOf(held.length, held.reduce((total, row) => total + row.pieces, 0)), cards: held.map((row) => cardOf(row, null)) })
   const read = board.items.filter((row) => sent.has(row.id))
-  const first = read.length > 0 ? [simple(SENT, tb('board.sent'), read)] : []
+  const first: BoardLane[] = read.length > 0 ? [simple(SENT, tb('board.sent'), read)] : coming ? [{ ...simple(SENT, tb('board.sent'), []), short: '', count: '', coming: true }] : []
   if (!shares(board.level, 'progress')) return [...first, ...lanes]
   const waiting = unplacedOf(board, sent).notStarted
   return [

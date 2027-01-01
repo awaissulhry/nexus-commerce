@@ -249,6 +249,8 @@ export function FitGrid<T>({
       },
       onFirstDataRendered: (event) => {
         given.current.onFirstDataRendered?.(event)
+        // Its rows take their own room now (list-frame.css keeps it until here).
+        document.querySelector(`[grid-id="${event.api.getGridId()}"]`)?.closest('.fw-fit')?.setAttribute('data-drawn', '')
         soon()
         drawn.current = setTimeout(() => soon(), DRAWN_MS)
       },

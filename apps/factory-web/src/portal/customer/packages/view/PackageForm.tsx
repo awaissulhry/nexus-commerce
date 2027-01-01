@@ -42,7 +42,10 @@ const LABEL_ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp'
 export function PackageForm({ words, picked, draft, to, seesAddress, couriers, transport, label, held, busy, sendWords, problem, onDraft, onTakeOut, onPlace, onLabel, onSend }: PackageFormProps) {
   const { t, day } = words
   const file = useRef<HTMLInputElement>(null)
-  const [more, setMore] = useState(draft.word !== '' || draft.wantedOn !== null)
+  // The package it starts from fills the form a moment after it is drawn: its word and its day are shown then too; once open it stays open.
+  const says = draft.word !== '' || draft.wantedOn !== null
+  const [more, setMore] = useState(says)
+  if (says && !more) setMore(true)
   const pick = (courier: Courier) => onDraft({ ...draft, courier })
   const is = (courier: Courier) => draft.courier.kind === courier.kind && (courier.kind !== 'COURIER' || draft.courier.name === courier.name)
   return (

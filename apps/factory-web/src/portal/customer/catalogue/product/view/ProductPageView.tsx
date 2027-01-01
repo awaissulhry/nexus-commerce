@@ -4,14 +4,16 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeftRight, ChevronRight, CircleHelp, Download, FileText, List, Plus, RotateCcw, Ruler, Send, Shield, Shirt } from 'lucide-react'
 import { Card, Field, KeyValue, SummaryTable, Tabs } from '@nexus/ui/components'
-import { Button, Input, Pill } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Skeleton } from '@nexus/ui/primitives'
 import { formatDayTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { AnswerLine, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { StoreImage } from '../../../../../lib/store-address/StoreImage'
 import { SHEET_NAMESPACES, sheetPartWords, useSheetSay } from '../../../../../lib/product-sheet/sheet-words'
+import { Place } from '../../../../../lib/stand-still/Place'
 import { TabLink } from '../../../../../lib/tab-link/TabLink'
+import { FootWaits } from '../../../../shell/FootWaits'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
 import { useOrderingWords } from '../../../neworder/words'
@@ -36,6 +38,8 @@ export interface ProductPageModel {
   tabs: readonly { readonly id: ProductTab; readonly href: string }[]
   /** Its sample rounds; null: being read; 'failed': not read. */
   rounds?: readonly ProductRound[] | null | 'failed'
+  /** What is still read beside the product: its sizes and materials; its orders, by how many there are (null: they are here). Absent: nothing. */
+  reading?: { readonly sizes: boolean; readonly orders: number | null }
   /** The order button: its words' key, why it waits (words), or null; absent: no button (a product that is not read). */
   order?: { readonly key: string; readonly held: string | null } | null
   /** owr-s4-14b (item 10; design prod.js:82): the portal's Agreed prices page for a person who may open it; null: no button. */
@@ -75,7 +79,13 @@ export function ProductPageView({ model, onRetry, ...handlers }: { model: Produc
 
 function Body({ model, onRetry, ...handlers }: { model: ProductPageModel; onRetry?: () => void } & TechPackHandlers) {
   const t = useT(PRODUCT_NS)
-  if (model.state === 'loading') return <Loading rows={4} />
+  if (model.state === 'loading')
+    return (
+      <>
+        <FootWaits />
+        <Loading rows={4} />
+      </>
+    )
   if (model.state !== 'ready' || !model.page) return <ReadFailed title={t(model.state === 'missing' ? 'state.missing' : 'state.failed')} onRetry={model.state === 'error' ? onRetry : undefined} />
   const { page } = model
   const count: Partial<Record<ProductTab, number>> = { orders: page.orderCount ?? undefined, samples: Array.isArray(model.rounds) && model.rounds.length > 0 ? model.rounds.length : undefined, change: model.asks?.rows.length || undefined }
@@ -85,9 +95,9 @@ function Body({ model, onRetry, ...handlers }: { model: ProductPageModel; onRetr
       <Head page={page} model={model} onOrder={handlers.onOrder} />
       <Tabs ariaLabel={t('tab.label')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" linkAs={TabLink} />
       {model.tab === 'orders' ? (
-        <OrdersTab page={page} />
+        <OrdersTab page={page} reading={model.reading?.orders ?? null} />
       ) : model.tab === 'sizes' ? (
-        <SizesTab page={page} />
+        <SizesTab page={page} reading={model.reading?.sizes ?? false} />
       ) : model.tab === 'papers' ? (
         <PapersTab model={model} {...handlers} />
       ) : model.tab === 'samples' ? (
@@ -104,8 +114,11 @@ function Head({ page, model, onOrder }: { page: PortalProductPage; model: Produc
   const t = useT(PRODUCT_NS)
   const words = useOrderingWords()
   const picture = bandPictureOf(page)
-  const material = page.leathers.length > 0 ? { text: page.leathers.join(' · ') } : materialOf(page)
+  const reading = model.reading?.sizes ?? false
+  const material = page.leathers.length > 0 ? { text: page.leathers.join(' · ') } : (materialOf(page) ?? (reading ? { key: 'notChosen' as const } : null))
   const sizes = sizesAnswerOf(page)
+  /** "Not chosen yet" is said once that is read; until then the line has its place, so what stands after it does not move. */
+  const unread = (words: string) => <span className="fw-pprod-muted">{reading ? <Place>{words}</Place> : words}</span>
   const facts = [
     {
       label: t('overview.sizes.title'),
@@ -113,7 +126,7 @@ function Head({ page, model, onOrder }: { page: PortalProductPage; model: Produc
         sizes.kind === 'mtm' ? (
           t('overview.sizes.mtm')
         ) : sizes.kind === 'none' ? (
-          <span className="fw-pprod-muted">{t('overview.sizes.none')}</span>
+          unread(t('overview.sizes.none'))
         ) : (
           <ul className="fw-pprod-sizes" aria-label={t('overview.sizes.title')}>
             {page.sizes.list.map((size) => (
@@ -125,7 +138,7 @@ function Head({ page, model, onOrder }: { page: PortalProductPage; model: Produc
         ),
     },
     ...(page.colours.length > 0 ? [{ label: t('head.colours'), value: page.colours.join(' · ') }] : []),
-    ...(material ? [{ label: t('overview.facts.materials'), value: 'text' in material ? material.text : <span className="fw-pprod-muted">{t(`overview.facts.${material.key}`)}</span> }] : []),
+    ...(material ? [{ label: t('overview.facts.materials'), value: 'text' in material ? material.text : unread(t(`overview.facts.${material.key}`)) }] : []),
     ...(page.protective ? [{ label: t('overview.facts.protection'), value: page.ppe?.class ? t('overview.facts.ceClass', { class: page.ppe.class }) : <span className="fw-pprod-muted">{t('overview.facts.noClass')}</span> }] : []),
     // MONEY WALL: a person without the price right has no price row at all.
     ...(page.price
@@ -168,9 +181,21 @@ function Head({ page, model, onOrder }: { page: PortalProductPage; model: Produc
   )
 }
 
-function OrdersTab({ page }: { page: PortalProductPage }) {
+/** As many as the tab shows at most (the page's read). */
+const ORDERS_SHOWN = 6
+
+function OrdersTab({ page, reading }: { page: PortalProductPage; /** How many are still read; null: they are here. */ reading: number | null }) {
   const t = useT(PRODUCT_NS)
   const orders = page.orders ?? []
+  if (orders.length === 0 && reading !== null)
+    return (
+      <div className="fw-pprod-rows" role="status" aria-busy="true" aria-label={t('tab.orders')}>
+        <FootWaits />
+        {Array.from({ length: Math.min(Math.max(reading, 1), ORDERS_SHOWN) }, (_, row) => (
+          <Skeleton key={row} height={55} />
+        ))}
+      </div>
+    )
   if (orders.length === 0) return <p className="fw-pprod-empty">{t('overview.orders.none')}</p>
   return (
     <ul className="fw-pprod-rows">
@@ -336,9 +361,17 @@ function AskChange({ sending, failed, onAsk }: { sending: boolean; failed: strin
   )
 }
 
-function SizesTab({ page }: { page: PortalProductPage }) {
+function SizesTab({ page, reading }: { page: PortalProductPage; reading: boolean }) {
   const t = useT(PRODUCT_NS)
   const say = useSheetSay()
+  // Made to measure or in sizes, and its measures: nothing is said of them before they are read.
+  if (reading)
+    return (
+      <>
+        <FootWaits />
+        <Loading rows={3} height={96} />
+      </>
+    )
   const sizes = sizesAnswerOf(page)
   const mtm = sizes.kind === 'mtm'
   const points = page.measures?.rows.length ?? 0

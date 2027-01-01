@@ -75,7 +75,7 @@ function AccountBody({ model, actions }: { model: AccountViewModel; actions?: Ac
           </Banner>
         </div>
       ) : null}
-      <div className="fw-pacc-grid">
+      <div className="fw-pacc-grid fw-stand-still">
         <ProfileCard model={model.profile} slow={model.slow} actions={actions?.profile} />
         <EmailCard model={model.emails} slow={model.slow} actions={actions?.emails} />
         <div className="fw-pacc-wide">

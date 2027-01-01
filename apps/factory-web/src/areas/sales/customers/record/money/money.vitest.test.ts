@@ -411,7 +411,10 @@ describe('F-CM-101: the views (cm-w1 W1.3; 10-design §1, §2; 18-lead-settles L
     for (const file of readdirSync(new URL('../view/money/', import.meta.url)).filter((name) => /\.tsx?$/.test(name))) {
       expect(view(file), file).not.toMatch(/lib\/api|use-customer-money-tab|useCustomerMoney\b|useOfficeApi|fetch\(|use-money-acts/)
     }
-    expect(source('./CustomerMoney.tsx')).toContain('useCustomerMoneyTab({ partyId: party.id')
+    const container = source('./CustomerMoney.tsx')
+    expect(container).toContain('useCustomerMoneyTab({ partyId: party.id')
+    // Above its words: what waits for them runs no effect, so the questions would be asked only after them.
+    expect(container.indexOf('useCustomerMoneyTab({')).toBeLessThan(container.indexOf('<WithMessages namespaces={MONEY_TAB_NAMESPACES}>'))
   })
 
   it('the layout: the kit\'s room with the order Money\'s class and ours, the ONE shared answer, Balance then To collect, the shared parts imported, never copied', () => {

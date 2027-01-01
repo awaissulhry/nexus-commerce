@@ -98,6 +98,7 @@ import { LOOK_KEY, lookNamed, lookOf, looksFor, placeQuery, tabNamed, type Order
 import { useWork } from './use-work'
 import { LookSwitch } from './view/LookSwitch'
 import { FirstRead, useFirstReads } from '../../../lib/stand-still/FirstRead'
+import { FootWaits } from '../../shell/FootWaits'
 import './acts/acts.css'
 
 /** What an order's own page draws with besides this one's words: brought early (lib/next-page/BringNext.tsx). */
@@ -113,7 +114,7 @@ const ORDER_LISTS = ['box-receipt', 'portal-documents', 'portal-book', 'order-me
  */
 export function CustomerOrdersPage() {
   return (
-    <WithMessages namespaces={[NS, 'ds-words', 'lists', DRAFT_NS /* owb-po7: Review and send */, SHEET_NS /* owb-po7: the sheet's parts */, ACTS_NS, COMPOSE_NS, ORDER_PAGE_NS, HOME_NS /* what an answer is about */, ANSWERS_NS, PRODUCTION_NS, 'portal', 'shell', 'orders-sheet' /* owr-s2-3: the ONE sheet's Customise words */]}>
+    <WithMessages namespaces={[NS, 'ds-words', 'lists', DRAFT_NS /* owb-po7: Review and send */, SHEET_NS /* owb-po7: the sheet's parts */, ACTS_NS, COMPOSE_NS, ORDER_PAGE_NS, HOME_NS /* what an answer is about */, ANSWERS_NS, PRODUCTION_NS, 'portal', 'shell', 'orders-sheet' /* owr-s2-3: the ONE sheet's Customise words */, 'list-filters' /* the bar over the list: when its words came later, it did too, and moved the tabs */]}>
       <Suspense fallback={null}>
         <OrdersRoute />
       </Suspense>
@@ -1137,7 +1138,9 @@ function ListContainer() {
             prefix: frame.prefix,
             updates: work.updates,
             pictures,
-            subjectOf: (row) => sheetById.get(row.id)?.subject?.trim() || null,
+            ordersReading: state === 'loading' || requests.state === 'loading',
+            // Until the orders are read: its own reference, what the sheet says of an order without a subject.
+            subjectOf: (row) => sheetById.get(row.id)?.subject?.trim() || (state === 'loading' ? row.customerRef?.trim() : null) || null,
             packagesHref,
           }}
           actions={{ onOpen: (row) => router.push(whole?.others.get(row.id)?.href ?? rowHref(frame.prefix, row)), onShowUpdates: again }}
@@ -1151,6 +1154,7 @@ function ListContainer() {
   return (
     <>
       {firstReads ? <FirstRead page /> : null}
+      {firstReads ? <FootWaits /> : null}
       {look === 'where' ? where : look === 'sheet' ? sheet : list}
       <BringNext page="portal.order" href={anOrder ? pageHref(pageOf(anOrder)) : null} lists={ORDER_LISTS} />
       {acts.windows}

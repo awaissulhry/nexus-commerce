@@ -28,6 +28,9 @@ export function sheetHrefOf(prefix: string, filter: SheetFilter, f = ''): string
   return `${prefix}/sales/orders${tail ? `?${tail}` : ''}`
 }
 
+/** Before the orders are read a tile has its door and its place, and no number (`counting`). */
+export const NOT_COUNTED: SheetTiles = Object.freeze({ incoming: 0, waitingForPrint: 0, inProduction: 0, problems: 0, late: 0, readyToShip: 0 })
+
 /**
  * The six tiles as Today draws them: the sheet's own tiles and doors (one map, `office-sheet/map.ts` TILES), so "Problems" and "Late" open exactly
  * the orders they counted; one problem opens itself (`rows`: the orders Today has read). `seesWork`: the reader may see the work (workorders.view).

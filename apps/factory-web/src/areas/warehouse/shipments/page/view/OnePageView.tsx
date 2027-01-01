@@ -10,8 +10,9 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { PartReading } from '../../../../../lib/record-sections/Kit'
+import { FirstRead } from '../../../../../lib/stand-still/FirstRead'
 import type { Shipment } from '../../api'
-import { boxesOf, eventsOf, PAGE_NS, stepsOf, type PageNote } from '../model'
+import { boxesOf, eventsOf, PAGE_NS, papersLikely, stepsOf, type PageNote } from '../model'
 import { ClockNote } from '../../../../../lib/clock-note/ClockNote'
 import { sized } from '../../../../../lib/size'
 import '../shipment-page.css'
@@ -44,6 +45,9 @@ export interface OnePageActions {
   readonly onPrint?: () => void
   readonly onChange?: () => void
 }
+
+/** With the 10 px between the grey rows three of them are as high as three papers of the list (155 px). */
+const PAPER_HIGH = 45
 
 export function OnePageView({ model, actions = {} }: { readonly model: OnePageModel; readonly actions?: OnePageActions }): ReactElement {
   const t = useT(PAGE_NS)
@@ -156,7 +160,7 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
             </p>
           </Card>
 
-          <Card padded>
+          <Card padded className="fw-stand-still">
             <div className="fw-spg-head">
               <h2>{t('papers.title')}</h2>
               {model.mayPrint ? (
@@ -165,7 +169,13 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
                 </Button>
               ) : null}
             </div>
-            {model.papers ?? <PartReading rows={2} />}
+            {model.papers ?? (
+              <>
+                <PartReading rows={papersLikely(shipment)} height={PAPER_HIGH} />
+                {/* Nobody knows before how many they are: the line under them comes with them. */}
+                <FirstRead />
+              </>
+            )}
             <p className="fw-spg-line is-more">
               <FileText size={16} aria-hidden />
               <Link href={`${at}?tab=documents`}>{t('papers.all')}</Link>

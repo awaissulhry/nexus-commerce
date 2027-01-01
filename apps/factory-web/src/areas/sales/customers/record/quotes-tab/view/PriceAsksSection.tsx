@@ -5,9 +5,13 @@ import { Check, Tag } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { FirstRead, useFirstReads } from '../../../../../../lib/stand-still/FirstRead'
 import { euroWords } from '../../../../../../lib/prices-sheet/decimal-sum'
 import { askLineOf, type PriceAsksHook } from '../price-asks'
 import { BEFORE_ORDER_NS } from './BeforeOrderBand'
+
+/** More grey rows than this say nothing more. */
+const MOST_GREY = 8
 
 /**
  * owr-s2-7 step 2 (R3 § 1 C; prototype rec.js:209 `sec({ title:'Price asks', icon:'tag', tone:'yellow' … })`) — the customer page's
@@ -15,11 +19,12 @@ import { BEFORE_ORDER_NS } from './BeforeOrderBand'
  * (or "asks € 480"), Accept on a wished price (pricelists.manage with the grain) — the head's count, its door "Agreed prices" (Finance ›
  * Agreed prices) and its ⓘ. Empty: "No price is asked."; no price grain: "Prices are not part of your access." (no read was made).
  */
-export function PriceAsksSection({ hook, mayAccept, agreedHref }: { hook: PriceAsksHook; /** pricelists.manage with the grain. */ mayAccept: boolean; /** Finance › Agreed prices; null: no door (no price grain). */ agreedHref: string | null }) {
+export function PriceAsksSection({ hook, mayAccept, agreedHref, expected = null }: { hook: PriceAsksHook; /** pricelists.manage with the grain. */ mayAccept: boolean; /** Finance › Agreed prices; null: no door (no price grain). */ agreedHref: string | null; /** How many asks the tab's counts say are open: the rows that come. Not known: none, as most customers. */ expected?: number | null }) {
   const b = useT(BEFORE_ORDER_NS)
   const locale = useLocale()
   const model = hook.model
   const asks = model.state === 'ready' ? model.asks : []
+  const first = useFirstReads(model.state === 'reading')
   const head = {
     id: 'price-asks',
     title: b('priceAsks.title'),
@@ -47,7 +52,8 @@ export function PriceAsksSection({ hook, mayAccept, agreedHref }: { hook: PriceA
   if (model.state === 'reading') {
     return (
       <Section {...head}>
-        <PartReading rows={2} />
+        {first ? <FirstRead /> : null}
+        {expected ? <PartReading rows={Math.min(expected, MOST_GREY)} height={28} /> : <PartReading rows={1} height={20} />}
       </Section>
     )
   }

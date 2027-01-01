@@ -38,6 +38,7 @@ import {
 } from '../model'
 import { useDeliveryWords, type DeliveryWords } from '../words'
 import { HidesTable, LineChecks, TermsFacts } from './parts'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../deliveries.css'
 
 /**
@@ -140,6 +141,7 @@ export function AnnounceView({ model, actions }: { model: AnnounceViewModel; act
   if (model.state === 'loading') {
     return (
       <div className="fw-psn" role="status" aria-busy="true" aria-label={t('state.loading')}>
+        <FootWaits />
         <Skeleton height={32} width="60%" />
         <Skeleton height={120} />
         <Skeleton height={120} />

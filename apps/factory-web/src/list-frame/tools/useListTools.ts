@@ -29,6 +29,8 @@ export interface ListToolsArgs<T> {
 
 export interface ListToolsState<T> {
   readonly transport: ListToolsTransport | null
+  /** Its tools come in a moment: which list of the page this is, is known once it stands there. */
+  readonly awaited: boolean
   readonly listKey: string | null
   /** The frame's columns with the layout on screen. */
   readonly columns: ColDef<T>[]
@@ -178,6 +180,7 @@ export function useListTools<T>({ frame, listKey: own, columns, title }: ListToo
 
   return {
     transport: listKey ? transport : null,
+    awaited: own === undefined && pageKey !== null && index === null,
     listKey,
     columns: shown,
     tools,
