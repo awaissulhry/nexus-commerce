@@ -1,5 +1,5 @@
 /* Admin › Settings: LAYOUT with semantic tokens only; the controls are the design system's. */
-/* Some fifteen small questions at once: all of them have their answer within this. */
+/* Some fifteen small questions at once: grey rows until all of them have their answer, never longer than this. */
 .fw-set-page { --fw-still: 2.5s; }
 .fw-set-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: var(--nds-space-16); }
 .fw-set-cardbox { display: flex; min-width: 0; }

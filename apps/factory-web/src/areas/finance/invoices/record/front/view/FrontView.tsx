@@ -21,6 +21,7 @@ import { PaperBeside } from '../../../desk/view/InvoicePanel'
 import { PaperWays } from '../../../desk/view/OtherPanels'
 import type { InvoiceLanguage } from '../api'
 import type { CameIn, CheckRow, HappenedRow, TaxOffice, TheirPrice } from '../model'
+import { FirstRead } from '../../../../../../lib/stand-still/FirstRead'
 import '../front.css'
 
 export type FrontWindow = { readonly kind: 'mail' } | { readonly kind: 'off'; readonly row: CameIn }
@@ -31,6 +32,8 @@ export interface FrontModel {
   readonly paper: { readonly document: Record<string, unknown>; readonly language: 'it' | 'en'; readonly frame: PaperFrame } | null
   /** The reader sees no prices, so no paper. */
   readonly paperHidden: boolean
+  /** The paper is still read, or could not be. */
+  readonly paperRead?: 'reading' | 'failed' | null
   readonly checks: readonly CheckRow[]
   readonly checksRead: boolean
   readonly theirPrices: readonly TheirPrice[]
@@ -58,6 +61,7 @@ export interface FrontModel {
   readonly mayRemind?: boolean
 }
 export interface FrontActions {
+  onReadAgain?: () => void
   onBefore?: (next: Before) => void
   onUndo?: () => void
   onEdit?: () => void
@@ -96,6 +100,10 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
         <div className="fw-ivf-paper">
           {model.paper ? (
             <PaperBeside frame={model.paper.frame} paper={{ document: model.paper.document, language: model.paper.language, lookId: null }} docType={model.invoice.docType} label={t('side.paper', { customer: model.invoice.party.legalName })} />
+          ) : model.paperRead === 'reading' ? (
+            <div className="fw-ivf-comes" role="status" aria-label={f('common.working')} />
+          ) : model.paperRead === 'failed' ? (
+            <Banner tone="warning" title={t('find.failed')} action={actions?.onReadAgain ? <Button size="sm" onClick={actions.onReadAgain}>{f('common.retry')}</Button> : undefined} />
           ) : (
             <p className="fw-fin-hint">{model.paperHidden ? t('side.noPrice') : t(own ? 'front.ownPaper' : 'front.noPaper')}</p>
           )}
@@ -110,7 +118,7 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
             </div>
           )}
         </div>
-        <div className="fw-ivf-cards">
+        <div className="fw-ivf-cards fw-stand-still">
           {draft ? (
             <>
               <BeforeCard model={model} actions={actions} precheck={slots?.precheck} />
@@ -126,6 +134,7 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
           ) : (
             <>
               <Happened model={model} />
+              {model.mail === null ? <FirstRead /> : null}
               {!own && <Money model={model} actions={actions} />}
               {!own && <Wrong model={model} actions={actions} />}
             </>

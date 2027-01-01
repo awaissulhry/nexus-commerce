@@ -32,7 +32,7 @@ describe('W1 + W2 — the design’s 8 tabs, each with its count', () => {
   })
 
   it('before the first read no tab shows a made-up 0; an older answer without counts reads as none', () => {
-    expect(filtersOf(null, t).every((tab) => tab.count === undefined)).toBe(true)
+    expect(filtersOf(null, t).every((tab) => tab.count === null)).toBe(true)
     const answer = sheetAnswerSchema.parse({ rows: [], tiles: { incoming: 0, waitingForPrint: 0, inProduction: 0, problems: 0, late: 0, readyToShip: 0 }, nextCursor: null })
     expect(answer.counts).toBeNull()
   })

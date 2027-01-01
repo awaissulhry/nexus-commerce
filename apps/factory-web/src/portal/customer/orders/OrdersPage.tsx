@@ -931,7 +931,7 @@ function ListContainer() {
   const allSheetOrders = [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)]
   const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
   // owb-po-lm2 (prototype `filterTabs`): each tab with its count, tinted as the prototype's — the Sheet's and the List's.
-  const sheetTabs = { items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], ...(read ? { count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length } : {}) })), active: sheetFilter, onPick: (id: string) => (isPortalSheetFilter(id) ? place({ tab: id }) : undefined) }
+  const sheetTabs = { items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], count: read ? allSheetOrders.filter((order) => tabHolds(id, order.life)).length : null })), active: sheetFilter, onPick: (id: string) => (isPortalSheetFilter(id) ? place({ tab: id }) : undefined) }
   // owr-s2-3 (walk 33; prototype sheet.js sheetBulk): "Send the drafts · 2…" and "Delete the drafts · 2" count the drafts picked — the
   // Sheet's and the List's ONE band (owr-s2-15, prototype portal.js `sheetBulk('portal', list)` above the List's table).
   // Only the looks: a changed order or a price is answered alone, with its lines and its sums on the screen.

@@ -50,3 +50,10 @@
 .fw-mrp-page {
   --fw-still: 2.4s;
 }
+
+/* The name of the plant takes a line of its own on a phone: its place, until it is read. */
+@media (min-width: 720px) {
+  .fw-mrp-site-comes {
+    display: none;
+  }
+}

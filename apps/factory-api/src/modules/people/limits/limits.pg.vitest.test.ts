@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { localInstant, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, fixedClock } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedRoles } from '../../../../../../packages/factory-db/seed/roles'
 import { callerFor } from '../../../core/command'
 import type { Log } from '../../../core/queue'
+import { useServerClock } from '../../../core/time'
 import { runAlertEvaluation } from '../../../platform/alerts/engine'
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
@@ -21,12 +22,17 @@ import { grant, keysOf, local, openWorld, pathsOf, ROME, type Json, type World }
 
 const NS = 'w2b42-limits'
 let w: World
-const today = businessDate(new Date(), ROME)
+// The yearly cap counts one year: on 1 January the overtime of yesterday is of the year before, and nobody is close to it. On that one day these tests
+// stand on 31 December, late in the evening.
+const realToday = businessDate(new Date(), ROME)
+const isNewYear = realToday.endsWith('-01-01')
+const today = isNewYear ? plusDays(realToday, -1) : realToday
 const yesterday = plusDays(today, -1)
 const companyBody = () => ({ companyId: w.T.companyA, siteId: null, kind: 'OVERTIME_YEARLY_CAP', version: null, limitMinutes: 12000, action: 'WARN', alertRoles: ['admin'], source: 'CCNL', legalReference: 'SAMPLE CCNL art. 7' })
 const log: Log = { info: () => undefined, warn: () => undefined, error: () => undefined }
 
 beforeAll(async () => {
+  if (isNewYear) useServerClock(fixedClock(local('23:30', today)))
   w = await openWorld('w2b42_limits', NS, (T) => ({
     planner: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['people.shifts.view'])] },
     onlyOneCompany: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['people.limits.manage'], [T.companyA])] },
@@ -35,6 +41,7 @@ beforeAll(async () => {
 }, 600_000)
 
 afterAll(async () => {
+  useServerClock(undefined)
   await w?.close()
 }, 60_000)
 
@@ -145,7 +152,7 @@ describe('warnings before a limit is broken', () => {
   it('raises one alert per site and limit, naming nobody, told to the roles the limit names, and clears it by itself', async () => {
     const { T } = w
     const roles = await w.admin<{ id: string; key: string }>(`SELECT id, key FROM "Role" WHERE "tenantId" = $1 AND key = 'floor_supervisor'`, [T.tenant])
-    await w.admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "validFrom") VALUES ($1, $2, $3, $4, true, now() - interval '1 day')`, [newId(), T.tenant, T.member, roles[0]!.id])
+    await w.admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "validFrom") VALUES ($1, $2, $3, $4, true, now() - interval '2 days')`, [newId(), T.tenant, T.member, roles[0]!.id])
     await runAlertEvaluation({ database: w.database, log })
     const alerts = await w.admin(`SELECT * FROM "Alert" WHERE "tenantId" = $1 AND "ruleKind" = 'WORKING_TIME_LIMIT' ORDER BY "dedupeKey"`, [T.tenant])
     const cap = alerts.find((alert) => alert.dedupeKey === `WORKING_TIME_LIMIT:${T.siteA1}:OVERTIME_YEARLY_CAP`)!

@@ -13,6 +13,7 @@ import { CustomiseDialog, DENSITY_CHOICES, ExportJobDialog, RemoveViewDialog, Sa
 import { exportColumnsOf, isActiveJob, recentJobs } from './model'
 import { problemOf, type ExportJob, type SavedView, type ToolsProblem, type ViewDraft, type ViewsAnswer } from './transport'
 import { stateOfScreen, type ListToolsState } from './useListTools'
+import { Place } from '../../lib/stand-still/Place'
 
 /**
  * The list toolbar's shared words (B-W2a-23; design shell.lists sec:toolbar "Search · Rows ▾ · Columns ▾ · density ·
@@ -439,6 +440,14 @@ export function ListToolsBar<T>({ state, withheld, about, builtIns, suggested, c
         items={columnsItems}
         triggerProps={{ className: 'nds-btn sm', 'aria-label': t('tools.columnsLabel'), title: t('tools.columnsLabel') }}
       />
+      {!state.answer && !state.problem && (
+        // Not known yet if this list can be exported (nearly every one can): its place.
+        <Place>
+          <button type="button" className="nds-btn sm" tabIndex={-1}>
+            <Download size={13} aria-hidden /> {t('tools.export')}
+          </button>
+        </Place>
+      )}
       {exportsOn && (
         <Menu
           open={exportOpen}

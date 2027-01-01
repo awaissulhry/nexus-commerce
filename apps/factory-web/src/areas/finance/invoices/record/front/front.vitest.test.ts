@@ -14,10 +14,10 @@ import type { PriceCheck } from '../../../../sales/orders/price-check/api'
 import { cameInOf, checkRows, happenedOf, pressOn, theirPricesOf } from './model'
 
 /** One invoice with its paper in front: what is right before it goes, what happened after, its money, and every state in both languages. */
-const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en'): string => {
+const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en', more: object = {}): string => {
   const item = designScreen.cases.find((entry) => entry.id === id)!
   const View = designScreen.view as unknown as ComponentType<{ model: unknown }>
-  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model: item.model })))
+  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model: { ...(item.model as object), ...more } })))
 }
 
 describe('before it goes', () => {
@@ -50,6 +50,16 @@ describe('before it goes', () => {
   it('a price question that got no answer is said, never taken for a customer who agrees', () => {
     expect(drawn('draft-price-unread')).toContain('We could not ask what the customer says it costs')
     expect(drawn('draft')).not.toContain('We could not ask what the customer says it costs')
+  })
+  it('a paper that is still read has its place, one that could not be read is said: neither is an invoice without an address', () => {
+    const noAddress = 'The paper comes when the invoice names'
+    expect(drawn('draft', 'en', { front: { paper: null, paperRead: null } })).toContain(noAddress)
+    const reading = drawn('draft', 'en', { front: { paper: null, paperRead: 'reading' } })
+    expect(reading).toContain('class="fw-ivf-comes"')
+    expect(reading).not.toContain(noAddress)
+    const failed = drawn('draft', 'en', { front: { paper: null, paperRead: 'failed' } })
+    expect(failed).toContain('could not be read')
+    expect(failed).not.toContain(noAddress)
   })
   it('the press on it is found while it waits or was refused, not once it is over', () => {
     expect(pressOn([PRESS], PRESS.recordId)).toBe(PRESS)

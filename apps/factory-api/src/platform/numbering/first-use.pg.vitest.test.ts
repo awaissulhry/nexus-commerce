@@ -8,6 +8,7 @@ import { DOCUMENT_KINDS, FLOOR_DOCUMENT_KINDS, type DocumentKind } from '@nexus/
 import { makesItself } from '@nexus/factory-domain/numbering/start'
 import { callerFor, COMMAND_SETTINGS, runCommand } from '../../core/command'
 import type { RequestContext } from '../../core/context'
+import { useServerClock } from '../../core/time'
 import { systemContext } from '../outbox/system'
 import { allocateNumber, type IssuedNumber } from './allocate'
 import { canNumber, firstNumberShown } from './first-use'
@@ -28,6 +29,7 @@ const south = { company: newId(), site: newId(), tablet: newId() }
 type Place = typeof north
 
 const admin = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+const TODAY = '2026-12-29T09:00:00.000Z'
 const at = (instant: string) => ({ ...COMMAND_SETTINGS, clock: fixedClock(instant) })
 const manager: Grant = { permissions: ['numbering.manage', 'numbering.view'], companies: 'all', sites: 'all', parties: 'all' }
 const office = (): RequestContext => ({ audience: 'office', tenantId: tenant, actorId: user, grants: [manager], requestId: newId() })
@@ -46,7 +48,7 @@ async function take(context: RequestContext, kind: DocumentKind, companyId: stri
       if (more.fail) throw new Error('something after the number failed')
       return { ...issued }
     },
-    at(more.now ?? '2026-12-29T09:00:00.000Z'),
+    at(more.now ?? TODAY),
   )
   return result
 }
@@ -130,10 +132,12 @@ describe('the first paper of a kind makes its number series', () => {
     const tablets = await Promise.all([take(floor(north), 'NCR', north.company, { hold }), take(floor(north), 'NCR', north.company, { hold })])
     expect(tablets.map((issued) => issued.value).sort()).toEqual([1, 2])
     const beside = together(2)
+    // The button is pressed on the day of the paper: one clock for both, in every year this test runs.
+    useServerClock(fixedClock(TODAY))
     const [paper] = await Promise.all([
       take(office(), 'QUOTE', south.company, { hold: beside }),
       beside().then(() => makeMissingSeries(callerFor(database, office()), { companyId: south.company })),
-    ])
+    ]).finally(() => useServerClock(undefined))
     expect(paper!.value).toBe(1)
     expect(await seriesOf(south.company, 'QUOTE')).toMatchObject([{ nextValue: 2 }])
   })

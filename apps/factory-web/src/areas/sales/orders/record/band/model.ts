@@ -368,6 +368,9 @@ export function designStateOf(requests: readonly { readonly kind: string; readon
  */
 export const designWithHelpOf = (approvals: DesignState | null, withDesigner: boolean | null | undefined): DesignState | null => approvals ?? (withDesigner ? 'HELP' : null)
 
+/** The design work is on: nobody is asked any more to give it to the designer (the confirmed order's rule, for a draft too). */
+export const designIsOn = (withDesigner: boolean, state: DesignState | null | undefined): boolean => withDesigner || !!state
+
 /**
  * owb-of7 step 2 + owb-b8 (the Owner's pick (b) of 2026-11-28): who may send the design for approval — partners.approvals.ask AND the
  * order's write right (orders.manage), or orders.view.own: the office designer, who opens an order only while it is on it (the API

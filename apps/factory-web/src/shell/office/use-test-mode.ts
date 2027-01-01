@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { browserApi } from '../../lib/api/browser'
 import { useLiveChanges } from '../../record-panels/live'
 import { NO_NOTICES, readShellNotices, type ShellNotices } from './notices'
+import type { SaidOnTop } from './said-on-top'
 import { TEST_MODE_EVENTS, testModeBanner, type TestModeRights } from './test-mode'
 import type { SystemBanner } from './view/OfficeShellView'
 
@@ -22,7 +23,7 @@ const SETTLE_MS = 800
  * `first`: the answer the server had when it made the page (app/(office)/w/[company]/layout.tsx). The strip then stands there from the first moment;
  * asked by the browser alone it came after the page and pushed all of it down, 89 px on a desktop and 106 px on a phone.
  */
-export function useShellNotices(company: string, companyId: string | null, rights: TestModeRights, first: ShellNotices | null = null): { testMode: SystemBanner | null; localMailbox: boolean; mail: ShellNotices['mail'] } {
+export function useShellNotices(company: string, companyId: string | null, rights: TestModeRights, first: ShellNotices | null = null): { testMode: SystemBanner | null; saidOnTop: SaidOnTop | null; localMailbox: boolean; mail: ShellNotices['mail'] } {
   const api = useMemo(() => browserApi({ company }), [company])
   const [notices, setNotices] = useState<ShellNotices>(first ?? NO_NOTICES)
   const seq = useRef(0)
@@ -52,6 +53,8 @@ export function useShellNotices(company: string, companyId: string | null, right
   }, [read, first])
   useLiveChanges({ onChange: (change) => (TEST_MODE_EVENTS.includes(change.type) || change.type === 'email.mailbox_changed') && soon(), onReconnect: soon })
 
+  // What the pages under the strip need not say again (said-on-top.ts).
+  const saidOnTop = useMemo(() => (notices === NO_NOTICES || notices.testModes.bannerHidden ? null : { companyId }), [notices, companyId])
   // A local test server keeps its mails; everywhere else a mail that can go does reach the customer.
-  return { testMode: testModeBanner({ notices: notices.testModes, rights, mailIsReal: notices.mail?.ready === true && !notices.localMailbox }), localMailbox: notices.localMailbox, mail: notices.mail }
+  return { saidOnTop, testMode: testModeBanner({ notices: notices.testModes, rights, mailIsReal: notices.mail?.ready === true && !notices.localMailbox }), localMailbox: notices.localMailbox, mail: notices.mail }
 }

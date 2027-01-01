@@ -6,7 +6,8 @@ import { Check, CircleDashed, Flag } from 'lucide-react'
 import { Banner, Card } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { FirstRead } from '../../../../lib/stand-still/FirstRead'
+import { StandStill } from '../../../../lib/stand-still/FirstRead'
+import { Place } from '../../../../lib/stand-still/Place'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { AdminMessages } from '../../shared/view/parts'
 import { PageBand } from '../../../people/structure/parts/PageBand'
@@ -14,7 +15,7 @@ import { FindSetting } from '../../settings/view/FindSetting'
 import { NewBrandButton, OtherSettings, SettingsCard, type CardsActions } from '../../settings/view/SettingsCards'
 import type { EmergencySite } from '../../shared/emergency/emergency'
 import { madeCallsWords, type DepartmentTick } from '../fill'
-import { doneCount, roadOpen, type OverviewViewModel, type PackagesOf, type Point, type SetupNotice } from '../model'
+import { doneCount, opensByItself, roadOpen, type OverviewViewModel, type PackagesOf, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
 import { ReadyCard } from './ReadyCard'
 import { RoadCard } from './RoadCard'
@@ -71,8 +72,10 @@ export function AdminOverviewView({ model, actions, children }: { model: Overvie
 
 function Overview({ model, actions }: { model: OverviewViewModel; actions?: OverviewActions }) {
   const t = useT('settings-page')
+  // The cards are seen and the points are still read: the long list of them would push the cards away under the finger. It stays folded, one press away.
+  const [late, setLate] = useState(false)
   return (
-    <div className="fw-adm fw-set-page fw-stand-still">
+    <div className="fw-adm fw-set-page">
       <PageBand
         title={t('title')}
         inPage
@@ -84,9 +87,9 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
         }
       />
       {model.notice && <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} onPackages={actions?.onPackages} />}
-      {model.points && <Points model={model} actions={actions} />}
+      {model.points && <Points model={model} late={late} actions={actions} />}
       {/* The lists of what is missing open over the cards, and each card grows with what is read: all of it comes when it has its size. */}
-      {model.readsFirst ? <FirstRead /> : null}
+      <StandStill reading={model.readsFirst === true} most={2500} onSeen={() => setLate(true)}>
       {model.cards.length > 0 && (
         <div className="fw-set-cards">
           {model.cards.map((card) => (
@@ -106,12 +109,13 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
         />
       )}
       <OtherSettings groups={model.others} prefix={model.prefix} rules={model.rules} />
+      </StandStill>
     </div>
   )
 }
 
 /** The points to get ready: their one line, and under it (until all are done, or when asked) the two lists and the departments. */
-function Points({ model, actions }: { model: OverviewViewModel; actions?: OverviewActions }) {
+function Points({ model, late, actions }: { model: OverviewViewModel; late: boolean; actions?: OverviewActions }) {
   const t = useT('settings-page')
   const { done, total } = doneCount(model.lists)
   // The short road stands first and alone: what comes after the first basket waits behind one line.
@@ -121,13 +125,17 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
   const allDone = done === total && !road && later === 0
   const reading = [...model.lists.order, ...model.lists.floor].some((point) => point.state === 'checking')
   const [own, setOwn] = useState<boolean | null>(null)
-  // Folded while the points are read (no list that opens and shuts by itself), open while something is missing.
-  const open = model.showPoints ?? own ?? (!allDone && !reading && !road && later === 0)
+  const open = model.showPoints ?? own ?? opensByItself({ missing: !allDone && !road && later === 0, reading, late })
   const show = (next: boolean) => {
     setOwn(next)
     actions?.onPoints?.(next)
   }
   const Icon = allDone ? Check : reading ? CircleDashed : Flag
+  const button = (
+    <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => show(!open)}>
+      {t(open ? 'ready.hide' : 'ready.show')}
+    </Button>
+  )
   return (
     <div id="points" className="fw-adm">
       {road && !reading && <RoadCard road={model.lists.road} needsTwo={model.lists.needsTwo} {...(actions?.onFill ? { onFill: actions.onFill } : {})} {...(actions?.onGo ? { onGo: actions.onGo } : {})} />}
@@ -138,9 +146,8 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
             <span className="fw-set-line-text">
               <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : road ? 'ready.then' : later > 0 ? 'ready.later' : 'ready.notYet', { count: later })}</strong> {reading ? null : t('ready.count', { count: done, total })}
             </span>
-            <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => show(!open)}>
-              {t(open ? 'ready.hide' : 'ready.show')}
-            </Button>
+            {/* The short road may still come over this line, and its words get longer: the button comes where it stays. */}
+            {model.readsFirst && reading && !late ? <Place>{button}</Place> : button}
           </div>
         </Card>
       )}

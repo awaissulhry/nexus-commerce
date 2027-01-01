@@ -9,6 +9,10 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { useOfficeChatApi } from '../chat-panel/state'
 import type { FrameRecord } from './model'
 import { useRecordFrame } from './RecordFrame'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+// The words of the button come with the page: its place stands there from the first moment, else the head of a record took a second line later.
+readsLists('chat-profile', 'chat-panel', 'order-life')
 
 /**
  * owr-b-3 SLOT, filled by S1 owr-s1-6 step 6.4 — the band's People faces (plan § 1 group 2 "The ONE record band": back · picture · title ·

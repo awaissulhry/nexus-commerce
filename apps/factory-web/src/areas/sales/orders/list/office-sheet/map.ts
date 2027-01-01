@@ -269,10 +269,10 @@ export function tilePressed(tile: (typeof TILES)[number], filter: SheetFilter, b
  * their own number.
  * No count before the first read (never a made-up 0).
  */
-export function filtersOf(counts: SheetCounts | null, t: Translate, withdrawn = false): Array<{ id: SheetFilter; words: string; count?: number; tone?: SheetTabTone }> {
+export function filtersOf(counts: SheetCounts | null, t: Translate, withdrawn = false): Array<{ id: SheetFilter; words: string; count?: number | null; tone?: SheetTabTone }> {
   return SHEET_FILTERS.map((id) => {
     const words = t(`office.filter.${id}`)
-    if (!counts) return { id, words }
+    if (!counts) return { id, words, count: null }
     const count = id === 'all' && withdrawn ? counts.all + counts.withdrawn : counts[id]
     const tone = FILTER_TONE[id]
     return tone ? { id, words, count, tone } : { id, words, count }

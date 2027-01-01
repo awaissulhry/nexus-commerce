@@ -45,7 +45,7 @@ export function OverviewTab({ workOrder, model, actions }: { workOrder: WorkOrde
   const gatesShown = !!model.gates && workOrder.orders.length > 0
   const readiness = <ReadinessLine readiness={readinessView(workOrder, model.check.value, model.daily?.readiness?.value ?? null)} />
   return (
-    <div className="fw-pr-stack">
+    <div className="fw-pr-stack fw-stand-still">
       {beforeRelease(workOrder) ? <ReleaseCheckCard workOrder={workOrder} model={model} actions={actions} readinessHere={!gatesShown} /> : <FrozenCard workOrder={workOrder} model={model} actions={actions} readinessHere={!gatesShown} />}
       {gatesShown && model.gates && <GatesCard part={model.gates} prefix={model.prefix} readiness={readiness} materialsHref={`${model.prefix}/production/work-orders/${workOrder.id}?tab=materials`} onRetry={actions?.onRetryGates} />}
       <SizeRunCard workOrder={workOrder} model={model} actions={actions} />

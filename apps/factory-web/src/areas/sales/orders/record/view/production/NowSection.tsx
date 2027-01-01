@@ -9,6 +9,7 @@ import { Button, Tag } from '@nexus/ui/primitives'
 import { useSearchParams } from 'next/navigation'
 import { formatDate, formatDateTime, formatDayTime } from '../../../../../../lib/i18n/format' // owr-a-f8a: "Update asked · 28/11 14:05"
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { Place } from '../../../../../../lib/stand-still/Place'
 import { markActsOf } from '../../../../../../lib/production/health/model'
 import { RaiseDialog } from '../../../../../../lib/production/health/view/HealthCard'
 import { HealthPill } from '../../../../../../lib/production/view/HealthPill'
@@ -102,7 +103,14 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
       <MessageSquare size={12} aria-hidden /> {f('owr.now.asked', { at: formatDayTime(openAsk.at, { locale }) })}
     </Tag>
   ) : null
-  const askButton = model.flow && mayAsk && !openAsk && !asksReading ? (
+  const askButton = model.flow && mayAsk && asksReading ? (
+    // Its place, so the doors beside it stay where they are.
+    <Place key="ask">
+      <Button size="sm" variant="secondary" tabIndex={-1}>
+        <MessageSquare size={14} aria-hidden /> {f('owr.now.ask')}
+      </Button>
+    </Place>
+  ) : model.flow && mayAsk && !openAsk ? (
     <Button key="ask" size="sm" variant="secondary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.people?.onAskNow?.(f('owr.now.askText'))}>
       <MessageSquare size={14} aria-hidden /> {f('owr.now.ask')}
     </Button>

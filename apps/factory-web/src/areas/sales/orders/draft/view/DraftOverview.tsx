@@ -82,7 +82,8 @@ export interface DraftOverviewProps {
   readonly onPeopleChanged?: () => void
   /**
    * owr-s2-fl2 (full list row 7, the Owner's yes 2026-12-02; prototype rec.js:104 People `!o.design`): the customer's Factory designer
-   * already follows it (the band's withDesigner) — "Give the graphics to the designer" is not offered then. Absent: not read (no door).
+   * already follows it (the band's withDesigner), or the design is with the customer, answered or approved, as on a confirmed order — "Give the graphics to the
+   * designer" is not offered then. Absent: not read (no door).
    */
   readonly withDesigner?: boolean
   /** owr-s2-f1 (finish row 3): "Give the graphics to the designer" — ONE press (to the customer's Factory designer); null: not for this reader. */

@@ -89,7 +89,7 @@ export function useInvoiceFront({
   const cameInHere = invoice && can.recordPayments && invoice.status !== 'DRAFT' && (invoice.openAmount ?? 0) > 0 ? () => cameIn.open({ customer: { id: invoice.buyerPartyId, name: knownName(invoice.party), companyId: invoice.companyId }, invoiceId: invoice.id }) : null
   const [look, setLook] = useState<Look | null>(null)
   const [before, setBefore] = useState<Before | null>(null)
-  const [paper, setPaper] = useState<{ document: Record<string, unknown>; language: 'it' | 'en'; frame: PaperFrame } | null | 'hidden'>(null)
+  const [paper, setPaper] = useState<{ document: Record<string, unknown>; language: 'it' | 'en'; frame: PaperFrame } | null | 'reading' | 'failed' | 'hidden'>('reading')
   const [presses, setPresses] = useState<readonly Press[]>([])
   const [mail, setMail] = useState<MailState | null>(null)
   const noPrices = useNoPrices(invoice?.buyerPartyId, invoice?.companyId)
@@ -125,7 +125,8 @@ export function useInvoiceFront({
           const frame = await getPaperFrame(api, companyId, said.look?.id ?? null)
           if (here()) setPaper({ document: said.document, language: said.language === 'it' ? 'it' : 'en', frame })
         })
-        .catch(() => undefined)
+        // A paper that was read stays; without one the page says so.
+        .catch(() => here() && setPaper((now) => (now === 'reading' ? 'failed' : now)))
     if (draft && can.manageInvoices)
       lookBefore(api, { invoiceId: id })
         .then((seen) => {
@@ -268,8 +269,9 @@ export function useInvoiceFront({
         prefix,
         can,
         invoice,
-        paper: paper === 'hidden' ? null : paper,
+        paper: typeof paper === 'string' ? null : paper,
         paperHidden: paper === 'hidden',
+        paperRead: paperHere && (paper === 'reading' || paper === 'failed') ? paper : null,
         checks: draft ? checkRows(invoice, checks) : [],
         checksRead: checks !== null,
         pricesUnread: pricesUnread || (asksPrices && relatedUnread),
@@ -313,6 +315,10 @@ export function useInvoiceFront({
             onMoney: cameInHere ?? undefined,
             onBefore: setBefore,
             onUndo: undo ?? undefined,
+            onReadAgain: () => {
+              setPaper('reading')
+              void read()
+            },
             onEdit: () => onDialog('lines'),
             onWords: () => onDialog('details'),
             onNormalNow: () =>

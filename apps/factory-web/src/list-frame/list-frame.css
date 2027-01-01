@@ -255,6 +255,11 @@
   background: var(--nds-primary-soft);
   border-block: 1px solid var(--nds-primary);
 }
+/* Before the rows are read their number is a dash: it has the room of the words that come. */
+.fw-list-count-comes {
+  display: inline-block;
+  min-width: 5.5rem;
+}
 .fw-list-strip {
   display: inline-flex;
   align-items: center;

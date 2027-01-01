@@ -706,3 +706,9 @@ export const doneCount = (lists: ReadyLists): { readonly done: number; readonly 
   const all = [...lists.order, ...lists.floor].filter((point) => point.state !== 'off')
   return { done: all.filter((point) => point.state === 'done').length, total: all.length }
 }
+
+/**
+ * The long list of what is missing: folded while the points are read (no list that opens and shuts by itself), open while something is missing. `late`: the
+ * points were still read when the cards under them were seen already; then it stays folded, one press away, and pushes nothing away.
+ */
+export const opensByItself = (points: { readonly missing: boolean; readonly reading: boolean; readonly late: boolean }): boolean => points.missing && !points.reading && !points.late

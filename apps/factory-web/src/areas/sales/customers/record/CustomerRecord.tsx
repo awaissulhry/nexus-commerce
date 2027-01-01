@@ -325,7 +325,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // owr-s4-f3 (row 13): + the open agreed-price asks — the same count read's `priceAsks` (null without the price grain: no chip).
   const needs: CustomerNeeds = { toConfirm: pageCounts.counts?.byKind.portalOrders?.TO_ANSWER ?? null, asks: countOf(tileOf('requests', work.reads)), priceAsks: pageCounts.counts?.priceAsks ?? null, late: countOf(tileOf('late', work.reads)) }
   // The numbers on the tabs make them wider: until they are read their place is there.
-  const firstNumbers = useFirstReads(!!record.party && ((!pageCounts.counts && !pageCounts.failed) || peopleCount === undefined))
+  const firstNumbers = useFirstReads(!!record.party && ((!pageCounts.counts && !pageCounts.failed) || peopleCount === undefined || work.reads.board.status === 'reading'))
   return (
     <>
       {windows /* F-SA-278 */}

@@ -76,7 +76,7 @@ export function AdminOverview() {
   // B-W2a-36: what went wrong since (any office session; each kind only where the person may read it).
   const [attention, setAttention] = useState<Attention | null>(null)
   const [attentionRead, setAttentionRead] = useState(false)
-  const readsFirst = useFirstReads(!attentionRead || Object.values(facts).some((fact) => fact.state === 'checking'))
+  const readsFirst = useFirstReads(!attentionRead || Object.values(facts).some((fact) => fact.state === 'checking'), 2500)
   const [ticks, setTicks] = useState<readonly number[] | null>(null)
   const [notice, setNotice] = useState<SetupNotice | null>(null)
   const [filling, setFilling] = useState(false)

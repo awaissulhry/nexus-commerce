@@ -213,7 +213,7 @@ export interface OrdersSheetProps {
   orders: readonly OrdersSheetOrder[]
   columns: readonly SheetColumnId[]
   /** owb-of-lm1 (additive): `tone` tints the tab's count chip (one of the DS group tones: slate, blue, emerald, orange, …). */
-  filters: { items: ReadonlyArray<{ id: string; words: string; count?: number; tone?: SheetTabTone }>; active: string; onPick(id: string): void }
+  filters: { items: ReadonlyArray<{ id: string; words: string; count?: number | null; tone?: SheetTabTone }>; active: string; onPick(id: string): void }
   tiles?: ReadonlyArray<{ id: string; words: string; count: number; tone: GridTone; onPick(): void }>
   onCommit(commit: SeenCommit): Promise<SheetCommitAnswer>
   onOpen(target: string): void

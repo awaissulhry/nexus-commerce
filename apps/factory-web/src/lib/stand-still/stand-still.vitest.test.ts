@@ -6,6 +6,7 @@ import { BandSlotContext, IntoBand, type BandSlot } from '../../shell/office/ban
 import { FirstDraw } from './FirstDraw'
 import { FirstRead, StandStill } from './FirstRead'
 import { HEAD_WAITS, PAGE_WAITS, PHONE_WAITS } from './page-waits'
+import { Place } from './Place'
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const slot = (more: Partial<BandSlot>): BandSlot => ({ element: null, claim: () => () => undefined, ...more })
@@ -19,6 +20,23 @@ describe('a page stands still while it opens', () => {
     const card = (reading: boolean) => renderToStaticMarkup(createElement(StandStill, { reading, children: 'card' }))
     expect(card(true)).toBe('<div class="fw-stand-still fw-still-group is-first"><span hidden="" class="fw-first-read"></span>card</div>')
     expect(card(false)).toBe('<div class="fw-stand-still fw-still-group">card</div>')
+  })
+
+  it('what the browser shows counts, not a clock of the program: it is asked when the program wakes up, and at the end of the animation', () => {
+    const code = source('./FirstRead.tsx')
+    expect(code).toMatch(/getComputedStyle\(held\)\.opacity === '1'\) shown\(\)/)
+    expect(code).toContain("event.animationName === 'fw-stand-still-comes'")
+    // The grey rows stand exactly as long as what they stand for is unseen, on a page that asks for more time too.
+    const css = source('./stand-still.css')
+    expect(css).toContain('animation: fw-page-comes var(--fw-still, 1.2s) step-end !important;')
+    // Settings: the program, the view and the style name the same time.
+    expect(source('../../areas/admin/settings/settings.css')).toContain('.fw-set-page { --fw-still: 2.5s; }')
+    expect(source('../../areas/admin/overview/view/AdminOverviewView.tsx')).toContain('most={2500} onSeen={() => setLate(true)}')
+  })
+
+  it('a place of what is not read yet has its size, and nobody sees, hears or presses it', () => {
+    expect(renderToStaticMarkup(createElement(Place, { children: 'Add people' }))).toBe('<span class="fw-kept-place" aria-hidden="true" inert="">Add people</span>')
+    expect(source('./stand-still.css')).toMatch(/\.fw-kept-place \{[^}]*visibility: hidden;/)
   })
 
   it("the server's table says that a phone will draw it anew", () => {

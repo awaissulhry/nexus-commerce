@@ -12,7 +12,9 @@
 /* The page fills the shell's main area (no page max-width: Owner, 2026-10-29). On wide screens the work (the list and
    the flow strip) and my lists sit side by side, two thirds and one third (the design's panel widths). */
 .fw-today-columns,
+/* The queue is asked after who I am and what I follow: a moment more. */
 .fw-today-main {
+  --fw-still: 2.4s;
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-20);
