@@ -299,6 +299,8 @@
 /* ── banners ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-system-banner {
   flex: 0 0 auto;
+  /* The cross stays at the end of the first line, on a phone too. */
+  flex-wrap: nowrap;
   align-items: center;
   padding-block: 6px;
   border-radius: 0;
@@ -307,6 +309,7 @@
 }
 /* As low as it can be: its words go on behind its title where there is room for them. */
 .fw-system-banner > .nds-banner-body {
+  flex: 1 1 0;
   flex-flow: row wrap;
   align-items: baseline;
   column-gap: 16px;
@@ -315,6 +318,10 @@
   display: flex;
   flex-flow: row wrap;
   column-gap: 16px;
+}
+.fw-system-banner > .nds-banner-action {
+  flex: 0 0 auto;
+  order: 0;
 }
 
 /* On a phone its words are several lines: the sign and the cross stand beside the first, and the cross is as big as a finger. */

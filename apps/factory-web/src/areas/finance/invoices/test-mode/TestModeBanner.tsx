@@ -50,6 +50,9 @@ export function TestModeBanner({ companyId = null, always = false }: { companyId
   }
   // It stands over the whole page.
   if (!companies) return may ? <FirstRead page /> : null
-  // Of several companies, only those that the strip does not speak for; while it rests, all of them.
-  return <TestModeBannerView model={bannerOf(always || !top || top.resting ? companies : companies.filter((company) => company.companyId !== top.companyId), companyId)} />
+  const model = bannerOf(always || !top || top.resting ? companies : companies.filter((company) => company.companyId !== top.companyId), companyId)
+  // While the strip rests, the quiet line for all of them, also for a company it does not know.
+  if (top?.resting && !always) return model.testing.length === 0 ? null : <TestModeLine companies={model.named ? model.testing.map((company) => company.legalName) : []} />
+  // Of several companies, only those that the strip does not speak for.
+  return <TestModeBannerView model={model} />
 }
