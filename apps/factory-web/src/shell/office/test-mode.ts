@@ -8,6 +8,7 @@ import type { SystemBanner } from './view/OfficeShellView'
  * B-W2b-F49: for EVERY office person (not only who may read shipping or invoices: an admin, a buyer, a floor supervisor too),
  * from ONE read every signed-in office person may call, `GET /shell/notices?companyId` (apps/factory-api platform/shell: the
  * sites and companies the person works in, narrowed to this company, names only). Only the links stay held by rights.
+ * Since 2 January 2027 it comes once in a while and has a cross (test-mode-rest.ts), not on every page.
  */
 
 /** The live events after which the banner is read again (a person who may not read a test mode gets neither: page load and reconnect). */

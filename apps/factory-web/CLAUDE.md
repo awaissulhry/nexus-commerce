@@ -64,6 +64,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   Me › Authenticator (`shell/office/mfa-hint.ts` navWithMfaHint; the Me page puts that card first). On the Owner's local test
   server only, `GET /shell/notices` may say `bannerHidden` (no top TEST MODE bar) and `localMailbox` (the person menu opens
   Local mailbox, `/w/<company>/me/mailbox`, `areas/me/mailbox`, SCR-007-mailbox; a 404 wherever the API has no mailbox).
+- The TEST MODE bar over the pages comes once a week (`shell/office/test-mode-rest.ts`: a page cookie that the server reads too): its cross, or ten seconds
+  in sight, puts it to rest; something else in test mode brings it back at once. While it rests the invoice pages say it in one quiet line (`said-on-top.ts`).
 - `src/app/(links)/` — no chrome: `/l#token=…` (a one-off link; the token is read from the fragment, removed from the
   address bar, sent only in `x-factory-link`), `/privacy/<company id>` (the privacy-notice slot, GAP-005).
   B-W2b-170: `/t?tenant=<slug>&company=<code>` — Find your order (the public tracking search, `links/tracking/TrackSearch.tsx`);
