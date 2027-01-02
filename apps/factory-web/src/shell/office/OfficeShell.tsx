@@ -108,10 +108,12 @@ interface OfficeShellProps {
   site?: string | null
   /** What stands above every page, as the server read it (./notices.ts); null: the browser asks. */
   notices?: ShellNotices | null
+  /** The strip of the test modes rests on this device (./test-mode-rest.ts), as the server read it with `notices`. */
+  testModeRests?: boolean
   children?: ReactNode
 }
 
-function OfficeShellInside({ session, company, site: initialSite = null, notices = null, children }: OfficeShellProps) {
+function OfficeShellInside({ session, company, site: initialSite = null, notices = null, testModeRests = false, children }: OfficeShellProps) {
   // Before anything under it draws: every time of this company's pages is on its clock.
   setPageTimeZone(session.company?.timeZone)
   const router = useRouter()
@@ -173,7 +175,8 @@ function OfficeShellInside({ session, company, site: initialSite = null, notices
   // B-W2b-F49: for every office person (GET /shell/notices); the rights only hold the links to the settings pages.
   const testModeRightsOf = useMemo(() => testModeRights(permissionCheck(session.permissions)), [session.permissions])
   // B-W2b-F58: the same read says when the local test server hides the bar, and whether it keeps a local mailbox.
-  const { testMode, saidOnTop, localMailbox, mail } = useShellNotices(company, session.company?.id ?? null, testModeRightsOf, notices)
+  // It comes once in a while, and has a cross (test-mode-rest.ts).
+  const { testMode, hide: hideTestMode, saidOnTop, localMailbox, mail } = useShellNotices({ company, companyId: session.company?.id ?? null, person, rights: testModeRightsOf, first: notices, firstRests: testModeRests })
   const banners: SystemBanner[] = testMode ? [testMode] : []
   // Can mail go now, and from which address: every window that sends says it (lib/mail-now).
   const mailNow = useMemo(() => (mail ? { ...mail, href: `${companyPrefix(company)}/admin/connections` } : null), [mail, company])
@@ -271,6 +274,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, notices
         }}
         onPaletteQuery={recordSearch.onQuery}
         onRefresh={() => liveBus().resync()}
+        onHideTestMode={hideTestMode}
         // gh-b-23 (VS10): Dismiss drops `?refused=` and keeps every other term of the address.
         onDismissRefused={() => {
           const rest = new URLSearchParams(search.toString())

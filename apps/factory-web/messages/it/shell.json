@@ -352,6 +352,7 @@
   },
   "banner": {
     "testMode": {
+      "hide": "Nascondi per una settimana",
       "titleBoth": "Fatture ed etichette di spedizione sono in prova",
       "titleCarrier": "Le etichette di spedizione sono in prova: nessuna arriva a un corriere",
       "titleEInvoicing": "Le fatture sono in prova: nessuna arriva all’Agenzia delle Entrate",

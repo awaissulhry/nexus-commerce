@@ -206,6 +206,8 @@ export interface OfficeShellViewProps {
   onPaletteQuery?: (query: string) => void
   /** owr-b-40: the quiet line's Retry (the live shell: every page reads again). */
   onRefresh?: () => void
+  /** The cross of the TEST MODE strip: it rests for a week (test-mode-rest.ts). */
+  onHideTestMode?: () => void
   /** gh-b-23 (VS10): Dismiss on the "You cannot see <area>" note (the live shell drops `?refused=` from the address). */
   onDismissRefused?: () => void
 }
@@ -238,7 +240,7 @@ const ShellLink = forwardRef<HTMLAnchorElement, RailLinkProps & { onClick?: () =
 
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
-export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onLanguage, onStart, bellList, onAct, onPaletteQuery, onRefresh, onDismissRefused }: OfficeShellViewProps) {
+export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onLanguage, onStart, bellList, onAct, onPaletteQuery, onRefresh, onHideTestMode, onDismissRefused }: OfficeShellViewProps) {
   useDoorMark('office', personToneOf(model.user.displayName))
   const t = useT('shell')
   const named = useScopedT('shell')
@@ -576,22 +578,26 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
       <div ref={setTopLines} className="fw-top-lines" />
 
       {model.banners.map((banner) => (
-        <Banner key={banner.id} tone="warning" className="fw-system-banner" title={t(`banner.testMode.title${banner.carrierSites.length === 0 ? 'EInvoicing' : banner.eInvoicingCompanies.length === 0 ? 'Carrier' : 'Both'}`)}>
+        <Banner
+          key={banner.id}
+          tone="warning"
+          className="fw-system-banner"
+          title={t(`banner.testMode.title${banner.carrierSites.length === 0 ? 'EInvoicing' : banner.eInvoicingCompanies.length === 0 ? 'Carrier' : 'Both'}`)}
+          action={<ToolbarButton icon={<X size={16} />} label={t('banner.testMode.hide')} tooltipAlign="end" onClick={onHideTestMode} />}
+        >
           {/* B-W2b-437: what is in test mode, with the page where it is switched; never that "nothing" reaches a customer: an invitation always can. */}
-          <p>
-            {banner.carrierSites.length > 0 && (
-              <>
-                {/* Alone, the title says it already: the line names where. */}
-                {banner.eInvoicingCompanies.length === 0 ? `${listOf(banner.carrierSites)}.` : t('banner.testMode.carrier', { sites: listOf(banner.carrierSites) })} {banner.links.carrier && <Link href={toHref('/warehouse/shipping')}>{t('nav.warehouse.shipping')}</Link>}{' '}
-              </>
-            )}
-            {banner.eInvoicingCompanies.length > 0 && (
-              <>
-                {banner.carrierSites.length === 0 ? `${listOf(banner.eInvoicingCompanies)}` : t('banner.testMode.eInvoicing', { companies: listOf(banner.eInvoicingCompanies) })} {banner.links.eInvoicing && <Link href={toHref('/finance/settings')}>{t('nav.finance.settings')}</Link>}{' '}
-              </>
-            )}
-            {banner.mailIsReal && t('banner.testMode.mailIsReal')}
-          </p>
+          {banner.carrierSites.length > 0 && (
+            <span>
+              {/* Alone, the title says it already: the line names where. */}
+              {banner.eInvoicingCompanies.length === 0 ? `${listOf(banner.carrierSites)}.` : t('banner.testMode.carrier', { sites: listOf(banner.carrierSites) })} {banner.links.carrier && <Link href={toHref('/warehouse/shipping')}>{t('nav.warehouse.shipping')}</Link>}
+            </span>
+          )}
+          {banner.eInvoicingCompanies.length > 0 && (
+            <span>
+              {banner.carrierSites.length === 0 ? `${listOf(banner.eInvoicingCompanies)}` : t('banner.testMode.eInvoicing', { companies: listOf(banner.eInvoicingCompanies) })} {banner.links.eInvoicing && <Link href={toHref('/finance/settings')}>{t('nav.finance.settings')}</Link>}
+            </span>
+          )}
+          {banner.mailIsReal && <span>{t('banner.testMode.mailIsReal')}</span>}
         </Banner>
       ))}
 

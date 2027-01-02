@@ -352,6 +352,7 @@
   },
   "banner": {
     "testMode": {
+      "hide": "Hide for a week",
       "titleBoth": "Invoices and shipping labels are in test mode",
       "titleCarrier": "Shipping labels are in test mode: none reaches a carrier",
       "titleEInvoicing": "Invoices are in test mode: none reaches the tax office",

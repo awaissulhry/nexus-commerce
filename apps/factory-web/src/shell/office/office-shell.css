@@ -299,9 +299,22 @@
 /* ── banners ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-system-banner {
   flex: 0 0 auto;
+  align-items: center;
+  padding-block: 6px;
   border-radius: 0;
   border-left: 0;
   border-right: 0;
+}
+/* As low as it can be: its words go on behind its title where there is room for them. */
+.fw-system-banner > .nds-banner-body {
+  flex-flow: row wrap;
+  align-items: baseline;
+  column-gap: 16px;
+}
+.fw-system-banner .nds-banner-desc {
+  display: flex;
+  flex-flow: row wrap;
+  column-gap: 16px;
 }
 
 /* B-W2b-437: the TEST MODE banner's links to where each test mode is switched (the DS link colour, light and dark). */

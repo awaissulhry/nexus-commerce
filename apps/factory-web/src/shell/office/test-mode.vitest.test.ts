@@ -78,7 +78,7 @@ describe('the TEST MODE banner (shell/office/test-mode.ts)', () => {
     expect(TEST_MODE_EVENTS).toEqual(['shipping.test_mode_changed', 'e_invoicing.settings_changed'])
     for (const locale of LOCALES) {
       const shell = CATALOGUE[locale].shell ?? {}
-      expect(Object.keys(shell).filter((key) => key.startsWith('banner.')).sort(), locale).toEqual(['carrier', 'eInvoicing', 'mailIsReal', 'titleBoth', 'titleCarrier', 'titleEInvoicing'].map((key) => `banner.testMode.${key}`))
+      expect(Object.keys(shell).filter((key) => key.startsWith('banner.')).sort(), locale).toEqual(['carrier', 'eInvoicing', 'hide', 'mailIsReal', 'titleBoth', 'titleCarrier', 'titleEInvoicing'].map((key) => `banner.testMode.${key}`))
       expect(shell['banner.testMode.carrier'], locale).toContain('{sites}')
       expect(shell['banner.testMode.eInvoicing'], locale).toContain('{companies}')
     }

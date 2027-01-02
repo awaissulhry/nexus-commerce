@@ -6,7 +6,7 @@ import { FirstRead } from '../../../../lib/stand-still/FirstRead'
 import { useCoalesced, useLive } from '../../_shared/hooks'
 import { eInvoicingTouched, getEInvoicing, type CompanyEInvoicing } from './api'
 import { bannerOf } from './model'
-import { TestModeBannerView } from './view/TestModeBannerView'
+import { TestModeBannerView, TestModeLine } from './view/TestModeBannerView'
 import { allSaidOnTop, EInvoicingSaidOnTop } from '../../../../shell/office/said-on-top'
 
 /**
@@ -14,7 +14,8 @@ import { allSaidOnTop, EInvoicingSaidOnTop } from '../../../../shell/office/said
  * /invoicing/e-invoicing/settings, invoices.view) and reads them again when someone goes live or back to test mode. A
  * failed read shows nothing (the banner is a reminder; Finance settings › E-invoicing says the state in full). `companyId`
  * narrows it to the one company a record belongs to. The strip over every page of the office says the same, with the way to the settings: under it this one
- * draws nothing and asks nothing (it came a second later and pushed the list down), unless a company is shown that the strip does not speak for.
+ * draws nothing and asks nothing (it came a second later and pushed the list down), unless a company is shown that the strip does not speak for. The strip
+ * comes once in a while: while it rests, one quiet line stands here, from what the strip knows, so nobody waits for it and nothing is pushed.
  */
 export function TestModeBanner({ companyId = null, always = false }: { companyId?: string | null; /** Also where the strip over every page says it: Finance settings, which say who answers. */ always?: boolean }) {
   const api = useOfficeApi()
@@ -43,9 +44,12 @@ export function TestModeBanner({ companyId = null, always = false }: { companyId
     },
     () => reread(),
   )
-  if (saidOnTop) return null
+  if (saidOnTop) {
+    const resting = (top?.resting ?? []).filter((company) => !companyId || company.companyId === companyId)
+    return resting.length === 0 ? null : <TestModeLine companies={companyId || mine.length < 2 ? [] : resting.map((company) => company.name)} />
+  }
   // It stands over the whole page.
   if (!companies) return may ? <FirstRead page /> : null
-  // Of several companies, only those that the strip does not speak for.
-  return <TestModeBannerView model={bannerOf(always || !top ? companies : companies.filter((company) => company.companyId !== top.companyId), companyId)} />
+  // Of several companies, only those that the strip does not speak for; while it rests, all of them.
+  return <TestModeBannerView model={bannerOf(always || !top || top.resting ? companies : companies.filter((company) => company.companyId !== top.companyId), companyId)} />
 }

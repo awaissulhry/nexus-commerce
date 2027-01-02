@@ -23,6 +23,24 @@ export function TestModeBannerView({ model }: { model: TestModeBannerModel }) {
   )
 }
 
+/** While the strip over every page rests (shell/office/test-mode-rest.ts): one quiet line where the invoices are; the companies are named when the person sees several. */
+export function TestModeLine({ companies }: { companies: readonly string[] }) {
+  return (
+    <WithMessages namespaces={DEPTH_NAMESPACES}>
+      <QuietLine companies={companies} />
+    </WithMessages>
+  )
+}
+
+function QuietLine({ companies }: { companies: readonly string[] }) {
+  const w = useT(DEPTH)
+  return (
+    <Banner tone="neutral" icon={<FlaskConical size={16} aria-hidden />} title={w('testMode.banner')}>
+      {companies.length > 0 && companies.join(', ')}
+    </Banner>
+  )
+}
+
 function TestBanner({ model }: { model: TestModeBannerModel }) {
   const w = useT(DEPTH)
   return (

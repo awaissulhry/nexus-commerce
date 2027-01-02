@@ -7,6 +7,7 @@ import { companyPrefix, REQUEST_PATH_HEADER } from '../../../../lib/session/sess
 import { loadOfficeSession } from '../../../../lib/session/server'
 import { firstShellNotices } from '../../../../shell/office/notices'
 import { OfficeShell } from '../../../../shell/office/OfficeShell'
+import { restsNow, TEST_MODE_COOKIE, whatIsSaid } from '../../../../shell/office/test-mode-rest'
 import { OfficeUnavailable } from '../../../../shell/office/OfficeUnavailable'
 import { signInHref } from '../../../(auth)/_auth/auth-model'
 
@@ -35,11 +36,14 @@ export default async function CompanyLayout({ children, params }: { children: Re
   const current = load.session.company?.code ?? code
   // B-W2b-05: the site this person last chose here (among the sites their roles reach), so the first paint shows it.
   const person = { tenantId: load.session.tenant.id, userId: load.session.user.id }
-  const site = recallScope((await cookies()).get(SCOPE_COOKIE)?.value, person, { companies: [current], sites: load.session.sites.map((s) => s.id) })?.site ?? null
+  const jar = await cookies()
+  const site = recallScope(jar.get(SCOPE_COOKIE)?.value, person, { companies: [current], sites: load.session.sites.map((s) => s.id) })?.site ?? null
   // The strip above every page stands there from the first moment, so nothing under it moves.
   const notices = await firstShellNotices(await serverApi({ company: current }), load.session.company?.id ?? null)
+  // It was read in the last week on this device: the page comes without it.
+  const testModeRests = notices !== null && restsNow(jar.get(TEST_MODE_COOKIE)?.value, whatIsSaid(person, load.session.company?.id ?? null, notices.testModes), Date.now())
   return (
-    <OfficeShell session={load.session} company={current} site={site} notices={notices}>
+    <OfficeShell session={load.session} company={current} site={site} notices={notices} testModeRests={testModeRests}>
       {children}
     </OfficeShell>
   )
