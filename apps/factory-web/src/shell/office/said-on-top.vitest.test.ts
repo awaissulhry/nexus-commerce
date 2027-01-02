@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -47,6 +48,9 @@ describe('the test mode of e-invoicing is said once', () => {
     // Every company is live: nothing. A company the strip does not know: the page asks, as before.
     expect(page({ companyId: 'a', resting: [] }, session('a'))).toBe('')
     expect(page({ companyId: 'a', resting }, session('a', 'b'))).toBe(ASKED)
+    // Its answer is the same quiet line, of every company in test mode: never the big yellow one again.
+    const source = readFileSync(new URL('../../areas/finance/invoices/test-mode/TestModeBanner.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('if (top?.resting && !always) return model.testing.length === 0 ? null : <TestModeLine')
   })
 
   it('Finance settings say who answers: always', () => {
