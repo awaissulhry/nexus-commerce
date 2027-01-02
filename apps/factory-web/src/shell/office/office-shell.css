@@ -317,6 +317,21 @@
   column-gap: 16px;
 }
 
+/* On a phone its words are several lines: the sign and the cross stand beside the first, and the cross is as big as a finger. */
+@media (max-width: 719px) {
+  .fw-system-banner {
+    align-items: flex-start;
+  }
+  .fw-system-banner > .nds-banner-action {
+    align-self: flex-start;
+    margin: -6px -14px -6px -6px;
+  }
+  .fw-system-banner .nds-tbtn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* B-W2b-437: the TEST MODE banner's links to where each test mode is switched (the DS link colour, light and dark). */
 .fw-system-banner a {
   color: var(--nds-text-link);
