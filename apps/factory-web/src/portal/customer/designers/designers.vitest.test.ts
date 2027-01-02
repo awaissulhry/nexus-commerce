@@ -10,6 +10,7 @@ import { designScreen as peopleScreen } from '../people/fixtures'
 import { designerSharesSchema, fetchDesignerShares, shareWithDesigners, stopSharing } from './api'
 import { ORDER_13, REQUEST_1, share, SHARED, sharesOf } from './fixtures'
 import { describeWords, designerNamesOf, DESIGNERS_NS, failedKeyOf, heldOf, historyWords, introWords, mayShareOnOrder, NO_NAMES, notOffered, planHeldOf, planOf, readsAgain, rowWordsOf, saidOf, say, seenItemsOf, seenWords, shareRowsOf, tickedOf, whereWords, type HeldFacts } from './model'
+import { DesignerSharesCard } from './view/DesignerSharesCard'
 import { DesignersSeeFact, type DesignersSeeModel } from './view/DesignersSeeFact'
 import { HiddenWords } from './view/HiddenWords'
 import { HistoryBody } from './view/HistoryWindow'
@@ -187,6 +188,18 @@ describe('the card on Your people', () => {
     expect(textOf(own)).toContain('Read only')
     expect(own.match(/aria-disabled="true"/g)).toHaveLength(3)
     expect(textOf(own)).toContain('Only your Admin (Anna Esempio) can change this. The factory cannot.')
+  })
+
+  it('before it is read: the three things are there by name, what is seen of them and the switch keep their place', () => {
+    const model = { state: 'loading' as const, rows: [], names: NO_NAMES, admins: [], mayManage: false, held: null, failed: null, history: [] }
+    const html = drawn(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'portal', 'portal-account', DESIGNERS_NS]) }, createElement(DesignerSharesCard, { model })))
+    const read = drawn(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'portal', 'portal-account', DESIGNERS_NS]) }, createElement(DesignerSharesCard, { model: { ...model, state: 'ready' as const, rows: shareRowsOf(sharesOf()) } })))
+    // The same rows with the same words: nothing under the card moves when they come.
+    for (const words of ['Prices', t('card.onlyAdmin'), t('card.hidden.PRICE'), t('card.hidden.END_CUSTOMER')]) for (const one of [html, read]) expect(textOf(one), words).toContain(words)
+    expect(html.match(/role="switch"/g)).toHaveLength(3)
+    expect(html.match(/<span class="fw-dsee-switch"><span class="fw-kept-place" aria-hidden="true" inert="">/g)).toHaveLength(3)
+    expect(html.match(/<span class="fw-pacc-muted" id="[^"]*"><span class="fw-kept-place" aria-hidden="true" inert="">/g)).toHaveLength(3)
+    expect(read).not.toContain('fw-kept-place')
   })
 
   it('speaks Italian in the same place; without the read there is no card', () => {

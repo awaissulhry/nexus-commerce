@@ -7,6 +7,7 @@ import { Button } from '@nexus/ui/primitives'
 import { TabLink } from '../../../../lib/tab-link/TabLink'
 import { useActiveTabInView } from '../../../shell/view/active-tab'
 import { usePageWords } from '../page-words'
+import { PageLoading } from './parts'
 import { CLOSED_TABS, type RequestFrame, type RequestTab } from '../request-record'
 import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
 import { FilesToasts } from '../../../../lib/record-thread/files-view/view/FilesView' // s3-files: the tab's short messages
@@ -70,7 +71,7 @@ function RequestTabs({ label, tabs, active }: { label: string; tabs: TabItem[]; 
 
 export function RequestOrderView({ model, actions }: { model: RequestOrderViewModel; actions?: RequestOrderActions }) {
   const t = usePageWords()
-  if (model.state === 'loading') return <div className="fw-pord" aria-busy="true" />
+  if (model.state === 'loading') return <PageLoading rows={4} height={80} />
   // Next round 2026-12-18 (B12, Owner D5 = A): honest words — this order is not part of the person's access, who to ask, the way back to the
   // orders; no "Try again" (trying again never helps).
   if (model.state === 'noAccess') {

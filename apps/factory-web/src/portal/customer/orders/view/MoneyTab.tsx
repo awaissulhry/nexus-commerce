@@ -15,7 +15,7 @@ import { askedOf, dueHintOf, dueNowOf, dueStepOf, headPartsOf, invoicePayOf, mon
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
-import { Loading } from './parts'
+import { PageLoading } from './parts'
 import { PriceCheckDialog, PriceCheckSection } from './PriceCheck'
 import { AnswerLine, capital, Flow, rich, Row, RowGroup, Section, type SectionTone } from './sections'
 import './order-tabs.css'
@@ -65,7 +65,7 @@ export function MoneyTab({ model, record, actions }: { model: OrderRecordViewMod
         {state === 'error' || state === 'hidden' ? (
           <Banner tone="warning" title={page('money.failed')} action={state === 'error' ? <Button size="sm" onClick={() => actions?.onRetryMoney?.()}>{page('money.retry')}</Button> : undefined} />
         ) : (
-          <Loading rows={3} height={72} />
+          <PageLoading rows={3} height={72} />
         )}
       </div>
     )

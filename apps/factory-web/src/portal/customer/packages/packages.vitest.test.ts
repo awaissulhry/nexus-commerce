@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ReactElement } from 'react'
 import { drawn } from '../../../lib/testing/drawn'
 import { describe, expect, it } from 'vitest'
@@ -326,6 +327,19 @@ describe('drawn', () => {
     const picked = pickedOf(pickRow(EMPTY, hoodieSoon, 1), PIECES)
     const html = draw(createElement(PackageForm, { words: wordsFor('en'), picked, draft: EMPTY, to: SHOP, seesAddress: true, couriers: [], transport: null, label: null, held: null, busy: false, sendWords: 'Send', problem: null, onDraft: none, onTakeOut: none, onPlace: none, onLabel: none, onSend: none }), 'en')
     expect(html).toMatch(/ready on [A-Z][a-z]{2} \d+ [A-Z][a-z]{2}/)
+  })
+  it('a package that is changed shows its word and its day, also when they come a moment after the form is drawn', () => {
+    const picked = pickedOf(pickRow(EMPTY, hoodieSoon, 1), PIECES)
+    const form = (draft: typeof EMPTY) => draw(createElement(PackageForm, { words: wordsFor('en'), picked, draft, to: SHOP, seesAddress: true, couriers: [], transport: null, label: null, held: null, busy: false, sendWords: 'Send', problem: null, onDraft: none, onTakeOut: none, onPlace: none, onLabel: none, onSend: none }), 'en')
+    expect(form({ ...EMPTY, word: 'Ring twice' })).toContain('Ring twice</textarea>')
+    expect(form(EMPTY)).not.toContain('<textarea')
+    // The page fills the form in an effect: the form follows what it is given, not what it was drawn with first.
+    expect(readFileSync(new URL('./view/PackageForm.tsx', import.meta.url), 'utf8')).toContain('if (says && !more) setMore(true)')
+  })
+  it('on Home the page reads the packages: rows that read by themselves began anew when the card stood elsewhere', () => {
+    const source = readFileSync(new URL('./HomePackages.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('export function useHomePackages()')
+    expect(source.slice(source.indexOf('function Rows('))).not.toMatch(/useRead|useEffect|useState/)
   })
   it('a box that is wanted only in part has no tick and says why; a piece in a package links to it', () => {
     const html = views('en').ready!

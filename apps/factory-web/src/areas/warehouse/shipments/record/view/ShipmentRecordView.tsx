@@ -19,6 +19,7 @@ import { DOOR_NS } from '../../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the shipment on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { Place } from '../../../../../lib/stand-still/Place'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
 import { undoDoorsOf } from '../doors' // owr-b-69 (BLOCKS D44, D47)
@@ -214,6 +215,13 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
     <Button size="sm" variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onDelivered?.()}>
       {t('step.delivered')}
     </Button>
+  ) : model.mayArrive ? (
+    // The head would take a second line for it, over the page that stands already.
+    <Place>
+      <Button size="sm" variant="primary" tabIndex={-1}>
+        {t('step.delivered')}
+      </Button>
+    </Place>
   ) : null
 
   const annulHeld = !model.can.annulDdt ? t('held.noAnnul') : shipment.status === 'DELIVERED' || shipment.status === 'RETURNED' ? t('held.annulDelivered') : null

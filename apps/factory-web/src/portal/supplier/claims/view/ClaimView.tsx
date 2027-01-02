@@ -10,6 +10,7 @@ import { answersFor, asksMore, claimsHref, fileHref, isPicture, standsAt, stateT
 import type { AnswerState } from '../use-answer'
 import { useClaimWords } from '../words'
 import { AnswerDialog, type AnswerDialogActions, type AnswerDialogModel } from './AnswerDialog'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../claims.css'
 
 /**
@@ -65,6 +66,7 @@ export function ClaimView({ model, actions, answerRef }: { readonly model: Claim
   if (!claim)
     return (
       <div className="fw-psc" role="status" aria-busy="true" aria-label={t('state.loading')}>
+        <FootWaits />
         <Skeleton height={48} />
         <Skeleton height={160} />
         <Skeleton height={96} />

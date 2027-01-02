@@ -2,11 +2,12 @@
 
 import { useId, useState, type ReactNode } from 'react'
 import { AlertCircle, Contact, Euro, History, Lock, MapPin } from 'lucide-react'
-import type { DesignerShareWhat } from '@nexus/factory-domain/brand-privacy/rules'
+import { DESIGNER_SHARE_WHATS, type DesignerShareWhat } from '@nexus/factory-domain/brand-privacy/rules'
 import { Banner, Card } from '@nexus/ui/components'
 import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
-import { Button, Pill, Skeleton, Toggle, Tooltip } from '@nexus/ui/primitives'
+import { Button, Pill, Toggle, Tooltip } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
+import { Place } from '../../../../lib/stand-still/Place'
 import type { DesignerShare } from '../api'
 import { describeWords, DESIGNERS_NS, rowWordsOf, say, type DesignerNames, type Phrase, type ShareRow } from '../model'
 import { HistoryWindow } from './HistoryWindow'
@@ -46,10 +47,25 @@ const ICONS: Readonly<Record<DesignerShareWhat, ReactNode>> = {
   END_CUSTOMER: <Contact size={16} aria-hidden />,
 }
 
+/** The three things before they are read, as they most often are: shared with nobody. They keep the place of the real ones. */
+const UNREAD: readonly ShareRow[] = DESIGNER_SHARE_WHATS.map((what) => ({ what, always: null, orders: 0 }))
+
 export function DesignerSharesCard({ model, actions = {} }: { readonly model: DesignerSharesCardModel; readonly actions?: DesignerSharesCardActions }) {
   const t = useT(DESIGNERS_NS)
   const [historyOpen, setHistoryOpen] = useState(false)
   const ready = model.state === 'ready'
+  const reading = model.state === 'loading'
+  const history = (
+    <Button variant="link" size="sm" className="fw-dsee-history" onClick={() => setHistoryOpen(true)}>
+      <History size={14} aria-hidden />
+      {t('history.open')}
+    </Button>
+  )
+  const whoChanges = (
+    <>
+      <Lock size={13} aria-hidden /> <span>{model.mayManage || model.admins.length === 0 ? t('card.onlyAdmin') : t('card.onlyAdminNamed', { names: model.admins.join(', ') })}</span>
+    </>
+  )
   return (
     <PhoneTouchProvider value>
       <section id="designers-see" className={`fw-pacc-section ${PHONE_TOUCH_CLASS}`} aria-labelledby="designers-see-title">
@@ -62,22 +78,9 @@ export function DesignerSharesCard({ model, actions = {} }: { readonly model: De
           }
           headingLevel={2}
           description={describeWords(model.names, t)}
-          headerAction={
-            ready ? (
-              <Button variant="link" size="sm" className="fw-dsee-history" onClick={() => setHistoryOpen(true)}>
-                <History size={14} aria-hidden />
-                {t('history.open')}
-              </Button>
-            ) : undefined
-          }
+          headerAction={ready ? history : reading ? <Place>{history}</Place> : undefined}
         >
-          {model.state === 'loading' ? (
-            <div className="fw-pacc-loading" role="status" aria-label={t('card.title')} aria-busy="true">
-              {[0, 1, 2].map((row) => (
-                <Skeleton key={row} height={36} />
-              ))}
-            </div>
-          ) : model.state === 'error' ? (
+          {model.state === 'error' ? (
             <div className="fw-pacc-failed" role="alert">
               <AlertCircle size={18} aria-hidden />
               <span>{t('failed.read')}</span>
@@ -87,15 +90,13 @@ export function DesignerSharesCard({ model, actions = {} }: { readonly model: De
             </div>
           ) : (
             <>
-              <ul className="fw-pacc-topics">
-                {model.rows.map((row) => (
-                  <SwitchRow key={row.what} row={row} held={say(t, model.held)} onSwitch={(next) => actions.onAlways?.(row.what, next)} />
+              <ul className="fw-pacc-topics" aria-busy={reading || undefined}>
+                {(reading ? UNREAD : model.rows).map((row) => (
+                  <SwitchRow key={row.what} row={row} reading={reading} held={say(t, model.held)} onSwitch={(next) => actions.onAlways?.(row.what, next)} />
                 ))}
               </ul>
               {model.failed ? <Banner tone="danger">{t(model.failed)}</Banner> : null}
-              <p className="fw-ppeople-lock">
-                <Lock size={13} aria-hidden /> <span>{model.mayManage || model.admins.length === 0 ? t('card.onlyAdmin') : t('card.onlyAdminNamed', { names: model.admins.join(', ') })}</span>
-              </p>
+              <p className="fw-ppeople-lock">{reading ? <Place>{whoChanges}</Place> : whoChanges}</p>
             </>
           )}
         </Card>
@@ -105,8 +106,8 @@ export function DesignerSharesCard({ model, actions = {} }: { readonly model: De
   )
 }
 
-/** One thing: its icon, its name, what the designers see of it now, and the switch (held: it keeps its place and says why). */
-function SwitchRow({ row, held, onSwitch }: { readonly row: ShareRow; readonly held: string | null; readonly onSwitch: (next: boolean) => void }) {
+/** One thing: its icon, its name, what the designers see of it now, and the switch (held: it keeps its place and says why). `reading`: the last two keep their place. */
+function SwitchRow({ row, reading, held, onSwitch }: { readonly row: ShareRow; readonly reading: boolean; readonly held: string | null; readonly onSwitch: (next: boolean) => void }) {
   const t = useT(DESIGNERS_NS)
   const id = useId()
   const toggle = (
@@ -119,6 +120,23 @@ function SwitchRow({ row, held, onSwitch }: { readonly row: ShareRow; readonly h
       {...(held ? { 'aria-disabled': true, 'aria-description': held } : {})}
     />
   )
+  const seen = rowWordsOf(row)
+    .map((phrase) => say(t, phrase))
+    .join(' ')
+  const share = (
+    <>
+      <label className="fw-dsee-label" id={`${id}-label`} htmlFor={id}>
+        {t('card.alwaysShare')}
+      </label>
+      {held ? (
+        <Tooltip label={held} portal>
+          {toggle}
+        </Tooltip>
+      ) : (
+        toggle
+      )}
+    </>
+  )
   return (
     <li className="fw-pacc-topic fw-dsee-row">
       <span className="fw-dsee-icon" aria-hidden="true">
@@ -129,23 +147,10 @@ function SwitchRow({ row, held, onSwitch }: { readonly row: ShareRow; readonly h
           {t(`card.what.${row.what}`)}
         </span>
         <span className="fw-pacc-muted" id={`${id}-words`}>
-          {rowWordsOf(row)
-            .map((phrase) => say(t, phrase))
-            .join(' ')}
+          {reading ? <Place>{seen}</Place> : seen}
         </span>
       </span>
-      <span className="fw-dsee-switch">
-        <label className="fw-dsee-label" id={`${id}-label`} htmlFor={id}>
-          {t('card.alwaysShare')}
-        </label>
-        {held ? (
-          <Tooltip label={held} portal>
-            {toggle}
-          </Tooltip>
-        ) : (
-          toggle
-        )}
-      </span>
+      <span className="fw-dsee-switch">{reading ? <Place>{share}</Place> : share}</span>
     </li>
   )
 }

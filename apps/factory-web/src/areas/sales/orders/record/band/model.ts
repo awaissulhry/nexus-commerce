@@ -225,6 +225,8 @@ export interface OrderFlowModel {
    * Production now draws "Couldn't load Baskets" with Try again (actions.onBaskets). Absent or null: read, reading, or not asked.
    */
   readonly basketsProblem?: string | null
+  /** The board is asked for this order (its status, the reader's right): while `baskets` is null and nothing failed, it is on its way. Absent: not asked. */
+  readonly basketsAsked?: boolean
   /**
    * owr-ord-fin1 (P/office.js:178 the basket window's "Give it to"): the site's people by name, where the site names workers (the board
    * read's `people`); absent or null: none (the window draws no "Give it to").

@@ -39,6 +39,7 @@ import { LineMenuButton } from '../LineMenu'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { RushButton } from './FlowProduction' // owb-of6 step 1: Rush (L4)
 import { FlowNow, useHealthWhyWords } from './FlowNow' // owr-s2-4 step 4 (O11, M-3); owr-a-f8a: the why words
+import { useBasketsCome } from './baskets-come'
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4
 
 /**
@@ -139,10 +140,12 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
       </Button>
     ) : null
   // ---- end owr-a-f8b row 26
+  const comes = useBasketsCome(model.flow)
+  const reading = !state || state.status === 'loading'
   let body
-  if (!state || state.status === 'loading') body = <PartReading rows={3} height={28} />
-  else if (state.status === 'failed') body = <PartFailed part={t('productionTab.now.title')} problem={state.problem} onRetry={() => actions?.onRetryProduction?.()} />
-  else if (model.flow) body = <FlowNow order={order} model={model} actions={actions} /> // FR-10 (R2 #10): + actions (the baskets' Try again)
+  if (state?.status === 'failed') body = <PartFailed part={t('productionTab.now.title')} problem={state.problem} onRetry={() => actions?.onRetryProduction?.()} />
+  else if (model.flow) body = <FlowNow order={order} model={model} actions={actions} reading={reading} comes={comes} /> // FR-10 (R2 #10): + actions (the baskets' Try again)
+  else if (reading) body = <PartReading rows={3} height={28} />
   else {
     body = (
       <div className="fw-pt-now">

@@ -6,6 +6,8 @@
 .fw-pso,
 .fw-pso-record,
 .fw-psh {
+  /* how long a part may wait for the ones over it (lib/stand-still) */
+  --fw-still: 2.5s;
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);
@@ -238,6 +240,8 @@
 
 /* ── Home ────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-psh-grid {
+  /* beside each other: none waits for the other */
+  --fw-still: 0s;
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: var(--nds-space-24);
@@ -285,6 +289,7 @@
 
 @media (max-width: 1023px) {
   .fw-psh-grid {
+    --fw-still: 2.5s;
     grid-template-columns: minmax(0, 1fr);
   }
 }

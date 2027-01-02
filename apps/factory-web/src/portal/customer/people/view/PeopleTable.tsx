@@ -7,6 +7,7 @@ import { FaceTile } from '../../../../lib/chat-panel/profile/view/FaceTile'
 import { useT } from '../../../../lib/i18n/provider'
 import type { ColleaguesModel } from '../../../shared/account/view/ColleaguesSection'
 import { lettersOf, roleToneOf, roleWordsOf, whatOf } from '../model'
+import { SlowLine } from '../../../shared/SlowLine'
 import '../people.css'
 
 /**
@@ -73,7 +74,9 @@ export function PeopleTable({ model, actions = {} }: { readonly model: PeopleTab
             {[0, 1, 2].map((line) => (
               <Skeleton key={line} height={36} />
             ))}
-            {model.slow ? <span className="fw-pacc-muted">{t('state.slow')}</span> : null}
+            <span className="fw-pacc-muted">
+              <SlowLine slow={model.slow}>{t('state.slow')}</SlowLine>
+            </span>
           </div>
         ) : colleagues.state === 'error' ? (
           <div className="fw-pacc-failed" role="alert">

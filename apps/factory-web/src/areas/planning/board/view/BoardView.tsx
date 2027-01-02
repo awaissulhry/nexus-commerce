@@ -77,6 +77,9 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
   const locale = useLocale()
   const kit = useBoardWords()
   const board = model.read.status === 'ready' ? model.read.value : null
+  const reading = model.read.status === 'loading'
+  // The only site is known before its board is.
+  const site = board?.site ?? (model.sites.length === 1 ? model.sites[0]! : null)
   const timeZone = board?.site.timeZone ?? pageTimeZone()
   const words = useMemo<Words>(() => ({ t, locale, timeZone, td }), [t, locale, timeZone, td])
   const dwords = useMemo<DepthWords>(() => ({ t: td, locale, timeZone }), [td, locale, timeZone])
@@ -219,13 +222,17 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
                 </option>
               ))}
             </Select>
-          ) : board ? (
-            <span className="fw-pb-site">{`${board.site.code} · ${board.site.name}`}</span>
+          ) : site ? (
+            <span className="fw-pb-site">{`${site.code} · ${site.name}`}</span>
+          ) : reading ? (
+            <span className="fw-pb-site">
+              <Skeleton width={167} height={16} />
+            </span>
           ) : null}
           <span ref={status} className="fw-pb-status" role="status">
-            {board ? t('band.asOf', { time: timeWords(board.asOf, words) }) : model.read.status === 'loading' ? t('band.reading') : t('band.notRead')}
-            {' · '}
-            {saveWords(model, words)}
+            {board ? t('band.asOf', { time: timeWords(board.asOf, words) }) : reading ? t('band.reading') : t('band.notRead')}
+            {/* Before the first answer there is nothing to save. */}
+            {reading ? null : ` · ${saveWords(model, words)}`}
             {model.notice ? ` · ${model.notice}` : ''}
           </span>
         </div>
@@ -247,7 +254,7 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
 
       {board ? (
         <p className="fw-pb-plan">
-          {planWords(board, words)}
+          {planWords(board.plan, words)}
           {depth && board.plan.published ? (
             <>
               {' '}
@@ -258,6 +265,14 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
               </Button>
             </>
           ) : null}
+        </p>
+      ) : reading ? (
+        // Its place, with the words of a plan that the floor has: they take as many lines as the real ones.
+        <p className="fw-pb-plan is-coming" aria-hidden inert>
+          {planWords(LIKELY_PLAN, { ...words, timeZone: 'UTC' })}{' '}
+          <Button size="sm" variant="quiet" tabIndex={-1}>
+            {td('plan.openVersion', { version: 1 })}
+          </Button>
         </p>
       ) : null}
 
@@ -461,14 +476,19 @@ function saveWords(model: BoardViewModel, words: Words): string {
   return model.offline ? t('save.offline') : t('save.idle')
 }
 
+/** What the line of the plan reads of it. */
+type PlanSaid = Pick<Board['plan'], 'version' | 'changesSincePublished'> & { readonly published: Pick<NonNullable<Board['plan']['published']>, 'number' | 'coversFrom' | 'coversTo' | 'effectiveFrom'> | null }
+/** A published plan of a week: how long the line will most likely be. */
+const LIKELY_PLAN: PlanSaid = { version: 1, published: { number: 1, coversFrom: '2026-11-16', coversTo: '2026-11-22', effectiveFrom: '2026-11-16T06:00:00.000Z' }, changesSincePublished: { moved: 0, added: 0, removed: 0 } }
+
 /** "Working plan v7 · the floor works to v3 (16–20 Nov, from 16 Nov, 06:00) · since then: 1 moved, 2 added, 0 removed". */
-function planWords(board: Board, words: Words): string {
+function planWords(plan: PlanSaid, words: Words): string {
   const { t, locale } = words
-  const parts: string[] = [board.plan.version === null ? t('plan.none') : t('plan.working', { version: board.plan.version })]
-  const published = board.plan.published
+  const parts: string[] = [plan.version === null ? t('plan.none') : t('plan.working', { version: plan.version })]
+  const published = plan.published
   if (published) {
     parts.push(t('plan.published', { version: published.number, from: dayWords(published.coversFrom, locale, false), to: dayWords(published.coversTo, locale, false), start: whenWords(published.effectiveFrom, words) }))
-    const changes = board.plan.changesSincePublished
+    const changes = plan.changesSincePublished
     if (changes) parts.push(t('plan.changes', { moved: changes.moved, added: changes.added, removed: changes.removed }))
   } else parts.push(t('plan.neverPublished'))
   return parts.join(' · ')

@@ -12,6 +12,7 @@ import { answerCell, complaintStateOfStatus, eightDProgress, stateTone, stateWor
 import { RepairsSection, type RepairsSectionModel } from '../repair/RepairsSection'
 import { useReturnWords } from '../words'
 import { Loading, OfflineBanner, ReadFailed } from './parts'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../returns.css'
 
 /**
@@ -49,6 +50,7 @@ export function ReturnsListView({ model, actions }: { model: ReturnsListViewMode
   const sheet = useReturnsWords()
   return (
     <div className="fw-pret">
+      {model.sheet.loading || model.repairs.state === 'loading' || model.complaints.state === 'loading' ? <FootWaits /> : null}
       <OfflineBanner since={model.offlineSince} />
       <section className="fw-pret-section" aria-label={t('list.cases')}>
         {model.none ? (

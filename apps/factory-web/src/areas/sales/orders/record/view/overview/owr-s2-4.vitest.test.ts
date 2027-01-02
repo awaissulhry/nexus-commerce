@@ -176,7 +176,7 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
   it('the tab: Production now draws FlowNow on the real page, Ask for an update is a plain head button; Baskets is the design\'s title', () => {
     const now = read('../production/NowSection.tsx')
     // FR-10 (pin moved, R2 #10): FlowNow also gets the actions — the baskets' own Try again when their first read failed.
-    expect(now).toContain('else if (model.flow) body = <FlowNow order={order} model={model} actions={actions} />')
+    expect(now).toContain('else if (model.flow) body = <FlowNow order={order} model={model} actions={actions} reading={reading} comes={comes} />')
     // owr-a-f8a (pin moved; row 27, prototype rec.js:423 prodAsk): the head's Ask asks in ONE press; an open ask is its flag instead.
     expect(now).toContain("  ) : model.flow && mayAsk && !openAsk ? (\n    <Button key=\"ask\" size=\"sm\" variant=\"secondary\" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.people?.onAskNow?.(f('owr.now.askText'))}>")
     // While the asks are read no door, only its place: never a second ask over one not read yet.
@@ -186,7 +186,7 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     expect(flowNow).toContain('<DeptStrip tiles={model.flow.departments.map((tile) => ({ ...tile, pictures: basketPicturesOf(baskets, tile.dept.no) }))} kind="baskets" />')
     expect(flowNow).toContain("<b>{f('owr.now.passed')}</b>")
     expect(flowNow).toContain("{f('owr.now.onIt')}")
-    expect(read('../production/WorkOrdersSection.tsx')).toContain("title={flowBaskets ? f('owr.baskets.title') : t('productionTab.wo.title')}")
+    expect(read('../production/WorkOrdersSection.tsx')).toContain("title={flowBaskets || comes ? f('owr.baskets.title') : t('productionTab.wo.title')}")
     // at 1440 the steps table follows its half column, never the tab: no column breaks words letter by letter (M-3)
     const css = read('../production/flow-production.css')
     expect(read('../../../../../../lib/record-sections/record-sections.css')).toContain('.fw-pt-col { container: ptcol / inline-size; display: flex;')

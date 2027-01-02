@@ -133,6 +133,8 @@ function WaitingContainer() {
   const asked = decideOf(search)
   const openedFromAddress = useRef<string | null>(null)
   useEffect(() => {
+    // Closed: the same link (the bell's, pressed again) opens it again.
+    if (!asked) openedFromAddress.current = null
     if (!asked || list.state !== 'ready' || openedFromAddress.current === asked) return
     openedFromAddress.current = asked
     readApproval(asked, queue.includes(asked) ? queue : [asked])

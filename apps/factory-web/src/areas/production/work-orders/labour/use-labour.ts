@@ -1,17 +1,21 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
 import { getWorkOrderCost, type WorkOrderCost } from '../../../finance/costing/api'
 import { costingCanOf, readProblem } from '../../../finance/costing/model'
+import { useReadsWith } from '../../_shared/hooks'
 import { getOffStandardMinutes, type OffStandardMinutes } from './api'
 import type { LabourModel } from './model'
 // B-W2b-GB02 (G053): the scrap and rework cost (F-PR-06: its totals, the tab's one scrap value line).
 import { getScrapRework, type ScrapRework } from './scrap-rework/api'
 
+/** A reading that did not come: what was read before stays; the first one says why. */
+const keptOr = <T>(current: { readonly value: T | null } | null, error: unknown): { value: T | null; problem: string | null } => (current?.value ? { value: current.value, problem: null } : { value: null, problem: readProblem(error) })
+
 /**
  * B-W2a-72 — the work order's Labour & cost tab reads its cost (`GET /costing/work-orders/:id`, costing.view) when the tab
- * is open, again when the work order changes (its version) and on Try again; nothing without costing.view or before the
+ * is open, again with the work order (useReadsWith) and on Try again; nothing without costing.view or before the
  * release (a draft collects no cost) or without the cost grain (the whole section needs it). The record's container calls it and hands the model to the view.
  * B-W2b-81: its off-standard minutes likewise (production.offstandard.view; no cost grain), each read failing on its own.
  */
@@ -34,27 +38,23 @@ export function useLabourCost(api: ApiClient, workOrderId: string, open: boolean
     setPart((current) => ({ value: current?.value ?? null, problem: null }))
     getWorkOrderCost(api, workOrderId)
       .then((value) => mine === seq.current && setPart({ value, problem: null }))
-      .catch((error: unknown) => mine === seq.current && setPart({ value: null, problem: readProblem(error) }))
+      .catch((error: unknown) => mine === seq.current && setPart((current) => keptOr(current, error)))
     // B-W2b-GB02 (G053)
     const mineScrap = ++scrapSeq.current
     setScrap((current) => ({ value: current?.value ?? null, problem: null }))
     getScrapRework(api, workOrderId)
       .then((value) => mineScrap === scrapSeq.current && setScrap({ value, problem: null }))
-      .catch((error: unknown) => mineScrap === scrapSeq.current && setScrap({ value: null, problem: readProblem(error) }))
+      .catch((error: unknown) => mineScrap === scrapSeq.current && setScrap((current) => keptOr(current, error)))
   }, [api, workOrderId])
   const readOff = useCallback(() => {
     const mine = ++offSeq.current
     setOff((current) => ({ value: current?.value ?? null, problem: null }))
     getOffStandardMinutes(api, workOrderId)
       .then((value) => mine === offSeq.current && setOff({ value, problem: null }))
-      .catch((error: unknown) => mine === offSeq.current && setOff({ value: null, problem: readProblem(error) }))
+      .catch((error: unknown) => mine === offSeq.current && setOff((current) => keptOr(current, error)))
   }, [api, workOrderId])
-  useEffect(() => {
-    if (asks) read()
-  }, [asks, read, workOrder?.version])
-  useEffect(() => {
-    if (asksOff) readOff()
-  }, [asksOff, readOff, workOrder?.version])
+  useReadsWith(workOrder, asks, read)
+  useReadsWith(workOrder, asksOff, readOff)
   const retry = useCallback(() => {
     if (asks) read()
     if (asksOff) readOff()

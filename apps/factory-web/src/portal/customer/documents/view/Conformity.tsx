@@ -8,6 +8,8 @@ import { FileRow } from '../../../../lib/i18n/ds-parts'
 import { kindKey, receivedTone, type ConformityDoc, type ConformityStyleRow, type ReceivedRow } from '../model'
 import { languageWords } from '../preview/model'
 import { useDocumentWords } from '../words'
+import { FootWaits } from '../../../shell/FootWaits'
+import { SlowLine } from '../../../shared/SlowLine'
 
 /**
  * SCR-186 › Conformity per style you received (design portal.customer.documents sec:conformity; SAL-087, SAL-088): for each
@@ -52,9 +54,12 @@ export function ConformitySection({ model, actions }: { model: ConformityModel; 
       </div>
       {model.state === 'loading' ? (
         <div className="fw-pdoc-stack" role="status" aria-label={model.slow ? t('state.slow') : t('state.loading')}>
-          {model.slow ? <p className="fw-pdoc-sub">{t('state.slow')}</p> : null}
+          <FootWaits />
           <Skeleton height={56} />
           <Skeleton height={56} />
+          <p className="fw-pdoc-sub">
+            <SlowLine slow={model.slow}>{t('state.slow')}</SlowLine>
+          </p>
         </div>
       ) : model.state === 'error' ? (
         <div className="fw-pdoc-state" role="alert">

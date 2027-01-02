@@ -13,6 +13,8 @@ import { chipsOf, isOpenNotice, newHref, noticeHref, orderHref, rowHref, stateTo
 import type { ListFilter } from '../../../../list-frame/filters/model' // N33 F3
 import { useDeliveryWords } from '../words'
 import { CancelDialog, type CancelModel } from './Dialogs'
+import { FootWaits } from '../../../shell/FootWaits'
+import { Place } from '../../../../lib/stand-still/Place'
 import '../deliveries.css'
 
 /**
@@ -170,7 +172,16 @@ export function DeliveriesListView({ model, actions }: { model: DeliveriesListVi
 
   return (
     <div className="fw-psn">
+      {model.state === 'loading' ? <FootWaits /> : null}
       <div className="fw-psn-chips" role="group" aria-label={t('chips.label')}>
+        {/* One line of chips has its place before they are read: the list under them stays where it is. */}
+        {read || model.state !== 'loading' ? null : (
+          <Place>
+            <FilterChip pressed>
+              {t('chips.all')} <span className="fw-psn-chip-count">0</span>
+            </FilterChip>
+          </Place>
+        )}
         {chipsOf(read, model.chip).map((entry) => {
           const name = entry.state ? t(`state.${entry.state}`) : t('chips.all')
           return (

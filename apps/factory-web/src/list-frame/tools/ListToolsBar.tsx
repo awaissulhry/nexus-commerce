@@ -240,6 +240,37 @@ function useReceipt(): (message: string, tone?: 'success' | 'danger') => void {
   return (message, tone = 'success') => api?.toast(message, tone)
 }
 
+/** The list's own built-in view that is on screen. */
+const builtInOf = (builtIns: ListBuiltInViews | null | undefined) => builtIns?.items.find((view) => view.id === builtIns.active) ?? null
+
+/** The place of Export ▾ while it is not known yet if this list can be exported: nearly every one can. */
+function ExportPlace() {
+  const t = useT('lists')
+  return (
+    <Place>
+      <button type="button" className="nds-btn sm" tabIndex={-1}>
+        <Download size={13} aria-hidden /> {t('tools.export')}
+      </button>
+    </Place>
+  )
+}
+
+/** The place of both menus until the page knows which of its lists this is (useListTools `awaited`): the buttons beside them stand still when they come. */
+export function ListToolsPlace({ builtIns }: { builtIns?: ListBuiltInViews | null }) {
+  const t = useT('lists')
+  const builtIn = builtInOf(builtIns)
+  return (
+    <>
+      <Place>
+        <button type="button" className="nds-btn sm" tabIndex={-1}>
+          <Columns3 size={13} aria-hidden /> <span className="fw-lt-trigger">{builtIn ? t('tools.viewsTrigger', { name: builtIn.label }) : t('tools.columns')}</span>
+        </button>
+      </Place>
+      <ExportPlace />
+    </>
+  )
+}
+
 export function ListToolsBar<T>({ state, withheld, about, builtIns, suggested, customise }: { state: ListToolsState<T>; withheld?: readonly WithheldColumn[]; about?: ExportAbout | null /* B-TH-225 */; builtIns?: ListBuiltInViews | null /* B-TH-243 */; suggested?: string | null /* B-TH-243 */; customise?: ReactNode /* F-CL-301: the list's own lines in Customise */ }) {
   const t = useT('lists')
   const locale = useLocale()
@@ -425,7 +456,7 @@ export function ListToolsBar<T>({ state, withheld, about, builtIns, suggested, c
   )
 
   // B-TH-243: with built-in views the menu is the list's Views ▾, named after the view on screen.
-  const builtIn = builtIns?.items.find((view) => view.id === builtIns.active) ?? null
+  const builtIn = builtInOf(builtIns)
   const label = state.active ? (state.changed ? t('tools.activeChanged', { name: state.active.name }) : state.active.name) : builtIn ? t('tools.viewsTrigger', { name: builtIn.label }) : t('tools.columns')
   return (
     <>
@@ -440,14 +471,7 @@ export function ListToolsBar<T>({ state, withheld, about, builtIns, suggested, c
         items={columnsItems}
         triggerProps={{ className: 'nds-btn sm', 'aria-label': t('tools.columnsLabel'), title: t('tools.columnsLabel') }}
       />
-      {!state.answer && !state.problem && (
-        // Not known yet if this list can be exported (nearly every one can): its place.
-        <Place>
-          <button type="button" className="nds-btn sm" tabIndex={-1}>
-            <Download size={13} aria-hidden /> {t('tools.export')}
-          </button>
-        </Place>
-      )}
+      {!state.answer && !state.problem && <ExportPlace />}
       {exportsOn && (
         <Menu
           open={exportOpen}

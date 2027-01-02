@@ -6,6 +6,7 @@ import { Card, EmptyState } from '@nexus/ui/components'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
 import type { Piece, Share } from '../api'
 import { lookOf, pictureSet, pieceName, STAGE_TONE, type Translate } from '../model'
+import { FootWaits } from '../../../shell/FootWaits'
 
 /** The small parts every tab of Packages shares: the picture of a piece, the chip and the bar of a state, reading and failed. */
 
@@ -103,6 +104,7 @@ export function PieceLine({ t, piece, under, aside, struck }: { readonly t: Tran
 
 export const Reading = () => (
   <div className="fw-ppk-stack" aria-busy="true">
+    <FootWaits />
     <Skeleton height={56} />
     <Skeleton height={320} />
   </div>

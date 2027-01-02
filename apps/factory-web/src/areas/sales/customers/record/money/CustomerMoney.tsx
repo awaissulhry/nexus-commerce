@@ -13,11 +13,11 @@ import type { CustomerMoneyModel } from '../../money/overview'
 import { CustomerMoneyTab } from '../view/money/CustomerMoneyTab'
 import type { DockPick } from '../view/WorkTab'
 import { pagePartsOf } from './balance'
-import { isReading, MONEY_TAB_NAMESPACES, moneyTabCanOf, type MoneyRead, type MoneyTabInput } from './model'
+import { isReading, MONEY_TAB_NAMESPACES, moneyTabCanOf, type MoneyRead, type MoneyTabCan, type MoneyTabInput } from './model'
 import { StopWindow } from './StopWindow' // F-CM-201: Finance's own stop container, in one centred window
 import { RefundWindowsView } from './RefundWindowsView' // F-CM-203: Finance's own refund windows, in place
 import { targetOfNote, type RefundTarget } from '../../../../finance/payments/refunds/model' // F-CM-203
-import { useCustomerMoneyTab } from './use-customer-money-tab'
+import { useCustomerMoneyTab, type CustomerMoneyTabReads } from './use-customer-money-tab'
 import { useMoneyWindows } from './use-money-windows' // F-CM-201
 import { useAccountWindows } from './use-account-windows' // F-CM-301, F-CM-302: Finance's Change limit and Statement windows
 import { AccountWindowsView } from './AccountWindowsView' // F-CM-301, F-CM-302
@@ -43,23 +43,26 @@ export interface CustomerMoneyProps {
 }
 
 export function CustomerMoney(props: CustomerMoneyProps) {
+  const { party, money } = props
+  const session = useOfficeSession()
+  const can = useMemo(() => moneyTabCanOf(session.permissions), [session.permissions])
+  const page = useMemo(() => pagePartsOf(money), [money])
+  const heldIds = useMemo(() => (page.openItems?.value?.items ?? []).map((item) => item.id), [page.openItems])
+  const onAccount = (page.openItems?.value?.creditBalance ?? []).some((entry) => entry.amount === undefined || entry.amount > 0) // F-CM-203
+  // Out here the tab asks its questions at once: a part that waits for its words runs nothing, and the answers came a whole turn later.
+  const reads = useCustomerMoneyTab({ partyId: party.id, companyId: session.company?.id ?? null, currency: party.currency, can, heldIds, onAccount })
   // F-CM-201: every catalogue the tab and its windows say words from is loaded above them (Z29).
   return (
     <WithMessages namespaces={MONEY_TAB_NAMESPACES}>
-      <CustomerMoneyReads {...props} />
+      <CustomerMoneyParts {...props} can={can} page={page} reads={reads} />
     </WithMessages>
   )
 }
 
-function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick, priceMissing }: CustomerMoneyProps) {
+function CustomerMoneyParts({ party, prefix, money, priceDiffer, glance, onPick, priceMissing, can, page, reads }: CustomerMoneyProps & { readonly can: MoneyTabCan; readonly page: ReturnType<typeof pagePartsOf>; readonly reads: CustomerMoneyTabReads }) {
   const session = useOfficeSession()
-  const can = useMemo(() => moneyTabCanOf(session.permissions), [session.permissions])
   const company = session.company ? { id: session.company.id, name: session.company.name } : null
   const today = useMemo(() => companyToday(), [])
-  const page = useMemo(() => pagePartsOf(money), [money])
-  const heldIds = useMemo(() => (page.openItems?.value?.items ?? []).map((item) => item.id), [page.openItems])
-  const onAccount = (page.openItems?.value?.creditBalance ?? []).some((entry) => entry.amount === undefined || entry.amount > 0) // F-CM-203
-  const reads = useCustomerMoneyTab({ partyId: party.id, companyId: company?.id ?? null, currency: party.currency, can, heldIds, onAccount })
   const locale = useLocale()
   const input: MoneyTabInput = {
     party: {

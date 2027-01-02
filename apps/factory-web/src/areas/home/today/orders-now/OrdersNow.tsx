@@ -18,13 +18,13 @@ import { readBoard, type Board } from '../../../production/baskets/api'
 import { cardPictureOf } from '../../../production/baskets/model'
 import { readSheet, type SheetRowRead, type SheetTiles } from '../../../sales/orders/list/office-sheet/api'
 import { useNarrow } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives'
+import { Button, Skeleton } from '@nexus/ui/primitives'
 import { fetchToday } from '../api'
 import { TODAY_INCLUDE } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need, whoseYesText } from './model'
+import { LAST_CHANGES, NEED_TONE, NOT_COUNTED, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need, whoseYesText } from './model'
 import { ToInvoiceCard, useToInvoice } from '../to-invoice/use-to-invoice'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import type { PriceWaiting } from '../../../sales/orders/price/api'
@@ -39,6 +39,7 @@ import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type P
 import { Behind } from './Behind'
 import { OneOrder } from './OneOrder'
 import { pressOf } from './press'
+import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
 import './orders-now.css'
 import { useMailNow } from '../../../../lib/mail-now/context'
 
@@ -310,6 +311,7 @@ function Now() {
 
   const rowOf = (row: OrderRow) => <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
 
+  const firstNeeds = useFirstReads(!settled)
   // A new factory has no basket: its first step stands before the empty numbers.
   const anew = empty && steps.length > 0
   const factoryNow = orders && !anew ? (
@@ -336,7 +338,13 @@ function Now() {
   const needsYou = (
     <OfficeCard key="needs" icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={settled ? waiting : null}>
       {!settled ? (
-        <p className="fw-onow-quiet">{t('orders.reading')}</p>
+        // On a phone the factory stands under this card: it comes with it (`fw-stand-still`), and four rows keep what comes after that out of sight.
+        <div className="fw-onow-comes" role="status" aria-busy="true" aria-label={t('orders.reading')}>
+          {firstNeeds ? <FirstRead /> : null}
+          {[0, 1, 2, 3].map((row) => (
+            <Skeleton key={row} height={112} />
+          ))}
+        </div>
       ) : waiting === 0 && unread > 0 && !notAllRead ? (
         <RowCards>
           <RowCard tone="yellow" href={`${prefix}/home/notifications`} plain title={t('orders.bell', { count: unread })}>
@@ -388,18 +396,17 @@ function Now() {
       {orders &&
         (first.status === 'failed' ? (
           <p className="fw-onow-quiet">{t('orders.tilesFailed')}</p>
-        ) : first.status === 'ready' ? (
+        ) : (
+          // The tiles are doors from the first moment, each in its place; the numbers come when the orders are read.
           <OfficeTiles
             label={t('orders.tiles')}
-            tiles={todayTilesOf(first.value.tiles, prefix, session.permissions.includes('workorders.view'), first.value.rows).map((tile) => ({ key: tile.id, count: tile.count, label: sheet(`office.tile.${tile.id}`), icon: TILE_LOOK[tile.id].icon, tone: TILE_LOOK[tile.id].tone, href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
+            tiles={todayTilesOf(first.status === 'ready' ? first.value.tiles : NOT_COUNTED, prefix, session.permissions.includes('workorders.view'), first.status === 'ready' ? first.value.rows : []).map((tile) => ({ key: tile.id, count: tile.count, counting: first.status === 'loading', label: sheet(`office.tile.${tile.id}`), icon: TILE_LOOK[tile.id].icon, tone: TILE_LOOK[tile.id].tone, href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
           />
-        ) : (
-          <p className="fw-onow-quiet">{t('orders.reading')}</p>
         ))}
 
       {/* The parts stand in the page in the order the eye reads them, so the Tab key and a reader's voice meet the same: on a phone what waits for
           the reader comes right after the numbers. */}
-      <div className={orders ? 'fw-onow-parts' : 'fw-onow-one'}>{anew ? lastChanges : narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}</div>
+      <div className={orders ? 'fw-onow-parts fw-stand-still' : 'fw-onow-one'}>{anew ? lastChanges : narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}</div>
       <PriceWindow of={pricing} onClose={() => setPricing(null)} onDone={prices.reload} />
     </section>
   )

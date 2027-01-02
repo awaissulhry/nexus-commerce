@@ -19,7 +19,7 @@ import { CHANGE_YES_KIND, NAMESPACE as DEPTH, yesDoorOf } from '../../../depth/m
 import { YesDoorView } from '../../../depth/view/DepthBand'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { orderWaitingOf, readOf, rowWordsOf } from '../../overview/model'
-import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OC-101 (L6): the Production kit, in place
+import { PartFailed, Section } from '../../../../../../lib/record-sections/Kit' // F-OC-101 (L6): the Production kit, in place
 import { SectionCount } from '../../../../../../lib/record-sections/Kit' // owr-s2-16: a group's count chip
 import { Factory } from 'lucide-react' // owr-s2-16: the head's Production door
 import { ArrowLeftRight, Banknote, Check, File, Hourglass, Image as ImageIcon, Package, Pause, Pencil, Printer, Tag as TagIcon, TriangleAlert, Truck, Undo2, UserCheck, type LucideIcon } from 'lucide-react' // owr-s2-waits2 (L-6): P's row icons
@@ -31,6 +31,7 @@ import { askWordsOf, stillGroupsOf, type StillGroup } from '../model'
 import { countsOf, holdsPointerOf, lastRevisionOf, lateDaysOf, mineCountOf, stillItemsOf, stillWordsOf, waitingAnswerOf, waitingItemOf, type StillItem, type WaitingAnswer, type WaitingItem } from '../waiting'
 import { RowMenu } from './RowMenu' // F-OC-302: the ONE row ⋯
 import { FirstRead } from '../../../../../../lib/stand-still/FirstRead'
+import { CustomerOverrideContext } from '../../../../../_shared/customer-override/slot'
 import './changes.css'
 
 /** The catalogues Waiting's rows say their words in (Your turn, an approval's state, the old change's approval body). */
@@ -120,12 +121,15 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
   // dock's change lines): an element at its top; Still to do's own group carries #still-to-do when it is drawn.
   const aliases = (stillDrawn: boolean) => WAITING_ALIASES.filter((alias) => !(stillDrawn && alias === 'still-to-do')).map((alias) => <span key={alias} id={alias} className="fw-oc-alias" tabIndex={-1} />)
   if (waiting.status !== 'ready') {
+    // What the page knows already (the header's own list, the payments, the files) waits whatever the production read says: its rows have their place.
+    const before = waiting.status === 'loading' ? orderWaitingOf(order, { ...model, production: null }, locale) : null
+    const known = before?.status === 'ready' && !before.card.nothing ? before.card : null
     return (
-      <Section id="waiting" {...sectionMarkOf(model.flow, 'waiting')} title={title} answer={waiting.status === 'loading' ? t('changesTab.waiting.reading') : null} info={info}>
+      <Section id="waiting" {...sectionMarkOf(model.flow, 'waiting')} title={title} answer={waiting.status === 'loading' ? t('changesTab.waiting.reading') : null} info={info} more={known && model.flow ? productionDoor : undefined}>
         {aliases(false)}
         {/* What waits makes it many times as high: the sections under it come with it. */}
         {waiting.status === 'loading' ? <FirstRead /> : null}
-        {waiting.status === 'loading' ? <PartReading rows={3} height={44} /> : <PartFailed part={title} problem={waiting.problem} onRetry={() => actions?.onRetryProduction?.()} />}
+        {waiting.status === 'failed' ? <PartFailed part={title} problem={waiting.problem} onRetry={() => actions?.onRetryProduction?.()} /> : known ? <WaitingCome order={order} model={model} card={known} /> : null}
       </Section>
     )
   }
@@ -212,6 +216,17 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
         </p>
       ) : null}
     </Section>
+  )
+}
+
+/** The rows that are known, as grey boxes of their own size at every width: nobody reads or presses them yet, and no door of theirs asks anything. */
+function WaitingCome({ order, model, card }: Pick<WaitingGroupsProps, 'order' | 'model' | 'card'>) {
+  return (
+    <div className="fw-oc-comes" aria-hidden inert>
+      <CustomerOverrideContext.Provider value={null}>
+        <WaitingGroups order={order} model={model} card={card} asOf={null} scope="overview" />
+      </CustomerOverrideContext.Provider>
+    </div>
   )
 }
 

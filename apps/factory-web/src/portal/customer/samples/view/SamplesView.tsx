@@ -17,6 +17,8 @@ import { discussHref, type ProjectBlockRow } from '../model'
 import { STATUS_TONE as PROJECT_TONE } from '../../projects/model'
 import { useSamplesWords } from '../words'
 import { DecisionDialog, type DecisionActions, type DecisionDialogModel } from './DecisionDialog'
+import { FootWaits } from '../../../shell/FootWaits'
+import { SlowLine } from '../../../shared/SlowLine'
 import '../samples.css'
 import '../../projects/projects.css' // B-TH-253: the Projects block's rows
 
@@ -133,9 +135,12 @@ function Loading({ slow, label }: { slow?: boolean; label: string }) {
   const { t } = useSamplesWords()
   return (
     <div className="fw-psmp-stack" role="status" aria-label={label}>
+      <FootWaits />
       <Skeleton height={56} />
       <Skeleton height={56} />
-      {slow ? <p className="fw-psmp-sub">{t('state.slow')}</p> : null}
+      <p className="fw-psmp-sub">
+        <SlowLine slow={slow}>{t('state.slow')}</SlowLine>
+      </p>
     </div>
   )
 }

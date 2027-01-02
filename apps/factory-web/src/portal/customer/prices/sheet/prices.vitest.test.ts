@@ -217,7 +217,7 @@ describe('owr-s4-f7 the Prices page acts in place with S2\'s mechanics', () => {
   it('the page hands the sheet its in-place acts and loads S2\'s words and "Review and send"', () => {
     expect(page).toContain('onRowAct={rowActs.onRowAct}')
     expect(page).toContain('{rowActs.parts}')
-    expect(page).toContain("namespaces={[NS, AGREED_NS, 'portal-order-acts', 'lists', SHEET_NS, DRAFT_NS, 'order-life']}") // N33 F1: + the bar's state words
+    expect(page).toContain("namespaces={[NS, AGREED_NS, 'portal-order-acts', 'lists', SHEET_NS, DRAFT_NS, 'order-life', 'list-filters'") // N33 F1: + the bar's state words
   })
   it('Send… opens "Review and send"; Withdraw asks first, then withdraws; Ask to cancel opens the order\'s Ask window at Cancel', () => {
     expect(hook).toContain("if (act === 'send') void openReview(order)")

@@ -6,6 +6,8 @@ import { EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useOrderWords } from '../words'
 import { sized } from '../../../../lib/size'
+import { SlowLine } from '../../../shared/SlowLine'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../orders.css'
 
 /**
@@ -62,10 +64,20 @@ export function Loading({ rows = 3, height = 64, label }: { rows?: number; heigh
       {Array.from({ length: rows }, (_, index) => (
         <Skeleton key={index} height={height} />
       ))}
-      {slow ? <p className="fw-pord-hint">{t('state.stillLoading')}</p> : null}
+      <p className="fw-pord-hint">
+        <SlowLine slow={slow}>{t('state.stillLoading')}</SlowLine>
+      </p>
     </div>
   )
 }
+
+/** The grey rows of the whole page or of a tab: the foot of the portal comes with what they stand for. */
+export const PageLoading = ({ rows, height }: { readonly rows: number; readonly height?: number }) => (
+  <>
+    <FootWaits />
+    <Loading rows={rows} {...(height === undefined ? {} : { height })} />
+  </>
+)
 
 export function PricesNote() {
   const { t } = useOrderWords()

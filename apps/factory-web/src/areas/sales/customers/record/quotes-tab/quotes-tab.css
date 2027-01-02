@@ -5,6 +5,8 @@
  * row wraps.
  */
 .fw-qt {
+  /* A list waits for the ones over it no longer than this (lib/stand-still): four lists that wait for each other are a page that comes late. */
+  --fw-still: 0.5s;
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);

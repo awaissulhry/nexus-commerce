@@ -59,24 +59,30 @@ function ProductContainer({ styleId }: { styleId: string }) {
   const [orders, setOrders] = useState<PortalOrderRow[] | null>(null)
   // owb-pd5 (step 5.0; pd4s s.3): the product's Sizes (picture, size table, how to measure, protectors); null: not read or refused.
   const [sizes, setSizes] = useState<PortalProductSizes | null>(null)
+  /** Which of the two that come beside the product answered, well or not: before that the page says nothing of them. */
+  const [told, setTold] = useState({ sizes: false, orders: false })
   const [tick, setTick] = useState(0)
 
   const read = useCallback(
     (signal: AbortSignal) => {
       setState('loading')
+      const over = (which: 'sizes' | 'orders') => (signal.aborted ? undefined : setTold((now) => (now[which] ? now : { ...now, [which]: true })))
+      // owr-s4-f4b (the lead 12-05; walk F4a): the Sizes read answers the customer's own design too (the catalogue's own wall), so a
+      // design the factory works on shows "Made to measure…" and its measurement sheets. owr-s4-f8: still no tech pack, asks or orders.
+      // Asked together with the product: it waits for nothing of it.
+      fetchProductSizes(api, styleId, signal)
+        .then(setSizes)
+        .catch(() => setSizes(null))
+        .finally(() => over('sizes'))
       fetchStyle(api, styleId, signal)
         .then((next) => {
           setDetail(next)
           setState('ready')
-          // owr-s4-f4b (the lead 12-05; walk F4a): the Sizes read answers the customer's own design too (the catalogue's own wall), so a
-          // design the factory works on shows "Made to measure…" and its measurement sheets. owr-s4-f8: still no tech pack, asks or orders.
-          fetchProductSizes(api, styleId, signal)
-            .then(setSizes)
-            .catch(() => setSizes(null))
           if (!readsOrders) return
           fetchOrdersWith(api, next.style.code, signal)
             .then((answer) => setOrders(answer.items))
             .catch(() => setOrders(null))
+            .finally(() => over('orders'))
         })
         .catch((error: unknown) => {
           if (signal.aborted) return
@@ -181,6 +187,7 @@ function ProductContainer({ styleId }: { styleId: string }) {
         asks: changeAsksCardOf(changeAsks.read, changeAsks.sending, changeAsks.failed),
         tabs: tabIds.map((id) => ({ id, href: productHref(frame.prefix, styleId, id) })),
         rounds,
+        reading: { sizes: !told.sizes, orders: readsOrders && !told.orders ? (detail?.style.orders ?? 1) : null },
         order: detail ? { key: detail.style.last && !works && mayOrder ? 'list.orderAgain' : 'list.orderIt', held: orderHeldKey ? words.t(orderHeldKey) : busy ? tp('again.busy') : null } : null,
         agreedHref: agreedPricesHref(frame.prefix, { seesPrices: detail?.seesPrices ?? false, readsOrders }),
         techPacks: techPackCard,

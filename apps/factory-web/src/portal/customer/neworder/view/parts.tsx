@@ -5,6 +5,7 @@ import { AlertCircle, Lock } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useOrderingWords } from '../words'
+import { SlowLine } from '../../../shared/SlowLine'
 import '../neworder.css'
 
 /**
@@ -60,7 +61,9 @@ export function Loading({ rows = 3, height = 64, label, cards = false }: { rows?
       {Array.from({ length: rows }, (_, index) => (
         <Skeleton key={index} height={height} />
       ))}
-      {slow ? <p className="fw-pno-hint">{t('state.stillLoading')}</p> : null}
+      <p className="fw-pno-hint">
+        <SlowLine slow={slow}>{t('state.stillLoading')}</SlowLine>
+      </p>
     </div>
   )
 }

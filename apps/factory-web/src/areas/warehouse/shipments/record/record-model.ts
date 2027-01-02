@@ -53,6 +53,8 @@ export interface ShipmentRecordModel {
   can: ShippingAbilities
   /** It is on its way to the customer, and this person may say that it arrived: the next step. */
   arrives?: boolean
+  /** That is not read yet, and most likely: its button has its place in the head. */
+  mayArrive?: boolean
   tab: RecordTab
   shipment: Loaded<Shipment>
   /** Every DDT of the shipment (live and annulled), newest first. */

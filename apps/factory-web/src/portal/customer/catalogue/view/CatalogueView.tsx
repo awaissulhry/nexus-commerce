@@ -9,6 +9,7 @@ import { useOrderingWords } from '../../neworder/words'
 import { Loading, ReadFailed } from '../../neworder/view/parts'
 import { NewDesignWindow, type NewDesignActions, type NewDesignModel } from './NewDesignWindow'
 import { ProductGroups } from './ProductGroups'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../catalogue.css'
 
 /**
@@ -75,7 +76,10 @@ export function CatalogueView({ model, actions }: { model: CatalogueViewModel; a
           />
         ) : null}
         {model.state === 'loading' ? (
-          <Loading rows={2} height={220} cards />
+          <>
+            <FootWaits />
+            <Loading rows={2} height={220} cards />
+          </>
         ) : model.state === 'error' || !read ? (
           <ReadFailed title={t('catalogue.failed')} onRetry={actions?.onRetry} />
         ) : (

@@ -36,7 +36,7 @@ import type { FilesViewActions } from '../../../../lib/record-thread/files-view/
 import { LinesTab } from './LinesTab'
 import type { OrderBookModel } from '../book-doors' // owr-s2-7 step 1
 import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
-import { Loading } from './parts'
+import { PageLoading } from './parts'
 import { ShipmentsTab } from './ShipmentsTab'
 import { OverviewTab } from './OverviewTab' // pp-w2 (w2.4): replaces Status & progress
 import { MoneyTab } from './MoneyTab' // owb-po5.2
@@ -307,7 +307,7 @@ function OrderTabs({ label, tabs, active }: { label: string; tabs: TabItem[]; ac
 export function OrderRecordView({ model, actions, children }: { model: OrderRecordViewModel; actions?: OrderRecordActions; children?: ReactNode }) {
   const words = useOrderWords()
   const { t, time, locale } = words
-  if (model.state === 'loading') return <Loading rows={4} height={80} />
+  if (model.state === 'loading') return <PageLoading rows={4} height={80} />
   if (model.state === 'missing') {
     return (
       <div className="fw-pord">

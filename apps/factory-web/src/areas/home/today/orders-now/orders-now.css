@@ -16,6 +16,8 @@
 }
 @container fw-onow (min-width: 900px) {
   .fw-onow-parts {
+    /* beside each other: none waits for the other (lib/stand-still) */
+    --fw-still: 0s;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .fw-onow-all {
@@ -30,6 +32,11 @@
 /* Under the cards or a fold of the same list the quiet line keeps their distance. */
 :is(.fw-oc-rows, .fw-oc-empty, .fw-onow-later) + .fw-onow-quiet {
   margin-top: var(--nds-space-10);
+}
+/* The rows of "Needs you" until they are read. */
+.fw-onow-comes {
+  display: grid;
+  gap: var(--nds-space-10);
 }
 .fw-onow-red {
   color: var(--nds-danger-text);

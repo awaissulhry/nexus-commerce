@@ -36,9 +36,15 @@ export function PeoplePage() {
 
   // The factory's people: no answer (not built yet, refused, failed) = no card, never an empty one.
   const [factory, setFactory] = useState<FactoryPeople | null>(null)
+  const [factoryTold, setFactoryTold] = useState(false)
   useEffect(() => {
     const control = new AbortController()
-    fetchFactoryPeople(frame.api, control.signal).then(setFactory, () => setFactory(null))
+    const over = (people: FactoryPeople | null) => {
+      if (control.signal.aborted) return
+      setFactory(people)
+      setFactoryTold(true)
+    }
+    fetchFactoryPeople(frame.api, control.signal).then(over, () => over(null))
     return () => control.abort()
   }, [frame.api])
 
@@ -70,7 +76,7 @@ export function PeoplePage() {
 
   return (
     <PeopleView
-      model={{ slow, colleagues: people.colleagues, inviteHeld: people.inviteHeld, factory: factoryRowsOf(factory, locale), receipt, dialog: people.dialog, change, designers }}
+      model={{ slow, reading: people.colleagues.state === 'loading' || shares.state === 'loading' || !factoryTold, colleagues: people.colleagues, inviteHeld: people.inviteHeld, factory: factoryRowsOf(factory, locale), receipt, dialog: people.dialog, change, designers }}
       actions={{
         colleagues: people.colleaguesActions,
         dialogs: people.dialogActions,

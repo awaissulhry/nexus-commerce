@@ -12,6 +12,20 @@
   min-width: 0;
 }
 
+/* The privacy note while the site's rules are read: what it says lies over the room of the line that comes (parts.tsx). */
+.fw-pp-note {
+  display: grid;
+  min-width: 0;
+}
+.fw-pp-note > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.fw-pp-note > .fw-kept-place > * {
+  flex: 1;
+  min-width: 0;
+}
+
 .fw-pp-head {
   display: flex;
   flex-wrap: wrap;

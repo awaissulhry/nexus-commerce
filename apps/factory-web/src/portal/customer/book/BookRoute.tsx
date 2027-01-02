@@ -13,6 +13,7 @@ import { BOOK_NS } from './model'
 import { CustomerPage } from './CustomerPage'
 import { CustomersPage } from './CustomersPage'
 import { PaymentsPage } from './PaymentsPage'
+import { FootWaits } from '../../shell/FootWaits'
 import './book.css'
 
 /**
@@ -25,7 +26,7 @@ import './book.css'
 export function BookRoute({ page, customerId }: { page: 'customers' | 'payments' | 'customer'; customerId?: string }) {
   // owr-s3-3: the customer page draws the record pages' section kit, whose ⓘ reads the `orders` catalogue.
   return (
-    <WithMessages namespaces={[BOOK_NS, 'portal', 'portal-account', 'lists', ORDER_LIFE_NS, 'record-picture', ...(page === 'customer' ? ['orders'] : [])]}>
+    <WithMessages namespaces={[BOOK_NS, 'portal', 'portal-account', 'lists', ORDER_LIFE_NS, 'record-picture', 'list-filters' /* the bar over the list comes with it */, ...(page === 'customer' ? ['orders'] : [])]}>
       <Gate page={page} customerId={customerId ?? ''} />
     </WithMessages>
   )
@@ -53,6 +54,7 @@ function Closed() {
 function Waiting() {
   return (
     <div className="fw-book-page" aria-busy="true">
+      <FootWaits />
       <Skeleton height={44} />
       <Skeleton height={320} />
     </div>

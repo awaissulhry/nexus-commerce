@@ -30,6 +30,7 @@ import { SHEET_NS } from '../../orders/sheet/view/SheetParts'
 import { FileViewer } from '../../../../lib/record-thread/popups/view/FileViewer' // owr-s4-f2b
 import { useMockupBig } from '../../../../lib/order-lines/mockup-big'
 import { pageYear } from '../../../../lib/i18n/clock'
+import { FootWaits } from '../../../shell/FootWaits'
 
 /**
  * owr-s4-4 step 4.2 — the customer's Orders › Prices (`/p/<party>/prices?tab=&f=`; design § 5c; prototype sheet.js `pricesPage('portal')`,
@@ -42,7 +43,7 @@ import { pageYear } from '../../../../lib/i18n/clock'
 export function PortalPricesPage() {
   return (
     // owr-s4-f7 (PORTAL H11): S2's sheet words and "Review and send" — the act column acts in place with them.
-    <WithMessages namespaces={[NS, AGREED_NS, 'portal-order-acts', 'lists', SHEET_NS, DRAFT_NS, 'order-life']}>
+    <WithMessages namespaces={[NS, AGREED_NS, 'portal-order-acts', 'lists', SHEET_NS, DRAFT_NS, 'order-life', 'list-filters' /* the bar over the list comes with it */]}>
       <Door />
     </WithMessages>
   )
@@ -78,6 +79,7 @@ function Waiting() {
   usePricesBand()
   return (
     <div className="fw-prs-page">
+      <FootWaits />
       <p className="fw-prs-loading" role="status">
         <Spinner size={14} />
         {t('page.reading')}
@@ -164,6 +166,7 @@ function Open() {
   return (
     <div className="fw-prs-page">
       {rowActs.parts}
+      {prices.state === 'loading' ? <FootWaits /> : null}
       <ListFilterBar filter={bar} />
       {prices.read?.cut && <Banner tone="warning" title={t('page.cut', { count: PRICED_ORDERS_READ })} />}
       <PricesSheet

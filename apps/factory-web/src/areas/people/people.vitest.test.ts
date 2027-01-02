@@ -43,7 +43,7 @@ import {
   stepHref,
   zonedInstant,
 } from './_shared/model'
-import { LANGUAGES } from './_shared/parts'
+import { LANGUAGES, PeoplePrivacyNote, type SightState } from './_shared/parts'
 import { printBadgesHref } from './everybody/model'
 import { designScreen as employeesScreen } from './employees/fixtures'
 import { designScreen as printScreen } from './employees/print/fixtures'
@@ -337,6 +337,25 @@ describe('every design case draws in both languages with no key left on screen',
       for (const field of ACTIVITY_FIELDS) has(`field.${field}`)
       for (const code of LANGUAGES) has(`language.${code}`)
       for (const code of ['NOTICE_NOT_ACKNOWLEDGED', 'NO_EMPLOYEE_CODE', 'UNLINKED_WORKERS']) has(`dataProblem.${code}`, { count: 2 })
+    }
+  })
+})
+
+describe('the privacy note of a People page', () => {
+  const law = createTranslator('en', messagesFor('en', ['people']).people ?? {})('privacy.law')
+  const note = (sight: SightState) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['people', 'ds-words']) }, createElement(PeoplePrivacyNote, { sight, text: 'One person.' })))
+  it('has the room of the line that comes while the site’s rules are read, and its law comes where it stays', () => {
+    const html = note({ status: 'loading' })
+    const [seen, kept] = html.split('<span class="fw-kept-place" aria-hidden="true" inert="">') as [string, string]
+    expect(seen).toContain('Reading the site&#x27;s rules…')
+    expect(seen).not.toContain(law)
+    for (const words of ['One person.', 'work figures: off at this site', law]) expect(kept).toContain(words)
+  })
+  it('is one line again once they are read, or could not be', () => {
+    for (const html of [note({ status: 'failed' }), note({ status: 'allSites' })]) {
+      expect(html).toMatch(/^<div[^>]* class="nds-privacy"/)
+      expect(html).toContain(law)
+      expect(html).not.toContain('fw-kept-place')
     }
   })
 })

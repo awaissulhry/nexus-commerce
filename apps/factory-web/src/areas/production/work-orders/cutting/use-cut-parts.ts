@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import type { WorkOrder } from '../../_shared/api'
+import { useReadsWith } from '../../_shared/hooks'
 import { getRecuts, recutDone, type Replacement } from '../../cutting/api'
 import { cuttingCanOf, readProblem, writeProblem, type CuttingCan, type Part, type Phrase } from '../../cutting/model'
 import { listCutOrders } from '../../cutting/orders/api'
@@ -12,8 +13,8 @@ import { cutOrdersOf, cutOrdersQuery, type CutOrderOfWorkOrder } from './model'
  * F-PR-06 — what the Cut record read beside the work order's own parts, now on its Cutting & bundles tab: the recuts asked for
  * scrapped pieces (`GET /production/replacements?workOrderId=`, production.scrap.view) with Mark cut (production.scrap, by a cut
  * log entry of its cell), and the cut orders that cut for this work order (`GET /production/cut-orders?workOrderId=<its id>`, owr-s5-gh-office-p2,
- * production.cutting.view; only those naming its id are kept). Read while the tab is open, after the release, and again when the
- * work order changes (its version). Each part fails on its own. Only this work order's id and number are ever sent (PW-03).
+ * production.cutting.view; only those naming its id are kept). Read while the tab is open, after the release, and again with the
+ * work order (useReadsWith). Each part fails on its own. Only this work order's id and number are ever sent (PW-03).
  */
 
 export interface CutPartsModel {
@@ -36,6 +37,8 @@ export interface CutPartsActions {
 }
 
 const LOADING = { value: null, problem: null } as const
+/** A reading that did not come: what was read before stays; the first one says why. */
+const keptOr = <T>(now: Part<T>, error: unknown): Part<T> => (now.value ? { value: now.value, problem: null } : { value: null, problem: readProblem(error) })
 
 export function useCutParts(api: ApiClient, workOrder: Pick<WorkOrder, 'id' | 'number' | 'status' | 'version'> | null, permissions: readonly string[], open: boolean, onDone: (words: Phrase) => void): { model: CutPartsModel; actions: CutPartsActions } {
   const can = useMemo(() => cuttingCanOf(permissions), [permissions])
@@ -56,7 +59,7 @@ export function useCutParts(api: ApiClient, workOrder: Pick<WorkOrder, 'id' | 'n
     const mine = ++turn.current.recuts
     getRecuts(api, id)
       .then((value) => mine === turn.current.recuts && setRecuts({ value, problem: null }))
-      .catch((error: unknown) => mine === turn.current.recuts && setRecuts({ value: null, problem: readProblem(error) }))
+      .catch((error: unknown) => mine === turn.current.recuts && setRecuts((now) => keptOr(now, error)))
   }, [api, id, can.scrap])
 
   const readOrders = useCallback(() => {
@@ -64,14 +67,14 @@ export function useCutParts(api: ApiClient, workOrder: Pick<WorkOrder, 'id' | 'n
     const mine = ++turn.current.orders
     listCutOrders(api, cutOrdersQuery(id))
       .then((page) => mine === turn.current.orders && setOrders({ value: cutOrdersOf(page.rows, id), problem: null }))
-      .catch((error: unknown) => mine === turn.current.orders && setOrders({ value: null, problem: readProblem(error) }))
+      .catch((error: unknown) => mine === turn.current.orders && setOrders((now) => keptOr(now, error)))
   }, [api, id, number, can.view])
 
-  useEffect(() => {
-    if (!asks) return
+  const readBoth = useCallback(() => {
     readRecuts()
     readOrders()
-  }, [asks, readRecuts, readOrders, workOrder?.version])
+  }, [readRecuts, readOrders])
+  useReadsWith(workOrder, asks, readBoth)
 
   const done = useCallback(
     async (replacementId: string, cutLogId: string) => {

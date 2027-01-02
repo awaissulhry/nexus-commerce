@@ -48,6 +48,16 @@ describe('F-CM T.1: the Money tab\'s gallery cases (SCR-033, ids cm-*)', () => {
     }
   }
 
+  it('while the worth of the orders is read, its three facts stand there with their own words: nothing under them moves when the numbers come', () => {
+    for (const locale of LOCALES) {
+      const html = draw('cm-reading-tab', locale)
+      const facts = /<dl class="fw-cm-kv" aria-busy="true">(.*?)<\/dl>/.exec(html)?.[1]
+      expect(facts?.match(/<dd>…<\/dd>/g), locale).toHaveLength(3)
+      const words = (from: string | undefined) => [...(from ?? '').matchAll(/<dt>([^<]+)<\/dt>/g)].map((found) => found[1])
+      expect(words(facts)).toEqual(words(/<dl class="fw-cm-kv">(.*?)<\/dl>/.exec(draw('cm-busy', locale))?.[1]))
+    }
+  })
+
   it('owr-s2-10c: Sales and Read-only (no money.price) draw NO Money tab, as the design gives Sam none — and no amount, no key', () => {
     for (const locale of LOCALES) {
       for (const id of PARTS.noTab) {

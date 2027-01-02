@@ -9,6 +9,7 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { Place } from '../../../../lib/stand-still/Place'
 import type { ListKey } from '../../../../list-frame/model'
 import { SITE_KINDS, type CompanyWithSites, type SiteKind } from '../../shared/api'
 import { adminHref, shownOf } from '../../shared/model'
@@ -81,6 +82,7 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
   const items = model.companies.items
   const rows = items ? treeRows(items, model.query, model.collapsed, model.showArchived) : []
   const shown = shownOf(rows, model.pages)
+  const counted = (companies: number, sites: number) => t('org.count', { companies, sites })
   const gap = items ? readiness(items) : null
   const href = (path: string) => adminHref(model.prefix, path)
   const onToggle = actions?.onToggle
@@ -181,12 +183,17 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
         rowId={treeRowId}
         columns={columns}
         count={
-          items
-            ? t('org.count', {
-                companies: items.filter((company) => model.showArchived || company.status === 'ACTIVE').length,
-                sites: items.reduce((sum, company) => sum + company.sites.filter((site) => model.showArchived || site.status === 'ACTIVE').length, 0),
-              })
-            : '—'
+          items ? (
+            counted(
+              items.filter((company) => model.showArchived || company.status === 'ACTIVE').length,
+              items.reduce((sum, company) => sum + company.sites.filter((site) => model.showArchived || site.status === 'ACTIVE').length, 0),
+            )
+          ) : model.companies.problem ? (
+            '—'
+          ) : (
+            // As wide as the words that come: the search beside them stays where it is.
+            <Place>{counted(2, 2)}</Place>
+          )
         }
         search={<ListSearch label={t('org.search')} value={model.query} onChange={actions?.onQuery} />}
         tools={

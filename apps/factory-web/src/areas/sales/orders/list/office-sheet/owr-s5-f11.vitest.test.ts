@@ -143,7 +143,7 @@ describe('the "Problems" tile opens the orders it counted (the sheet and Today)'
       ['readyToShip', '/w/demo/sales/orders?life=ready'],
     ])
     expect(todayTilesOf(TILE_COUNTS, PREFIX).find((tile) => tile.id === 'problems')!.href).toBe('/w/demo/sales/orders?life=production')
-    expect(read('../../../../home/today/orders-now/OrdersNow.tsx')).toContain("todayTilesOf(first.value.tiles, prefix, session.permissions.includes('workorders.view'), first.value.rows)")
+    expect(read('../../../../home/today/orders-now/OrdersNow.tsx')).toContain("todayTilesOf(first.status === 'ready' ? first.value.tiles : NOT_COUNTED, prefix, session.permissions.includes('workorders.view'), first.status === 'ready' ? first.value.rows : [])")
   })
 })
 

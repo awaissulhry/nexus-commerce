@@ -5,6 +5,7 @@ import { AlertCircle, Lock, WifiOff } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useReturnWords } from '../words'
+import { SlowLine } from '../../../shared/SlowLine'
 
 /**
  * Small parts of the Returns & claims views (B-W2b-197): the "not part of your access" panel (design noPermission), a
@@ -58,7 +59,9 @@ export function Loading({ rows = 3, height = 64, label }: { rows?: number; heigh
       {Array.from({ length: rows }, (_, index) => (
         <Skeleton key={index} height={height} />
       ))}
-      {slow ? <p className="fw-pret-hint">{t('state.stillLoading')}</p> : null}
+      <p className="fw-pret-hint">
+        <SlowLine slow={slow}>{t('state.stillLoading')}</SlowLine>
+      </p>
     </div>
   )
 }

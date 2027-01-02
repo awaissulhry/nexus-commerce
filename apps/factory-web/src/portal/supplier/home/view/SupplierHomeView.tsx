@@ -11,6 +11,8 @@ import { ConfirmAllDialog, type ConfirmAllModel } from '../../orders/view/Dialog
 import { useOrderWords } from '../../orders/words'
 import type { Conversation } from '../api'
 import { upcomingHref, type Tile, type UpcomingLine } from '../model'
+import { FirstRead, useFirstReads } from '../../../../lib/stand-still/FirstRead'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../../orders/supplier-orders.css'
 
 /**
@@ -58,8 +60,13 @@ export function SupplierHomeView({ model, actions, tasks }: { model: SupplierHom
       {onRetry ? <Button onClick={onRetry}>{t('state.retry')}</Button> : null}
     </div>
   )
-  const loading = (height: number) => (
+  // Asked again (Try again): what stands under them stays.
+  const firstUpcoming = useFirstReads(model.upcoming?.state === 'loading')
+  const firstMessages = useFirstReads(model.messages?.state === 'loading')
+  const loading = (height: number, first: boolean) => (
     <div className="fw-pso-stack" role="status" aria-label={t('state.loading')}>
+      {first ? <FirstRead /> : null}
+      {first ? <FootWaits /> : null}
       {[0, 1, 2].map((row) => (
         <Skeleton key={row} height={height} />
       ))}
@@ -73,7 +80,7 @@ export function SupplierHomeView({ model, actions, tasks }: { model: SupplierHom
   })
 
   return (
-    <div className="fw-psh">
+    <div className="fw-psh fw-stand-still">
       {model.confirmed ? (
         <Banner
           tone="success"
@@ -85,7 +92,7 @@ export function SupplierHomeView({ model, actions, tasks }: { model: SupplierHom
           }
         />
       ) : null}
-      <div className="fw-psh-grid">
+      <div className="fw-psh-grid fw-stand-still">
         <div className="fw-psh-main">
           {model.waiting ? (
             <section className="fw-psh-section" aria-labelledby="fw-psh-waiting">
@@ -115,7 +122,7 @@ export function SupplierHomeView({ model, actions, tasks }: { model: SupplierHom
         <section className="fw-psh-section" aria-labelledby="fw-psh-upcoming">
           <h2 id="fw-psh-upcoming" className="fw-psh-title">{t('home.upcoming')}</h2>
           {model.upcoming.state === 'loading' ? (
-            loading(52)
+            loading(52, firstUpcoming)
           ) : model.upcoming.state === 'error' ? (
             failed(t('home.upcomingFailed'), actions?.onRetryUpcoming)
           ) : model.upcoming.items.length === 0 ? (
@@ -153,7 +160,7 @@ export function SupplierHomeView({ model, actions, tasks }: { model: SupplierHom
         <section className="fw-psh-section" aria-labelledby="fw-psh-messages">
           <h2 id="fw-psh-messages" className="fw-psh-title">{t('home.messages')}</h2>
           {model.messages.state === 'loading' ? (
-            loading(52)
+            loading(52, firstMessages)
           ) : model.messages.state === 'error' ? (
             failed(t('home.messagesFailed'), actions?.onRetryMessages)
           ) : model.messages.items.length === 0 ? (

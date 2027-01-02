@@ -21,6 +21,12 @@
   min-height: 0;
 }
 
+/* The table stands a moment without its rows and is then as low as its head (FitGrid.tsx says when they are drawn). The heights are the table's own; rows
+ * that grow with their words grow from there. */
+.fw-list-grid.fit > .fw-fit:not([data-drawn], .fw-table-comes) {
+  min-height: calc(var(--nds-grid-header-h) + var(--fw-first-rows) * var(--ag-row-height));
+}
+
 /* A scrollbar that lies over the page (every Mac, unless its person says otherwise) takes no room of its own: its strip lay on the last row
  * of a list wider than its card and cut the row and its button in half. The rows leave the strip's room under them. */
 .fw-list-grid.fit .ag-root-wrapper:has(.ag-body-horizontal-scroll.ag-scrollbar-invisible:not(.ag-hidden)) .ag-grid-scrolling-rows {

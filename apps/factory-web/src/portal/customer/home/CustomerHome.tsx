@@ -21,7 +21,10 @@ import { fetchWaiting, type WaitingApproval } from '../waiting/api'
 import { answerApproval, approvalFileBytes, fetchApproval, fetchHomeOrders, fetchNewPrices, fetchOrdersWait, type ApprovalRead, type HomeOrdersRead, type NewPrices } from './api'
 import { answerProblem, answerRefusal, homeWaitsOf, isFirstDay, isPdf, isPicture, neighbourOf, newestOf, NS, orderCountsOf, requestHeld, taskWaitsOf, tilesOf, workOf } from './model'
 import { homeBandOf, hourIn } from './band'
-import { HomePackages } from '../packages/HomePackages'
+import { useHomePackages } from '../packages/HomePackages'
+import { NS as PACKAGES_NS, readsPackages } from '../packages/model'
+import { RECORD_PICTURE_NS } from '../../../lib/record-picture/view/RecordPicture'
+import { useFirstReads } from '../../../lib/stand-still/FirstRead'
 import { CustomerHomeView } from './view/CustomerHomeView'
 import type { ApproveDialogModel } from './view/ApproveDialog'
 import { useHomeWords } from './words'
@@ -39,14 +42,20 @@ const ORDERS_LISTS = ['portal-orders', 'lists', 'order-draft', 'portal-ordering'
  * the typed name. `?decide=<id>` (a mail, the bell) opens the window on that one. No price, no worker, no office series.
  */
 export function CustomerHome() {
+  const packages = readsPackages(usePortalFrame())
   return (
-    <WithMessages namespaces={[NS, ANSWERS_NS, 'portal', 'shell', 'ds-words']}>
+    // With the words of its pictures and its packages: a picture that came after its card made the card grow.
+    <WithMessages namespaces={[NS, ANSWERS_NS, 'portal', 'shell', 'ds-words', RECORD_PICTURE_NS, ...(packages ? [PACKAGES_NS] : [])]}>
       <HomeContainer />
     </WithMessages>
   )
 }
 
 type Async = 'loading' | 'error' | 'ready'
+
+/** The card waits for its last rows (new prices, deposits, packages) no longer than this, counted from the opening of the page: for a customer with many
+ * orders the new prices are counted longer, and they come over the card then. */
+const LATE_ROWS_MS = 800
 
 /** No connection: the browser says so, or the tab's one live channel lost its stream. */
 function useOffline(live: string): boolean {
@@ -77,7 +86,8 @@ function HomeContainer() {
   const buyer = can('portal.orderRequests.manage')
   const preview = frame.me.preview
   const seesPayments = can('portal.payments.view')
-  const seesPrices = frame.access?.role?.seesPrices === true
+  // The session says it at once; the office's preview holds no money right: there My access says it. (The API refuses anyone else.)
+  const seesPrices = can('money.price') || frame.access?.role?.seesPrices === true
   const pictures = useMemo(() => pictureReader(api), [api])
   const router = useRouter()
   const search = useSearchParams()
@@ -127,11 +137,31 @@ function HomeContainer() {
   // ── the open deposits and the new prices: only for who may see them; a failed read says nothing (its page says it) ──
   const [items, setItems] = useState<OpenItemsRead | null>(null)
   const [newPrices, setNewPrices] = useState<NewPrices | null>(null)
+  /** Which of the two answered, well or not. */
+  const [told, setTold] = useState({ items: false, prices: false })
   const readMoney = useCallback(() => {
-    if (seesPayments) fetchOpenItems(api).then(setItems, () => undefined)
-    if (seesPrices && seesOrders) fetchNewPrices(api).then(setNewPrices, () => undefined)
+    const over = (which: 'items' | 'prices') => setTold((now) => (now[which] ? now : { ...now, [which]: true }))
+    if (seesPayments)
+      fetchOpenItems(api).then(
+        (read) => {
+          setItems(read)
+          over('items')
+        },
+        () => over('items'),
+      )
+    if (seesPrices && seesOrders)
+      fetchNewPrices(api).then(
+        (read) => {
+          setNewPrices(read)
+          over('prices')
+        },
+        () => over('prices'),
+      )
   }, [api, seesPayments, seesPrices, seesOrders])
   useEffect(() => readMoney(), [readMoney])
+  const packages = useHomePackages()
+  // Their rows stand between the others: the card comes once, with all of them.
+  const late = useFirstReads((seesPayments && !told.items) || (seesPrices && seesOrders && !told.prices) || packages.reading, LATE_ROWS_MS)
 
   // An order, a request or a task of this customer moved: the page follows in place.
   const live = usePortalLive({
@@ -149,7 +179,7 @@ function HomeContainer() {
   const offline = useOffline(live)
 
   // "Still loading…" after about a second.
-  const anyLoading = (seesOrders && orders.state === 'loading') || tasks.model.state === 'loading'
+  const anyLoading = (seesOrders && orders.state === 'loading') || tasks.model.state === 'loading' || late
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     if (!anyLoading) {
@@ -259,6 +289,8 @@ function HomeContainer() {
   const decided = useRef<string | null>(null)
   const leaveDecide = () => (decide ? router.replace(prefix, { scroll: false }) : undefined)
   useEffect(() => {
+    // Closed: the same link (the bell's, pressed again) opens it again.
+    if (!decide) decided.current = null
     if (!decide || decided.current === decide || approvals.state !== 'ready') return
     decided.current = decide
     const ask = asks.find((entry) => entry.id.toLowerCase() === decide.toLowerCase())
@@ -274,7 +306,6 @@ function HomeContainer() {
   const newOrderHref = (buyer || mayDraft) && pageBuilt('orders.new') && !preview ? `${prefix}/orders/new` : null
 
   // ── the model ──
-  const [packages, setPackages] = useState(0)
   const waits = homeWaitsOf({
     orders: seesOrders ? orders.value : null,
     tasks: tasks.model.state === 'loading' ? [] : taskWaitsOf(tasks.model.groups, seesApprovals, seesOrders ? orders.value : null),
@@ -287,7 +318,7 @@ function HomeContainer() {
     mayTell: can('portal.salesOrders.ask'),
   })
   const states: readonly Async[] = [tasks.model.state, orders.state, approvals.state]
-  const waitingState: Async = states.includes('loading') ? 'loading' : states.includes('error') ? 'error' : 'ready'
+  const waitingState: Async = late || states.includes('loading') ? 'loading' : states.includes('error') ? 'error' : 'ready'
   const work = workOf(seesOrders ? orders.value : null, prefix, locale)
   const waitingRows = waits.rows
 
@@ -301,7 +332,7 @@ function HomeContainer() {
     <>
       <BringNext page="portal.orders" href={ordersBuilt && seesOrders ? `${prefix}/orders` : null} lists={ORDERS_LISTS} />
     <CustomerHomeView
-      packages={<HomePackages onCount={setPackages} />}
+      packages={packages.rows}
       answers={answers}
       model={{
         prefix,
@@ -309,7 +340,7 @@ function HomeContainer() {
         tiles: seesOrders ? { state: orders.state, items: tilesOf({ counts: orderCountsOf(orders.value), ordersHref: ordersBuilt ? `${prefix}/orders` : null }) } : null,
         newest: seesOrders ? newestOf(orders.value, prefix, locale) : null,
         work: seesOrders ? { state: orders.state, items: work.cards, all: work.all, drafts: mayDraft ? work.drafts : 0, ordersHref: ordersBuilt ? `${prefix}/orders` : null } : null,
-        waiting: { state: waitingState, looks: waits.looks, colleagues: colleagueAsks.length + changedAsks.length > 0 ? <><ColleagueAsks asks={colleagueAsks} api={api} held={preview ? t('held.preview') : offline ? t('held.offline') : null} /><ChangedAsks asks={changedAsks} /></> : null, items: waitingRows, count: waits.count + packages, inWork: seesOrders ? orderCountsOf(orders.value).work : null },
+        waiting: { state: waitingState, looks: waits.looks, colleagues: colleagueAsks.length + changedAsks.length > 0 ? <><ColleagueAsks asks={colleagueAsks} api={api} held={preview ? t('held.preview') : offline ? t('held.offline') : null} /><ChangedAsks asks={changedAsks} /></> : null, items: waitingRows, count: waits.count + packages.count, inWork: seesOrders ? orderCountsOf(orders.value).work : null },
         pictures,
         slow,
         approve: approve

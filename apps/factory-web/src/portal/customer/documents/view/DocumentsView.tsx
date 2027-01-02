@@ -11,6 +11,8 @@ import { ConformitySection, type ConformityActions, type ConformityModel } from 
 import { LibrarySection, type LibraryActions, type LibraryModel } from './Library'
 import { PayDialog, type PayDialogActions, type PayDialogModel } from './PayDialog'
 import { PayDesk, type PayDeskActions, type PayDeskModel } from '../pay/view/PayDesk'
+import { FootWaits } from '../../../shell/FootWaits'
+import { SlowLine } from '../../../shared/SlowLine'
 import '../documents.css'
 
 /**
@@ -71,10 +73,13 @@ export function DocumentsView({ model, actions }: { model: DocumentsViewModel; a
             </h2>
             {model.chips.state === 'loading' ? (
               <div className="fw-pdoc-chips" role="status" aria-label={model.slow ? t('state.slow') : t('state.loading')}>
+                <FootWaits />
                 <Skeleton width={72} height={32} />
                 <Skeleton width={140} height={32} />
                 <Skeleton width={120} height={32} />
-                {model.slow ? <span className="fw-pdoc-sub">{t('state.slow')}</span> : null}
+                <span className="fw-pdoc-sub">
+                  <SlowLine slow={model.slow}>{t('state.slow')}</SlowLine>
+                </span>
               </div>
             ) : model.chips.state === 'error' ? (
               <div className="fw-pdoc-chips">

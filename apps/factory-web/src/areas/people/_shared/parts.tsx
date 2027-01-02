@@ -21,6 +21,7 @@ import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
 import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import { pageTimeZone } from '../../../lib/i18n/clock'
 import { KeyText } from '../../../lib/keys/keys'
+import { Place } from '../../../lib/stand-still/Place'
 
 /**
  * View parts every People page shares (B-W2b-55): the catalogue wrapper (`people`, the list frame's `lists`, the DS
@@ -81,29 +82,37 @@ export type SightState = { status: 'loading' } | { status: 'allSites' } | { stat
 export function PeoplePrivacyNote({ sight, variant = 'pill', text, level = 'individual' }: { sight: SightState; variant?: 'pill' | 'panel'; text?: string; level?: 'line' | 'individual' }) {
   const t = useWords()
   const ds = useDsWords()
-  const whoMore =
-    sight.status === 'loading'
-      ? t('privacy.reading')
-      : sight.status === 'allSites'
-        ? t('privacy.pickSite')
-        : sight.status === 'failed'
-          ? t('privacy.unread')
-          : !sight.sight.open
-            ? t('privacy.gateOff')
-            : sight.sight.level === 'ONE_PERSON_ON_REQUEST'
-              ? t('privacy.onRequest')
-              : sight.sight.leadsSeeFigures
-                ? t('privacy.workerHrLead')
-                : t('privacy.workerHr')
-  return (
+  const note = (whoMore: string, law: boolean) => (
     <PrivacyNote
       level={level}
       variant={variant}
       text={text ?? t('privacy.register')}
       whoMore={whoMore}
-      law={<LawRef law={t('privacy.law')} plain={t('privacy.lawPlain')} labels={ds.lawRef} />}
+      law={law ? <LawRef law={t('privacy.law')} plain={t('privacy.lawPlain')} labels={ds.lawRef} /> : undefined}
       labels={ds.privacyNote}
     />
+  )
+  // The line that comes is longer: it has its room from the start (most sites: the figures are off), and the law, a button, comes where it stays.
+  if (sight.status === 'loading')
+    return (
+      <div className="fw-pp-note">
+        {note(t('privacy.reading'), false)}
+        <Place>{note(t('privacy.gateOff'), true)}</Place>
+      </div>
+    )
+  return note(
+    sight.status === 'allSites'
+      ? t('privacy.pickSite')
+      : sight.status === 'failed'
+        ? t('privacy.unread')
+        : !sight.sight.open
+          ? t('privacy.gateOff')
+          : sight.sight.level === 'ONE_PERSON_ON_REQUEST'
+            ? t('privacy.onRequest')
+            : sight.sight.leadsSeeFigures
+              ? t('privacy.workerHrLead')
+              : t('privacy.workerHr'),
+    true,
   )
 }
 

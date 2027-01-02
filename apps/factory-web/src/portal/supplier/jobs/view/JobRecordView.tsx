@@ -38,6 +38,7 @@ import { useJobWords } from '../words'
 import { AcceptDialog, DeclineDialog, PhotoDialog, ReturnReviewDialog, type AcceptModel, type DeclineModel, type PhotoModel, type ReturnReviewModel } from './Dialogs'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { sized } from '../../../../lib/size'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../jobs.css'
 
 /**
@@ -130,6 +131,7 @@ function Loading() {
   }, [])
   return (
     <div className="fw-pjob fw-pjob-record" aria-busy="true">
+      <FootWaits />
       <Card padded className="fw-pjob-card">
         <Skeleton width="40%" height={24} />
         <Skeleton width="100%" height={72} />

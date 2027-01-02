@@ -806,3 +806,41 @@ describe('owr-s2-fl3 — a draft keeper\'s Draft order with the product', () => 
     }
   })
 })
+
+describe('what is read beside the product keeps its place', () => {
+  const draw = (reading: { sizes: boolean; orders: number | null } | undefined, tab: 'orders' | 'sizes' = 'orders', sizes: PortalProductSizes | null = null) => {
+    const detail = styleDetail()
+    const page = portalProductOf({ ...detail, style: { ...detail.style, sizes: [], leathers: [] } }, [], PREFIX, 'en', sizes)
+    return render(createElement(ProductPageView, { model: { state: 'ready', tab, page, asks: MAY_ASK, tabs: TABS, agreedHref: null, techPacks: null, ...(reading ? { reading } : {}) } }), 'en')
+  }
+  const facts = (html: string) => html.slice(html.indexOf('fw-pprod-kv'), html.indexOf('</dl>'))
+
+  it('"No size is chosen yet" and "Not chosen yet" are said only once that is read; before, their lines are there, unseen', () => {
+    const reading = facts(draw({ sizes: true, orders: null }))
+    for (const words of ['No size is chosen yet.', 'Not chosen yet']) expect(reading, words).toContain(`<span class="fw-pprod-muted"><span class="fw-kept-place" aria-hidden="true" inert="">${words}</span></span>`)
+    // As many facts while it is read as afterwards: none of them moves.
+    const read = facts(draw({ sizes: false, orders: null }, 'orders', { picture: null, mode: 'SIZES', sizes: [], baseSize: null, points: [], protectors: [], materials: [] }))
+    expect(read).not.toContain('fw-kept-place')
+    expect(read).toContain('No size is chosen yet.')
+    expect(reading.match(/<dt/g)).toHaveLength(read.match(/<dt/g)!.length)
+  })
+
+  it('its orders: as many grey rows as it has, six at most; "none" only once they are read', () => {
+    expect(draw({ sizes: false, orders: 2 }).match(/class="nds-skeleton[^"]*"/g)).toHaveLength(2)
+    expect(draw({ sizes: false, orders: 30 }).match(/class="nds-skeleton[^"]*"/g)).toHaveLength(6)
+    expect(textOf(draw({ sizes: false, orders: 2 }))).not.toContain('No order')
+    expect(draw({ sizes: false, orders: null })).not.toMatch(/class="nds-skeleton/)
+  })
+
+  it('the tab Sizes says nothing of them before they are read', () => {
+    const seen = draw({ sizes: true, orders: null }, 'sizes').replace(/<span class="fw-kept-place"[^>]*>[^<]*<\/span>/g, '')
+    expect(textOf(seen)).not.toContain('No size is chosen yet.')
+    expect(textOf(draw(undefined, 'sizes'))).toContain('No size is chosen yet.')
+  })
+
+  it('the sizes are asked together with the product, not after it', () => {
+    const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
+    expect(container.indexOf('fetchProductSizes(api, styleId, signal)')).toBeGreaterThan(0)
+    expect(container.indexOf('fetchProductSizes(api, styleId, signal)')).toBeLessThan(container.indexOf('fetchStyle(api, styleId, signal)'))
+  })
+})

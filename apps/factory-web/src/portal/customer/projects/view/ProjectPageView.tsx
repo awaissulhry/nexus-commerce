@@ -7,6 +7,7 @@ import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import type { PortalProject } from '../api'
 import { newsMoveKey, STATUS_TONE, statusKey, type NewsLine, type PageState } from '../model'
 import { useProjectWords } from '../words'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../projects.css'
 
 /**
@@ -77,6 +78,7 @@ export function ProjectPageView({ model, actions, thread }: { model: ProjectPage
   if (!model.project) {
     return (
       <div className="fw-pprj" role="status" aria-busy="true" aria-label={t('loading')}>
+        <FootWaits />
         <Skeleton height={96} />
         <div className="fw-pprj-layout">
           <div className="fw-pprj-main">

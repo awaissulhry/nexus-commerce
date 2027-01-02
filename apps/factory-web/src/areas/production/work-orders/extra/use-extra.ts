@@ -79,9 +79,11 @@ export function useExtra(api: ApiClient, workOrder: WorkOrder | null, permitted:
       .catch((error: unknown) => setAdded({ value: null, problem: isApiError(error) ? error.kind : 'unavailable' }))
   }, [api, id])
 
+  // Again when the work order has an operation more: a colleague added it in another window.
+  const operations = workOrder?.spec.operations.length ?? 0
   useEffect(() => {
     if (released) read()
-  }, [released, read])
+  }, [released, read, operations])
 
   const actions: ExtraActions = {
     onRetry: read,

@@ -35,5 +35,8 @@ describe('an approval link opens its answer window', () => {
     expect(page).toContain('const asked = decideOf(search)')
     expect(page).toContain("if (!asked || list.state !== 'ready' || openedFromAddress.current === asked) return")
     expect(page).toContain('if (asked) router.replace(pathname, { scroll: false })')
+    // Closed and pressed again: the same link opens it again, here and on the customer's Home.
+    expect(page).toContain('if (!asked) openedFromAddress.current = null')
+    expect(read('../home/CustomerHome.tsx')).toContain('if (!decide) decided.current = null')
   })
 })

@@ -13,6 +13,8 @@ import { ExportsList, InvoicesList, RegistersList, type ListsActions, type Lists
 // ---- B-TH-276 (P-ACC.thread [P2]): Ask finance is the page's docked conversation (the portal record frame), one place per page.
 import type { PortalFrameMode } from '../../../shell/record/model'
 import { PortalRecordFrame } from '../../../shell/record/PortalRecordFrame'
+import { FootWaits } from '../../../shell/FootWaits'
+import { SlowLine } from '../../../shared/SlowLine'
 // ---- end B-TH-276
 import '../accountant.css'
 
@@ -83,10 +85,13 @@ export function AccountantView({ model, actions, thread = null, frame }: { model
   if (model.state === 'loading') {
     return (
       <div className="fw-gacc" aria-busy="true">
+        <FootWaits />
         <Skeleton height={72} />
         <Skeleton height={56} />
         <Skeleton height={220} />
-        {model.slow ? <p className="fw-gacc-sub">{t('state.slow')}</p> : null}
+        <p className="fw-gacc-sub">
+          <SlowLine slow={model.slow}>{t('state.slow')}</SlowLine>
+        </p>
       </div>
     )
   }

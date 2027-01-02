@@ -1,10 +1,15 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { shipment } from '../_demo/fixtures'
-import { boxesOf, eventsOf, PAGE_NS, stepsOf } from './model'
+import { render } from '../../../../lib/record-thread/parts/testing'
+import { designScreen as recordScreen } from '../record/fixtures'
+import type { ShipmentRecordModel } from '../record/record-model'
+import { ShipmentRecordView } from '../record/view/ShipmentRecordView'
+import { boxesOf, eventsOf, PAGE_NS, papersLikely, stepsOf } from './model'
 import { OnePageView, type OnePageModel } from './view/OnePageView'
 
 /** One shipment on one page: where it is, what is in it, where it goes, its papers, what happened. Made-up data. */
@@ -57,6 +62,30 @@ describe('as it is drawn', () => {
     for (const words of ['Va a', 'Documenti', 'manca 1 documento']) expect(it).toContain(words)
     expect(en + it).not.toMatch(/\b(steps|boxes|to|papers|events|parts)\.[a-zA-Z]+/)
     expect(en).toContain('?tab=carrier')
+  })
+})
+
+describe('while its papers are read', () => {
+  const grey = (html: string) => [...html.matchAll(/class="nds-skel[^"]*" style="[^"]*height:(\d+)px/g)].map((found) => Number(found[1]))
+  it('they have their most likely room, and the line under them comes with them', () => {
+    const html = drawn('en', { papers: null })
+    expect(grey(html)).toEqual([45, 45, 45])
+    // The grey rows are seen; what stands after the mark is not, until the papers are here (lib/stand-still).
+    expect(html).toMatch(/<div class="nds-card pad fw-stand-still">.*aria-busy="true">.*<\/div><span hidden="" class="fw-first-read"><\/span><p class="fw-spg-line is-more">/)
+    expect(drawn('en')).not.toContain('fw-first-read')
+    expect([papersLikely({ ddtRequired: true }), papersLikely({ ddtRequired: false })]).toEqual([3, 2])
+  })
+})
+
+describe('its next step "Mark delivered"', () => {
+  const { record } = recordScreen.cases.find((item) => item.id === 'shipped')!.model
+  const head = (over: Partial<ShipmentRecordModel>) => render(createElement(ShipmentRecordView, { model: { ...record, ...over } })).match(/<span class="fw-rcf-primary">(.*?)<\/button>/)?.[1] ?? null
+  it('has its place in the head until it is known where the goods go first', () => {
+    expect(head({ mayArrive: true })).toMatch(/^<span class="fw-kept-place" aria-hidden="true" inert=""><button[^>]*tabindex="-1"[^>]*>Mark delivered$/)
+    expect(head({ arrives: true })).toMatch(/^<button[^>]*>Mark delivered$/)
+    expect(head({})).toBeNull()
+    // Only while that is read: a read that failed keeps no place.
+    expect(readFileSync(new URL('../record/ShipmentRecord.tsx', import.meta.url), 'utf8')).toContain('mayArrive: onItsWay && legs.legs === null && legs.problem === null,')
   })
 })
 

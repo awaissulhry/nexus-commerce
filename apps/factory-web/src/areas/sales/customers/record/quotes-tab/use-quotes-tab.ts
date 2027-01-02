@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeSession } from '../../../../../lib/session/context'
 import { companyPrefix } from '../../../../../lib/session/session'
@@ -33,7 +33,8 @@ export function useQuotesTab(partyId: string, page: PageCounts): { tab: QuotesTa
   // ---- the tab's own room (F-CQ-104): the lists' column sets follow it, never the window ----
   const rootRef = useRef<HTMLDivElement | null>(null)
   const [room, setRoom] = useState<number | null>(null)
-  useEffect(() => {
+  // Before the first picture: else a phone showed the long words of the New buttons and the wide columns for a moment.
+  useLayoutEffect(() => {
     const root = rootRef.current
     if (!root || typeof ResizeObserver === 'undefined') return
     const measure = (width: number) => setRoom((now) => (now === Math.round(width) ? now : Math.round(width)))

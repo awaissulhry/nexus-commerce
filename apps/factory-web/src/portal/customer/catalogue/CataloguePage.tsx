@@ -75,17 +75,17 @@ function CatalogueContainer() {
   const [design, setDesign] = useState<NewDesignModel | null>(null)
   // owb-pd-lm18 (look match A8): the cards' pictures (their small copies), read once per set of files the catalogue names.
   const [pictures, setPictures] = useState<Record<string, string>>({})
-  const styleKey = read ? cardStyleIds(read.styles).join(',') : ''
+  const pictureKey = read ? read.styles.flatMap((style) => (style.picture ? [`${style.id}:${style.picture.fileId}`] : [])).join(',') : ''
   const styles = read?.styles
   useEffect(() => {
-    if (!styleKey || !styles) return
+    if (!pictureKey || !styles) return
     const control = new AbortController()
-    fetchCataloguePictures(api, styleKey.split(','), control.signal)
+    fetchCataloguePictures(api, cardStyleIds(styles), control.signal)
       .then((answer) => setPictures(picturesOf(styles, answer, true)))
       .catch(() => undefined)
     return () => control.abort()
-    // The styles' pictures are read again only when the set of styles with a picture changes.
-  }, [api, styleKey])
+    // The pictures are read again only when a style shows another file than before, or there are others.
+  }, [api, pictureKey])
   const readRef = useRef<CatalogueRead | null>(null)
   readRef.current = read
 

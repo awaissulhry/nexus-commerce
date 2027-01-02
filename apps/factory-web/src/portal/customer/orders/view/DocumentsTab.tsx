@@ -17,7 +17,7 @@ import { DateField } from '../../../../lib/i18n/ds-parts'
 import { orderTitleOf, shownLinesOf } from '../model'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
-import { Loading, PricesNote } from './parts'
+import { PageLoading, PricesNote } from './parts'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { AnswerLine, rich, Row, RowGroup, Section } from './sections'
 // F-SA-238: the order's shared files, grouped like the office's Files tab — the SAME body (lib/record-thread files-view), its customer face.
@@ -38,7 +38,7 @@ export function DocumentsTab({ model, actions }: { model: OrderRecordViewModel; 
   const { t } = useOrderWords()
   const files = model.files ?? null
   if (files?.notFound) return <EmptyState icon={<FileText size={24} aria-hidden />} title={t('docs.filesNotFound')} />
-  if (!files || (!files.read && !files.problem)) return <Loading rows={3} height={72} />
+  if (!files || (!files.read && !files.problem)) return <PageLoading rows={3} height={72} />
   return (
     <FilesToasts>
       <FilesBody model={model} actions={actions} />

@@ -1,10 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { useLiveBus } from '../../../../shell/live/use-live'
+import { useCoalesced } from '../../_shared/hooks'
 import { doneTeamAsk, readTeamAsks, type TeamAsk } from '../api'
 import { BASKETS_NAMESPACE, BASKETS_NAMESPACES } from '../model'
 // The base's slot rule (as OrderTeamPart / FromTheFloorPart): no office session (a server-drawn page, a test) → draw nothing.
@@ -47,17 +49,23 @@ function Part({ siteId = null }: TeamAsksPartProps) {
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
 
+  const turn = useRef(0)
   const load = useCallback(() => {
+    // Asked again meanwhile: the older answer says nothing any more. One that did not come leaves what is shown.
+    const mine = ++turn.current
     readTeamAsks(api, siteId)
-      .then((value) => setRead({ state: 'ready', asks: value.asks }))
+      .then((value) => mine === turn.current && setRead({ state: 'ready', asks: value.asks }))
       // A reader without production.calls.view sees nothing here; a failed read stays quiet too (the page has its own answer line):
       // the line only ever says what is asked, never an empty or broken box.
-      .catch((error: unknown) => setRead({ state: isApiError(error) && error.kind === 'forbidden' ? 'hidden' : 'failed' }))
+      .catch((error: unknown) => mine === turn.current && setRead((now) => (isApiError(error) && error.kind === 'forbidden' ? { state: 'hidden' } : now.state === 'ready' ? now : { state: 'failed' })))
   }, [api, siteId])
 
   useEffect(() => {
     load()
   }, [load])
+  // A leader asks, or a colleague gives the answer, while the page is open.
+  const again = useCoalesced(load)
+  useLiveBus({ onChange: (change) => void (change.type.startsWith('help_call.') && again()), onReconnect: load })
 
   const done = async (ask: TeamAsk) => {
     if (busy) return

@@ -5,16 +5,19 @@ import { CheckCheck, Download, FileText, PackageSearch } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CHIP_WORDS } from '@nexus/factory-domain/purchasing/portal-orders/views'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListFilter } from '../../../../list-frame/filters/model' // N33 F3
 import type { ListKey } from '../../../../list-frame/model'
-import { copyHref, type OrderChip, type OrderRow, type OrdersRead } from '../api'
+import { copyHref, ORDER_CHIPS, type OrderChip, type OrderRow, type OrdersRead } from '../api'
 import { bulkConfirmHeld, confirmableOf, deliveryOf, recordHref, stateTone } from '../model'
 import { useOrderWords } from '../words'
 import { ConfirmAllDialog, type ConfirmAllModel } from './Dialogs'
+import { Place } from '../../../../lib/stand-still/Place'
+import { FootWaits } from '../../../shell/FootWaits'
 import '../supplier-orders.css'
 
 /**
@@ -163,6 +166,7 @@ export function OrdersListView({ model, actions }: { model: OrdersListViewModel;
 
   return (
     <div className="fw-pso">
+      {model.state === 'loading' ? <FootWaits /> : null}
       <div className="fw-pso-chips" role="group" aria-label={t('chips.label')}>
         {read
           ? read.chips.map((entry) => (
@@ -170,7 +174,16 @@ export function OrdersListView({ model, actions }: { model: OrdersListViewModel;
                 {entry.words[locale]} <span className="fw-pso-chip-count">{entry.count}</span>
               </FilterChip>
             ))
-          : null}
+          : model.state === 'loading'
+            ? // The list under them stays where it is: the chips are always these, only their numbers are read.
+              ORDER_CHIPS.map((id) => (
+                <Place key={id}>
+                  <FilterChip pressed={id === chip}>
+                    {CHIP_WORDS[id][locale]} <span className="fw-pso-chip-count">0</span>
+                  </FilterChip>
+                </Place>
+              ))
+            : null}
       </div>
       {read && !read.complete ? <Banner tone="info" title={t('list.capped')} /> : null}
       <ListFrame<OrderRow>

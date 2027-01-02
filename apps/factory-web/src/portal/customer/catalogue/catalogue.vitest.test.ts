@@ -125,6 +125,15 @@ describe('the product cards of the customer\'s Products', () => {
     expect(edgeOf({ colours: [{ id: 'c', code: 'X', name: 'X', hex: 'red;background:url(x)' }] })).toBeNull()
     expect(edgeOf({ colours: [] })).toBeNull()
   })
+  it('a product that shows another file than before is asked again: the cards of the new one have no picture of the old', () => {
+    const was = card({ picture: { fileId: 'file-b1', small: true } })
+    const now = card({ picture: { fileId: 'file-b2', small: true } })
+    expect(cardFaceOf(now, { 'file-b1': 'data:image/png;base64,Qg==' }).picture).toBeNull()
+    expect(cardStyleIds([was])).toEqual(cardStyleIds([now])) // the same products: that alone says nothing of it
+    const page = readFileSync(new URL('./CataloguePage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('`${style.id}:${style.picture.fileId}`')
+    expect(page).toContain('}, [api, pictureKey])')
+  })
   it(`${BRAND_BETA.tradeName}'s cards keep only the pictures its own styles name: ${BRAND_ALPHA.tradeName}'s never lands`, () => {
     const styles = [card({ id: 'style-beta', picture: { fileId: 'file-beta', small: true }, orders: 1 }), card({ id: 'style-beta-2', picture: null, orders: 0 })]
     expect(cardStyleIds(styles)).toEqual(['style-beta'])

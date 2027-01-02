@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import { Clock } from 'lucide-react' // owr-a-f8a (row 28): the flags' clock (P rec.js:446)
-import { Tag } from '@nexus/ui/primitives'
+import { Skeleton, Tag } from '@nexus/ui/primitives'
 import { useProductionWords } from '../../../../../../lib/production/words'
 import { HealthPill } from '../../../../../../lib/production/view/HealthPill'
 import { healthStateOf } from '../../../../../../lib/production/health/model'
@@ -14,12 +14,14 @@ import type { Order } from '../../../api'
 import { dayInstant } from '../../../model'
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model' // FR-10 (R2 #10): + the actions (the baskets' Try again)
-import { healthInputOf, orderWaitingOf, readOf, say } from '../../overview/model'
+import { AFTER, healthInputOf, orderWaitingOf, readOf, say } from '../../overview/model'
 import { whereStripsOf } from '../../overview/where' // owr-a-f8a (W6): Problems & holds' own count, for "Nothing stops this order."
 import { gatesOf } from '../../links/model'
 import { healthWhyOf, nowStateOf, rushFlagsOf, urgencyOf, type HealthWhy } from '../../production/now'
-import { basketsFailedOf, flowWhyOf, nowSentenceOf, onItOf as onItNamesOf, passedOf, problemBasketsOf, readyOfBaskets, waitingFinalOf, waitingReleaseOf, type FlowWhy } from '../../production/flow-now' // FR-10: + basketsFailedOf
+import { basketsFailedOf, basketsLikely, flowWhyOf, nowSentenceOf, onItOf as onItNamesOf, passedOf, problemBasketsOf, readyOfBaskets, waitingFinalOf, waitingReleaseOf, type FlowWhy } from '../../production/flow-now' // FR-10: + basketsFailedOf
 import { PartFailed } from '../../../../../../lib/record-sections/Kit' // FR-10 (R2 #10): a failed baskets read says so
+import { Place } from '../../../../../../lib/stand-still/Place'
+import { TilesCome } from './baskets-come'
 import { useFlowWords } from '../../flow-words'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider' // owr-s2-bgf3: the latest update's time
 import { formatDate, formatDateTime, formatDayTime } from '../../../../../../lib/i18n/format' // owr-a-f8b (W6): "since 28/11", as Dates & plan
@@ -70,8 +72,10 @@ export function useHealthWhyWords(): (entry: HealthWhy) => string {
  * office read names). Draws its model; fetches nothing.
  * FR-10 (fix round 2026-12-21, R2 #10): the baskets' first read failed (after its one quiet 429 retry) — "Couldn't load Baskets" with
  * its own Try again (actions.flow.onBaskets) where the sentence stood; never a silent nothing ("No basket yet" lost).
+ * Two questions answer it, in any order. What came stands there at once; what is still read for the first time has its place: `reading` (the production
+ * read: the health word and its why), `comes` (the board: the sentence, the tiles, the line under them).
  */
-export function FlowNow({ order, model, actions }: { readonly order: Order; readonly model: OrderRecordModel; readonly actions?: OrderRecordActions }): ReactElement | null {
+export function FlowNow({ order, model, actions, reading = false, comes = false }: { readonly order: Order; readonly model: OrderRecordModel; readonly actions?: OrderRecordActions; readonly reading?: boolean; readonly comes?: boolean }): ReactElement | null {
   const f = useFlowWords()
   const t = useT('orders') // owr-a-f8a (row 28): the flags' words, the older face's own
   const locale = useLocale()
@@ -162,11 +166,20 @@ export function FlowNow({ order, model, actions }: { readonly order: Order; read
         return null
     }
   })()
+  // An order that is followed gets its health word; one before the yes or that left gets none.
+  const healthComes = reading && started && !AFTER.includes(order.status)
+  const tilesCome = comes && basketsLikely(order.lines) > 0
   return (
-    <div className="fw-pt-flownow">
+    <div className="fw-pt-flownow" aria-busy={reading || comes || undefined}>
       <p className="fw-pt-flownow-say">
-        {said ? <span>{said}</span> : null} {kept ? <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} daysLate={null} explain={false} /> : null}
+        {said ? <span>{said}</span> : tilesCome ? <Skeleton width={215} height={20} /> : comes ? <Place>{f('owr.now.noBasket')}</Place> : null} {kept ? <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} daysLate={null} explain={false} /> : null}
         {whyWords ? <span className="fw-pt-sub">{whyWords}</span> : null}
+        {healthComes ? (
+          <>
+            <HealthPill face="office" loading computed={undefined} />
+            <Skeleton width={150} height={18} />
+          </>
+        ) : null}
       </p>
       {/* A piece that waits for its release says so, with the way to it (the Quality check page). */}
       {sentence.kind === 'waitsRelease' || waitsRelease > 0 || waitsFinal > 0 ? (
@@ -183,6 +196,7 @@ export function FlowNow({ order, model, actions }: { readonly order: Order; read
           "Passed:" per department + "Ready k of n" — only once the order has baskets (no basket: the sentence says it). owr-s2-tiles: only the
           order's own routes' departments (use-order-flow routeTilesOf), each with its baskets' pictures (P `basketPic(b, 30)`). */}
       {hasBaskets && model.flow.departments && model.flow.departments.length > 0 ? <DeptStrip tiles={model.flow.departments.map((tile) => ({ ...tile, pictures: basketPicturesOf(baskets, tile.dept.no) }))} kind="baskets" /> : null}
+      {tilesCome ? <TilesCome /> : null}
       {passed ? (
         <p className="fw-pt-passed">
           <b>{f('owr.now.passed')}</b>{' '}

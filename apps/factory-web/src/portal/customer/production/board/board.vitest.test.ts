@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { forbiddenKeysIn } from '@nexus/factory-domain/production-brand/portal-read'
@@ -158,6 +159,22 @@ describe('the board drawn', () => {
     expect(draw(null)).toContain('aria-label="Reading where your pieces are…"')
     const text = textOf(draw(board({ more: true }), 'en', { updates: 2 }))
     for (const words of ['2 updates · Show', 'Some pieces of very large orders are not shown here.']) expect(text, words).toContain(words)
+  })
+
+  it('the board is there before the orders are: the lane of what was sent has its place, first, and says no number yet', () => {
+    const kept = lanesOf(board(), 'en', t('en'), tb('en'), undefined, true)
+    expect(kept.map((lane) => [lane.key, lane.coming ?? false])).toEqual([[SENT, true], [NOT_STARTED, false], ['d1', false], ['d2', false]])
+    expect([kept[0]!.short, kept[0]!.count, kept[0]!.cards]).toEqual(['', '', []])
+    // A phone opens on the first lane with an order in it, never on the one that is kept.
+    expect(pickedLane(kept, null)!.key).toBe('d1')
+    // The orders are read: what was sent stands in it, as many lanes as before; nothing sent, no lane.
+    const whole = wholeBoard(board(), [{ id: 'sent', life: 'SENT', name: 'Your order 9', pieces: 4, day: null, href: null, picture: null }], false)
+    expect(lanesOf(whole.board, 'en', t('en'), tb('en'), whole.sent, true).map((lane) => [lane.key, lane.coming ?? false])).toEqual([[SENT, false], [NOT_STARTED, false], ['d1', false], ['d2', false]])
+    expect(lanesOf(board(), 'en', t('en'), tb('en'), new Set()).map((lane) => lane.key)).not.toContain(SENT)
+    // Only where the last board of this browser had it, and only while the page reads its orders.
+    const hook = readFileSync(new URL('./use-sent-lane.ts', import.meta.url), 'utf8')
+    expect(hook).toContain('return reading && had')
+    expect(hook).toContain('const has = reading || !sent ? null : sent.size > 0')
   })
 
   it('the design cases in both languages: no raw key, nothing of another brand, no key the wall forbids', () => {

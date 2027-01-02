@@ -264,7 +264,7 @@ function TeamsContainer() {
   return (
     <>
       <TeamsBoardView
-        asks={<TeamAsksPart siteId={siteId} />}
+        asks={<TeamAsksPart key={siteId ?? 'all'} siteId={siteId} /> /* another site: nothing of this one stays */}
         model={model}
         actions={{
           onRetry: load,

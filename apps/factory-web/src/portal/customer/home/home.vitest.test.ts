@@ -585,6 +585,33 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     expect(text).toContain('Registered office')
   })
 
+  it('while it is read: the tiles and the orders come with the card above them, grey rows until then; "Still loading…" has its line from the start', () => {
+    const loading = caseHtml('loading', 'en')
+    const group = loading.indexOf('<div class="fw-stand-still fw-still-group is-first"><span hidden="" class="fw-first-read"></span>')
+    expect(loading.indexOf('id="fw-pch-waiting"')).toBeLessThan(group)
+    for (const under of ['class="fw-pch-kpis"', 'id="fw-pch-work"']) expect(loading.indexOf(under), under).toBeGreaterThan(group)
+    expect(loading).toContain('<span class="fw-pch-sub"><span class="fw-kept-place" aria-hidden="true" inert="">Still loading…</span></span>')
+    // All of it is there: nothing is held any more.
+    const ready = caseHtml('lm-home', 'en')
+    expect(ready).toContain('<div class="fw-stand-still fw-still-group">')
+    expect(ready).not.toContain('fw-first-read')
+    // The page and its style name the same time.
+    const view = readFileSync(new URL('./view/CustomerHomeView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('const WAITS_MS = 2500')
+    expect(readFileSync(new URL('./customer-home.css', import.meta.url), 'utf8')).toMatch(/\.fw-pch \{[^}]*--fw-still: 2\.5s;/)
+  })
+
+  it('the card waits for its late rows too (new prices, deposits, packages), not for ever; the page reads the packages, never the rows', () => {
+    const page = readFileSync(new URL('./CustomerHome.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('|| packages.reading, LATE_ROWS_MS)')
+    expect(page).toContain("late || states.includes('loading') ? 'loading'")
+    expect(page).toContain('packages={packages.rows}')
+    // The session says who sees prices: they are asked at once, not after another answer.
+    expect(page).toContain("can('money.price') || frame.access?.role?.seesPrices === true")
+    // A picture's words come with the page: a picture that came later made its card grow.
+    expect(page).toContain('RECORD_PICTURE_NS, ...(packages ? [PACKAGES_NS] : [])')
+  })
+
   // owb-po-lm1c: the look checker's second round (look/S1/home2-*).
   it('the cards’ chips say the life word alone at the DS md size, in production the department now; New order is lg; the quote row has no dangling dash', () => {
     const html = caseHtml('lm-home', 'en')

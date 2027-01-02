@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { AlertTriangle, Check, Lock, Pause, Reply, Route, ShieldCheck } from 'lucide-react'
-import { Button, Tag, ToolbarButton } from '@nexus/ui/primitives'
+import { Button, Skeleton, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime, formatDayTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../../lib/records/record-links'
@@ -102,7 +102,9 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
   const mayDiscuss = model.people?.mayNote !== false
   const ncrHref = (id: string, number: string) => `${model.prefix}${recordAddress({ type: 'Nonconformance', id, label: number, companyId: order.companyId }, OFFICE_PAGES)}`
 
-  const answer = [
+  // Before the production read nobody knows what stops the order: never "Nothing stops this order." for a moment; when it failed, the part says so.
+  const unread = state?.status === 'failed' ? null : <Skeleton width={280} height={18} />
+  const answer = !read ? unread : [
     stops > 0 ? t('productionTab.problems.stops', { count: stops }) : t('productionTab.problems.stopsNothing'),
     floorCount > 0 ? f('owr.floorAsk.waits', { count: floorCount }) : null, // owr-s2-9w G1 (prototype rec.js:461)
     answers ? (answers.length > 0 ? t('productionTab.now.questions', { count: answers.length }) : floorCount > 0 ? null : t('productionTab.problems.noQuestions')) : null,
@@ -118,7 +120,7 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
   const questions = answers?.length ?? 0
   // owr-a-f8b (W16 part 2; P rec.js:460): the answer ends "Quality check: 2 of 3 passed." — the baskets whose route has a quality step (S5's
   // card `qualityDone`); none: no quality words. The final checks themselves stay in the body (Quality, below).
-  const flowAnswer = (
+  const flowAnswer = !read ? unread : (
     <>
       <b>{stops > 0 ? f('owr.holds.stops', { count: stops }) : f('owr.holds.nothing')}</b> {floorCount > 0 ? f('owr.floorAsk.waits', { count: floorCount }) : questions > 0 ? f('owr.holds.questions', { count: questions }) : f('owr.holds.noQuestion')}
       {quality ? ` ${f('owr.holds.quality', { done: quality.done, n: quality.of })}` : ''}
